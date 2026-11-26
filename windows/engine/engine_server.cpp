@@ -88,6 +88,23 @@ bool SamePath(const std::string& a, const std::string& b) {
 
 void Touch() { g_last_activity_ms.store(NowMs()); }
 
+// The owner resolves rime.dll + data\ next to its own executable (the
+// installed package), before the registry WeaselRoot dev fallback.
+std::string SelfDirUtf8() {
+  wchar_t path[MAX_PATH]{};
+  const DWORD n = GetModuleFileNameW(nullptr, path, MAX_PATH);
+  if (n == 0 || n >= MAX_PATH) return std::string();
+  const size_t slash = std::wstring(path, n).find_last_of(L"\\/");
+  if (slash == std::wstring::npos) return std::string();
+  const int len = WideCharToMultiByte(CP_UTF8, 0, path, static_cast<int>(slash),
+                                      nullptr, 0, nullptr, nullptr);
+  if (len <= 0) return std::string();
+  std::string out(static_cast<size_t>(len), char(0));
+  WideCharToMultiByte(CP_UTF8, 0, path, static_cast<int>(slash), &out[0], len,
+                      nullptr, nullptr);
+  return out;
+}
+
 bool ReadMessage(HANDLE pipe, std::vector<char>* buffer, ipc::Header* header) {
   buffer->resize(ipc::kMaxPayload);
   DWORD read = 0;
@@ -635,6 +652,7 @@ int main(int argc, char** argv) {
     return 8;  // another owner is already serving this user
   }
 
+  g_engine.SetModuleDir(SelfDirUtf8());
   g_engine.SetPaths(options.resources_dir, options.user_data_dir);
   const long long deploy_start = static_cast<long long>(NowMs());
   if (!g_engine.EnsureReady(&error)) {

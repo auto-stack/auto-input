@@ -10,7 +10,7 @@
 
 ## AUTOIME-MODE-FEEDBACK
 
-Windows 单击 Shift 切换中英文的反馈。2026-11-27 用户反馈，状态 open。
+Windows 单击 Shift 切换中英文的反馈。2026-11-27 用户反馈，状态 open。由 [PLAN-002](002-windows-programmer-mode-and-shift-feedback.md) 承接。
 
 - **当前表现**　模式已切换，任务栏通知区域只看到 AutoInput 标识，缺少独立的「中 / 英」状态图标。切换时也没有类似 Caps Lock 的短时提示。源码中的语言栏按钮会按模式返回不同提示文字，`GetIcon` 始终复制同一个图标。 [语言栏实现](../../windows/ime/lang_bar_item.cpp)
 - **期望行为**　保留 AutoInput 品牌图标，在 Windows 通知区域单独显示当前「中 / 英」状态。单击 Shift 成功切换后短时显示新模式，提示不抢编辑焦点。
@@ -18,10 +18,10 @@ Windows 单击 Shift 切换中英文的反馈。2026-11-27 用户反馈，状态
 
 ## AUTOIME-PROGRAMMER-PUNCTUATION
 
-中文模式下的程序员标点预设与设置入口。2026-11-27 用户反馈，状态 open。
+中文模式下的程序员标点预设与设置入口。2026-11-27 用户反馈，状态 open。由 [PLAN-002](002-windows-programmer-mode-and-shift-feedback.md) 承接。
 
 - **当前表现**　用户输入 `/` 默认得到「、」，按 `Shift+-` 得到「——」，键入 `5.4` 得到 `5。4`。方括号、花括号和尖括号对应的符号入口会提供「」、『』或《》等中文标点。 [现行标点规范](../specs/autoime/pinyin-quality.md#shift-符号与按键所有权) · [当前方案](../../shared/resources/autoime_pinyin.schema.yaml)
-- **程序员模式**　新增一个可见的设置开关。开启后，中文模式使用下表规则。关闭后，恢复现有的普通中文标点行为。新装默认值建议为关闭，待实施时确认。
+- **程序员模式**　新增一个可见的设置开关。开启后，中文模式使用下表规则。关闭后，恢复现有的普通中文标点行为。新装和缺省配置默认关闭。
 
 | 开启时的输入 | 期望行为 |
 |---|---|

@@ -56,6 +56,19 @@ BSD-3-Clause；随包共享数据取自小狼毫（GPL-3.0）发行包原样再�
 `AUTOIME_RIME_SHARED_DATA_DIR` 环境覆盖 → 安装目录（`rime.dll` 与 `data\`
 与 DLL 同目录）→ 注册表 `WeaselRoot`（开发机兼容）→ 缺失时按键直通。
 
+## 0.3.3 引擎定位修复
+
+共享引擎所有者 `autoime_engine.exe` 未设置自身目录，`rime.dll` 解析跳过安装目录、
+只回退到注册表 `WeaselRoot`；未安装小狼毫的机器上所有者以退出码 4 结束，按键全部直通。
+0.3.3 起所有者按自身所在目录解析随包的 `rime.dll` 与 `data\`。
+
+`run-t07.ps1` 同步改为按真实安装布局模拟（`rime.dll` 与 `data\` 在可执行文件旁）：
+此前模拟目录把引擎放在 `rime\` 子目录，仅因开发机装有小狼毫才通过。
+
+安装 0.3.3 后 `pwsh -NoProfile -File run-t07.ps1` 应 27/27；本机交付构建为
+9,452,157 字节，sha256 `E16381E32549A3279B57E8327F6D68C6771F4FA3EEBF59CD005777BF00EF0205`
+（打包时小狼毫已卸载，随包引擎以 `AUTOIME_WEASEL_ROOT` 指向已安装目录取用，逐项哈希核对通过）。
+
 ## 0.3.2 打包与验收（PLAN-078 T-07）
 
 包版本 0.3.2：payload 增加 `autoime_engine.exe`（`restartreplace`，权限不足时

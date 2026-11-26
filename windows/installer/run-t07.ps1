@@ -90,6 +90,11 @@ $root = Join-Path ([System.IO.Path]::GetTempPath()) ('autoime-t07-' + $PID + '-'
 $install = Join-Path $root 'install'
 New-Item -ItemType Directory -Force -Path $install | Out-Null
 Copy-Item -Path (Join-Path $stage '*') -Destination $install -Recurse -Force
+# The installer puts rime.dll + data\ beside the executables; stage\ keeps
+# them under rime\. Mirror the installed layout or the deploy tool (which
+# only falls back to a registry WeaselRoot) cannot find the engine.
+Copy-Item -Path (Join-Path $stage 'rime/rime.dll') -Destination $install -Force
+Copy-Item -Path (Join-Path $stage 'rime/data') -Destination $install -Recurse -Force
 $user = Join-Path $root 'rime'
 New-Item -ItemType Directory -Force -Path $user | Out-Null
 

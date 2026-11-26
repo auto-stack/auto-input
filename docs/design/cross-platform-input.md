@@ -1,6 +1,6 @@
 # AutoInput 跨平台输入设计
 
-本页保留 AutoLang 的原始跨平台设计，Windows 交付和后续安排见[产品路线](../ROADMAP.md)。
+本页保留 AutoLang 的原始跨平台设计。Windows 优先顺序、C++ 向 Auto 的迁移以及 Linux 和 macOS 的平台边界见当前草案。 [共用核心与平台接入设计](auto-input-native-integration.md) · [产品路线](../ROADMAP.md)
 
 > 2026-10-21 版本范围更新：按[月度滚动规划](https://github.com/auto-stack/auto-lang/blob/master/docs/roadmap.md)，v0.6 仅保留工程重构、ACE、AutoGraphics/Forge 雏形与 Linux 四条主线。本文下方旧 v0.6/v0.7 版次和日历按历史排期读取；其余目标进入[远期 TODO](https://github.com/auto-stack/auto-lang/blob/master/docs/roadmap-future.md)，不自动承诺 v0.7 全部交付。技术合同与已批准在途 Plan 的范围/验收保持，四线所需局部能力随所属主线验收。
 

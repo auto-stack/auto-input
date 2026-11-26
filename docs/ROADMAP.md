@@ -8,9 +8,10 @@
 | 078 | 中文首选、英文术语管理、横排候选、跨进程学习 | AutoOS 已归档 |
 | 074 | 图形短语与术语管理 | [本仓草案](plans/074-auto-input-av-phrase-ui.md) |
 | 076 | 分段选词与整词学习 | [本仓草案](plans/076-auto-input-segment-selection-learning.md) |
-| 后续 | Linux 适配、AutoOS 发行装配、候选窗主题、可选语言模型 | 按需求另立计划 |
+| 下一阶段 | Windows TSF 与 AutoOS Windows 桌面直连、共享所有者从 C++ 迁到 Auto | [设计草案](design/auto-input-native-integration.md) |
+| 后续 | Linux / macOS 适配、AutoOS 发行装配、候选窗主题、可选语言模型 | 按需另立计划 |
 
-074 复用管理器业务逻辑与部署事务。076 复用共享引擎的确认与撤销学习能力。跨平台目标是统一会话、候选和词频行为。Linux 先验证系统输入框架与真实 Wayland 宿主，再评估 compositor 和 AutoUI 集成。参见[跨平台设计](design/cross-platform-input.md)。
+074 复用管理器业务逻辑与部署事务。076 复用共享引擎的确认与撤销学习能力。Windows 优先验证桌面直连与现有 TSF 双路径，再将共享所有者迁到 Auto。Linux 和 macOS 复用会话语义与回放用例，按目标桌面验证平台适配。 [共用核心与平台接入设计](design/auto-input-native-integration.md) · [早期跨平台设计](design/cross-platform-input.md)
 
 早期验收记录链接到 AutoOS，后续归档的验收记录也可在本仓查阅。
 当前待跟踪事项见[已知债务与风险](plans/KNOWN-DEBT-AND-RISKS.md)。

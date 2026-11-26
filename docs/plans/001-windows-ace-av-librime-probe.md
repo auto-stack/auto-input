@@ -1,5 +1,5 @@
 ---
-plan_id: PLAN-079
+plan_id: PLAN-001
 status: drafting
 feature_name: AutoInput Windows x64 ACE AV librime 探针
 author: [Codex]
@@ -13,7 +13,7 @@ new_spec_components: [docs/specs/autoime/ace-av-librime-probe.md]
 touched_goals: []
 ---
 
-# PLAN-079 AutoInput Windows x64 ACE AV librime 探针
+# PLAN-001 AutoInput Windows x64 ACE AV librime 探针
 
 ## 0. 变更摘要
 
@@ -37,7 +37,7 @@ Auto 驱动键序列和会话，比较候选、提交与重开后的结果。C p
 
 ## 3. 技术栈
 
-Windows 11 x64、MSVC x64 C ABI、当前 ACE AV、librime 1.13.1、`autoime_pinyin` 和版本锁定的共享资源。AutoLang 依次按 `AUTO_LANG_ROOT`、兄弟检出、主检出解析。实现与复审顺序使用 `D:/autostack/auto-input` 独立 clone 的 `main`。原始证据放 `D:/autostack/plan-artifacts/plan-079-auto-input/`，以仓名区分 AutoOS 同号迁移计划，仅测试合成数据进入回放。
+Windows 11 x64、MSVC x64 C ABI、当前 ACE AV、librime 1.13.1、`autoime_pinyin` 和版本锁定的共享资源。AutoLang 依次按 `AUTO_LANG_ROOT`、兄弟检出、主检出解析。实现与复审顺序使用 `D:/autostack/auto-input` 独立 clone 的 `main`。原始证据放 `D:/autostack/plan-artifacts/plan-001-auto-input/`。回放使用合成数据。
 
 ## 4. 需求分析与背景调查
 
@@ -117,7 +117,7 @@ V-06 覆盖同一学习档案关闭后重新打开的生命周期。Windows TSF 
 
 ## 9. 复审记录
 
-stage: new | repository: auto-input | plan_id: PLAN-079 | plan_revision: 1 | outcome: pass | next: work T-01 | tasks: T-01–05 | acceptance: AC-01–06
+stage: new | repository: auto-input | plan_id: PLAN-001 | plan_revision: 1 | outcome: pass | next: work T-01 | tasks: T-01–05 | acceptance: AC-01–06
 
 计划阶段完成合同和链接核对。产品探针及回放待执行。
 

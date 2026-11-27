@@ -371,12 +371,18 @@ void HandleConnection(HANDLE pipe) {
       case ipc::Op::kCommit: {
         std::string text;
         bool has = false;
+        bool literal = false;
         if (sessions.count(header.session) != 0) {
           std::lock_guard<std::mutex> lock(g_engine_mutex);
           text = g_engine.TakeCommit(static_cast<uintptr_t>(header.session),
-                                     &has);
+                                     &has, &literal);
         }
-        if (has) {
+        if (literal) {
+          // No Rime selection occurred, so a failed edit needs no learning
+          // rollback and must not reuse an earlier selection's code.
+          last_code.erase(header.session);
+          last_selected.erase(header.session);
+        } else if (has) {
           const auto code = last_code.find(header.session);
           if (code != last_code.end()) {
             last_selected[header.session] = Selected{code->second, text};

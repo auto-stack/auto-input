@@ -1,6 +1,7 @@
 // AutoIME - narrow librime adapter implementation (PLAN-069 T-03).
 #include "rime_engine.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <cstring>
@@ -11,6 +12,12 @@
 #include "ime.h"
 
 namespace {
+
+bool IsAsciiLetter(unsigned char ch) {
+  return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z');
+}
+
+bool IsTokenSeparator(int ch) { return ch == '-' || ch == '/' || ch == '.'; }
 
 std::string JoinPath(const std::string& a, const std::string& b) {
   if (a.empty()) return b;
@@ -192,6 +199,7 @@ bool RimeEngine::InitializeAndMaintain(bool full_check) {
 }
 
 void RimeEngine::FinalizeEngine() {
+  literal_compositions_.clear();
   if (api_) api_->finalize();
 }
 
@@ -614,6 +622,7 @@ void RimeEngine::DestroySession(uintptr_t session) {
     client_->DestroySession(static_cast<uint64_t>(session), &error);
     return;
   }
+  literal_compositions_.erase(session);
   if (api_ && session) api_->destroy_session(session);
 }
 
@@ -631,7 +640,123 @@ bool RimeEngine::ProcessKey(uintptr_t session, int keysym, int modifiers) {
     }
     return consumed;
   }
-  return api_ && session && api_->process_key(session, keysym, modifiers);
+  if (!api_ || !session) return false;
+  // Shift produces the printable keysym. Other modifiers belong to shortcuts.
+  if ((modifiers & ~1) == 0) {
+    auto literal = literal_compositions_.find(session);
+    if (literal != literal_compositions_.end() && !literal->second.committed)
+      return ProcessLiteralKey(session, literal->second, keysym);
+    if (IsTokenSeparator(keysym) && StartLiteralComposition(session, keysym))
+      return true;
+  }
+  return api_->process_key(session, keysym, modifiers);
+}
+
+bool RimeEngine::StartLiteralComposition(uintptr_t session, int keysym) {
+  if (schema_ != "autoime_pinyin" || !RIME_PROVIDED(api_, get_input) ||
+      !RIME_PROVIDED(api_, get_caret_pos) || !RIME_PROVIDED(api_, set_input) ||
+      !RIME_PROVIDED(api_, set_caret_pos) ||
+      !RIME_PROVIDED(api_, get_option) || api_->get_option(session, "ascii_mode"))
+    return false;
+  const char* input = api_->get_input(session);
+  if (!input) return false;
+  std::string raw(input);
+  if (raw.size() < 2 || api_->get_caret_pos(session) != raw.size() ||
+      !std::all_of(raw.begin(), raw.end(), IsAsciiLetter))
+    return false;
+
+  RIME_STRUCT(RimeContext, ctx);
+  if (!api_->get_context(session, &ctx)) return false;
+  // The visible preedit can add spaces between syllables. A candidate can
+  // cover a prefix only, e.g. "auto" -> "啊uto" with the selected span [0,1).
+  // Keep compositions with already converted text in Rime.
+  bool unconverted = false;
+  if (ctx.composition.preedit && ctx.composition.sel_start == 0 &&
+      ctx.commit_text_preview) {
+    std::string preedit(ctx.composition.preedit);
+    const int end = ctx.composition.sel_end;
+    size_t covered = 0;
+    if (end > 0 && static_cast<size_t>(end) <= preedit.size()) {
+      covered = end - std::count(preedit.begin(), preedit.begin() + end, ' ');
+    }
+    preedit.erase(std::remove(preedit.begin(), preedit.end(), ' '),
+                  preedit.end());
+    const std::string preview(ctx.commit_text_preview);
+    if (preedit == raw && ctx.menu.num_candidates == 0) {
+      unconverted = preview == raw;
+    } else if (preedit == raw && covered > 0 && covered < raw.size() &&
+               ctx.menu.candidates) {
+      const std::string tail = raw.substr(covered);
+      const size_t prefix_size =
+          preview.size() > tail.size() ? preview.size() - tail.size() : 0;
+      const bool raw_tail =
+          prefix_size && preview.compare(prefix_size, tail.size(), tail) == 0;
+      for (int i = 0; raw_tail && i < ctx.menu.num_candidates; ++i) {
+        const char* candidate = ctx.menu.candidates[i].text;
+        if (!candidate) continue;
+        if (preview == candidate) {
+          unconverted = false;
+          break;
+        }
+        if (std::strlen(candidate) == prefix_size &&
+            preview.compare(0, prefix_size, candidate) == 0) {
+          unconverted = true;
+        }
+      }
+    }
+  }
+  api_->free_context(&ctx);
+  if (!unconverted) return false;
+  api_->clear_composition(session);
+  raw.push_back(static_cast<char>(keysym));
+  const size_t caret = raw.size();
+  literal_compositions_[session] = {std::move(raw), caret, false};
+  return true;
+}
+
+bool RimeEngine::ProcessLiteralKey(uintptr_t session,
+                                  LiteralComposition& literal, int keysym) {
+  switch (keysym) {
+    case 0xff1b:  // Escape
+      literal_compositions_.erase(session);
+      return true;
+    case 0xff0d:  // Return
+    case ' ':     // Space confirms the raw token like a candidate.
+      literal.committed = true;
+      return true;
+    case 0xff50:  // Home
+      literal.caret = 0;
+      return true;
+    case 0xff57:  // End
+      literal.caret = literal.text.size();
+      return true;
+    case 0xff51:  // Left
+      if (literal.caret > 0) --literal.caret;
+      return true;
+    case 0xff53:  // Right
+      if (literal.caret < literal.text.size()) ++literal.caret;
+      return true;
+    case 0xff08:  // Backspace
+      if (literal.caret > 0) literal.text.erase(--literal.caret, 1);
+      break;
+    case 0xffff:  // Delete
+      if (literal.caret < literal.text.size())
+        literal.text.erase(literal.caret, 1);
+      break;
+    default:
+      if (keysym <= ' ' || keysym >= 0x7f) return false;
+      literal.text.insert(literal.caret++, 1, static_cast<char>(keysym));
+      return true;
+  }
+  if (literal.text.empty()) {
+    literal_compositions_.erase(session);
+  } else if (std::all_of(literal.text.begin(), literal.text.end(),
+                         IsAsciiLetter) &&
+             api_->set_input(session, literal.text.c_str())) {
+    api_->set_caret_pos(session, literal.caret);
+    literal_compositions_.erase(session);
+  }
+  return true;
 }
 
 bool RimeEngine::GetStatus(uintptr_t session, bool* ascii_mode, bool* disabled) {
@@ -705,6 +830,18 @@ bool RimeEngine::GetContext(uintptr_t session, Snapshot* out) {
     return true;
   }
   if (!api_ || !session) return false;
+  const auto literal = literal_compositions_.find(session);
+  if (literal != literal_compositions_.end() && !literal->second.committed) {
+    const LiteralComposition& state = literal->second;
+    *out = Snapshot{};
+    out->preedit_utf8 = out->commit_preview_utf8 = state.text;
+    out->preedit_utf16.assign(state.text.begin(), state.text.end());
+    out->preedit_cursor = static_cast<int>(state.caret);
+    out->preedit_sel_start = out->preedit_sel_end = out->preedit_cursor;
+    out->version = NextSnapshotVersion();
+    out->is_composing = true;
+    return true;
+  }
   RIME_STRUCT(RimeContext, ctx);
   if (!api_->get_context(session, &ctx)) return false;
   *out = Snapshot{};
@@ -784,8 +921,10 @@ bool RimeEngine::GetContext(uintptr_t session, Snapshot* out) {
   return true;
 }
 
-std::string RimeEngine::TakeCommit(uintptr_t session, bool* has_commit) {
+std::string RimeEngine::TakeCommit(uintptr_t session, bool* has_commit,
+                                  bool* is_literal) {
   *has_commit = false;
+  if (is_literal) *is_literal = false;
   if (remote_) {
     if (!session) return "";
     std::lock_guard<std::mutex> guard(client_mutex_);
@@ -804,6 +943,14 @@ std::string RimeEngine::TakeCommit(uintptr_t session, bool* has_commit) {
     return has ? text : std::string();
   }
   if (!api_ || !session) return "";
+  const auto literal = literal_compositions_.find(session);
+  if (literal != literal_compositions_.end() && literal->second.committed) {
+    std::string text = std::move(literal->second.text);
+    literal_compositions_.erase(literal);
+    *has_commit = true;
+    if (is_literal) *is_literal = true;
+    return text;
+  }
   RIME_STRUCT(RimeCommit, commit);
   std::string text;
   if (api_->get_commit(session, &commit)) {
@@ -823,6 +970,7 @@ void RimeEngine::ClearComposition(uintptr_t session) {
     client_->Clear(static_cast<uint64_t>(session), &error);
     return;
   }
+  literal_compositions_.erase(session);
   if (api_ && session) api_->clear_composition(session);
 }
 

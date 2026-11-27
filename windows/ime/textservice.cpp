@@ -403,6 +403,36 @@ bool CTextService::AsciiMode() { return ascii_mode_; }
 bool CTextService::EngineReady() { return EnsureEngine(); }
 bool CTextService::Sensitive() { return IsSensitiveContext(current_ctx_); }
 
+bool CTextService::CaretFollowsDigit() {
+  ITfContext* ctx = current_ctx_;
+  if (!ctx || composition_) return false;
+  bool follows_digit = false;
+  const HRESULT hr = RunSyncEdit(ctx, client_id_, TF_ES_READ,
+                                 [&](TfEditCookie ec) -> HRESULT {
+    TF_SELECTION selection{};
+    ULONG fetched = 0;
+    const HRESULT selected =
+        ctx->GetSelection(ec, TF_DEFAULT_SELECTION, 1, &selection, &fetched);
+    if (FAILED(selected) || fetched != 1 || !selection.range) return S_FALSE;
+    ITfRange* range = nullptr;
+    const HRESULT cloned = selection.range->Clone(&range);
+    selection.range->Release();
+    if (FAILED(cloned) || !range) return S_FALSE;
+    BOOL empty = FALSE;
+    LONG moved = 0;
+    ULONG length = 0;
+    wchar_t before = 0;
+    if (SUCCEEDED(range->IsEmpty(ec, &empty)) && empty &&
+        SUCCEEDED(range->ShiftStart(ec, -1, &moved, nullptr)) && moved == -1 &&
+        SUCCEEDED(range->GetText(ec, 0, &before, 1, &length)) && length == 1) {
+      follows_digit = before >= L'0' && before <= L'9';
+    }
+    range->Release();
+    return S_OK;
+  });
+  return hr == S_OK && follows_digit;
+}
+
 bool CTextService::ProcessKey(int keysym, int rime_modifiers) {
   if (!EnsureEngine()) return false;
   // PLAN-078 follow-up: a digit over a visible page always selects the

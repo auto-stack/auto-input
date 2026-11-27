@@ -221,6 +221,7 @@ function Run-SelfHostedChecks {
   $formHwnd = $form.Handle
   # Every typing batch runs only while this form is the VERIFIED foreground
   # window; otherwise keys could reach an unrelated application.
+  $punctuationVk = @{ '-' = 0xBD; '.' = 0xBE; '/' = 0xBF }
   function Type-IntoForm([string]$code, [byte]$label, [bool]$casePreserving = $false) {
     if (-not (Assert-Foreground $formHwnd 'self-host form')) { return $null }
     # Foreground is not enough: the window may not own the keyboard focus, in
@@ -246,13 +247,17 @@ function Run-SelfHostedChecks {
       if ($up -ge 'A' -and $up -le 'Z') {
         if ($casePreserving) { Tap ([byte][char]$up) -Shift:([char]::IsUpper($ch)) }
         else { Tap ([byte][char]$up) }
+      } elseif ($ch -ge '0' -and $ch -le '9') {
+        Tap ([byte]$ch)
+      } elseif ($punctuationVk.ContainsKey([string]$ch)) {
+        Tap ([byte]$punctuationVk[[string]$ch])
       } else { return $null }
     }
     Start-Sleep -Milliseconds 420
     if (-not (Force-Foreground $formHwnd)) { return $null }
-    Tap $label
+    if ($label -ne 0) { Tap $label }
     for ($k = 0; $k -lt 14; $k++) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 50 }
-    return [string]$box.Text.Trim()
+    return [string]$box.Text
   }
 
   # Readiness + identity probe: only AutoIME commits "ros" as "ROS 2".
@@ -282,6 +287,14 @@ function Run-SelfHostedChecks {
     if ($null -eq $got) { $safe = $false; break }
     Write-Host "[host] $($c.code) -> [$got] expected [$($c.expect)]"
     Check ($got -eq $c.expect) $c.name
+  }
+
+  foreach ($code in @('auto-shell', 'auto/shell', 'auto.at', '5.', '5.4', '12.34')) {
+    if (-not $safe) { break }
+    $label = if ($code[0] -ge '0' -and $code[0] -le '9') { 0 } else { 0x0D }
+    $got = Type-IntoForm $code $label
+    if ($null -eq $got) { $safe = $false; break }
+    Check ($got -ceq $code) "self-host Chinese mode preserves $code"
   }
 
   # PLAN-078 T-01/T-05 through the real TSF path: single-letter `s` stays

@@ -65,6 +65,7 @@ struct FakeTarget final : IKeyTarget {
   bool ascii = false;
   bool sensitive = false;
   bool ready = true;
+  bool after_digit = false;
   bool accept = true;
   int ops = 0;
   int toggles = 0;
@@ -76,6 +77,7 @@ struct FakeTarget final : IKeyTarget {
   bool AsciiMode() override { return ascii; }
   bool EngineReady() override { return ready; }
   bool Sensitive() override { return sensitive; }
+  bool CaretFollowsDigit() override { return after_digit; }
   bool ProcessKey(int keysym, int mask) override {
     ++ops;
     last_keysym = keysym;
@@ -117,6 +119,30 @@ void CaseRepeatedTestProcessesOnce() {
   CHECK(down.eat);
   CHECK(t.ops == 1);
   CHECK(t.last_keysym == 'n');
+}
+
+void CaseContextualDecimalPoint() {
+  FakeTarget target;
+  KeyRouter router;
+  router.SetTarget(&target);
+  CHECK(!router.OnKeyDown(Make('5'), 1).eat);
+  const KeyEvent period = Make(VK_OEM_PERIOD);
+  CHECK(router.OnTestKeyDown(period, 1).eat);
+  target.after_digit = true;  // caret moved without a key callback
+  CHECK(router.OnTestKeyDown(period, 1).reason ==
+        RouteReason::kPassDecimalPoint);
+  CHECK(!router.OnKeyDown(period, 1).eat);
+  CHECK(target.ops == 0);
+  CHECK(!router.OnKeyDown(Make('4'), 1).eat);
+  target.composing = true;
+  CHECK(router.OnKeyDown(period, 1).reason == RouteReason::kEatComposingKey);
+  target.composing = false;
+  CHECK(router.OnKeyDown(Make(VK_OEM_PERIOD, true), 1).eat);
+  CHECK(target.last_keysym == '>');
+  target.after_digit = false;
+  router.OnFocus(2, true);
+  CHECK(router.OnKeyDown(period, 1).reason == RouteReason::kPassStaleContext);
+  CHECK(router.OnKeyDown(period, 2).reason == RouteReason::kEatPunctuation);
 }
 
 void CaseDownOnlyProcessesOnce() {
@@ -944,6 +970,60 @@ void CaseRemoteEngineSession() {
       CHECK(candidate != L"SQLite");
     }
   }
+  const struct {
+    const char* prefix;
+    int punctuation;
+    const char* tail;
+    const char* expected;
+  } kLiteralCases[] = {
+      {"auto", '-', "shell", "auto-shell"},
+      {"auto", '/', "shell", "auto/shell"},
+      {"auto", '.', "at", "auto.at"},
+  };
+  for (const auto& test : kLiteralCases) {
+    engine.ClearComposition(session);
+    type(test.prefix);
+    CHECK(first_candidate(&snapshot));  // prefix-only Han candidates exist
+    CHECK(engine.ProcessKey(session, test.punctuation, 0));
+    CHECK(engine.GetContext(session, &snapshot));
+    CHECK(snapshot.preedit_utf8 ==
+          std::string(test.prefix) + static_cast<char>(test.punctuation));
+    CHECK(snapshot.is_composing && snapshot.candidates.empty());
+    CHECK(!engine.SelectCandidateOnPage(session, 0));
+    type(test.tail);
+    CHECK(engine.GetContext(session, &snapshot));
+    CHECK(snapshot.preedit_utf8 == test.expected);
+    CHECK(engine.ProcessKey(session, 0xff0d, 0));
+    bool has_commit = false;
+    CHECK(engine.TakeCommit(session, &has_commit) == test.expected);
+    CHECK(has_commit);
+    engine.TakeCommit(session, &has_commit);
+    CHECK(!has_commit);
+    bool ascii = true;
+    CHECK(engine.GetStatus(session, &ascii, nullptr) && !ascii);
+  }
+  type("auto-");
+  CHECK(engine.ProcessKey(session, 0xff08, 0));
+  CHECK(first_candidate(&snapshot) && snapshot.commit_preview_utf8 == "啊uto");
+  type("-shell");
+  CHECK(engine.ProcessKey(session, 0xff1b, 0));
+  CHECK(engine.GetContext(session, &snapshot) && !snapshot.is_composing);
+  bool has_cancel_commit = true;
+  engine.TakeCommit(session, &has_cancel_commit);
+  CHECK(!has_cancel_commit);
+  type("auto-");
+  engine.ClearComposition(session);
+  type("an");
+  CHECK(first_candidate(&snapshot));
+  CHECK(engine.ProcessKey(session, '-', 0));
+  CHECK(first_candidate(&snapshot) && snapshot.preedit_utf8 != "an-");
+  engine.ClearComposition(session);
+  type("nihao");
+  CHECK(first_candidate(&snapshot) && snapshot.candidates[0] == L"你好");
+  CHECK(engine.ProcessKey(session, '1', 0));
+  bool has_chinese_commit = false;
+  CHECK(engine.TakeCommit(session, &has_chinese_commit) == "你好");
+  CHECK(has_chinese_commit);
   engine.DestroySession(session);
   std::printf("REMOTE ready_ms=%.1f first=\"%s\"\n", ready_us / 1000.0,
               single_page ? "是" : "?");
@@ -1138,6 +1218,7 @@ int main() {
       {"idle_keys", CaseIdleKeysStayWithHost},
       {"composing_keys", CaseComposingKeysAreConsumed},
       {"punctuation", CasePunctuationFollowsMode},
+      {"contextual_decimal_point", CaseContextualDecimalPoint},
       {"keysym_mapping", CaseGeneratedKeysymMapping},
       {"shift_symbol_mapping", CaseShiftSymbolMapping},
       {"shift_symbol_routing", CaseShiftSymbolRouting},

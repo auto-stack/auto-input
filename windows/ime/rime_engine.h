@@ -15,6 +15,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <unordered_map>
 #include <vector>
 
 #include <windows.h>
@@ -115,7 +116,8 @@ class RimeEngine {
   // Runtime option switch (e.g. "ascii_mode"); no-op when the API is old.
   void SetOption(uintptr_t session, const char* option, bool value);
   // Returns the pending commit text ("" when none) and consumes it.
-  std::string TakeCommit(uintptr_t session, bool* has_commit);
+  std::string TakeCommit(uintptr_t session, bool* has_commit,
+                         bool* is_literal = nullptr);
   void ClearComposition(uintptr_t session);
   // Selects by PAGE-LOCAL index (candidate window click).
   bool SelectCandidateOnPage(uintptr_t session, size_t page_index);
@@ -126,6 +128,15 @@ class RimeEngine {
   bool DeleteCandidateOnPage(uintptr_t session, size_t page_index);
 
  private:
+  struct LiteralComposition {
+    std::string text;
+    size_t caret = 0;
+    bool committed = false;
+  };
+  bool StartLiteralComposition(uintptr_t session, int keysym);
+  bool ProcessLiteralKey(uintptr_t session, LiteralComposition& literal,
+                         int keysym);
+
   bool LoadDll(std::string* error);
   void WriteDefaultCustomYaml() const;
   bool InitializeAndMaintain(bool full_check);
@@ -151,6 +162,7 @@ class RimeEngine {
   std::thread worker_;
 
   RimeApi* api_ = nullptr;
+  std::unordered_map<uintptr_t, LiteralComposition> literal_compositions_;
   HMODULE module_ = nullptr;
   std::string dll_path_;
   std::string shared_data_dir_;

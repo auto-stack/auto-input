@@ -169,6 +169,10 @@ RouteDecision KeyRouter::Decide(const KeyEvent& key,
     d.reason = RouteReason::kPassIdle;
     return d;
   }
+  if (!ascii && keysym == '.' && target_->CaretFollowsDigit()) {
+    d.reason = RouteReason::kPassDecimalPoint;
+    return d;
+  }
   // Idle Chinese mode: punctuation goes through the schema's punctuator so
   // "," becomes "，". Shift+digit is a number-row symbol (PLAN-073 T-07) and
   // must take the same path; the unshifted digit still belongs to the host.
@@ -207,7 +211,9 @@ RouteDecision KeyRouter::OnTestKeyDown(const KeyEvent& key,
   // matching KeyDown. Mark Shift as used here so its release is not misread as
   // a bare Shift click that toggles the input mode.
   if (shift_down_) shift_used_ = true;
-  if (MatchesPending(key, generation)) return pending_.decision;
+  // A host can move the caret between two tests in the same context.
+  if (key.vk != VK_OEM_PERIOD && MatchesPending(key, generation))
+    return pending_.decision;
   const RouteDecision d = Decide(key, generation);
   pending_.valid = true;
   pending_.key = key;

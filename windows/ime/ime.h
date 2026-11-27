@@ -107,6 +107,7 @@ class CTextService final : public ITfTextInputProcessor,
   bool Composing() override;
   bool AsciiMode() override;
   bool Sensitive() override;
+  bool CaretFollowsDigit() override;
   bool EngineReady() override;
   bool ProcessKey(int keysym, int rime_modifiers) override;
   void ToggleMode() override;

@@ -41,6 +41,7 @@ enum class RouteReason {
   kPassShortcut,
   kPassSensitive,
   kPassAsciiMode,
+  kPassDecimalPoint,
   kPassShift,
   kPassStaleContext,
   kEatLetter,
@@ -66,6 +67,7 @@ class IKeyTarget {
   virtual bool EngineReady() = 0;
   // Password fields / host-disabled contexts hand every key back to the host.
   virtual bool Sensitive() = 0;
+  virtual bool CaretFollowsDigit() = 0;
   // Advances the engine by exactly one operation. Returns whether the engine
   // consumed the key.
   virtual bool ProcessKey(int keysym, int rime_modifiers) = 0;

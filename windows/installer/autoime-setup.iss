@@ -13,7 +13,7 @@
 ; No network access at build or install time.
 
 #define AutoIMEName "AutoInput"
-#define AutoIMEVersion "0.3.3"
+#define AutoIMEVersion "0.3.4"
 
 [Setup]
 AppId={{7A1C0E52-91F4-4BD8-9F3A-2C6B4D5E8F70}

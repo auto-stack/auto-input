@@ -164,6 +164,15 @@ stage: work | repository: auto-input | plan_id: PLAN-002 | plan_revision: 2 | ou
 | `rime_shared_probe.exe` 和 `rime_probe.exe --cases shared/tests/pinyin-quality.json` | 共享引擎 689 个检查通过，拼音语料 61/61 通过。证据 `shared.log`（`580CF7837560A470468955314AE0F83A0EB860F4F94AB62B067CB03D4E2D0D52`）和 `pinyin.log`（`C348C051B4A3DE67120CCA3C2D6346DDBCA94EA6D8FFCDD132961396512BC5DA`）。 |
 | `host-acceptance.ps1 -SkipNotepad` | 退出 2，已安装 DLL 与本次构建哈希不同。WinForms 用例已编写，真实宿主的光标读取、即时小数点及正文提交留在 T-05。证据 `host.log`，SHA-256 `F8B1BD99A07E22E63003E9F2235784687CA438C887E8566387986F514EEAC62C`。 |
 
+### 0.3.4 本机交付记录
+
+2026-11-27 构建 Windows x64 Release（静态 CRT）离线包。包为 `D:/autostack/plan-artifacts/plan-002-auto-input/v0.3.4/AutoInput-0.3.4-Setup-x64.exe`，9,458,711 字节，SHA-256 `6ED550D68EE9176D1782AE761FA737AE7D4BD1BAD4CA3F2BCE622458367F039F`。随包 DLL 版本 `0.3.4.0`，SHA-256 `5BD46B7CE9C95DD7710433AEE0457FA0497E98B633246FA2D278A28109E15259`，共享引擎 SHA-256 `478DD05526E7015A3224F6FD00C979E1D45F7B770A6796F5A107649ED670A232`。
+
+- `run-t07.ps1` 中 24 项通过。三处安装后文件比对因本机仍安装 v0.3.2 而失败。已通过包哈希、随包材料、模拟安装目录部署和升级保留词条。证据 `package-acceptance.log`。
+- v0.3.2 WinForms 旧版对照。中文模式能选「你好」并按分号键得到「；」。`auto-shell`、`5.`、`5.4`、`12.34` 未得到期望文本。证据 `baseline-winforms.log`。记事本空白测试文档已验证可通过 UI Automation 读取正文。打开文件会复用用户已打开的记事本进程，故安装版测试需从全新的记事本进程启动，使其继承隔离词库目录。
+- 管理员安装请求返回 Windows「操作已被用户取消」。待完成 UAC 授权后，比对实际安装 DLL 与共享引擎，再跑记事本和 WinForms 的 AC-07。
+- 托盘反馈归 T-01。本机日志记录 `ITfLangBarItemMgr::AddItem` 返回 `0x80004005`，当前实现没有独立通知区域图标。验证时区分独立图标与系统输入指示器。
+
 ## 10. 待澄清事项
 
 T-01 记录目标 Windows 11 版本实际呈现的菜单形态、通知区入口及组合编辑能提供的上下文。先完成既有能力试验，再固定 `/` 符号入口与 `--` 的具体选词操作。

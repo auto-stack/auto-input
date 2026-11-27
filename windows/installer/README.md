@@ -23,7 +23,7 @@ windows\installer\build.cmd
 
 | 部分 | 内容 | 来源 |
 |---|---|---|
-| `autoime_ime.dll` | TSF 文本服务（070 构建，版本资源 0.1.0.0） | `windows/ime/build` |
+| `autoime_ime.dll` | TSF 文本服务，版本资源与安装包对齐 | `windows/ime/build` |
 | `autoime-config.exe` | AV 短语管理器启动器（静态 CRT，无需 VC++ 运行库） | `manager/bin`（`prepare.ps1` 生成） |
 | `manager\src\*.at` | 管理器 Auto 业务源（运行期从安装目录加载） | `manager/src` |
 | `manager\identity.txt` | 启动器/ACE/源码哈希身份（交付记录引用） | `manager/bin/identity.txt` |
@@ -55,6 +55,10 @@ BSD-3-Clause；随包共享数据取自小狼毫（GPL-3.0）发行包原样再�
 发布模式的引擎解析顺序（`rime_engine.cpp`）：`AUTOIME_RIME_DLL`/
 `AUTOIME_RIME_SHARED_DATA_DIR` 环境覆盖 → 安装目录（`rime.dll` 与 `data\`
 与 DLL 同目录）→ 注册表 `WeaselRoot`（开发机兼容）→ 缺失时按键直通。
+
+## 0.3.4 中文模式上下文标点
+
+识别英文原样组合时保留 `-`、`/`、`.`。中文空闲时，光标前紧邻数字则放行英文小数点。记事本和 WinForms 文本框的验收记录见 [PLAN-002](../../docs/plans/002-windows-programmer-mode-and-shift-feedback.md#9-复审记录)。
 
 ## 0.3.3 引擎定位修复
 

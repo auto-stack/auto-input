@@ -13,6 +13,7 @@
 Windows 单击 Shift 切换中英文的反馈。2026-11-27 用户反馈，状态 open。由 [PLAN-002](002-windows-programmer-mode-and-shift-feedback.md) 承接。
 
 - **当前表现**　模式已切换，任务栏通知区域只看到 AutoInput 标识，缺少独立的「中 / 英」状态图标。切换时也没有类似 Caps Lock 的短时提示。源码中的语言栏按钮会按模式返回不同提示文字，`GetIcon` 始终复制同一个图标。 [语言栏实现](../../windows/ime/lang_bar_item.cpp)
+- **补充实测**　2026-11-27 用户反馈右下角仍无 AutoInput 图标。本机 TSF 主机日志反复记录 `ITfLangBarItemMgr::AddItem` 返回 `0x80004005`。当前实现依赖 Windows 语言栏，尚无独立通知区域图标。T-01 的验收须明确区分任务栏输入指示器、Win+Space 中的 AutoInput 项和通知区域独立图标。
 - **期望行为**　保留 AutoInput 品牌图标，在 Windows 通知区域单独显示当前「中 / 英」状态。单击 Shift 成功切换后短时显示新模式，提示不抢编辑焦点。
 - **验收**　用实际安装版在两个 Windows 文本窗口分别验证「中 → 英」和「英 → 中」。状态图标及短提示与目标窗口的实际输入行为一致，切换焦点后显示当前目标的模式。`Shift` 与其他键组成快捷键或输入符号时不误切，也不弹提示。 [现有 Shift 切换与按键约定](../design/05-auto-input-windows.md)
 

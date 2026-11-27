@@ -15,6 +15,8 @@
 #     match -BuildDll (default: the repo's ime\build\autoime_ime.dll);
 #   - %ProgramFiles%\AutoIME\resources contains autoime_words.dict.yaml (0.2.0);
 #   - run from an interactive desktop session (windows must be foregroundable).
+#   - close existing Notepad windows so the test's new process inherits the
+#     isolated profile. Use -SkipNotepad to run only WinForms independently.
 #
 # Usage:
 #   pwsh -NoProfile -File ime\tests\host-acceptance.ps1 [-BuildDll PATH]
@@ -28,6 +30,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName UIAutomationClient
+Add-Type -AssemblyName UIAutomationTypes
 Add-Type @"
 using System;
 using System.Text;
@@ -37,6 +41,7 @@ public static class HostAccept {
   [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int max);
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
   [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool attach);
   [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
@@ -47,7 +52,6 @@ public static class HostAccept {
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
   public delegate bool EnumProc(IntPtr h, IntPtr l);
   [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr l);
-  [DllImport("user32.dll")] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
   public static List<string> VisibleWindows() {
     var r = new List<string>();
@@ -86,6 +90,18 @@ function Type-Letters([string]$text) {
     if ($up -ge 'A' -and $up -le 'Z') { Tap ([byte][char]$up) }
     else { throw "unmapped char: $ch" }
   }
+}
+function Get-TestVk([char]$ch) {
+  switch ([string]$ch) {
+    '-' { return [byte]0xBD }
+    '.' { return [byte]0xBE }
+    '/' { return [byte]0xBF }
+  }
+  $up = [char]::ToUpperInvariant($ch)
+  if (($up -ge 'A' -and $up -le 'Z') -or ($up -ge '0' -and $up -le '9')) {
+    return [byte]$up
+  }
+  throw "unmapped char: $ch"
 }
 # Case-preserving variant: uppercase characters are sent with Shift, exactly
 # like a user typing an explicit English trigger code (PLAN-078 T-05).
@@ -136,11 +152,6 @@ function Assert-Foreground([IntPtr]$h, [string]$what) {
   Write-Host "[host] SAFETY: $what is not the foreground window; refusing to type"
   Check $false "$what holds the foreground before typing"
   return $false
-}
-function Get-ForegroundPid {
-  $h = [HostAccept]::GetForegroundWindow(); $fg = 0
-  [void][HostAccept]::GetWindowThreadProcessId($h, [ref]$fg)
-  return $fg
 }
 function LogCount([string]$token) {
   $path = Join-Path $env:TEMP 'autoime.log'
@@ -221,7 +232,6 @@ function Run-SelfHostedChecks {
   $formHwnd = $form.Handle
   # Every typing batch runs only while this form is the VERIFIED foreground
   # window; otherwise keys could reach an unrelated application.
-  $punctuationVk = @{ '-' = 0xBD; '.' = 0xBE; '/' = 0xBF }
   function Type-IntoForm([string]$code, [byte]$label, [bool]$casePreserving = $false) {
     if (-not (Assert-Foreground $formHwnd 'self-host form')) { return $null }
     # Foreground is not enough: the window may not own the keyboard focus, in
@@ -243,15 +253,8 @@ function Run-SelfHostedChecks {
     foreach ($ch in $code.ToCharArray()) {
       if (-not (Force-Foreground $formHwnd)) { return $null }
       if ([HostAccept]::GetFocus() -ne $boxHwnd) { [void][HostAccept]::SetFocus($boxHwnd) }
-      $up = [char]::ToUpperInvariant($ch)
-      if ($up -ge 'A' -and $up -le 'Z') {
-        if ($casePreserving) { Tap ([byte][char]$up) -Shift:([char]::IsUpper($ch)) }
-        else { Tap ([byte][char]$up) }
-      } elseif ($ch -ge '0' -and $ch -le '9') {
-        Tap ([byte]$ch)
-      } elseif ($punctuationVk.ContainsKey([string]$ch)) {
-        Tap ([byte]$punctuationVk[[string]$ch])
-      } else { return $null }
+      Tap (Get-TestVk $ch) -Shift:($casePreserving -and [char]::IsUpper($ch))
+      [System.Windows.Forms.Application]::DoEvents()
     }
     Start-Sleep -Milliseconds 420
     if (-not (Force-Foreground $formHwnd)) { return $null }
@@ -276,6 +279,7 @@ function Run-SelfHostedChecks {
   if (-not $active -or -not $safe) { $form.Close(); $form.Dispose(); return }
 
   $cases = @(
+    @{ code = 'nihao'; label = 0x31; expect = '你好'; name = 'self-host nihao -> 你好' },
     @{ code = 'zlby'; label = 0x31; expect = '增量编译'; name = 'self-host zlby -> 增量编译' },
     @{ code = 'lxpy'; label = 0x31; expect = '离线拼音'; name = 'self-host lxpy -> 离线拼音' },
     @{ code = 'hxck'; label = 0x31; expect = '候选窗口'; name = 'self-host hxck -> 候选窗口' },
@@ -294,7 +298,7 @@ function Run-SelfHostedChecks {
     $label = if ($code[0] -ge '0' -and $code[0] -le '9') { 0 } else { 0x0D }
     $got = Type-IntoForm $code $label
     if ($null -eq $got) { $safe = $false; break }
-    Check ($got -ceq $code) "self-host Chinese mode preserves $code"
+    Check ($got -ceq $code) "self-host Chinese mode preserves $code (actual [$got])"
   }
 
   # PLAN-078 T-01/T-05 through the real TSF path: single-letter `s` stays
@@ -323,14 +327,16 @@ function Run-SelfHostedChecks {
 
   $before = LogCount 'shift_click_toggle'
   $symbols = @(
+    @{ vk = 0xBA; shift = $false; expect = '；'; name = 'self-host ; -> ；' },
     @{ vk = 0xBA; expect = '：'; name = 'self-host Shift+; -> ：' },
     @{ vk = 0xBB; expect = '+'; name = 'self-host Shift+= -> +' },
     @{ vk = 0xBF; expect = '？'; name = 'self-host Shift+/ -> ？' },
     @{ vk = 0x31; expect = '！'; name = 'self-host Shift+1 -> ！' }
   )
   foreach ($s in $symbols) {
+    if (-not $safe -or -not (Assert-Foreground $formHwnd 'self-host symbols')) { break }
     $box.Clear(); $box.Focus(); [System.Windows.Forms.Application]::DoEvents()
-    Tap ([byte]$s.vk) -Shift:$true
+    Tap ([byte]$s.vk) -Shift:($s.shift -ne $false)
     for ($k = 0; $k -lt 14; $k++) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 50 }
     Write-Host "[host] symbol got [$($box.Text)] expected [$($s.expect)]"
     Check ($box.Text -eq $s.expect) $s.name
@@ -341,13 +347,32 @@ function Run-SelfHostedChecks {
 }
 
 # ------------------------------------------------------ 2. Notepad (real host)
+function Test-NotepadTarget([IntPtr]$hwnd, [string]$leaf) {
+  if (-not (Force-Foreground $hwnd)) { return $false }
+  $title = [System.Text.StringBuilder]::new(512)
+  [void][HostAccept]::GetWindowText($hwnd, $title, $title.Capacity)
+  return $title.ToString().Contains($leaf, [StringComparison]::OrdinalIgnoreCase)
+}
+function Get-NotepadTextPattern([IntPtr]$hwnd) {
+  $window = [System.Windows.Automation.AutomationElement]::FromHandle($hwnd)
+  foreach ($kind in @([System.Windows.Automation.ControlType]::Document, [System.Windows.Automation.ControlType]::Edit)) {
+    $condition = [System.Windows.Automation.PropertyCondition]::new(
+        [System.Windows.Automation.AutomationElement]::ControlTypeProperty, $kind)
+    foreach ($element in $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, $condition)) {
+      $pattern = $null
+      if ($element.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern, [ref]$pattern)) {
+        return $pattern
+      }
+    }
+  }
+  return $null
+}
 function Read-NotepadText {
-  Set-Clipboard -Value ''
-  [System.Windows.Forms.SendKeys]::SendWait('^a')
-  Start-Sleep -Milliseconds 120
-  [System.Windows.Forms.SendKeys]::SendWait('^c')
-  Start-Sleep -Milliseconds 220
-  return ((Get-Clipboard -Raw) -replace "`r`n", "`n").TrimEnd("`n")
+  $raw = $textPattern.DocumentRange.GetText(-1)
+  if ($terminator -and $raw.EndsWith($terminator, [StringComparison]::Ordinal)) {
+    return $raw.Substring(0, $raw.Length - $terminator.Length)
+  }
+  return $raw
 }
 function Clear-Notepad {
   [System.Windows.Forms.SendKeys]::SendWait('^a')
@@ -358,8 +383,14 @@ function Clear-Notepad {
 
 function Run-NotepadChecks {
   $file = Join-Path $env:TEMP ('autoime-host-' + [guid]::NewGuid().ToString('N') + '.txt')
+  $existingNotepad = @(Get-Process -Name Notepad -ErrorAction SilentlyContinue |
+                       Select-Object -ExpandProperty Id)
+  if ($existingNotepad.Count -gt 0) {
+    Check $false 'notepad preparation: save and close existing Notepad windows for isolated input'
+    return
+  }
   Set-Content -Path $file -Value '' -Encoding UTF8 -NoNewline
-  $p = Start-Process notepad.exe -ArgumentList ('"' + $file + '"') -PassThru
+  Start-Process notepad.exe -ArgumentList ('"' + $file + '"')
   $win = $null
   $leaf = Split-Path $file -Leaf
   for ($i = 0; $i -lt 60; $i++) {
@@ -369,7 +400,6 @@ function Run-NotepadChecks {
   }
   if (-not $win) {
     Check $false 'notepad window found'
-    try { Stop-Process -Id $p.Id -Force -ErrorAction Stop } catch {}
     Remove-Item $file -ErrorAction SilentlyContinue
     return
   }
@@ -377,21 +407,26 @@ function Run-NotepadChecks {
   $winPid = [int]$parts[0]
   $hwnd = [IntPtr][long]$parts[1]
   Write-Host "[host] notepad window pid=$winPid title=$($parts[2])"
-  [void][HostAccept]::SetForegroundWindow($hwnd)
-  Start-Sleep -Milliseconds 500
-  $okFocus = ((Get-ForegroundPid) -eq $winPid)
+  $okFocus = Test-NotepadTarget $hwnd $leaf
   Check $okFocus 'notepad is the foreground window'
   if (-not $okFocus) {
-    foreach ($procId in @($p.Id, $winPid)) { try { Stop-Process -Id $procId -Force -ErrorAction Stop } catch {} }
-    Remove-Item $file -ErrorAction SilentlyContinue
     return
   }
+  try {
+    $textPattern = Get-NotepadTextPattern $hwnd
+    Check ($null -ne $textPattern) 'notepad editing surface exposes UI Automation text'
+    if ($null -eq $textPattern) { return }
+    $terminator = $textPattern.DocumentRange.GetText(-1)
+    if ($terminator -match '[^\r\n]') {
+      Check $false 'notepad scratch document starts empty'
+      return
+    }
 
   # Readiness + identity probe (fresh user dir: first activation deploys).
   $active = $false
   $safe = $true
   for ($t = 0; $t -lt 40 -and -not $active -and $safe; $t++) {
-    if (-not (Assert-Foreground $hwnd 'notepad')) { $safe = $false; break }
+    if (-not (Test-NotepadTarget $hwnd $leaf)) { $safe = $false; break }
     Clear-Notepad
     Type-Letters 'ros'
     Start-Sleep -Milliseconds 350
@@ -401,24 +436,47 @@ function Run-NotepadChecks {
     if (($t % 8) -eq 7 -and -not $active) {
       ToggleIme
       Start-Sleep -Milliseconds 300
-      if (-not (Assert-Foreground $hwnd 'notepad after toggle')) { $safe = $false }
+      if (-not (Test-NotepadTarget $hwnd $leaf)) { $safe = $false }
     }
   }
   Check $active 'notepad AutoIME active (probe ros -> ROS 2)'
-  if (-not $active) {
-    foreach ($procId in @($p.Id, $winPid)) { try { Stop-Process -Id $procId -Force -ErrorAction Stop } catch {} }
-    Remove-Item $file -ErrorAction SilentlyContinue
-    return
+  if (-not $active) { return }
+
+  foreach ($code in @('auto-shell', 'auto/shell', 'auto.at', '5.4', '12.34')) {
+    if (-not (Test-NotepadTarget $hwnd $leaf)) {
+      Check $false 'notepad scratch tab retains focus'
+      return
+    }
+    Clear-Notepad
+    foreach ($ch in $code.ToCharArray()) {
+      if (-not (Test-NotepadTarget $hwnd $leaf)) {
+        Check $false 'notepad scratch tab retains focus during input'
+        return
+      }
+      Tap (Get-TestVk $ch)
+      if ($code -eq '5.4' -and $ch -eq '.') {
+        Check ((Read-NotepadText) -ceq '5.') 'notepad shows ASCII decimal immediately at 5.'
+      }
+    }
+    if ($code[0] -eq 'a') {
+      if (-not (Test-NotepadTarget $hwnd $leaf)) {
+        Check $false 'notepad scratch tab retains focus before Enter'
+        return
+      }
+      Tap 0x0D
+    }
+    $got = Read-NotepadText
+    Check ($got -ceq $code) "notepad Chinese mode preserves $code (actual [$got])"
   }
 
   $before = LogCount 'shift_click_toggle'
-  if (-not (Assert-Foreground $hwnd 'notepad sequence start')) {
-    foreach ($procId in @($p.Id, $winPid)) { try { Stop-Process -Id $procId -Force -ErrorAction Stop } catch {} }
-    Remove-Item $file -ErrorAction SilentlyContinue
+  if (-not (Test-NotepadTarget $hwnd $leaf)) {
+    Check $false 'notepad scratch tab retains focus for Chinese regressions'
     return
   }
   Clear-Notepad
   $seq = @(
+    @{ code = 'nihao'; label = 0x31; expect = '你好' },
     @{ code = 'zlby'; label = 0x31; expect = '增量编译' },
     @{ code = 'lxpy'; label = 0x31; expect = '离线拼音' },
     @{ code = 'hxck'; label = 0x31; expect = '候选窗口' },
@@ -427,25 +485,24 @@ function Run-NotepadChecks {
   )
   $expected = ''
   foreach ($c in $seq) {
-    if (-not (Assert-Foreground $hwnd "notepad $($c.code)")) { $safe = $false; break }
+    if (-not (Test-NotepadTarget $hwnd $leaf)) { $safe = $false; break }
     Type-Letters $c.code
     Start-Sleep -Milliseconds 450
     Tap ([byte]$c.label)
     Start-Sleep -Milliseconds 700
     $expected += $c.expect
   }
-  if ($safe -and (Assert-Foreground $hwnd 'notepad shift+semicolon')) {
+  if ($safe -and (Test-NotepadTarget $hwnd $leaf)) {
+    Tap 0xBA                # ; -> ；
     Tap 0xBA -Shift:$true   # Shift+; -> ：
     Start-Sleep -Milliseconds 800
-    $expected += '：'
+    $expected += '；：'
   } else {
     $safe = $false
   }
   $got1 = Read-NotepadText
   Check ($got1 -eq $expected) 'notepad Shift+; commits ：'
-  if ($safe -and (Assert-Foreground $hwnd 'notepad shift+equals')) {
-    Tap 0x27               # Right: collapse the Ctrl+A selection to the caret end
-    Start-Sleep -Milliseconds 150
+  if ($safe -and (Test-NotepadTarget $hwnd $leaf)) {
     Tap 0xBB -Shift:$true   # Shift+= -> +
     Start-Sleep -Milliseconds 800
     $expected += '+'
@@ -454,8 +511,6 @@ function Run-NotepadChecks {
   }
   $got2 = Read-NotepadText
   Check ($got2 -eq $expected) 'notepad Shift+= commits +'
-  Tap 0x27
-  Start-Sleep -Milliseconds 200
   $got = Read-NotepadText
   if ($got -ne $expected) {
     Start-Sleep -Milliseconds 700
@@ -466,8 +521,18 @@ function Run-NotepadChecks {
   Check ($got -eq $expected) 'notepad typed sequence matches (terms, 是的, ：, +)'
   $after = LogCount 'shift_click_toggle'
   Check ($after -eq $before) 'notepad Shift+symbols did not toggle the mode'
-  foreach ($procId in @($p.Id, $winPid)) { try { Stop-Process -Id $procId -Force -ErrorAction Stop } catch {} }
-  Remove-Item $file -ErrorAction SilentlyContinue
+  } finally {
+    # Close only the scratch tab. Other tabs may share the same process and window.
+    if (Test-NotepadTarget $hwnd $leaf) {
+      [System.Windows.Forms.SendKeys]::SendWait('^s')
+      Start-Sleep -Milliseconds 220
+      if (Test-NotepadTarget $hwnd $leaf) {
+        [System.Windows.Forms.SendKeys]::SendWait('^w')
+        Start-Sleep -Milliseconds 180
+        Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue
+      }
+    }
+  }
 }
 
 Run-SelfHostedChecks

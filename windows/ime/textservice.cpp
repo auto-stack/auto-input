@@ -953,9 +953,13 @@ STDMETHODIMP CTextService::OnKeyDown(ITfContext* pic, WPARAM wParam,
   return S_OK;
 }
 
-STDMETHODIMP CTextService::OnTestKeyUp(ITfContext*, WPARAM, LPARAM,
-                                       BOOL* pfEaten) {
+STDMETHODIMP CTextService::OnTestKeyUp(ITfContext* pic, WPARAM wParam,
+                                       LPARAM lParam, BOOL* pfEaten) {
   *pfEaten = FALSE;
+  if (!pic) return S_OK;
+  current_ctx_ = pic;
+  const KeyEvent key = MakeKeyEvent(wParam, lParam);
+  router_.OnTestKeyUp(key, generation_);
   return S_OK;
 }
 

@@ -203,6 +203,14 @@ RouteDecision KeyRouter::OnTestKeyDown(const KeyEvent& key,
     return d;
   }
   if (key.vk == VK_SHIFT) {
+    // CUAS/IMM32 hosts (e.g. winit/iced) skip OnKeyDown when OnTestKeyDown
+    // returns *pfEaten=FALSE, so track initial Shift press here as well.
+    if (!key.repeat && !shift_down_) {
+      shift_down_ = true;
+      shift_used_ = key.mods.ctrl || key.mods.alt || key.mods.win;
+    } else if (key.mods.ctrl || key.mods.alt || key.mods.win) {
+      shift_used_ = true;
+    }
     RouteDecision d;
     d.reason = RouteReason::kPassShift;
     return d;
@@ -235,9 +243,13 @@ RouteDecision KeyRouter::OnKeyDown(const KeyEvent& key, uint64_t generation) {
     return d;
   }
   if (key.vk == VK_SHIFT) {
-    shift_down_ = true;
-    // Ctrl/Alt/Win + Shift is a shortcut chord, never a mode click.
-    shift_used_ = key.mods.ctrl || key.mods.alt || key.mods.win;
+    if (!shift_down_) {
+      shift_down_ = true;
+      shift_used_ = key.mods.ctrl || key.mods.alt || key.mods.win;
+    } else if (key.mods.ctrl || key.mods.alt || key.mods.win) {
+      // Ctrl/Alt/Win + Shift is a shortcut chord, never a mode click.
+      shift_used_ = true;
+    }
     RouteDecision d;
     d.reason = RouteReason::kPassShift;
     return d;
@@ -260,6 +272,10 @@ RouteDecision KeyRouter::OnKeyDown(const KeyEvent& key, uint64_t generation) {
     diag::Event("key", "pass");
   }
   return d;
+}
+
+void KeyRouter::OnTestKeyUp(const KeyEvent& key, uint64_t generation) {
+  OnKeyUp(key, generation);
 }
 
 void KeyRouter::OnKeyUp(const KeyEvent& key, uint64_t generation) {

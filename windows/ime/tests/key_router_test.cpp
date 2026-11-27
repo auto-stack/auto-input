@@ -342,6 +342,29 @@ void CaseShiftTestOnlyDoesNotToggleMode() {
   CHECK(t.toggles == 0);
 }
 
+void CaseCuasShiftTestOnlySequenceTogglesOnce() {
+  // CUAS/IMM32 host: OnTestKeyDown(Shift) -> OnTestKeyUp(Shift) without OnKeyDown/OnKeyUp.
+  FakeTarget t;
+  KeyRouter r;
+  r.SetTarget(&t);
+  CHECK(!r.OnTestKeyDown(Make(VK_SHIFT, true), 1).eat);
+  r.OnTestKeyUp(Make(VK_SHIFT, true), 1);
+  CHECK(t.toggles == 1);
+  CHECK(t.ascii);
+  // TSF native host: OnTestKeyDown -> OnKeyDown -> OnTestKeyUp -> OnKeyUp toggles once.
+  r.OnTestKeyDown(Make(VK_SHIFT, true), 1);
+  r.OnKeyDown(Make(VK_SHIFT, true), 1);
+  r.OnTestKeyUp(Make(VK_SHIFT, true), 1);
+  r.OnKeyUp(Make(VK_SHIFT, true), 1);
+  CHECK(t.toggles == 2);
+  CHECK(!t.ascii);
+  // CUAS chord: OnTestKeyDown(Shift) -> OnTestKeyDown('A') -> OnTestKeyUp(Shift) no toggle.
+  r.OnTestKeyDown(Make(VK_SHIFT, true), 1);
+  r.OnTestKeyDown(Make('A', true), 1);
+  r.OnTestKeyUp(Make(VK_SHIFT, true), 1);
+  CHECK(t.toggles == 2);
+}
+
 // PLAN-073 T-07: the keysym must be the character the user sees, because
 // Rime's punctuator maps characters (not the shift bit) to punctuation.
 void CaseShiftSymbolMapping() {
@@ -1223,6 +1246,7 @@ int main() {
       {"shift_symbol_mapping", CaseShiftSymbolMapping},
       {"shift_symbol_routing", CaseShiftSymbolRouting},
       {"shift_test_only_no_toggle", CaseShiftTestOnlyDoesNotToggleMode},
+      {"cuas_shift_test_only_toggle", CaseCuasShiftTestOnlySequenceTogglesOnce},
       {"shift_symbols_real_engine", CaseShiftSymbolsRealEngine},
       {"composition_plan", CaseCompositionApplyPlan},
       {"emoji_conversion", CaseEmojiConversionKeepsPrefixAndSuffix},

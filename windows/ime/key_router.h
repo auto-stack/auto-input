@@ -99,6 +99,7 @@ class KeyRouter {
   // operation exactly once; OnTestKeyDown never does.
   RouteDecision OnTestKeyDown(const KeyEvent& key, uint64_t generation);
   RouteDecision OnKeyDown(const KeyEvent& key, uint64_t generation);
+  void OnTestKeyUp(const KeyEvent& key, uint64_t generation);
   void OnKeyUp(const KeyEvent& key, uint64_t generation);
 
   void Reset();

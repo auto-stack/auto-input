@@ -80,7 +80,7 @@ librime 可能在选词时已写入学习状态。现有 Windows `Confirm` / `Fo
 | `deployment.*`、部署和管理工具 | 保持内容哈希、锁、原子发布、上一可用版本和回滚，先复用现有部署入口。待新所有者复现故障和恢复语义后迁移流程编排。当前打开词库的所有者统一协调词表发布及重新部署。 |
 | `textservice.cpp`、注册与语言栏 | 首发保留 C++ TSF DLL，负责 COM ABI、TSF 编辑会话、回调、副作用归属和语言栏。待 Auto 生成产物实证支持所需的 DLL 导出、调用约定、对象生命周期与线程约束，再单独评估更换包装实现。 |
 
-首发保留 TSF CLSID、Profile GUID、安装器 AppId、Windows 安装和用户数据路径、`autoime_pinyin`、`autoime-config` 及现有个人文件格式。C++ 停写并完成关闭后才切换所有者，回退时用相同顺序交还词库。新旧引擎只在隔离数据根运行对照。桌面先上线直连，随后替换所有者，两个切换点各有回退。Windows 发布前验证普通权限引擎进程不被提权宿主带入 High IL，写入与部署入口沿可信所有者权限执行。 [Windows 使用约定](../../windows/README.md) · [离线安装形式](../../windows/installer/README.md) · [所有者完整性边界](../plans/KNOWN-DEBT-AND-RISKS.md#autoime-owner-integrity) · [Microsoft TSF 架构](https://learn.microsoft.com/en-us/windows/win32/tsf/architecture)
+首发保留 TSF CLSID、Profile GUID、安装器 AppId、Windows 安装和用户数据路径、`autoime_pinyin`、`autoime-config` 及现有个人文件格式。C++ 停写并完成关闭后才切换所有者，回退时用相同顺序交还词库。新旧引擎只在隔离数据根运行对照。桌面先上线直连，随后替换所有者，两个切换点各有回退。Windows 发布前验证普通权限引擎进程不被提权宿主带入 High IL，写入与部署入口沿可信所有者权限执行。 [Windows 使用约定](../../windows/README.md) · [离线安装形式](../../windows/installer/README.md) · [所有者完整性边界](../plans/DEBTS.md#autoime-owner-integrity) · [Microsoft TSF 架构](https://learn.microsoft.com/en-us/windows/win32/tsf/architecture)
 
 ## 4. Linux 和 macOS 适配
 

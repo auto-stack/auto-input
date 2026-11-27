@@ -17,7 +17,7 @@ touched_goals: []
 
 ## 0. 变更摘要
 
-在 Windows x64 的 AutoInput 语言栏菜单增加一个默认关闭的「程序员模式」勾选项。开启后，中文模式使用明确列出的 ASCII 标点规则。关闭后，仍使用当前普通中文规则。单击 Shift 成功切换中英文时，独立的「中 / 英」状态图标随之刷新，并短时显示结果。 [程序员标点反馈](KNOWN-DEBT-AND-RISKS.md#autoime-programmer-punctuation) · [模式反馈](KNOWN-DEBT-AND-RISKS.md#autoime-mode-feedback)
+在 Windows x64 的 AutoInput 语言栏菜单增加一个默认关闭的「程序员模式」勾选项。开启后，中文模式使用明确列出的 ASCII 标点规则。关闭后，仍使用当前普通中文规则。单击 Shift 成功切换中英文时，独立的「中 / 英」状态图标随之刷新，并短时显示结果。 [程序员标点反馈](DEBTS.md#autoime-programmer-punctuation) · [模式反馈](DEBTS.md#autoime-mode-feedback)
 
 ## 1. 目标
 

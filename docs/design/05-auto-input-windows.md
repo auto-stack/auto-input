@@ -2,12 +2,16 @@
 
 2026-11-17 · 设计 05 · r2 · Windows 11 x64 日常试用版目标设计
 
+2026-11-28 整理现有能力、日用缺口与验收依据，见[日用能力盘点](#8-日用能力盘点)。计划归属及交付顺序见[路线图](../ROADMAP.md)。
+
 r2（2026-11-17，PLAN-070 复审 F2 调和）：§4.2 增补宿主终止组合的有界恢复
 例外，使“Esc/切窗恢复原选区”与“宿主终态优先”不再互相矛盾；其余合同不变。
 
 AutoInput 通过 Windows 文本服务框架（TSF）向系统注册，以 librime 处理拼音和选词，用原生 Win32 绘制候选窗。日常试用版交付一套默认的简体拼音方案，支持全拼、简拼、全简混输、中英项目术语和本地用户学习。输入法可以脱离 AutoOS 独立使用；AutoEdit 是集成宿主，AutoUI、AGE、ACE 和 Linux 桌面均不构成开发前置。
 
 ## 1. 交付基线
+
+下表记录 PLAN-069 原型进入 PLAN-070 时的观察。现行日用能力见 §8。
 
 | 已有证据 | 下一版要解决的问题 |
 |---|---|
@@ -21,7 +25,7 @@ AutoInput 通过 Windows 文本服务框架（TSF）向系统注册，以 librim
 
 | 来源与阅读入口 | 可复用的实际机制 | AutoInput 决定 |
 |---|---|---|
-| [小狼毫 KeyEventSink.cpp](https://github.com/rime/weasel/blob/master/WeaselTSF/KeyEventSink.cpp) | 小狼毫处理重复 Test、只有 KeyDown 两种回调序列，并在失焦时终止组合。其 Windows 接入、进程通信、引擎服务和候选 UI 可分开演进。 | 采用回调序列的兼容约束。首版延用进程内引擎；仅在多个宿主实测暴露内存、启动延迟或用户词库并发问题时评估共享服务。 |
+| [小狼毫 KeyEventSink.cpp](https://github.com/rime/weasel/blob/master/WeaselTSF/KeyEventSink.cpp) | 小狼毫处理重复 Test 和只有 KeyDown 的回调序列，并在失焦时终止组合。Windows 接入、进程通信、引擎服务和候选 UI 可分开演进。 | 采用回调序列的兼容约束。首版原型曾使用进程内引擎，PLAN-078 已交付共享所有者。 |
 | [PIME 新酷音按键处理](https://github.com/EasyIME/PIME/blob/master/python/input_methods/chewing/chewing_ime.py)、[新酷音 Windows 组件](https://github.com/chewing/windows-chewing-tsf) | 过滤按键和执行按键有各自入口；可配置选词键；设置与用户词组编辑独立于文本服务。 | 统一按键归属和候选标签；先允许用户编辑短语表，图形词组管理器可后加。 |
 | [librime ScriptTranslator](https://github.com/rime/librime/blob/master/src/rime/gear/script_translator.cc) | 音节图、系统词典、用户词典、组句和候选去重可在引擎内协作。 | Windows 层读取引擎输出并原序展示。部署合同以实际锁定的引擎版本和能力为准。 |
 | [雾凇方案](https://github.com/iDvel/rime-ice/blob/main/rime_ice.schema.yaml)、[雾凇词库表](https://github.com/iDvel/rime-ice/blob/main/rime_ice.dict.yaml) | 字表、基础词、扩展词分层导入；拼音、英文、中英词与显式短语可设置不同初始权重。 | 采用分层词库和多翻译器结构，首版只启用日常输入所需组件；分别固定实际引入的配置、词表版本与来源。 |
@@ -36,15 +40,7 @@ AutoInput 通过 Windows 文本服务框架（TSF）向系统注册，以 librim
 | 候选窗 | 同一快照中的页号、页内顺序、标签、高亮、注释、末页标志、光标矩形 | 不激活编辑焦点。选择动作携带会话代次、页版本和页内索引；陈旧点击失效。 |
 | 方案部署 | 只读公共词库、AutoInput 方案、项目词表、用户短语 | 编译并校验数据，发布可用版本；个人学习数据独立存放。按键路径只消费已部署资源。 |
 
-实现沿用 [TSF 文本服务](../../windows/ime/textservice.cpp)、[引擎适配器](../../windows/ime/rime_engine.cpp)和[候选窗](../../windows/ime/candidate_window.cpp)。同一进程共享一次引擎初始化；每个活动编辑目标持有自己的会话。焦点离开时结束该轮组合、递增代次，释放旧引用。只有活动宿主、上下文和代次均匹配的回调可以改写正文。
-
-2026-11-25 起引擎所有权变更：多宿主实测确认用户词库 `LOCK` 与跨进程学习不可见
-（台账 `AUTOIME-LEARNING-SHARING`），Design 05 首版的「进程内引擎」只在单宿主
-成立。PLAN-078 T-02 的双进程原型已把可写词库收归每用户一个
-`autoime_engine.exe`（TSF DLL 经本机管道取候选/提交，会话仍按编辑目标隔离）。
-架构、提交确认与恢复合同见
-[共享引擎决策记录](07-auto-input-shared-engine.md)；下文「同一进程共享一次引擎
-初始化」对客户端而言仍成立，客户端不再加载 `rime.dll`。
+TSF DLL 经本机管道取得候选与提交，每个活动编辑目标持有自己的会话。同一用户数据根由一个 `autoime_engine.exe` 初始化 librime 并持有可写词库。焦点离开时结束该轮组合、递增代次并释放旧引用。只有活动宿主、上下文和代次均匹配的回调可以改写正文。PLAN-078 的共享所有者解决了旧版跨宿主词库锁竞争及学习无法互见的问题。 [TSF 文本服务](../../windows/ime/textservice.cpp) · [引擎适配器](../../windows/ime/rime_engine.cpp) · [共享引擎设计](07-auto-input-shared-engine.md)
 
 快照另外携带预编辑串及其光标或选区、提交文本存在标志、选择键与显示标签。协议里分别标明引擎 UTF-8 字节偏移和 Windows UTF-16 偏移，在适配器统一转换。含 emoji 的正文和前后缀不得因索引换算而被截断。一次按键既有已提交前缀又有剩余组合时，先写入前缀一次，再在其后开启新组合。
 
@@ -82,9 +78,9 @@ AutoInput 通过 Windows 文本服务框架（TSF）向系统注册，以 librim
 
 | 数据 | 来源与处理 | 排序原则 |
 |---|---|---|
-| 通用中文 | 按雾凇组织常用字、基础词和扩展词。保留全拼、首字母简拼、全简混输。 | 由 librime 合并系统词与用户学习结果。`nh` 保留「你好」「内核」等歧义，文档不锁死相对名次。 |
+| 通用中文 | 随包使用朙月通用词库，分层叠加 AutoInput 的补充常用词和项目术语。支持全拼、首字母简拼、全简混输。 | 由 librime 合并系统词与用户学习结果。`nh` 保留「你好」「内核」等歧义。 |
 | 项目术语 | 随版本维护小词表，带读音和基础权重，例如「增量编译」「高斯泼溅」。 | 参与普通拼音竞争；引入新术语不应全局压过同音常用词。 |
-| 中英混合 | 英文与混合词独立配置，保留大小写和空格。例如显式别名 `ros2` 可产生 `ROS 2`。 | 中文模式优先合理中文匹配，完整技术标识允许精确匹配；缩写触发条件由方案定义。 |
+| 中英混合 | 英文与混合词独立配置，保留大小写和空格。例如完整别名 `ros` 可召回 `ROS 2`。 | 中文模式优先合理中文匹配，完整技术标识允许精确匹配。显式英文短码区分大小写。 |
 | 用户指定短语 | 用户可编辑的独立文件，可增删和重新部署。 | 显式短码精确命中优先；没有显式指定时继续自然排序。 |
 | 用户学习 | AutoInput 自有数据目录中的 librime 用户词典。 | 普通模式接受引擎原生学习；隐私模式隔离可写用户词典或使用禁学习方案，不能只在界面上隐藏学习结果。 |
 
@@ -109,4 +105,26 @@ AutoInput 通过 Windows 文本服务框架（TSF）向系统注册，以 librim
 | 3 · 安装和恢复 | 独立数据、版本切换、缺资源、并发冷启 | 从新用户目录离线冷启；验证最近版本回退、明确故障直通、升级后个人短语仍在。分别记录首次部署耗时、就绪后按键到候选的中位数和 P95。 |
 | 4 · 一轮集成人工验收 | 同一交付构建，记事本、浏览器普通文本框、AutoOS 中的 041 AutoEdit | 各输入一段合成开发笔记，执行选区取消／确认、中英混输、快捷键、半截拼音切窗、候选跟随。记录实际宿主、交付版本和失败动作，修复后只复验受影响路径。 |
 
-人工验收集中于第 4 步。前期设计从源码决策；开发过程中回放用于发现实现回归。AutoEdit 宿主不可用时，单列兼容性待测项，原生 Windows 输入法能继续交付；待测项不能计作该宿主通过。分发到未安装小狼毫的机器、独立引擎服务、图形词组管理和可选语言模型均可沿上述接口扩展。现有实现入口见[原型目录](../../windows/README.md)，集成样例见 [041 AutoEdit](https://github.com/auto-stack/auto-ui/blob/main/examples/ui/041-auto-edit/README.md)。
+人工验收集中于第 4 步。开发过程中用回放发现回归。AutoEdit 宿主不可用时单列待测，原生 Windows 输入法可按自身验收交付。现有实现入口见[Windows 使用与构建](../../windows/README.md)，集成样例见 [041 AutoEdit](https://github.com/auto-stack/auto-ui/blob/main/examples/ui/041-auto-edit/README.md)。
+
+## 8. 日用能力盘点
+
+2026-11-28 以 AutoInput `dde5c59`、仓库交付规范、本机注册和构建文件为基线。Windows 已注册并启用 v0.3.4.0，安装的 DLL 与共享引擎匹配本机当前构建，隔离夹具通过 31 例、484 项断言。PLAN-002 记录的首个 v0.3.4 安装包是同版本号的另一构建，需单独绑定安装包、宿主实载文件与交互验收记录。 [Windows 日用规范](../specs/autoime/windows-daily-use.md) · [PLAN-002 实测记录](../plans/002-windows-programmer-mode-and-shift-feedback.md#9-复审记录)
+
+对照 Microsoft 拼音和 macOS 中文输入法公开提供的候选、设置、双拼、模糊音及查字入口，按 AutoInput 用户实际能否找到并使用来判定交付。 [Microsoft 简体中文输入法](https://support.microsoft.com/zh-cn/windows/hardware/input-devices/microsoft-simplified-chinese-ime) · [macOS 中文输入源设置](https://support.apple.com/en-vn/guide/chinese-input-method/cim21aa5fa50/mac)
+
+| 常用任务 | 现状 | 缺口和验收方向 |
+|---|---|---|
+| 打汉字、词、短句，翻页选词 | 全拼、首字母简拼、全简混输、基础组句和技术词表均有回放。横排候选按引擎顺序，数字与鼠标可按同一标签选词。 | 保留这组基线，继续用短句、常用新词、人名和中英混输核对冷词库与个人学习后的排序。 [拼音质量](../specs/autoime/pinyin-quality.md) |
+| 确认当前模式，找设置 | 单击 Shift 已接入，源码最新补了 CUAS/IMM32 宿主只发 Test 回调的路径。语言栏按钮可返回品牌图标。 | 托盘入口、独立「中 / 英」状态、短提示、程序员模式开关均待交付。本机曾拒绝注册语言栏项，独立托盘入口需要实证。 [PLAN-002](../plans/002-windows-programmer-mode-and-shift-feedback.md) |
+| 写混合文本、数值及常用标点 | 普通中文标点沿用 Rime 预设，`/` 有符号候选入口。中文模式的英文原样组合与数字前文判断已有实现。 | 给实际安装版做 `auto-shell`、`auto/shell`、`auto.at`、`5.4` 及「你好」和中文标点的正反例验收。固定程序员预设与普通标点的交互优先级。 [按键路由](../../windows/ime/key_router.cpp) · [PLAN-002 AC-07](../plans/002-windows-programmer-mode-and-shift-feedback.md#7-验收标准) |
+| 调输入习惯和输出形态 | 默认方案已有简繁、全半角、ASCII 标点等 Rime 开关。拼音规则含拼写纠错。 | 缺普通用户可达且验收过的简繁、全半角和标点设置，缺可选双拼和按音对配置的模糊音。程序员模式仍有独立预设语义。 [随包方案](../../shared/resources/autoime_pinyin.schema.yaml) |
+| 学习、添加和找回个人词 | 跨应用本地学习和重启保留已交付。CLI 可增删、导入、导出显式短语和英文术语。 | 自然拼音词的粘贴收词由 003 承接，图形短语管理由 074 承接，分段选字、整词学习和忘记误学由 076 承接。还缺学习词库与个人配置的统一备份和恢复。 [词条管理接口](../../manager/README.md#commands) · [Rime 用户词典管理](https://github.com/rime/home/wiki/UserGuide) |
+| 找不认识的字及特殊字符 | 已有基础符号候选，使用锁定的 Rime 资源。 | 查字入口尚未作为产品交付。优先离线笔画反查及符号检索，日期、数字格式和 emoji 候选按需要扩充。 [当前方案](../../shared/resources/autoime_pinyin.schema.yaml) |
+| 在不同应用中保持相同行为 | 已有焦点代次、敏感字段直通、候选锚点和 DPI 测试。 | 版本验收覆盖记事本、WinForms、一个浏览器和一个 CUAS/IMM32 测试宿主，验证升级后实载文件、组合取消、快捷键、密码范围和焦点隔离。显示层单测缩放、高对比和读屏。 [宿主验收脚本](../../windows/ime/tests/host-acceptance.ps1) · [日用规范](../specs/autoime/windows-daily-use.md#5-验收基线) |
+
+### 后续设计约束
+
+- **设置生效。** 托盘菜单、后续设置页及其他平台入口使用同一份版本化用户设置。中英文是活动编辑会话的状态，简繁、字宽和标点预设按用户配置。影响正在组合的设置在该轮完成或取消后应用，读回实际生效的值。后续 Windows 设置入口复用 PLAN-002 的设置存取与生效约定。
+- **词库所有权。** 区分随包词表、显式短语和英文术语、用户主动收录的自然拼音词、引擎自动学习。按所在数据域执行删除或导出。备份整档时由所有者协调一致性和恢复，使用可校验的快照。回放在隔离档案完成，确认取消、敏感字段和失败恢复不会写入计划以外的数据。
+- **平台验收。** Windows 系统输入法和 AutoOS 桌面直连分别验收。共用拼音召回、模式、预编辑、提交和学习语料。托盘、候选锚点、快捷键冲突与编辑锁按宿主验证。方案变化进入共同回放，再由 Windows、AutoOS 和后续平台分别对比。 [共用核心与平台接入](auto-input-native-integration.md)

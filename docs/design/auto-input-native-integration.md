@@ -107,6 +107,7 @@ Linux 可用 `fcitx5-rime`、`ibus-rime`，macOS 可用鼠须管作方案与词�
 
 ### 可复用的验收证据
 
+- **日用行为基线**随 Windows 产品计划演进。默认上下文标点、输入方案切换、个人词库和恢复能力一旦交付，加入 W2/W3 与 Linux / macOS 的共享对照。语言栏、托盘和独立设置入口由各平台验证，配置含义在核心层保持一致。 [Windows 日用能力盘点](05-auto-input-windows.md#8-日用能力盘点)
 - **行为回放**采用 [TSF 夹具](../../windows/ime/test.cmd)、[跨平台语料](../../shared/tests/) 与 [双进程共享探针](../../windows/probe/shared_probe.cpp)。新增用例覆盖多字节偏移、过期快照、重复提交、打开后未提交即断线、候选点击不夺焦以及隔离档案互不学习。仅确认编辑已应用的路径才记录学习成功。
 - **持久化和回退**采用 [部署套件](../../windows/ime/tests/run-t04.ps1)、[术语套件](../../windows/ime/tests/run-t05.ps1) 与 [离线包检查](../../windows/installer/run-t07.ps1)。真机安装及宿主验收还需实际验证注册、载入的新二进制、个人资料保留与回退后的加载。 [Windows 宿主验收脚本](../../windows/ime/tests/host-acceptance.ps1)
 - **性能**沿用共享引擎预热后的按键到候选快照 P95 10 ms 预算。分别采集冷启、按键到候选绘出的桌面延迟、切焦与断线时的最长等待。新旧实现在同一硬件、资源与前端上对照，并记录失败和降级次数。 [现有引擎性能口径](07-auto-input-shared-engine.md)

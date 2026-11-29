@@ -1,13 +1,13 @@
 ---
 plan_id: PLAN-004
-status: execution_done
+status: executing
 feature_name: AutoInput 基础设置与中文输出切换
 author: [Codex]
 created_at: 2026-11-28
 updated_at: 2026-11-29
 plan_revision: 1
 depends_on: [PLAN-002]
-current_step: 4
+current_step: 3
 total_steps: 5
 supersedes_spec_components: [docs/specs/autoime/pinyin-quality.md, docs/specs/autoime/windows-daily-use.md]
 new_spec_components: [docs/specs/autoime/input-preferences.md]
@@ -96,7 +96,7 @@ Windows 11 x64、C++17、TSF、librime 1.13.1、锁定的 `autoime_pinyin` 资�
   - owner_stage=work。依赖 002 设置接口及 T-01。增加窗口与三项配置字段，验证默认、旧档案保留、持久回读及失败路径。配置边界供 005 复用。V-01、V-04，AC-01、AC-04。
 - [x] T-03 实现输出规则与组合边界
   - owner_stage=work。依赖 T-01、T-02。接入 `textservice.cpp`、现有共享引擎与方案资源，完成 V-02–04 的夹具和真实引擎断言。`windows/ime/test.cmd` 退出 0。AC-02–04。
-- [x] T-04 验证实际安装版
+- [ ] T-04 验证实际安装版
   - owner_stage=work。依赖 T-02、T-03。用离线 Windows 包与两个真实宿主完成 V-01–04，记录包、DLL、共享引擎与资源标识，提交规范增量草案。AC-01–04。
 - [ ] T-05 独立复核
   - owner_stage=review。依赖 T-04。在同一 clone 核对冻结提交、实际宿主和错误对照，复核规范增量。AC-05。
@@ -228,6 +228,31 @@ stage: work | plan_id: PLAN-004 | plan_revision: 1 | outcome: pass | worktree_pa
 **观察**：`langbar add` 仍返回 `0x80004005`，两处入口的菜单由通知区域图标承担（与 PLAN-003 记录同一条）。
 
 stage: goal | plan_id: PLAN-004 | plan_revision: 1 | round: 3 | from: executing | to: execution_done | status: execution_done | outcome: pass | worktree: D:/autostack/auto-input | commit: dda352971d2e9ec06c685784466ad4e139da6b30 | next: review
+
+stage: review | review_scope: final | reviewer_identity: 独立只读复审子上下文（未运行构建/测试）| plan_id: PLAN-004 | plan_revision: 1 | outcome: needs_fix | worktree_path: D:/autostack/auto-input | branch: main | reviewed_commit: 4eaadac | spec_inputs: 四份规范@4eaadac | acceptance_results: 安装版身份与 003 的 V-01/V-03/V-04、004 的 V-01/V-02/V-04 证据经字节与哈希核对成立；但复审发现 4 条中等缺陷与若干表述偏差 | findings: 见下 | next: work
+
+2026-11-29 第二轮最终复审（`4eaadac`）。核心实现被判为真实、断言可达；以下问题必须修：
+
+| ID | 级别 | 位置 | 问题 | 处理 |
+|---|---|---|---|---|
+| R2-1 | 中 | `engine_server.cpp` `kSettingsSet`/`kSettingsGet` | `PendingSettingsSessions()` 与 `g_settings.generation` 在 `g_engine_mutex` 之外读取；前者遍历 `g_live_sessions` 并调用 `g_engine.GetContext`，与另一连接的建/毁会话和 `process_key` 构成竞态 | 已修：回复所需的值全部在同一把锁内快照 |
+| R2-2 | 中 | `engine_dialogs.cpp` `QuickAddRemove` | 「删除该记录」仍在 UI 线程上同步完成读表 + 重部署（约 0.5 s），与 F4 同类阻塞 | 已修：删除走与保存相同的工作线程与「正在删除…」等待状态；夹具 `quickadd_window_save` 断言 `WM_COMMAND` 立即返回、状态与控件禁用、完成后「已删除 1 条个人记录」 |
+| R2-3 | 中 | `key_router_test.cpp` 夹具 | 启动所有者的用例未设置 `AUTOIME_SETTINGS_FILE`，会读真实用户的设置文件（真实档案为 `traditional=1` 时断言失败或反例变空） | 已修：夹具入口在未设置时自建隔离设置文件；本轮全量夹具在真实档案保留繁体时通过 |
+| R2-4 | 中 | `personal_lexicon.cpp` `Load` | 词表 YAML 头损坏时按模板"重建"并丢掉解析不到的行，下一次保存把丢失写回 | 已修：缺 YAML 头按不可读处理并中止事务；`personal_lexicon_file` 断言 `Load` 失败、文件字节未改写 |
+| R2-5 | 低 | `personal-chinese-lexicon.md` §3 | 称 `--personal-list` 也转发给所有者；实现恒为 `via=local` | 已修规范：只读列表直接读当前字节（写入是整文件原子替换） |
+| R2-6 | 低 | `user_settings.cpp` 版本解析 | `version=0`/非数字被静默当作 1，与"未知版本整份拒收"不符 | 已修：该行存在但不是当前版本即拒收；`user_settings_store` 断言 `version=0`、`version=abc` 均失败 |
+| R2-7 | 低 | `rime_engine.cpp` `SupplyEnglishPunctuation` | 每次补交前清空累积提交，命令行一次 `--type` 里连续两个被拒标点会丢前一个 | 已修：改为追加 |
+| R2-8 | 低 | `engine_dialogs.cpp` `kQuickAddDone` | 窗口销毁后到达的完成消息会二次释放 job | 已修：消息处理校验 `state` 与 `pending_job` |
+| R2-9 | 低 | `engine_client.cpp` `CanonicalPath` | 相对路径、`..`、8.3 名或联接点会得到不同的档案实例名，绕过每档案互斥量 | 已修：先 `GetFullPathNameW` 解析再规范化 |
+| R2-10 | 低 | 计划记录 | F5 称"8 种输入变化"实为 7 条断言；F12 引用了不存在的断言；安装版 004 记录的行号与 §6 的 V-03/V-04 错位 | 本轮记录据实改写：7 条全量转移；F12 只保留"扩展字段向后兼容追加"这一实现事实并注明无断言；004 的安装版行按 §6 重新对应，V-03 程序员字面量在 0.3.6 上补测 |
+| R2-11 | 低 | `docs/plans/DEBTS.md`、`ROADMAP.md` | 计数过时（38/618、30/34）、提前写"已归档"且链接指向尚不存在的 `archived/` | 已修计数；归档与链接在合并时落地 |
+| R2-12 | 低 | `docs/plans/002-...md` 与 `input-preferences.md` | 程序员开关的入口（设置页勾选 vs 语言栏菜单项）与 `/`、`--` 的可达性在两份计划里口径不同 | 记录为 PLAN-002 T-02/T-03 收口时的统一项（DEBTS AUTOIME-PROGRAMMER-PUNCTUATION），不在本案改 PLAN-002 合同 |
+
+修复后的验证（机器空闲）：`windows/ime/build.cmd` 退出 0；`windows/ime/test.cmd` 退出 0：48 例、3899 断言、0 失败、37.2 s；`run-plan003.ps1` ×3 退出 0（27 检查，8.37 / 9.28 / 6.36 s）；`run-plan004.ps1` ×2 退出 0（40 检查，6.66 / 6.50 s）；`pinyin-quality.json` 61/61（9.3 s）。新增断言：`version=0`/`abc` 拒收、损坏词表头拒收、删除走工作线程（`remove_command_returned_ms=0`）。
+
+**安装版待重做**：本轮代码改动后已出 0.3.6 包（`A0C88A39E76A5AD6839C07A1E5BCAF4F837827499CB6E31A2A65169D99862200`，9,542,037 字节），但两次静默安装均停在 UAC 确认（`consent.exe` 等待约 2 分钟后超时），安装目录仍是 0.3.5（DLL `063887EB…`）。T-04 需要用户点「是」后重跑并补测 004 的 V-03（程序员字面量 `auto-shell`、`auto/shell`、`auto.at`、`5.4`、`12.34`）。
+
+stage: goal | plan_id: PLAN-004 | plan_revision: 1 | round: 4 | from: execution_done | to: executing | status: executing | outcome: needs_fix→repaired（安装版待重跑）| worktree: D:/autostack/auto-input | commit: 5781767 | next: user
 
 
 ## 10. 待澄清事项

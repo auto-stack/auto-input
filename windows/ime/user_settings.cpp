@@ -161,7 +161,9 @@ bool LoadUserSettings(const std::string& path, UserSettings* out,
       static_cast<unsigned char>(body[2]) == 0xBF)
     body.erase(0, 3);
   // A file without the line is an older profile of the current format.
+  // A file without the line is an older profile of the current format.
   uint32_t file_version = kSettingsFileVersion;
+  bool version_seen = false;
   size_t pos = 0;
   while (pos <= body.size()) {
     const size_t nl = body.find('\n', pos);
@@ -182,11 +184,15 @@ bool LoadUserSettings(const std::string& path, UserSettings* out,
       const long long v = std::atoll(value.c_str());
       if (v > 0 && v < 0x7fffffffLL) s.generation = static_cast<uint32_t>(v);
     } else if (key == "version") {
+      // The version is a property of the whole file, not a value with a
+      // default: a line that is present but not this format's number (0, 2,
+      // "abc") makes the file unreadable instead of silently meaning 1.
+      version_seen = true;
       const long long v = std::atoll(value.c_str());
-      // An unparsable value takes the default like any other key.
       file_version = (v > 0 && v <= 0x7fffffffLL)
                         ? static_cast<uint32_t>(v)
-                        : kSettingsFileVersion;
+                        : 0u;  // 0 is never a valid format
+      (void)version_seen;
     }
   }
   // P004-F8: the version is written, so it must be read too. A file of a

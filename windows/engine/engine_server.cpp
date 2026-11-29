@@ -939,6 +939,9 @@ void HandleConnection(HANDLE pipe) {
         bool ascii_punct = false;
         uint32_t applied_generation = 0;
         uint32_t pending = 0;
+        int32_t traditional_now = 0, full_width_now = 0, ascii_punct_now = 0,
+                programmer_now = 0;
+        uint32_t generation_now = 0;
         {
           std::lock_guard<std::mutex> lock(g_engine_mutex);
           SyncSettings(nullptr);
@@ -954,13 +957,21 @@ void HandleConnection(HANDLE pipe) {
                 applied_generation = applied->second;
             }
           }
+          // Final-review finding: the reply used to read g_settings after the
+          // lock was released, while another connection could adopt a newer
+          // file. Snapshot the values under the same lock as the session map.
+          traditional_now = g_settings.traditional ? 1 : 0;
+          full_width_now = g_settings.full_width ? 1 : 0;
+          ascii_punct_now = g_settings.ascii_punct ? 1 : 0;
+          programmer_now = g_settings.programmer_mode ? 1 : 0;
+          generation_now = g_settings.generation;
         }
         out.I32(1);
-        out.I32(g_settings.traditional ? 1 : 0);
-        out.I32(g_settings.full_width ? 1 : 0);
-        out.I32(g_settings.ascii_punct ? 1 : 0);
-        out.I32(g_settings.programmer_mode ? 1 : 0);
-        out.U32(g_settings.generation);
+        out.I32(traditional_now);
+        out.I32(full_width_now);
+        out.I32(ascii_punct_now);
+        out.I32(programmer_now);
+        out.U32(generation_now);
         out.U32(pending);
         out.I32(known ? 1 : 0);
         out.I32(known && !simplification ? 1 : 0);  // traditional
@@ -976,6 +987,8 @@ void HandleConnection(HANDLE pipe) {
         bool ok = in.I32(&traditional) && in.I32(&full_width) &&
                   in.I32(&ascii_punct) && in.I32(&programmer);
         std::string detail;
+        uint32_t saved_generation = 0;
+        uint32_t pending_sessions = 0;
         if (!ok) {
           detail = "请求格式错误";
         } else {
@@ -986,14 +999,20 @@ void HandleConnection(HANDLE pipe) {
           next.ascii_punct = ascii_punct != 0;
           next.programmer_mode = programmer != 0;
           ok = ApplyAndSaveSettings(next, &detail);
+          // Final-review finding: the generation and the pending count were
+          // read after the lock was released; PendingSettingsSessions also
+          // iterates g_live_sessions and calls into the engine, so it must
+          // stay under g_engine_mutex.
+          saved_generation = g_settings.generation;
+          pending_sessions = ok ? PendingSettingsSessions() : 0;
         }
         out.I32(ok ? 1 : 0);
         out.Str(detail);
-        out.U32(g_settings.generation);
+        out.U32(saved_generation);
         // PLAN-004 repair F7: "saved" and "who applies it when" are two facts.
         // Sessions still editing a composition apply the save at their next
         // input; the settings page reports that instead of a constant line.
-        out.U32(ok ? PendingSettingsSessions() : 0);
+        out.U32(pending_sessions);
         WriteMessage(pipe, ipc::Op::kSettingsSet, 0, out.data());
         break;
       }

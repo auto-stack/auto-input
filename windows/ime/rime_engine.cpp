@@ -761,8 +761,9 @@ bool RimeEngine::SupplyEnglishPunctuation(uintptr_t session, int keysym,
   if (!EnglishPunctuationText(keysym, modifiers, &text)) return false;
   // Take librime's commit of the same key first: both texts belong to one key
   // press and reach the host in order and as one piece.
+  // Append: the command line can decline several punctuation keys before it
+  // takes one commit, and clearing here dropped the earlier characters.
   std::string& pending = adapter_commits_[session];
-  pending.clear();
   RIME_STRUCT(RimeCommit, commit);
   if (api_->get_commit(session, &commit)) {
     if (commit.text) pending = commit.text;

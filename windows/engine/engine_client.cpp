@@ -5,9 +5,31 @@
 
 #include <cstdio>
 #include <cstring>
+#include <vector>
 
 namespace autoime {
 namespace {
+
+std::wstring Utf8ToWide(const std::string& text) {
+  if (text.empty()) return std::wstring();
+  const int n = MultiByteToWideChar(CP_UTF8, 0, text.data(),
+                                    static_cast<int>(text.size()), nullptr, 0);
+  std::wstring wide(static_cast<size_t>(n), wchar_t());
+  MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()),
+                      &wide[0], n);
+  return wide;
+}
+
+std::string WideToUtf8(const std::wstring& wide) {
+  if (wide.empty()) return std::string();
+  const int n = WideCharToMultiByte(CP_UTF8, 0, wide.data(),
+                                    static_cast<int>(wide.size()), nullptr, 0,
+                                    nullptr, nullptr);
+  std::string text(static_cast<size_t>(n), char());
+  WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()),
+                      &text[0], n, nullptr, nullptr);
+  return text;
+}
 
 std::string WinError(const char* what, DWORD code) {
   char buf[64];
@@ -83,6 +105,16 @@ bool CurrentUserMutexName(std::wstring* name, std::string* error) {
 namespace {
 
 std::string CanonicalPath(std::string value) {
+  // Final-review finding: a relative path, "..", an 8.3 name or a junction
+  // used to hash to a different profile instance, so two processes could hold
+  // "the" per-profile mutex at once. Resolve the full path first; a path that
+  // cannot be resolved keeps the textual normalisation below.
+  if (!value.empty()) {
+    const std::wstring wide = Utf8ToWide(value);
+    std::vector<wchar_t> buffer(32768);
+    const DWORD n = GetFullPathNameW(wide.c_str(), 32768, buffer.data(), nullptr);
+    if (n > 0 && n < 32768) value = WideToUtf8(std::wstring(buffer.data(), n));
+  }
   for (char& c : value) {
     if (c == '/') c = '\\';
     if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');

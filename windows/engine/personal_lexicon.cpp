@@ -231,12 +231,13 @@ bool PersonalLexicon::Load(const std::string& user_dir, std::string* error) {
     entries_.push_back(entry);
   }
   if (body_start == std::string::npos) {
-    // No front matter: keep the template header so the compiled schema stays
-    // consistent, and do not lose what the file did contain.
-    header_ = DefaultFileText();
-    header_ = header_.substr(0, header_.find("...\n") + 4);
-    if (error) *error = "词库文件缺少 YAML 头，已按模板重建";
-    return true;
+    // Final-review finding (data loss): this used to rebuild the header from
+    // the template and keep only the rows it could parse, so a damaged header
+    // silently dropped records and the next save wrote that loss back. A file
+    // whose front matter is gone is treated like an unreadable one: the
+    // transaction aborts and the user is told why.
+    if (error) *error = "词库文件缺少 YAML 头，请修复后再保存（本次未写入）";
+    return false;
   }
   header_ = body.substr(0, body_start);
   return true;

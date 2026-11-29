@@ -175,6 +175,9 @@ void QuickAddLayout(QuickAddState* state) {
 // the worker, deleted on the UI thread (or on WM_DESTROY after a join).
 struct QuickAddJob {
   std::wstring text;
+  bool remove = false;  // "删除该记录": the worker runs the removal transaction
+  int removed = 0;      // remove results
+  bool removed_ok = false;
   bool chosen = false;  // second click: the reading was already confirmed
   ReadingOption option;
   std::string reading;  // the reading that was saved (or offered alone)
@@ -196,6 +199,17 @@ void QuickAddWorker(const UiHost* host, HWND window, QuickAddJob* job) {
   const auto resolve = host ? host->resolve : nullptr;
   const auto add_personal = host ? host->add_personal : nullptr;
   const std::string text_utf8 = Utf8(job->text);
+  if (job->remove) {
+    const auto remove_personal = host ? host->remove_personal : nullptr;
+    job->removed_ok =
+        remove_personal
+            ? remove_personal(text_utf8, std::string(), &job->removed,
+                              &job->detail)
+            : false;
+    if (!job->removed_ok && job->detail.empty()) job->detail = "删除不可用";
+    PostMessageW(window, kQuickAddDone, 0, reinterpret_cast<LPARAM>(job));
+    return;
+  }
   auto store = [&](const std::string& reading) {
     job->reading = reading;
     job->saved = true;
@@ -249,6 +263,34 @@ void QuickAddStart(QuickAddState* state, const std::wstring& text,
   }
 }
 
+// Same pending state as a save, for the one other transaction the window has.
+void QuickAddStartRemove(QuickAddState* state, const std::wstring& text) {
+  if (state->busy || !state->host) return;
+  auto* job = new QuickAddJob();
+  job->text = text;
+  job->remove = true;
+  state->pending_job = job;
+  state->busy = true;
+  SetStatus(state->status, L"正在删除…");
+  EnableWindow(state->save, FALSE);
+  EnableWindow(state->remove, FALSE);
+  EnableWindow(state->edit, FALSE);
+  UpdateWindow(state->status);
+  RedrawWindow(state->window, nullptr, nullptr,
+               RDW_UPDATENOW | RDW_ALLCHILDREN | RDW_INVALIDATE);
+  try {
+    state->worker = std::thread(QuickAddWorker, state->host, state->window, job);
+  } catch (...) {
+    state->busy = false;
+    state->pending_job = nullptr;
+    delete job;
+    EnableWindow(state->save, TRUE);
+    EnableWindow(state->remove, TRUE);
+    EnableWindow(state->edit, TRUE);
+    SetStatus(state->status, L"删除失败：无法启动后台删除（草稿已保留）");
+  }
+}
+
 // Applies a finished save (UI thread). A failure keeps the draft and, after a
 // reading was confirmed, the chosen reading; a successful save clears both.
 void QuickAddFinish(QuickAddState* state, const QuickAddJob& job) {
@@ -258,6 +300,19 @@ void QuickAddFinish(QuickAddState* state, const QuickAddJob& job) {
   EnableWindow(state->remove, TRUE);
   EnableWindow(state->edit, TRUE);
   const std::string text_utf8 = Utf8(job.text);
+  if (job.remove) {
+    if (job.removed_ok) {
+      SetStatus(state->status,
+                Wide(job.removed > 0
+                         ? "已删除 " + std::to_string(job.removed) + " 条个人记录"
+                         : std::string("个人词库没有该记录（内置词典不受影响）")));
+    } else {
+      SetStatus(state->status,
+                Wide("删除失败：" +
+                     (job.detail.empty() ? std::string("未知原因") : job.detail)));
+    }
+    return;
+  }
   auto report = [&]() {
     if (!job.saved) return;
     if (job.ok && job.already) {
@@ -377,23 +432,21 @@ void QuickAddRemove(QuickAddState* state) {
     return;
   }
   const std::wstring question = L"从个人词库删除「" + text + L"」的全部记录？";
-  if (MessageBoxW(state->window, question.c_str(), L"删除个人词条",
+  // Test seam (same shape as AUTOIME_PERSONAL_TEST_FAIL_VERIFY): the fixture
+  // cannot answer a modal question, so it confirms through the environment.
+  wchar_t confirm[4] = {};
+  const bool pre_confirmed =
+      GetEnvironmentVariableW(L"AUTOIME_QUICKADD_TEST_CONFIRM", confirm, 4) == 1 &&
+      confirm[0] == L'1';
+  if (!pre_confirmed &&
+      MessageBoxW(state->window, question.c_str(), L"删除个人词条",
                   MB_ICONQUESTION | MB_YESNO | MB_DEFBUTTON2) != IDYES)
     return;
   if (!state->host || !state->host->remove_personal) return;
-  int removed = 0;
-  std::string detail;
-  if (state->host->remove_personal(Utf8(text), std::string(), &removed,
-                                   &detail)) {
-    SetStatus(state->status,
-              Wide(removed > 0
-                       ? "已删除 " + std::to_string(removed) + " 条个人记录"
-                       : std::string("个人词库没有该记录（内置词典不受影响）")));
-  } else {
-    SetStatus(state->status,
-              Wide("删除失败：" +
-                   (detail.empty() ? std::string("未知原因") : detail)));
-  }
+  // Final-review finding: the delete did its own redeploy on the UI thread.
+  // It now runs on the same worker behind the same painted pending state, so
+  // a host's keys are served while the transaction runs.
+  QuickAddStartRemove(state, text);
 }
 
 LRESULT CALLBACK QuickAddProc(HWND window, UINT message, WPARAM wparam,
@@ -472,12 +525,13 @@ LRESULT CALLBACK QuickAddProc(HWND window, UINT message, WPARAM wparam,
       return 0;
     }
     case kQuickAddDone: {
-      // P003-F4: the worker finished this save.
+      // P003-F4: the worker finished this save. The window may already be
+      // gone (and its HWND recycled) while the queued message was in flight;
+      // in that case the state is null and the job was freed by WM_DESTROY.
       auto* job = reinterpret_cast<QuickAddJob*>(lparam);
-      if (state) {
-        if (state->worker.joinable()) state->worker.join();
-        QuickAddFinish(state, *job);
-      }
+      if (!state || job != state->pending_job) return 0;
+      if (state->worker.joinable()) state->worker.join();
+      QuickAddFinish(state, *job);
       delete job;
       return 0;
     }

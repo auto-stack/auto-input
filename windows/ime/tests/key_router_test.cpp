@@ -1587,8 +1587,13 @@ void CaseUserSettingsStore() {
     CHECK(autoime::LoadUserSettings(path, &kept, &error));
     CHECK(kept.traditional);
     CHECK(kept.generation == 0);
+    // A version line that is present but not this format's number is a
+    // corrupt file, not a value with a default (final review, finding 8).
     WriteTextFile(path, "version=abc\ntraditional=1\n");
-    CHECK(autoime::LoadUserSettings(path, &kept, &error));
+    CHECK(!autoime::LoadUserSettings(path, &kept, &error));
+    CHECK(kept.traditional);
+    WriteTextFile(path, "version=0\ntraditional=1\n");
+    CHECK(!autoime::LoadUserSettings(path, &kept, &error));
     CHECK(kept.traditional);
   }
 
@@ -2414,6 +2419,23 @@ void CasePersonalLexiconFile() {
   CHECK(!error.empty());
   CHECK(!FileExistsA((table + ".tmp").c_str()));
   CHECK(RemoveDirectoryA(table.c_str()));
+  // Final-review finding (data loss): a table whose YAML front matter is gone
+  // must be refused, never "rebuilt" with its rows dropped.
+  {
+    CHECK(lexicon.Commit(&error));  // two records on disk again
+    const std::string body = ReadFileUtf8(table);
+    const size_t sep = body.find("...\n");
+    CHECK(sep != std::string::npos);
+    if (sep != std::string::npos) {
+      WriteTextFile(table, body.substr(sep + 4));  // rows without front matter
+      autoime::PersonalLexicon damaged;
+      CHECK(!damaged.Load(dir, &error));
+      CHECK(error.find("缺少 YAML 头") != std::string::npos);
+      CHECK(damaged.entries().empty());
+      CHECK(ReadFileUtf8(table).find("奥司他韦") != std::string::npos);
+      WriteTextFile(table, body);  // restore for the rest of the case
+    }
+  }
   // P003-F2: an unreadable table is an error, not "never existed". While it
   // is locked the caller must not be told the profile is empty.
   CHECK(lexicon.Commit(&error));  // the two records again, on disk
@@ -3306,6 +3328,7 @@ void CasePersonalBuildStampUpgrade() { RunBuildStampCase(2); }
 // transaction is still running.
 
 constexpr int kQuickAddSaveId = 110;
+constexpr int kQuickAddRemoveId = 111;
 constexpr int kQuickAddEditId = 101;
 constexpr int kQuickAddListId = 103;
 constexpr int kQuickAddStatusId = 104;
@@ -3319,7 +3342,9 @@ struct QuickAddProbe {
   bool add_result = true;
   int resolves = 0;
   int adds = 0;
+  int removes = 0;
   std::string resolve_text;
+  std::string remove_text;
   std::string add_text;
   std::string add_reading;
 };
@@ -3385,6 +3410,18 @@ void CaseQuickAddWindowSave() {
     *detail = probe.add_result ? "已核验召回（全拼 aositawei 第 1 位）"
                                : "写入后未召回该词，已回滚到上一版本";
     return probe.add_result;
+  };
+  host.remove_personal = [&probe](const std::string& text,
+                                  const std::string& reading, int* removed,
+                                  std::string* detail) {
+    (void)reading;
+    ++probe.removes;
+    probe.remove_text = text;
+    SetEvent(probe.entered);
+    if (probe.block) WaitForSingleObject(probe.gate, 10000);
+    *removed = 1;
+    *detail = "已删除";
+    return true;
   };
   host.load_settings = [](autoime::UserSettings*, std::string*) { return false; };
   host.save_settings = [](autoime::UserSettings*, std::string*) { return false; };
@@ -3520,6 +3557,33 @@ void CaseQuickAddWindowSave() {
   CHECK(WindowText(edit) == L"奥司他韦");
   CHECK(probe.resolve_text == "奥司他韦");
   probe.resolve_ok = true;
+
+  // 3b. Final-review finding: 删除该记录 runs on the same worker and pending
+  // state as a save instead of blocking the UI thread over the redeploy.
+  {
+    SetEnvironmentVariableW(L"AUTOIME_QUICKADD_TEST_CONFIRM", L"1");
+    arm(true);
+    SetWindowTextW(edit, L"奥司他韦");
+    const ULONGLONG sent = GetTickCount64();
+    SendMessageW(window, WM_COMMAND, kQuickAddRemoveId, 0);
+    const ULONGLONG returned = GetTickCount64() - sent;
+    std::printf("PERSONAL quickadd remove_command_returned_ms=%llu\n",
+                static_cast<unsigned long long>(returned));
+    CHECK(returned < 250);
+    CHECK(WaitForSingleObject(probe.entered, 2000) == WAIT_OBJECT_0);
+    CHECK(probe.remove_text == "奥司他韦");
+    CHECK(WindowText(status) == L"正在删除…");
+    CHECK(!IsWindowEnabled(save));
+    RECT pending_remove{};
+    CHECK(!GetUpdateRect(status, &pending_remove, FALSE));
+    SetEvent(probe.gate);
+    CHECK(PumpUntil([&] { return WindowText(status).rfind(L"已删除", 0) == 0; },
+                    10000));
+    CHECK(WindowText(status) == L"已删除 1 条个人记录");
+    CHECK(probe.removes == 1);
+    CHECK(IsWindowEnabled(save));
+    SetEnvironmentVariableW(L"AUTOIME_QUICKADD_TEST_CONFIRM", nullptr);
+  }
 
   // 4. Closing while a save is running waits for it; the callback finishes
   // and the window is gone afterwards.
@@ -3691,6 +3755,14 @@ struct CaseEntry {
 
 int main() {
   SetConsoleOutputCP(CP_UTF8);
+  // Final-review finding: cases that start a real owner inherited the real
+  // user's settings file, so a profile with traditional=1 turned checks into
+  // failures (and negatives vacuous). The fixture owns an isolated settings
+  // file the same way it owns its temp rime profile.
+  if (GetEnvironmentVariableW(L"AUTOIME_SETTINGS_FILE", nullptr, 0) == 0) {
+    const std::string isolated = TempDirUtf8() + "autoime-fixture-settings.ini";
+    SetEnvironmentVariableW(L"AUTOIME_SETTINGS_FILE", U8ToWide(isolated).c_str());
+  }
   const CaseEntry cases[] = {
       {"repeated_test", CaseRepeatedTestProcessesOnce},
       {"down_only", CaseDownOnlyProcessesOnce},

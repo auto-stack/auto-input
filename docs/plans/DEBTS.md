@@ -30,7 +30,7 @@ Windows 单击 Shift 切换中英文的反馈。2026-11-27 用户反馈，状态
 | 方括号、花括号、尖括号对应按键 | 直接上屏按键产生的 ASCII 字符 `[`、`]`、`{`、`}`、`<`、`>`。 |
 | 连续输入 `--` | 可原样提交 `--`，也可选择「——」作为候选。 |
 
-- **设置入口**　当前只交付词条、短语与部署的 `autoime-config` 命令行。语言栏按钮可点击切换中英文，配置菜单尚未接入。可先为程序员模式提供一个能找到的菜单勾选项。该设置按用户保存，独立于 Shift 的中英文切换。图形短语管理器仍是草案。 [现有命令](../../manager/README.md#commands) · [语言栏实现](../../windows/ime/lang_bar_item.cpp) · [图形管理器草案](074-auto-input-av-phrase-ui.md)
+- **设置入口（2026-11-29 部分交付）**　[PLAN-003](archived/003-personal-chinese-lexicon-and-tray-quick-add.md) 与 [PLAN-004](archived/004-windows-input-preferences.md) 已交付语言栏下拉菜单、每用户通知区域图标与「输入设置」窗口，程序员模式作为其中的持久勾选项（默认关）随同一份配置保存。空闲中文下路由直接交宿主输出 ASCII 的实际集合是 `/ ? - _ [ ] { } \ | < >`（含 `Shift+-` 的 `_`），由夹具 `programmer_mode_punctuation` 与 `settings_owner_pipe` 固定。仍未交付：`--` 的显式「——」候选与 `/` 符号入口在开启档下的可达性——开启程序员模式时 `/` 与 `-` 由宿主直接插入，这两个入口按设计不可达，已在 [input-preferences.md §4](../specs/autoime/input-preferences.md#4-标点优先级) 写明为例外；如要恢复，需在 PLAN-002 T-03 定义替代触发（例如输入 `/` 后再接一个字符才进符号候选）。历史状态：当前只交付词条、短语与部署的 `autoime-config` 命令行。该设置按用户保存，独立于 Shift 的中英文切换。图形短语管理器仍是草案。 [现有命令](../../manager/README.md#commands) · [语言栏实现](../../windows/ime/lang_bar_item.cpp) · [图形管理器草案](074-auto-input-av-phrase-ui.md)
 - **验收**　在已安装的 AutoInput 中保持中文模式，打开开关后回放路径、除法、带下划线的标识符、三类括号和 `--` 的两个提交分支。关闭后按普通中文规则复验。切换窗口和重开宿主后读回同一开关状态。`Shift+-` 仍按组合键处理。实施时核对现有 `/` 开头的符号入口，并按模式更新标点断言。
 
 ## AUTOIME-CONTEXTUAL-PUNCTUATION
@@ -40,3 +40,12 @@ Windows 单击 Shift 切换中英文的反馈。2026-11-27 用户反馈，状态
 - **复现**　中文模式键入 `auto-shell`，连字符不显示，按 Enter 得到 `autoshell`。用户也观察到 `5.4` 变为 `5。4`。空词库实测 `auto` 已有只覆盖前缀 `a` 的「啊」「阿」候选。
 - **当前证据**　2026-11-28 本机注册并启用 v0.3.4.0，DLL 和共享引擎与当前本机构建一致。两者哈希均与此前归档的同版本安装包不同。隔离夹具通过，当前版本的实际宿主结果仍需与包和实载文件绑定。 [日用能力盘点](../design/05-auto-input-windows.md#8-日用能力盘点)
 - **关闭条件**　已安装版本在中文模式且程序员模式关闭时能原样输入 `auto-shell`、`auto/shell`、`auto.at`、`5.4` 和 `12.34`，开档复验一致。用中文选词、普通标点、取消、切焦和移动光标做反例。
+
+## AUTOIME-DESKTOP-ENTRY-ACCEPTANCE
+
+安装版桌面入口与个人数据的真机验收。2026-11-29 由 [PLAN-003](archived/003-personal-chinese-lexicon-and-tray-quick-add.md)
+与 [PLAN-004](archived/004-windows-input-preferences.md) 的 NOT_RUN 项登记，状态 open。
+
+- **当前证据**　词库、事务、读音判定、设置存取与两条窗口链都有自动化证据（夹具 38 例/618 断言、`run-plan003.ps1` 30 检查、`run-plan004.ps1` 34 检查、语料 61/61 与 13/13），窗口交互由真实窗口驱动记录。这两份计划里「在**实际安装版**里从语言栏下拉菜单或通知区域图标打开」的项在会话内未执行：需要 UAC 安装本构建并在桌面会话手工操作，用户选择不在此会话安装。
+- **待验面**　(A) Windows 11 现有宿主是否呈现 TSF 下拉菜单（`ITfLangBarItemMgr::AddItem` 在部分宿主仍返回 `0x80004005`，[见 AUTOIME-MODE-FEEDBACK](#autoime-mode-feedback)），不呈现时由每用户通知区域图标兜底，并说明图标被收进溢出区时的查找方式。(B) 从两个真实宿主分别收词一次，三种拼写在另一窗口上屏，重开所有者后仍可召回。(C) 设置页改动在两个已打开宿主的下一次输入生效，正在编辑的组合按原设置完成。(D) 记录包、DLL、所有者与资源身份。
+- **关闭条件**　上述四项在安装版上完成并记录身份；此前两份计划的 AC-01/V-04 标 NOT_RUN，不得按已交付计。

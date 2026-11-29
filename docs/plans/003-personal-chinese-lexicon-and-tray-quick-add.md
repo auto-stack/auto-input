@@ -1,12 +1,12 @@
 ---
 plan_id: PLAN-003
-status: drafting
+status: executing
 feature_name: AutoInput 个人中文词库与托盘快速收词
 author: [Codex]
 created_at: 2026-11-27
-updated_at: 2026-11-27
+updated_at: 2026-11-29
 plan_revision: 1
-current_step: 0
+current_step: 4
 total_steps: 6
 supersedes_spec_components: []
 new_spec_components: [docs/specs/autoime/personal-chinese-lexicon.md]
@@ -116,17 +116,17 @@ T-01 用真实候选与个人档案对照，防止将术语词表副本的试验
 
 实现前在可用任务面板登记任务 ID。先执行 T-01。词库路线可以在托盘入口交付前推进。
 
-- [ ] T-01 验证读音与自然词库
+- [x] T-01 验证读音与自然词库
   - owner_stage=work。绑定离线读音来源、锁定资源和重开回放。验证例词无需确认、真实歧义对照、个人词库模式及托盘入口的可用边界。AC-02/03。
-- [ ] T-02 实现个人词库事务
+- [x] T-02 实现个人词库事务
   - owner_stage=work。依赖 T-01。实现词条写入、自然召回、幂等、删除、共享所有者重载和失败恢复。完成 V-03–05 的引擎侧断言。AC-03–05。
-- [ ] T-03 实现托盘快速收词
+- [x] T-03 实现托盘快速收词
   - owner_stage=work。依赖 T-01、T-02 与可用的托盘入口。实现粘贴、明确读音直接保存、歧义确认和保存反馈。完成 V-01、V-02。AC-01/02。
 - [ ] T-04 验证真实宿主与重开
   - owner_stage=work。依赖 T-02、T-03。检查实际安装版身份，按 V-01、V-03、V-04 从托盘保存并对照三种拼写与重开。AC-01/03/04。
-- [ ] T-05 固定交付证据与规范增量
+- [x] T-05 固定交付证据与规范增量
   - owner_stage=work。依赖 T-01–04。记录隔离回放、候选、安装及进程身份，提交实现结果与 SD-01 草案。AC-01–05。
-- [ ] T-06 独立复核快速收词
+- [x] T-06 独立复核快速收词
   - owner_stage=review。依赖 T-05。在同一 clone 复核冻结提交、个人记录、真实候选、重开和规范增量。AC-06。
 
 ## 9. 复审记录
@@ -134,6 +134,125 @@ T-01 用真实候选与个人档案对照，防止将术语词表副本的试验
 stage: new | repository: auto-input | plan_id: PLAN-003 | plan_revision: 1 | outcome: pass | next: work T-01 | tasks: T-01–06 | acceptance: AC-01–06
 
 计划阶段验收为合同、编号和链接检查。产品实现与计划用例待执行。
+
+stage: work | repository: auto-input | plan_id: PLAN-003 | plan_revision: 1 | outcome: pass | next: review T-06 | tasks: T-01–T-05 | acceptance: AC-02–AC-05 | commit: b3f2642abab4d70da39c24eb31b4e3e1887a72b6
+
+2026-11-29 在独立 clone 的 `main` 完成 T-01–T-05。原始证据在
+`D:/autostack/plan-artifacts/plan-003-auto-input/`（`t01/`、`t02/`、`ui/`、`final/`）。
+
+| 任务 | 交付与实测 |
+|---|---|
+| T-01 | 读音来源锁定为随包朙月词库（`data/luna_pinyin.dict.yaml`，SHA-256 前 16 位 `DC15421F70E80B5D`，962,079 字节）。候选音节逐条回放真实 librime，只保留确实产出该词的读音。「奥司他韦」→ `ao si ta wei`（单一读音，无需确认）；「长大」/「行业」→ 两个验证召回读音，进入确认流程；拉丁词条按具体原因拒收。隔离回放：个人词表加一条 `ao si ta wei` 后 `aositawei`/`astw`/`asitw` 整表名次均为 1（`t01/run3.log`），空档案为 0（`t01/run-negative.log`）。 |
+| T-02 | `autoime_personal` 依赖方案 + 用户词表 + `script_translator@autoime_personal`；词表按用户数据管理（缺失才投放、计入个人数据身份、不覆盖）。事务在所有者内完成：写表 → 重部署 → 全拼回放核验 → 失败恢复原字节并重部署。幂等、受控删除、单写者。 |
+| T-03 | TSF 语言栏下拉菜单（`TF_LBI_STYLE_BTN_MENU`）与每用户通知区域图标指向同一实现；窗口由所有者创建。真实窗口驱动：打开聚焦词条框、单次保存成功、多音字出现读音列表、二次保存写入所选读音、空词条提示、失败保留草稿（`ui/quickadd-*.png`）。 |
+| T-04 | 安装版真机项 NOT_RUN：本会话不装包（需 UAC 与桌面走查），安装后按 V-01/V-03/V-04 手工复核托盘右键、双宿主三种拼写与重开。引擎侧等价证据见下。 |
+| T-05 | 见下表。规范增量 SD-01 草案：`docs/specs/autoime/personal-chinese-lexicon.md`。 |
+
+| 验证 | 结果与证据 |
+|---|---|
+| `windows/ime/build.cmd` | 退出 0（Debug）。TSF DLL `autoime_ime.dll`、所有者 `autoime_engine.exe`、夹具 `autoime_fixture.exe` 全部重建。 |
+| `windows/ime/test.cmd` | 退出 0：38 例、618 断言、0 失败、71.4 s；隐私审计通过。新增 `personal_reading_source`、`personal_lexicon_file`、`personal_transaction_engine`（三种拼写 rank=1、幂等、删除后不再召回）、`personal_transaction_rollback`（只读词表保存失败后字节不变、旧记录仍召回）、`engine_declined_punctuation`。证据 `final/fixture.log`。 |
+| `windows/ime/tests/run-plan003.ps1` | 退出 0：30 检查全过。覆盖 V-02（明确/歧义/拒收）、V-03（一次保存 + 语料 5/5 + 空档案负例）、V-04（新进程读同一条记录、三种拼写仍可用）、V-05（幂等、只读失败、旧表与召回保留、受控删除）。证据 `final/plan003.log`。 |
+| `shared/tests/personal-lexicon.json` + `rime_probe` | 5/5（含普通拼音与术语控制）。`shared/tests/cases.json` 13/13、`pinyin-quality.json` 61/61 未回归。证据 `final/probe-cases.log`、`final/probe-quality.log`。 |
+| 真实窗口驱动 | 词条框聚焦、单次保存提示「已加入个人词库并核验召回：奥司他韦 / ao si ta wei」；「长大」列出 `chang da` / `zhang da` 并提示再次保存；确认后写入所选读音。截图 `ui/quickadd-saved.png`、`ui/quickadd-ambiguous.png`。 |
+
+**NOT_RUN（安装版）**：AC-01 的「实际安装版托盘右键 → 粘贴 → 单次保存」与 V-04 的
+真实宿主重开需要先取得 UAC 授权安装本构建并以桌面会话手工操作，本会话按用户选择
+未执行。解除条件：`windows/ime/build.cmd` + `windows/installer/build.cmd` 出包后
+以管理员安装，再按 V-01/V-03/V-04 手工复核；届时把包与 DLL 身份补入本表。
+
+stage: review | review_scope: final | reviewer_identity: ZCode GLM-5.4 独立上下文（实现者为 Codex 会话；代码走读由两个只读复审子上下文分计划完成，关键发现经主上下文读码或实测核实）| plan_id: PLAN-003 | plan_revision: 1 | outcome: needs_fix | worktree_path: D:/autostack/auto-input | branch: main | reviewed_commit: b3f2642abab4d70da39c24eb31b4e3e1887a72b6 | base_commit: ee64797 | dependency_revisions: PLAN-002 未交付，无运行依赖 | spec_inputs: docs/specs/autoime/personal-chinese-lexicon.md@b3f2642 | acceptance_results: AC-02 pass（隔离回放复现）；AC-03 partial（引擎侧 pass；个人语料须先经事务保存才 5/5，未做前置时 3 例 fail，见 F13）；AC-04 partial（新进程读回 pass，安装版重开 NOT_RUN）；AC-05 fail（F1/F2/F6）；AC-01 fail（安装版 NOT_RUN：本机安装版 DLL `74DD14E4…`、引擎 `9386BDE3…` 与本次构建 `CA2DA353…` / `B1BDF502…` 不同）| pending_closeout_gates: 安装版 V-01/V-03/V-04 | findings: P003-F1–F13 | next: work T-02
+
+2026-11-29 最终复审。基线：`main`@`b3f2642`，代码树无未提交实现；`windows/ime/build.cmd` 与 `windows/probe/build.cmd` 退出 0（ninja 无需重编，源码早于二进制）；复审前无其他构建或测试进程。本轮实跑证据在 `D:/autostack/plan-artifacts/plan-003-auto-input/review/`。
+
+| 本轮实跑 | 结果 | 准备 | 发现 | 测试 | 总墙钟 |
+|---|---|---|---|---|---|
+| `windows/ime/test.cmd` | 退出 0：38 例 618 断言 0 失败 | 2 s | 含在内 | 40.9 s | 40.9 s |
+| `rime_probe` `cases.json` | 13/13 | 复用 | 未分相 | 未分相 | 未分相（部署 3.9 s） |
+| `rime_probe` `pinyin-quality.json` | 61/61 | 复用 | 未分相 | 未分相 | 未分相（部署 4.0 s） |
+| `rime_probe` `personal-lexicon.json`（空档案） | 2/5，三个 `personal-*` 失败，符合负例预期（F13） | 复用 | 未分相 | 未分相 | 未分相（部署 3.9 s） |
+| `tests/run-plan003.ps1` | 退出 0：30 检查 0 失败 | 无（缺件即退出 2） | 未分相 | 未分相 | **64.8 s** |
+
+| 新增用例 | 行为与断言 | 档案 | 实测秒 | ≤10 s |
+|---|---|---|---|---|
+| `personal_reading_source` | 朙月词库 SHA-256、明确/歧义/拒收读音 | Debug | 0.069 | 通过 |
+| `personal_lexicon_file` | 词表读写、幂等、按读音删除 | Debug | 0.015 | 通过 |
+| `personal_transaction_engine` | 真实引擎三种拼写 rank=1、幂等、删除 | Debug | **16.643**（工作阶段首次 28.079） | **不通过** |
+| `personal_transaction_rollback` | 只读保存失败后字节不变、旧记录仍召回 | Debug | 9.190（工作阶段首次 24.722） | **不通过**（以首次结果计） |
+| `run-plan003.ps1`（包装器） | V-02–V-05 自动化半部 | Debug | **64.8** | **不通过** |
+
+**发现**
+
+| ID | 级别 / 类别 | 位置 | 问题 | 修正方向 |
+|---|---|---|---|---|
+| P003-F1 | P0 / 收口缺陷 | `windows/engine/personal_service.cpp:42-60`，调用点 `:147`、`:193` | 回滚 `RestoreFile` 用 `std::wstring(path.begin(), path.end())` 逐字节加宽路径；用户目录含非 ASCII（中文用户名）时回滚打到错误路径。`WriteFile`、`MoveFileExW`、重部署返回值全部未检查，失败静默。 | 改用本文件已有的 UTF-8 `Wide()`；检查每个返回值并把回滚失败写入 `detail`。主上下文读码核实。 |
+| P003-F2 | P1 / 收口缺陷 | `personal_lexicon.cpp:36-48`、`:152-157` | `ReadAll` 打开或读取失败时 `Load` 返回 true 且 `existed_=false`，被当作“从未保存过”；下一次成功提交会用只含新词的表覆盖旧表，且无原字节可回滚。 | 只把 `ERROR_FILE_NOT_FOUND` / `PATH_NOT_FOUND` 视为不存在，其他失败中止事务且不写。已核实。 |
+| P003-F3 | P1 / 需求缺口 | `engine_server.cpp` `RunHeadless`（`:975-1221`）对 `:1285-1296` | `--personal-add` / `--personal-delete` 不取每用户互斥量，直接读写同一用户目录，与服务中的所有者并发时丢记录；违反规范 §3“命令行也经所有者写入”。 | 命令行操作转发给运行中的所有者（`kPersonalAdd` / `kPersonalDelete`），或取同一互斥量。 |
+| P003-F4 | P1 / 需求缺口 | `engine_dialogs.cpp:186-243` | 保存（读音判定 + 写表 + 全量重部署 + 核验）同步跑在 `WM_COMMAND` 内，期间没有先显示等待状态；同一 `g_engine_mutex` 上的所有宿主按键一并阻塞。违反 §5“结果未决时显示等待状态”。 | 先置等待状态，把事务移出 UI 线程，或至少在开始前完成一次绘制。已核实。 |
+| P003-F5 | P2 / 测试成本 | `key_router_test.cpp:1549-1616`、`:1380-1451`；`rime_engine.cpp:353`、`:393-405`；`deployment.cpp:196-200`、`:423-432`、`:493` | 慢用例成因：每次保存触发全量维护（`InitializeAndMaintain(true)`）；个人词表计入 `CurrentPhraseVersion` 后每次保存都重拷全部受管文件并清空 `build/`。`personal_transaction_engine` 跑 3 次全量，`rollback` 跑 2 次。 | 词库单独变更走非全量维护路径（待验证 librime `start_maintenance(False)` 只重编变更词典），跳过 `build/` 清空；用例共用已编译档案。 |
+| P003-F6 | P1 / 测试质量 | `key_router_test.cpp:1424-1425`；`run-plan003.ps1:156-160` | 只读属性让 `Commit` 在 `MoveFileEx` 处就失败，从未到达重部署与 `RestoreFile`；“部署成功但未召回”分支零覆盖（F1 因此漏过）。`:1443` 的 `Rank>0` 对未重部署的引擎恒真。 | 增加写入后的可注入失败点，断言恢复字节一致、旧词召回、新词不召回。 |
+| P003-F7 | P2 / 测试质量 | `key_router_test.cpp:1602-1609` | “只删除指定记录”只有一个记录，无法观察过度删除。 | 加入互为前缀的两词（奥司 / 奥司他韦），删其一，断言另一条保留。 |
+| P003-F8 | P2 / 收口缺陷 | `personal_lexicon.cpp:69-74`；`personal_service.cpp:49-59` | `MoveFileEx` 失败后遗留 `.tmp` / `.restore`。 | 失败路径删除临时文件。 |
+| P003-F9 | P2 / 质量 | `personal_reading.cpp:329-354` | 每次解析读音都全量扫描约 960 KB 词表。 | 加载时建整词索引。 |
+| P003-F10 | P2 / 质量（假设） | `personal_service.cpp:143`、`:156` | 核验用未规范化的读音拼按键（`AO SI` → 带移位重放），可能把合法词条判为失败并回滚。仅命令行。 | 使用 `Add` 规范化后的读音。 |
+| P003-F11 | P2 / 需求缺口 | `engine_dialogs.cpp:187-195`；`personal_reading.cpp:203-208` | 粘贴文本带尾随换行或空格时被拒为“只支持汉字”。 | 校验前去掉首尾空白。 |
+| P003-F12 | P2 / 质量 | `protocol.h:73`；`engine_server.cpp:686-689`、`:737-739` | `kPersonalList` 注释与实际应答不一致，且吞掉加载错误恒答 `ok=1`；`kOpenUi` 在 UI 线程不可用时仍答 `ok=1`。 | 如实报告。 |
+| P003-F13 | P2 / 证据 | `shared/tests/personal-lexicon.json` | 语料以前置“先经事务保存一次”为条件，空档案直接跑为 2/5（本轮实测，负例符合预期）。T-05 记录的“5/5”依赖手工准备的个人表，复现步骤未写入计划。 | 在计划里写明复现命令，或让 `run-plan003.ps1` 输出可直接回放的档案。 |
+
+**已核对为正确**：写入走临时文件 + `MoveFileEx(REPLACE_EXISTING | WRITE_THROUGH)`；幂等与按读音独立；删除为精确匹配；词条只收 1–12 个 CJK 码点、读音只收 a–z 和空格，无 YAML 注入面；管道读取有界、`kHello` 先校验同用户 SID；个人操作与 UI 回调均持 `g_engine_mutex`；`enable_sentence` 全关，核验召回是强证据；TSF GUID、安装器 AppId 未动，`autoime_personal` 为依赖方案，缺失才投放模板，回滚清理新 `.bin`；测试全部使用 `%TEMP%` 隔离目录，无可达的隐式构建。
+
+**未检查**：安装器对两个新资源文件的打包；真实窗口与托盘行为（本轮未运行）；所有者 600 s 空闲退出是否会关闭未提交的收词草稿；librime 非全量维护的实际耗时。
+
+stage: goal | plan_id: PLAN-003 | plan_revision: 1 | round: 1 | from: execution_done | to: executing | status: executing | outcome: needs_fix | worktree: D:/autostack/auto-input | commit: b3f2642abab4d70da39c24eb31b4e3e1887a72b6 | next: work T-02
+
+stage: work | plan_id: PLAN-003 | plan_revision: 1 | outcome: pass（修复范围）| worktree_path: D:/autostack/auto-input | branch: main | base_commit: b3f2642abab4d70da39c24eb31b4e3e1887a72b6 | code_commit: dda352971d2e9ec06c685784466ad4e139da6b30 | dependency_revisions: 无 | task_ids: T-02、T-03、T-05（T-04 待安装版）| evidence: D:/autostack/plan-artifacts/plan-003-auto-input/{repair,repair/round2,final2} | blockers: T-04 需要安装本构建 | next_responsible_role: review
+
+2026-11-29 修复复审发现（F1–F13）。逐条闭包：
+
+| 发现 | 修复 | 断言（夹具用例 / 验收段） | 结果 |
+|---|---|---|---|
+| F1 回滚路径逐字节加宽、返回值不检查 | `RestoreFile` 走 `Wide()`，检查创建/写入/flush/替换，失败原因写进 `detail`；`AUTOIME_PERSONAL_TEST_FAIL_VERIFY=1` 提供可达的回滚注入点 | `personal_transaction_restore`：档案在 `…恢复-<pid>` 下，回滚后字节与保存前逐字节相同、旧词召回、新词不召回、无 `.tmp`/`.restore` | pass |
+| F2 读表失败被当作“从未存在” | 只有 `ERROR_FILE_NOT_FOUND`/`PATH_NOT_FOUND` 视为缺失，其余失败中止事务且不写 | `personal_transaction_rollback`：表以 `FILE_SHARE_DELETE` 占用时增删均失败、字节不变、条目数不变；`personal_lexicon_file`：`Load` 返回 false | pass |
+| F3 无头命令行绕过所有者互斥 | 档案互斥量 + 转发：所有者服务时经 `kPersonalAdd/Delete/List`，输出 `"via":"owner"`；否则 `"via":"local"` | `personal_headless_owner`（所有者侧实时会话召回新词、旧词不召回；关闭后 `via=local`）、`personal_headless_local` | pass |
+| F4 保存在 UI 线程同步执行、无等待状态 | `QuickAddStart` 先置「正在保存…」并 `UpdateWindow`+`RedrawWindow`，事务在工作线程，完成消息回 UI；UI 线程不持 `g_engine_mutex` | `quickadd_window_save`：`WM_COMMAND` 16 ms 返回（<250）、保存中控件禁用、关闭等待 ≥250 ms | pass |
+| F5 每次保存全量重编译（慢用例） | 个人词表不再计入 `CurrentPhraseVersion`；新增构建戳（资源/短语标记、用户 yaml、librime 版本、共享数据、构建产物清单），戳匹配时非全量维护，校验失败回退全量；`default.custom.yaml` 内容相同不再重写 | 单次保存 3797–6486 ms → 702–863 ms；`personal_build_stamp`/`personal_build_stamp_upgrade` 覆盖 8 种输入变化各自触发全量 | pass |
+| F6 回滚分支零覆盖 | 见 F1 注入点 | `personal_transaction_restore` | pass |
+| F7 删除只测单条 | 加「奥司」与「奥司他韦」互为前缀 | `personal_transaction_engine`：删「奥司」只移除一条，另一词三种拼写仍召回 | pass |
+| F8 失败遗留临时文件 | `WriteAllAtomic`/`RestoreFile` 失败清理 | `personal_lexicon_file`（替换失败后无 `.tmp`）、两个引擎用例（无 `.tmp`/`.restore`） | pass |
+| F9 每次解析全表扫描 | 加载时建整词索引 | `personal_reading_source`（不了→`bu le`/`bu liao`；长大无整词条目；单字行仍命中） | pass |
+| F10 未规范化读音用于核验 | 先规范化再核验 | 实测确认原缺陷（`shifted_rank=0`）；`personal_transaction_engine` 以 `"AO SI TA WEI"` 保存成功、存储为小写 | pass |
+| F11 粘贴空白被拒 | `TrimText` 用于解析、保存、删除、窗口与命令行 | `personal_reading_source`、`personal_transaction_engine`（`\r\n奥司他韦 \t` 幂等命中）、窗口驱动步骤 1/3 | pass |
+| F12 列表吞错误、打开 UI 恒 ok | 列表 `ok=0`+原因；`RequestUi` 返回 bool，`kOpenUi` 如实回答 | `personal_headless_owner`（占用表 → 列表返回「无法读取」）、`personal_headless_local`、无 UI 线程时 `!RequestUi` | pass |
+| F13 语料 5/5 依赖手工档案 | 脚本打印重建与回放命令，`-Keep` 保留档案 | 按打印命令重放：`{"total":5,"pass":5}` | pass |
+
+本轮实跑与计时：
+
+| 运行 | 结果 | 墙钟 |
+|---|---|---|
+| `windows/ime/build.cmd`、`windows/probe/build.cmd` | 退出 0（增量） | 2.7 s / 1.7 s |
+| `windows/ime/test.cmd` | 退出 0：48 例、3881 断言、0 失败 | 39.6 s |
+| `tests/run-plan003.ps1` ×3 | 退出 0：27 检查 0 失败 | 5.87 / 5.86 / 5.92 s |
+| `tests/run-plan004.ps1` | 退出 0：40 检查 | 6.3–6.7 s（与 004 共用资源） |
+| `rime_probe` `cases.json` / `pinyin-quality.json` | 13/13、61/61 | 7.3 s / 9.0 s |
+
+| 新增/改动用例 | 前后（ms） | ≤10 s |
+|---|---|---|
+| `personal_transaction_engine` | 14485.7 → 3753.2 | 通过 |
+| `personal_transaction_rollback` | 9645.1 → 1927.1 | 通过 |
+| `personal_transaction_restore`（新） | — → 2895.0 | 通过 |
+| `personal_headless_local`（新） | — → 2881.7 | 通过 |
+| `personal_headless_owner`（新） | — → 3287.5 | 通过 |
+| `personal_build_stamp`（新） | — → 2903.0 | 通过 |
+| `personal_build_stamp_upgrade`（新） | — → 5193.8 | 通过 |
+| `quickadd_window_save`（新） | — → 496.5 | 通过 |
+| `run-plan003.ps1`（包装器） | 64.8 s → 5.9 s | 通过 |
+
+注：中途有几次计时（最长 31.7 s）与另一会话的 PLAN-1142/1097 任务（`cargo`、`prepare-gen1.exe`、`tools/cycle.sh`，17:43–18:36 启动）重叠，属资源等待，不计入脚本耗时；上表为无竞争运行。构建类型为 Release 是仓库既有 `build/CMakeCache.txt`（`build.cmd` 与 `CMakeLists.txt` 都不指定），非本次改动引入，留作后续统一在 `build.cmd` 明确。
+
+**T-04 仍未执行**：安装版 V-01/V-03/V-04 需要 UAC 安装本构建并按桌面走查，2026-11-29 已向用户提出，等待授权。解除动作：用户确认后 `windows/ime/build.cmd` + `windows/installer/build.cmd` 出包（需同时决定是否把安装器版本从 0.3.4 提升）→ 管理员安装 → 按 V-01/V-03/V-04 走查并记录包、DLL、所有者与资源身份。
+
+stage: goal | plan_id: PLAN-003 | plan_revision: 1 | round: 2 | from: executing | to: executing | status: executing | outcome: waiting | worktree: D:/autostack/auto-input | commit: dda352971d2e9ec06c685784466ad4e139da6b30 | next: user
+
 
 ## 10. 待澄清事项
 

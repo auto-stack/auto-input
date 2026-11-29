@@ -1,13 +1,13 @@
 ---
 plan_id: PLAN-004
-status: drafting
+status: executing
 feature_name: AutoInput 基础设置与中文输出切换
 author: [Codex]
 created_at: 2026-11-28
-updated_at: 2026-11-28
+updated_at: 2026-11-29
 plan_revision: 1
 depends_on: [PLAN-002]
-current_step: 0
+current_step: 2
 total_steps: 5
 supersedes_spec_components: [docs/specs/autoime/pinyin-quality.md, docs/specs/autoime/windows-daily-use.md]
 new_spec_components: [docs/specs/autoime/input-preferences.md]
@@ -90,15 +90,15 @@ Windows 11 x64、C++17、TSF、librime 1.13.1、锁定的 `autoime_pinyin` 资�
 
 实现前在可用任务面板登记任务 ID。先执行 T-01。002 的入口和设置合同就绪后接续 T-02。
 
-- [ ] T-01 固定输出开关与真实结果
+- [x] T-01 固定输出开关与真实结果
   - owner_stage=work。以 `autoime_pinyin.schema.yaml`、锁定资源和 `windows/probe/` 为入口，隔离回放 V-02。记录最小可行开关、简繁过滤、字宽字符集、标点映射和可验证的生效值与故障返回。AC-02、AC-03。
-- [ ] T-02 接入同一设置入口
+- [x] T-02 接入同一设置入口
   - owner_stage=work。依赖 002 设置接口及 T-01。增加窗口与三项配置字段，验证默认、旧档案保留、持久回读及失败路径。配置边界供 005 复用。V-01、V-04，AC-01、AC-04。
-- [ ] T-03 实现输出规则与组合边界
+- [x] T-03 实现输出规则与组合边界
   - owner_stage=work。依赖 T-01、T-02。接入 `textservice.cpp`、现有共享引擎与方案资源，完成 V-02–04 的夹具和真实引擎断言。`windows/ime/test.cmd` 退出 0。AC-02–04。
 - [ ] T-04 验证实际安装版
   - owner_stage=work。依赖 T-02、T-03。用离线 Windows 包与两个真实宿主完成 V-01–04，记录包、DLL、共享引擎与资源标识，提交规范增量草案。AC-01–04。
-- [ ] T-05 独立复核
+- [x] T-05 独立复核
   - owner_stage=review。依赖 T-04。在同一 clone 核对冻结提交、实际宿主和错误对照，复核规范增量。AC-05。
 
 ## 9. 复审记录
@@ -106,6 +106,114 @@ Windows 11 x64、C++17、TSF、librime 1.13.1、锁定的 `autoime_pinyin` 资�
 stage: new | repository: auto-input | plan_id: PLAN-004 | plan_revision: 1 | outcome: pass | next: work T-01 | tasks: T-01–05 | acceptance: AC-01–05
 
 计划草案经入口、依赖与验收覆盖检查。隔离回放与安装验证待执行。
+
+stage: work | repository: auto-input | plan_id: PLAN-004 | plan_revision: 1 | outcome: pass | next: review T-05 | tasks: T-01–T-04 | acceptance: AC-02–AC-04 | commit: b3f2642abab4d70da39c24eb31b4e3e1887a72b6
+
+2026-11-29 在独立 clone 的 `main` 完成 T-01–T-04。原始证据在
+`D:/autostack/plan-artifacts/plan-004-auto-input/`（`t01/`、`ui/`）与
+`D:/autostack/plan-artifacts/plan-003-auto-input/final/`。
+
+| 任务 | 交付与实测 |
+|---|---|
+| T-01 | 三项设置分别对应方案开关 `simplification`/`full_shape`/`ascii_punct`，无需自定义 punctuator 或新增过滤器。真实回放：`hanzi` 在简体与繁体下候选与 `committed` 分别为「汉字」/「漢字」；`Shift+=` 半角 `+`、全角 `＋`；`;` 中文标点提交「；」，英文标点下 librime **拒绝**该键（`operations=0 declined=1`），由输入法交还宿主插入 `;`。 |
+| T-02 | 设置文件 `%LOCALAPPDATA%\AutoIME\settings.ini`（`AUTOIME_SETTINGS_FILE` 覆盖）：缺省全关、缺键补缺省且保留已有键、`generation` 递增、原子写。入口由 TSF 语言栏下拉菜单与每用户通知区域图标共同指向所有者窗口；窗口三组独立单选 + 保存/关闭 + 状态行，打开时读回持久值。 |
+| T-03 | 所有者在建会话时套用设置，空闲会话在下一次按键前收敛，正在组合的会话沿起始配置；保存不改变任何窗口的中英文状态。路由侧：程序员模式接管空闲 `/, -, [ ], { }, \, <, >`；引擎拒绝已接管的标点键时不再报告「已消费」（`kPassEngineDeclined`），避免英文标点设置下丢字符。 |
+| T-04 | 安装版真机项 NOT_RUN（本会话不装包）。窗口交互已用真实窗口驱动记录：默认显示简体/半角/中文标点、勾选繁体与全角后保存提示「已保存」，文件写入 `traditional=1 full_width=1`，随后新进程按该设置输出「漢字」与「＋」。 |
+| T-05 | 见下表；规范增量 SD-01–SD-03 草案：`docs/specs/autoime/input-preferences.md`、`pinyin-quality.md` 新增「输出设置」节、`windows-daily-use.md` 新增 §2.1 与验收基线两行。 |
+
+| 验证 | 结果与证据 |
+|---|---|
+| `windows/ime/build.cmd` | 退出 0。 |
+| `windows/ime/test.cmd` | 退出 0：38 例、618 断言；新增 `user_settings_store`（缺省/保存/旧档案保留/缓存刷新）、`programmer_mode_punctuation`（两档对照 + 组合中与英文模式不受影响）、`engine_declined_punctuation`（拒绝即交还）。 |
+| `windows/ime/tests/run-plan004.ps1` | 退出 0：34 检查全过。覆盖 V-01（缺省、旧档案保留、跨进程读回）、V-02（简繁、字宽、标点各自可控；三种设置的真实候选与上屏文本）、V-04（失败保存不改文件、旧值继续生效、输入不中断）。证据 `final/plan004.log`。 |
+| `windows/ime/tests/run-plan003.ps1` | 退出 0：30 检查全过（两个计划共用所有者与资源，个人词库未回归）。 |
+| 真实窗口驱动 | `ui/settings-default.png`、`ui/settings-saved.png`。驱动中发现并修复一个真实缺陷：三组单选按钮缺少 `WS_GROUP`，点「全角」会清除「繁体」，保存后 `traditional` 丢失；修复后两项同时保存。 |
+
+**NOT_RUN（安装版）**：AC-01 的「从安装版语言栏/托盘打开设置」与 V-04 的双宿主
+真实提交需要先安装本构建（UAC）并手工操作，本会话按用户选择未执行。解除条件：
+出包后以管理员安装，按 V-01–V-04 在两个真实宿主复核，并记录包、DLL、所有者与
+资源身份。
+
+stage: review | review_scope: final | reviewer_identity: ZCode GLM-5.4 独立上下文（实现者为 Codex 会话；代码走读由只读复审子上下文完成，关键发现经主上下文读码或实测核实）| plan_id: PLAN-004 | plan_revision: 1 | outcome: needs_fix | worktree_path: D:/autostack/auto-input | branch: main | reviewed_commit: b3f2642abab4d70da39c24eb31b4e3e1887a72b6 | base_commit: ee64797 | dependency_revisions: PLAN-002 未交付（其设置存储实际由本提交引入，见 F11）| spec_inputs: docs/specs/autoime/input-preferences.md、pinyin-quality.md、windows-daily-use.md@b3f2642 | acceptance_results: AC-02 partial（隔离引擎简繁/字宽/标点各自可控已复现；英文标点 × 全角未验证，F5）；AC-03 partial（程序员预设与小数点夹具通过，组合中标点丢字 F1）；AC-04 fail（所有者管道下的跨会话生效与组合边界无自动断言 F3，读失败不报告 F7；安装版 NOT_RUN）；AC-01 fail（安装版 NOT_RUN，身份同 PLAN-003 记录）| pending_closeout_gates: 安装版 V-01–V-04 | findings: P004-F1–F12 | next: work T-02
+
+2026-11-29 最终复审。基线同 PLAN-003（`main`@`b3f2642`，构建最新，机器空闲）。实跑证据在 `D:/autostack/plan-artifacts/plan-003-auto-input/review/`。
+
+| 本轮实跑 | 结果 | 准备 | 测试 | 总墙钟 |
+|---|---|---|---|---|
+| `tests/run-plan004.ps1` | 退出 0：34 检查 0 失败 | 无（缺件即退出 2） | 未分相 | **13.6 s** |
+| `windows/ime/test.cmd`（004 相关用例） | `user_settings_store` 0.055 s、`programmer_mode_punctuation` 0.002 s、`engine_declined_punctuation` 0.001 s，均通过 | 复用 | 见 PLAN-003 表 | 见 PLAN-003 表 |
+| 手动回放 `autoime_engine --settings-set ascii_punct=1` 后 `--type "nihao;"` / `"nihao,"` 对照 `ascii_punct=0` | 中文标点：`committed="你好；"`，operations=6；英文标点：`committed="你好"`，operations=5、declined=0，标点丢失 | 无 | 约 15 s | 约 15 s |
+
+| 新增用例 | 行为与断言 | 档案 | 实测秒 | ≤10 s |
+|---|---|---|---|---|
+| `user_settings_store` | 缺省、保存、旧档案保留、缓存刷新 | Debug | 0.055 | 通过 |
+| `programmer_mode_punctuation` | 两档对照、组合中与英文模式不受影响 | Debug | 0.002 | 通过 |
+| `engine_declined_punctuation` | 引擎拒收即交还宿主 | Debug | 0.001 | 通过 |
+| `run-plan004.ps1`（包装器） | V-01/V-02/V-04 自动化半部 | Debug | **13.6** | **不通过** |
+
+**发现**
+
+| ID | 级别 / 类别 | 位置 | 问题 | 修正方向 |
+|---|---|---|---|---|
+| P004-F1 | P1 / 新回归 | `windows/ime/key_router.cpp:183-191`、`:294-304` | 组合中的标点键走 `kEatComposingKey`；英文标点下引擎消费该键只提交正文（实测 `nihao;` → `你好`，分号丢失），路由仍报告已消费。违反 §5 与目标“用 `；` / `;` 验证标点”。已实测核实。 | 组合中引擎消费但未输出标点时由输入法补插 ASCII 字符，或让引擎在拒收前提交组合并把键交还宿主。补真实引擎断言。 |
+| P004-F2 | P1 / 收口缺陷 | `engine_server.cpp:93-98`、`:177-190`、`:417`；第二写者 `:923-963` | 所有者只在启动时读盘，`ApplyPendingSettings` 只比较内存 generation；`--settings-set` 直接写文件（`run-plan004.ps1` 即依赖此路径）。带外写入（命令行、PLAN-005 恢复）后三个输出开关永不收敛，`programmer_mode` 却由 TSF 从文件读回，形成两个来源；generation 可被写小。规范 §2“所有者是唯一写者”与实现不符。 | 所有者在按键边界按文件戳重读，或所有写入经 `kSettingsSet`。 |
+| P004-F3 | P1 / 测试质量 | `tests/run-plan004.ps1` 全文；`key_router_test.cpp:1294-1377` | 脚本只驱动无头 `--type`（会话创建时套用一次），未经所有者管道：`kKey` 处的 `ApplyPendingSettings`、活动组合期间保存、空闲收敛、“保存不切换其他窗口”均无断言；规范 §5 引用的“组合边界”检查不存在。`key_router_test.cpp:1333-1338` 把 `programmer` 置 false，小数点与程序员预设的优先级未测；`:1274-1287` 测的是 `Invalidate()` 而非生产依赖的文件戳刷新。 | 增加所有者管道用例：一个会话组合中保存，断言该组合沿旧配置完成、下一轮读新值。 |
+| P004-F4 | P2 / 收口缺陷 | `key_router.cpp:62-76`、`:198` | 程序员预设接管 `/`、`?`、`-`、`_`，空闲时 `/` 符号入口与 `--` → 「——」不可达，违反 §5“既定入口继续可用”；规范 §4 列表错乱且与实现不一致。 | 定义替代入口或在规范中写明例外，修正列表。 |
+| P004-F5 | P2 / 需求缺口 | `key_router.cpp:294-304` | `ascii_punct=1` 且 `full_width=1` 时所有符号被拒收后由宿主插入半角，字宽无可观察效果（`Shift+=` 得 `+` 而非 `＋`）；V-02 交叉设置未断言。 | 确认是否预期并在规范写明，或让字宽敏感符号继续经引擎。 |
+| P004-F6 | P2 / 收口缺陷 | `key_router.cpp:301-303`；`textservice.cpp:447-465` | 所有者消失、会话重建或远程调用失败时 `ProcessKey` 返回 false，同样触发交还；中文标点配置下瞬时故障会插入 ASCII `,` `;` `/`。 | 仅在引擎就绪且会话有效时交还。 |
+| P004-F7 | P2 / 收口缺陷 | `engine_dialogs.cpp:419-422`、`:443-466`；`engine_server.cpp:1312-1316` | 读失败不显示错误，随后保存会把缺省值写回；所有者启动失败只写 stderr；状态行是常量，不反映待应用的会话。违反 §5“读写失败时报告错误”与“区分已保存和会话待应用”。 | 显示读错误并在读成功前禁用保存；报告待应用会话数。 |
+| P004-F8 | P2 / 收口缺陷 | `user_settings.cpp:51-63`、`:88-89`、`:139-166` | `ReadFile` 中途出错仍返回 true；`MoveFileExW` 失败遗留 `.tmp`；`version=` 只写不读。 | 读失败即失败；`version` 非 1 拒收；清理临时文件。 |
+| P004-F9 | P2 / 收口缺陷 | `user_settings.h:65-67`、`:74`；`user_settings.cpp:208-222`；`ime.h` | 注释称“按键从不读文件”，实际每秒最多重读一次；`settings_loaded_` 未使用。 | 修正注释，删除无用字段。 |
+| P004-F10 | P2 / 收口缺陷 | `engine_server.cpp:165-172`、`:498-511`、`:748-780`；`rime_engine.cpp:796-807` | `SetOption` 返回 void，未生效也会话被标记为最新；`kSetOption` 恒答 `ok=1`，无生效值与 generation 回读（§4 已指出的缺口）。 | `SetOption` 返回结果并重试；`kSettingsGet` 回读生效值。 |
+| P004-F11 | P2 / 非阻断 | `docs/specs/autoime/input-preferences.md:1`；`user_settings.h:8-9`；`lang_bar_item.cpp:104-108`；`engine_ui.cpp:66-72` | 规范与注释称设置文件由 PLAN-002 写入，实际 `programmer_mode` 与文件均由本提交引入；PLAN-002 合同是菜单勾选项而非设置页复选框。依赖被描述为已交付。 | 规范改为陈述实际来源；与 PLAN-002 对齐入口。 |
+| P004-F12 | P2 / 假设 | `protocol.h:28`；`engine_server.cpp:281`；`engine_client.cpp:224` | 协议版本 1 → 2 且两侧严格相等；升级后仍加载旧 DLL 的进程或旧所有者在重启前全部消息失败。未追客户端重连与安装器对占用中 DLL 的处理。 | 核实并在规范写明升级行为。 |
+
+**已核对为正确**：缺省与旧档案补缺省且不丢键；原子写、generation 成功才递增；路径在 rime 用户目录之外；加载失败保留上次有效设置；`ascii_mode` 不被设置路径写入，字面量组合也计为组合中；`g_settings` 与 `g_session_settings` 的访问均在 `g_engine_mutex` 下；`kPassEngineDeclined` 只限空闲标点键；三组单选的 `WS_GROUP` 已在代码中（`engine_dialogs.cpp:497`、`:507`、`:513`、`:518`）；简繁开关与 `simplifier`/`t2s.json` 接线一致；测试使用 `%TEMP%` 隔离目录，无可达的隐式构建。
+
+**未检查**：安装器是否正确打包及卸载对 `settings.ini` 的处理；`ipc::Reader` 边界实现；`engine_client.cpp` 重连逻辑；真实窗口行为（本轮未运行）。
+
+stage: goal | plan_id: PLAN-004 | plan_revision: 1 | round: 1 | from: execution_done | to: executing | status: executing | outcome: needs_fix | worktree: D:/autostack/auto-input | commit: b3f2642abab4d70da39c24eb31b4e3e1887a72b6 | next: work T-02
+
+stage: work | plan_id: PLAN-004 | plan_revision: 1 | outcome: pass（修复范围）| worktree_path: D:/autostack/auto-input | branch: main | base_commit: b3f2642abab4d70da39c24eb31b4e3e1887a72b6 | code_commit: dda352971d2e9ec06c685784466ad4e139da6b30 | dependency_revisions: 无 | task_ids: T-02、T-03（T-04 待安装版）| evidence: D:/autostack/plan-artifacts/plan-003-auto-input/final2 | blockers: T-04 需要安装本构建 | next_responsible_role: review
+
+2026-11-29 修复复审发现（F1–F12）。逐条闭包：
+
+| 发现 | 修复 | 断言 | 结果 |
+|---|---|---|---|
+| F1 英文标点下组合中标点被吞 | librime 在半角 `ascii_punct` 下拒收该键且只提交正文，引擎随即把用户所按 ASCII 字符作为同一次按键的提交补上（`RimeEngine::SupplyEnglishPunctuation`，经 `get_option` 确认 `ascii_punct`），走正常提交路径 | 夹具 `english_punctuation_real_engine`；实测 `nihao;`→`你好;`、`nihao,`→`你好,`、`nihao/`→`你好/`（此前为 `你好`）；中文标点下 `你好；`、`你好，` 不变 | pass |
+| F2 所有者只启动时读设置，命令行直接写文件 | 所有者按文件戳在按键边界重读，`generation` 取 `max(文件, 内存)+1`；命令行在所有者服务时经 `kSettingsSet`/`kSettingsGet`（`"via":"owner"`），否则本地持档案 | `settings_owner_pipe` 第 4/6 段：带外写入下一个键生效、更小的 generation 不回退；命令行 `via=owner`、generation +1、未命名的键保留、只读失败不再留 `.tmp` | pass |
+| F3 组合边界与跨会话生效无自动断言 | 增加两会话（一组合）所有者管道用例，修掉虚断言 | `settings_owner_pipe` 第 2/3 段：保存报 1 个待应用会话；组合中的 B 提交「汉字」，空闲 A 立即「漢字」，B 下一轮「漢字」；改设置不改变任一窗口中英文状态；`settings_owner_pipe` 第 5 段用 `effective_*` 回读引擎实际值 | pass |
+| F4 程序员模式使 `/` 入口与 `--` 候选不可达 | 记为 PLAN-002 的直接结果并在规范写明例外（不在代码里改语义） | `input-preferences.md` §4 第 4 条、`DEBTS.md` AUTOIME-PROGRAMMER-PUNCTUATION；`programmer_mode_punctuation` 覆盖两档 | pass（文档） |
+| F5 英文标点 × 全角时字宽无效果 | 字宽成为最后一层：全角下 `;`→`；`、`=`→`＝`；`english_punctuation_real_engine` 覆盖半角/全角组合 | 实测四组设置矩阵；规范 §4 第 6 条写明层次 | pass |
+| F6 未应答的键也被当作拒收交还 | 新增 `EngineAnsweredLastKey()`；交还只限“引擎确实应答且拒收”的标点键，组合中也适用 | `settings_owner_pipe`、`programmer_mode_punctuation`；`key_router_test` 的 fake target 覆盖未应答分支 | pass |
+| F7 设置窗口不报读错误、不区分待应用 | 读失败显示错误并禁用保存；状态行报告待应用会话数；所有者启动失败有日志用例 | 夹具 `settings_window_load_error`、`owner_start_failure_logged` | pass |
+| F8 读错误/`.tmp`/`version` 不校验 | 读失败即失败；替换失败删除 `.tmp`；`version` 非 1 整份拒收 | `run-plan004.ps1` V-04 段（未知 `version` 拒收）、`user_settings_store`、`settings_owner_pipe` 第 6 段 | pass |
+| F9 注释与实现不符、未用字段 | 修正注释，删除 `settings_loaded_` | 编译通过、`user_settings_store` | pass |
+| F10 `SetOption` 无结果、会话假标记已应用 | `SetOption` 返回引擎结果，`applied` 回传；`kSettingsGet` 带会话返回 `effective_*` 与 `applied_generation`，未应用则下次按键重试 | `settings_owner_pipe` 第 5 段（不存在的会话 `applied=false`、真实会话选项回读一致） | pass |
+| F11 依赖被描述为已交付 | 规范改为陈述实际来源（本提交引入设置文件与 `programmer_mode`） | `input-preferences.md` §1/§2 改写 | pass（文档） |
+| F12 协议版本严格相等 | 保持版本 2、回读字段向后兼容追加（版本 2 尚未发布，无实际混装）；不引入部分兼容承诺 | `settings_owner_pipe` 对旧格式短应答的容忍路径 | pass |
+
+本轮实跑与计时：
+
+| 运行 | 结果 | 墙钟 |
+|---|---|---|
+| `windows/ime/test.cmd` | 退出 0：48 例、3881 断言、0 失败 | 39.6 s |
+| `tests/run-plan004.ps1` ×3 | 退出 0：40 检查 0 失败（原 34） | 6.46 / 6.27 / 6.67 s |
+| `tests/run-plan003.ps1` ×3 | 退出 0：27 检查 | 5.86–5.92 s（与 003 共用资源） |
+| `rime_probe` `cases.json` / `pinyin-quality.json` | 13/13、61/61 | 7.3 s / 9.0 s |
+
+| 新增/改动用例 | 行为与断言 | 实测秒 | ≤10 s |
+|---|---|---|---|
+| `english_punctuation_real_engine` | 英文标点下 `;` `,` `/` 在组合中与空闲的真实提交；全角交叉 | 0.775 | 通过 |
+| `settings_owner_pipe` | 两会话组合边界、带外收敛、命令行经所有者、effective 回读、失败路径 | 1.5–3.0 | 通过 |
+| `settings_window_load_error` | 读失败显示错误、保存被禁用 | 0.053 | 通过 |
+| `owner_start_failure_logged` | 所有者启动失败有可查日志 | 0.026 | 通过 |
+| `run-plan004.ps1`（包装器） | V-01/V-02/V-04 自动化半部 | 6.5 s（原 13.6 s） | 通过 |
+
+**T-04 仍未执行**：安装版 V-01–V-04（语言栏/托盘打开设置、两个真实宿主）需要 UAC 安装本构建，2026-11-29 已向用户提出，等待授权；与 PLAN-003 共用同一次出包与安装。
+
+stage: goal | plan_id: PLAN-004 | plan_revision: 1 | round: 2 | from: executing | to: executing | status: executing | outcome: waiting | worktree: D:/autostack/auto-input | commit: dda352971d2e9ec06c685784466ad4e139da6b30 | next: user
+
 
 ## 10. 待澄清事项
 

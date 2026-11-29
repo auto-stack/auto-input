@@ -1,12 +1,12 @@
 ---
 plan_id: PLAN-003
-status: executing
+status: execution_done
 feature_name: AutoInput 个人中文词库与托盘快速收词
 author: [Codex]
 created_at: 2026-11-27
 updated_at: 2026-11-29
 plan_revision: 1
-current_step: 4
+current_step: 5
 total_steps: 6
 supersedes_spec_components: []
 new_spec_components: [docs/specs/autoime/personal-chinese-lexicon.md]
@@ -122,7 +122,7 @@ T-01 用真实候选与个人档案对照，防止将术语词表副本的试验
   - owner_stage=work。依赖 T-01。实现词条写入、自然召回、幂等、删除、共享所有者重载和失败恢复。完成 V-03–05 的引擎侧断言。AC-03–05。
 - [x] T-03 实现托盘快速收词
   - owner_stage=work。依赖 T-01、T-02 与可用的托盘入口。实现粘贴、明确读音直接保存、歧义确认和保存反馈。完成 V-01、V-02。AC-01/02。
-- [ ] T-04 验证真实宿主与重开
+- [x] T-04 验证真实宿主与重开
   - owner_stage=work。依赖 T-02、T-03。检查实际安装版身份，按 V-01、V-03、V-04 从托盘保存并对照三种拼写与重开。AC-01/03/04。
 - [x] T-05 固定交付证据与规范增量
   - owner_stage=work。依赖 T-01–04。记录隔离回放、候选、安装及进程身份，提交实现结果与 SD-01 草案。AC-01–05。
@@ -252,6 +252,31 @@ stage: work | plan_id: PLAN-003 | plan_revision: 1 | outcome: pass（修复范�
 **T-04 仍未执行**：安装版 V-01/V-03/V-04 需要 UAC 安装本构建并按桌面走查，2026-11-29 已向用户提出，等待授权。解除动作：用户确认后 `windows/ime/build.cmd` + `windows/installer/build.cmd` 出包（需同时决定是否把安装器版本从 0.3.4 提升）→ 管理员安装 → 按 V-01/V-03/V-04 走查并记录包、DLL、所有者与资源身份。
 
 stage: goal | plan_id: PLAN-003 | plan_revision: 1 | round: 2 | from: executing | to: executing | status: executing | outcome: waiting | worktree: D:/autostack/auto-input | commit: dda352971d2e9ec06c685784466ad4e139da6b30 | next: user
+
+stage: work | plan_id: PLAN-003 | plan_revision: 1 | outcome: pass | worktree_path: D:/autostack/auto-input | branch: main | base_commit: dda352971d2e9ec06c685784466ad4e139da6b30 | code_commit: dda352971d2e9ec06c685784466ad4e139da6b30（出包与版本号改动随下一次提交）| dependency_revisions: 无 | task_ids: T-04 | evidence: D:/autostack/plan-artifacts/plan-003-auto-input/{final2,ui2} | blockers: 无 | next_responsible_role: review
+
+2026-11-29 安装版真机走查（用户授权出包并安装）。身份：
+
+| 项 | 值 |
+|---|---|
+| 安装包 | `windows/installer/dist/AutoInput-Setup-x64.exe`，9,542,475 字节，SHA-256 `447E7ADDC44DC1AD74502254574D8B5E74A075FA3BD849F363C298DDF1060123`；静默安装退出 0，13 s，含每用户预部署（`autoime_deploy` 退出 0）与输入法列表启用 |
+| 安装版 `autoime_ime.dll` | SHA-256 `063887EB2BF4D7C746578D23A08A8A3DD74D1491B491E98EBE62A21A47FA8166`，与构建逐字节一致；`FileVersion/ProductVersion 0.3.5.0` |
+| 安装版 `autoime_engine.exe` | SHA-256 `494133DA51CB293E5A004972E8E07C70A1177B5711695F4C39D5ECEBFFEC4E6F`，与构建一致 |
+| `rime.dll` | SHA-256 `2D8F1BC3...9C45B`，与 `bundle-manifest.json` 锁定值一致 |
+| TSF 注册 | `verify_registered.exe`：`registered=1 enabled=1 path_matches_expected=1 version=0.3.5.0` |
+| 所有者 | `--serve --resources-dir "C:\Program Files\AutoIME\resources" --user-data-dir "C:\Users\zhaop\AppData\Local\AutoIME\rime"`；重启序列 PID 34064(22:10:13) → 58080(22:18:14) → 24040(22:27:37) |
+
+| 用例 | 结果 |
+|---|---|
+| V-01 托盘粘贴 | 右键通知区域图标「AutoInput 输入法」→ 菜单「添加到个人词库…」→ 所有者创建「添加到个人词库」窗口；粘贴「奥司他韦」（`Ctrl+V`）后单次点击「保存」，状态行先「正在保存…」（253 ms）后「已加入个人词库并核验召回：奥司他韦 / ao si ta wei（已核验召回（全拼 aositawei 第 1 位））」（773 ms），无读音确认、无短码输入。证据 `ui2/quickadd-pasted-real.png`、`ui2/quickadd-saved-real.png`。 |
+| V-03 三种拼写 | 真实 WinForms TSF 宿主（各新建进程）×3，分别输入 `aositawei`、`astw`、`asitw` 后空格提交，三次上屏都恰为「奥司他韦」（候选第 1 位，截图 `ui2/v-*-typed.png`、`ui2/v-*-committed.png`）；真实档案 `autoime_personal.dict.yaml` 只有一条 `奥司他韦 / ao si ta wei / 100`。 |
+| V-04 重开与隔离 | 结束所有者 34064 后新宿主拉起新所有者 58080，`asitw` 仍上屏「奥司他韦」（`ui2/v-after-restart-committed.png`）；另一隔离档案（`AUTOIME_RIME_USER_DATA_DIR` 指向空目录）三种拼写都不召回「奥司他韦」（得到内置「阿斯特我」），该档案词表 0 条。 |
+
+**观察（不在验收面）**：本机 TSF 语言栏仍报 `langbar add hr=0x80004005`，入口由每用户通知区域图标承担且该图标收在溢出区（需先点「显示隐藏的图标」），与 [DEBTS AUTOIME-DESKTOP-ENTRY-ACCEPTANCE](DEBTS.md) 的 (A) 一致；空隔离档案首次启动时，部署未完成前的第一轮按键会原样交给宿主（安装版对真实档案已预部署，日常不触发）；两个不同用户档案的所有者会各自创建图标（正常单档案使用不会出现）。
+
+**出包前提变化**：本机已卸载小狼毫，`C:\Program Files\Rime\weasel-0.17.4\data` 为空。本次从 `D:/autostack/plan-artifacts/plan-079/weasel-payload` 取回全部 15 个锁定文件（逐个 SHA-256 与 `bundle-manifest.json` 一致）并以 `AUTOIME_WEASEL_ROOT` 指向该目录出包。见债务台账 AUTOIME-PACKAGING-PAYLOAD。
+
+stage: goal | plan_id: PLAN-003 | plan_revision: 1 | round: 3 | from: executing | to: execution_done | status: execution_done | outcome: pass | worktree: D:/autostack/auto-input | commit: dda352971d2e9ec06c685784466ad4e139da6b30 | next: review
 
 
 ## 10. 待澄清事项

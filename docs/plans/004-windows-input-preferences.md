@@ -1,13 +1,13 @@
 ---
 plan_id: PLAN-004
-status: executing
+status: execution_done
 feature_name: AutoInput 基础设置与中文输出切换
 author: [Codex]
 created_at: 2026-11-28
 updated_at: 2026-11-29
 plan_revision: 1
 depends_on: [PLAN-002]
-current_step: 3
+current_step: 4
 total_steps: 5
 supersedes_spec_components: [docs/specs/autoime/pinyin-quality.md, docs/specs/autoime/windows-daily-use.md]
 new_spec_components: [docs/specs/autoime/input-preferences.md]
@@ -96,7 +96,7 @@ Windows 11 x64、C++17、TSF、librime 1.13.1、锁定的 `autoime_pinyin` 资�
   - owner_stage=work。依赖 002 设置接口及 T-01。增加窗口与三项配置字段，验证默认、旧档案保留、持久回读及失败路径。配置边界供 005 复用。V-01、V-04，AC-01、AC-04。
 - [x] T-03 实现输出规则与组合边界
   - owner_stage=work。依赖 T-01、T-02。接入 `textservice.cpp`、现有共享引擎与方案资源，完成 V-02–04 的夹具和真实引擎断言。`windows/ime/test.cmd` 退出 0。AC-02–04。
-- [ ] T-04 验证实际安装版
+- [x] T-04 验证实际安装版
   - owner_stage=work。依赖 T-02、T-03。用离线 Windows 包与两个真实宿主完成 V-01–04，记录包、DLL、共享引擎与资源标识，提交规范增量草案。AC-01–04。
 - [ ] T-05 独立复核
   - owner_stage=review。依赖 T-04。在同一 clone 核对冻结提交、实际宿主和错误对照，复核规范增量。AC-05。
@@ -213,6 +213,21 @@ stage: work | plan_id: PLAN-004 | plan_revision: 1 | outcome: pass（修复范�
 **T-04 仍未执行**：安装版 V-01–V-04（语言栏/托盘打开设置、两个真实宿主）需要 UAC 安装本构建，2026-11-29 已向用户提出，等待授权；与 PLAN-003 共用同一次出包与安装。
 
 stage: goal | plan_id: PLAN-004 | plan_revision: 1 | round: 2 | from: executing | to: executing | status: executing | outcome: waiting | worktree: D:/autostack/auto-input | commit: dda352971d2e9ec06c685784466ad4e139da6b30 | next: user
+
+stage: work | plan_id: PLAN-004 | plan_revision: 1 | outcome: pass | worktree_path: D:/autostack/auto-input | branch: main | base_commit: dda352971d2e9ec06c685784466ad4e139da6b30 | code_commit: dda352971d2e9ec06c685784466ad4e139da6b30（出包与版本号改动随下一次提交）| dependency_revisions: 无 | task_ids: T-04 | evidence: D:/autostack/plan-artifacts/plan-003-auto-input/{final2,ui2} | blockers: 无 | next_responsible_role: review
+
+2026-11-29 安装版真机走查（同一安装包与身份，见 PLAN-003 记录：包 `447E7ADD...0123`、DLL `063887EB...`、引擎 `494133DA...`、版本 0.3.5.0、TSF 注册 1/1）。
+
+| 用例 | 结果 |
+|---|---|
+| V-01 入口与读回 | 托盘菜单「输入设置…」打开所有者窗口（`AutoInputSettingsWindow`）。删除 `%LOCALAPPDATA%\AutoIME\settings.ini` 后显示缺省：简体 / 半角 / 中文（；）/ 程序员模式关；改为「繁体 + 全角」保存，状态行「已保存，并已应用到所有窗口。」（255 ms），文件写入 `traditional=1 full_width=1 generation=11`；关页重开读回一致；结束所有者后新宿主仍按文件生效。旧档案（只有 `version=1` 与 `programmer_mode=1`）重启后：输入得「汉字」、窗口显示简体/半角/中文且程序员模式勾选、文件未被改写；从窗口保存后补齐其余键而 `programmer_mode=1` 保留（generation 1）。证据 `ui2/settings-real-defaults.png`、`ui2/settings-traditional-full.png`、`ui2/settings-after-set.png`。 |
+| V-02 三项各自可控 | 真实宿主（新建 WinForms TSF 进程）实测矩阵：`traditional=1,full_width=1,ascii_punct=0` 时 `hanzi`→「漢字」、`=`→「＝」、`;`→「；」、`,`→「，」；改成 `full_width=0,ascii_punct=1` 后 `hanzi`→「漢字」、`;`→`;`、`=`→`=`、`+`→`+`；恢复缺省后 `hanzi`→「汉字」、`;`→「；」。三项互不重置。截图 `ui2/v02b-*-typed.png`、`ui2/v02c-*-typed.png`、`ui2/v-*.png`。 |
+| V-03 组合边界 | 两个真实宿主同时在跑：宿主 A 打开组合（`hanzi`）期间经所有者保存 `traditional=1`（`via=owner`，generation 15）；A 的空格提交仍是「汉字」（沿起始配置），A 下一轮与空闲的 B 都得到「漢字」；两窗口的中英文状态未变（都仍为中文，`hanzi` 均被输入法接管）。证据 `ui2/v04-a-composing*.png`、`ui2/v04-final.png`。 |
+| V-04 失败回读 | 把 `settings.ini` 设为只读后保存：返回 `{"ok":false,"error":"cannot write settings file"}`，文件不变（`traditional=1 generation=15`）、无 `.tmp`；随后新宿主输入仍是「漢字」，旧有效设置与正文都不受影响。 |
+
+**观察**：`langbar add` 仍返回 `0x80004005`，两处入口的菜单由通知区域图标承担（与 PLAN-003 记录同一条）。
+
+stage: goal | plan_id: PLAN-004 | plan_revision: 1 | round: 3 | from: executing | to: execution_done | status: execution_done | outcome: pass | worktree: D:/autostack/auto-input | commit: dda352971d2e9ec06c685784466ad4e139da6b30 | next: review
 
 
 ## 10. 待澄清事项

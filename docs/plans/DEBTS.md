@@ -41,11 +41,20 @@ Windows 单击 Shift 切换中英文的反馈。2026-11-27 用户反馈，状态
 - **当前证据**　2026-11-28 本机注册并启用 v0.3.4.0，DLL 和共享引擎与当前本机构建一致。两者哈希均与此前归档的同版本安装包不同。隔离夹具通过，当前版本的实际宿主结果仍需与包和实载文件绑定。 [日用能力盘点](../design/05-auto-input-windows.md#8-日用能力盘点)
 - **关闭条件**　已安装版本在中文模式且程序员模式关闭时能原样输入 `auto-shell`、`auto/shell`、`auto.at`、`5.4` 和 `12.34`，开档复验一致。用中文选词、普通标点、取消、切焦和移动光标做反例。
 
+## AUTOIME-PACKAGING-PAYLOAD
+
+出包用的随包引擎与共享数据来源。2026-11-29 登记，状态 open（环境前提）。
+
+- **事实**　本机已卸载小狼毫，`C:\Program Files\Rime\weasel-0.17.4\data` 为空（仅剩 `rime.dll`、`WeaselServer.exe`、`WinSparkle.dll`）。`windows/installer/build.cmd` 会先清空 `stage/`，因此在没有该数据目录时打包会中途失败，并同时删掉测试依赖的 `stage/rime`。
+- **本次恢复**　`D:/autostack/plan-artifacts/plan-079/weasel-payload` 留有完整的 15 个锁定文件，逐个 SHA-256 与 `bundle-manifest.json` 一致；出包时以 `AUTOIME_WEASEL_ROOT=<该目录>` 覆盖来源即可。该目录属于 plan-079 的证据范围，归档清理时会被删除。
+- **关闭条件**　重新安装小狼毫 0.17.4（或从官方发布包 `weasel-0.17.4.0-installer.exe`，SHA-256 `CF509534A8F5F8AF9C98ED7CBB8F135439F145A8CBE7E50EDE42BB5B5AB45C29` 核实后解包）恢复 `data/`，或把该载荷复制到一个稳定、不随计划归档删除的本地目录并在 `windows/installer/README.md` 记录路径。
+
 ## AUTOIME-DESKTOP-ENTRY-ACCEPTANCE
 
 安装版桌面入口与个人数据的真机验收。2026-11-29 由 [PLAN-003](archived/003-personal-chinese-lexicon-and-tray-quick-add.md)
-与 [PLAN-004](archived/004-windows-input-preferences.md) 的 NOT_RUN 项登记，状态 open。
+与 [PLAN-004](archived/004-windows-input-preferences.md) 的 NOT_RUN 项登记；**2026-11-29 已在安装版上完成并关闭**。
 
 - **当前证据**　词库、事务、读音判定、设置存取与两条窗口链都有自动化证据（夹具 38 例/618 断言、`run-plan003.ps1` 30 检查、`run-plan004.ps1` 34 检查、语料 61/61 与 13/13），窗口交互由真实窗口驱动记录。这两份计划里「在**实际安装版**里从语言栏下拉菜单或通知区域图标打开」的项在会话内未执行：需要 UAC 安装本构建并在桌面会话手工操作，用户选择不在此会话安装。
 - **待验面**　(A) Windows 11 现有宿主是否呈现 TSF 下拉菜单（`ITfLangBarItemMgr::AddItem` 在部分宿主仍返回 `0x80004005`，[见 AUTOIME-MODE-FEEDBACK](#autoime-mode-feedback)），不呈现时由每用户通知区域图标兜底，并说明图标被收进溢出区时的查找方式。(B) 从两个真实宿主分别收词一次，三种拼写在另一窗口上屏，重开所有者后仍可召回。(C) 设置页改动在两个已打开宿主的下一次输入生效，正在编辑的组合按原设置完成。(D) 记录包、DLL、所有者与资源身份。
-- **关闭条件**　上述四项在安装版上完成并记录身份；此前两份计划的 AC-01/V-04 标 NOT_RUN，不得按已交付计。
+- **关闭证据（2026-11-29）**　安装包 `447E7ADD…0123`（0.3.5.0）、DLL `063887EB…`、引擎 `494133DA…`、`rime.dll` `2D8F1BC3…`、TSF `registered=1 enabled=1`。(A) 本机语言栏仍报 `hr=0x80004005`，由通知区域图标承担，图标在溢出区时需先点「显示隐藏的图标」；(B) 托盘收词一次后三种拼写在两个真实宿主上屏，结束并重开所有者后仍召回，另一档案为 0 条；(C) 双宿主下组合中保存，活动组合沿旧配置完成、下一轮与空闲宿主读新值，保存不改变中英文状态；(D) 身份即上面四项哈希与版本。
+- **关闭条件**　已完成；后续升级若改动入口或身份记录方式，按本节重新走查。

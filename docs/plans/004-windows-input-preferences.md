@@ -254,6 +254,42 @@ stage: review | review_scope: final | reviewer_identity: 独立只读复审子�
 
 stage: goal | plan_id: PLAN-004 | plan_revision: 1 | round: 4 | from: execution_done | to: executing | status: executing | outcome: needs_fix→repaired（安装版待重跑）| worktree: D:/autostack/auto-input | commit: 5781767 | next: user
 
+stage: work | plan_id: PLAN-004 | plan_revision: 1 | outcome: pass（本轮修复）；安装版验收部分完成 | worktree_path: D:/autostack/auto-input | branch: main | base_commit: 5781767 | code_commit: 见本轮提交 | dependency_revisions: 无 | task_ids: T-04（部分）| evidence: D:/autostack/plan-artifacts/plan-003-auto-input/{final3,ui2} | blockers: 工作站锁屏，剩余真机项无法继续 | next_responsible_role: work
+
+2026-11-30 第三轮修复（用户反馈 + 复审残留）与 0.3.8 安装版复验。
+
+**修复**
+
+| 项 | 处理 |
+|---|---|
+| 首次运行找不到入口（用户反馈） | 所有者首次创建托盘图标后弹一次气泡，说明图标在托盘溢出区（`︿`）以及「设置 > 个性化 > 任务栏 > 其他系统托盘图标」的固定方法；标记 `%LOCALAPPDATA%\AutoIME\.tray-hint-shown` 保证只出现一次。规范 §4 与债务台账同步。 |
+| 提示不出现 | 自测发现转义缺陷：`find_last_of("\/")` 被写成只含 `/`，反斜杠设置路径直接 `npos` 返回；标记路径也丢了分隔符。改为统一正斜杠后再取目录。夹具 `tray_first_run_hint` 断言首次创建、二次启动不重写（哨兵内容与文件时间不变）。 |
+| 语言栏为何不可用（用户提问） | 独立探针（`langbar-probe/`）在本机 Windows 11 26100 上用干净 `ITfThreadMgr` 试四种 `dwStyle`，`AddItem` 全部 `0x80004005`；结论是该构建不托管 TSF 语言栏按钮。Weasel 的语言栏来自 IMM32 键盘布局，Windows 自带输入法与「中/英」按钮，不能由 TSF 服务复刻；等同效果属 PLAN-002 的状态图标范围。记入 AUTOIME-MODE-FEEDBACK。 |
+
+**构建与身份（0.3.8）**
+
+| 项 | 值 |
+|---|---|
+| 包 | `AutoInput-Setup-x64.exe`，SHA-256 `E8612CA94877D5EA6C87F26F756385E45F08904A4EB7B18A43BD3AEB14DDD3A6` |
+| 安装版 DLL / 引擎 | `1B099B83A971F81B6E1E4E4376C32448340B7C04F0015B66BBAD34BC0419459A` / `D96306420B3B6E886C07CC6EE2AAD6599BD9D2AB09392F92A41DB7E6B8C78C10`，与构建一致 |
+| TSF | `registered=1 enabled=1 path_matches_expected=1 version=0.3.8.0` |
+| 夹具 | 49 例、3904 断言、0 失败；`run-plan003.ps1` 27 检查、`run-plan004.ps1` 40 检查，均 0 失败 |
+
+**0.3.8 上已完成的真机项**
+
+| 用例 | 结果 |
+|---|---|
+| 首次提示 | 删标记后第一次启动生成 `.tray-hint-shown`（01:02），提示路径生效 |
+| 托盘菜单 → 收词 | 菜单「添加到个人词库…」打开 `AutoInputQuickAddWindow`（`ui2/v038-menu.png`、`ui2/v038-quickadd-open.png`）；粘贴「奥司他韦」单次保存得到「已存在相同词条（幂等）：奥司他韦 / ao si ta wei」，词表仍是一条 |
+| 三种拼写 | 三个全新真实宿主：`aositawei`、`astw`、`asitw` 都上屏「奥司他韦」 |
+| 重开与隔离 | 所有者 42352 → 结束 → 新所有者 40712，`asitw` 仍召回；隔离档案三种拼写都不召回（得到「阿斯特我」），词表 0 条 |
+| 设置缺省/保存/读回 | 删除 settings.ini 后窗口显示 简体/半角/中文、程序员关；保存「繁体+全角」得到「已保存，并已应用到所有窗口。」，文件 `traditional=1 full_width=1 generation=3` |
+| 输出矩阵 | `繁体+全角+中文标点`：`hanzi`→漢字、`=`→＝、`;`→；；`半角+英文标点`：`;`→`;`、`=`→`=`、`+`→`+`；缺省：`hanzi`→汉字、`;`→；、`=`→`=` |
+
+**未完成（工作站锁屏，01:09 截图确认为锁屏界面，`GetForegroundWindow` 返回 0，按键无法到达任何窗口）**：双宿主组合边界、只读设置文件失败路径、旧档案（仅程序员模式）重启读回、004 的 V-03 程序员字面量（`auto-shell`、`auto/shell`、`auto.at`、`5.4`、`12.34`）。解除：解锁后重新执行，约 10 分钟。
+
+stage: goal | plan_id: PLAN-003 | plan_revision: 1 | round: 5 | from: executing | to: executing | status: executing | outcome: waiting | worktree: D:/autostack/auto-input | commit: HEAD | next: user
+
 
 ## 10. 待澄清事项
 

@@ -4,8 +4,8 @@
 1 ICON "autoime.ico"
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 0,3,7,0
- PRODUCTVERSION 0,3,7,0
+ FILEVERSION 0,3,8,0
+ PRODUCTVERSION 0,3,8,0
  FILEFLAGSMASK 0x3fL
 #ifdef _DEBUG
  FILEFLAGS 0x1L
@@ -22,11 +22,11 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "AutoInput"
             VALUE "FileDescription", "AutoInput TSF text service"
-            VALUE "FileVersion", "0.3.7.0"
+            VALUE "FileVersion", "0.3.8.0"
             VALUE "InternalName", "autoime_ime"
             VALUE "OriginalFilename", "autoime_ime.dll"
             VALUE "ProductName", "AutoInput"
-            VALUE "ProductVersion", "0.3.7.0"
+            VALUE "ProductVersion", "0.3.8.0"
         END
     END
     BLOCK "VarFileInfo"

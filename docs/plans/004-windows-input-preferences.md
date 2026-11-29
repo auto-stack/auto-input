@@ -1,13 +1,13 @@
 ---
 plan_id: PLAN-004
-status: executing
+status: execution_done
 feature_name: AutoInput 基础设置与中文输出切换
 author: [Codex]
 created_at: 2026-11-28
 updated_at: 2026-11-29
 plan_revision: 1
 depends_on: [PLAN-002]
-current_step: 3
+current_step: 4
 total_steps: 5
 supersedes_spec_components: [docs/specs/autoime/pinyin-quality.md, docs/specs/autoime/windows-daily-use.md]
 new_spec_components: [docs/specs/autoime/input-preferences.md]
@@ -96,7 +96,7 @@ Windows 11 x64、C++17、TSF、librime 1.13.1、锁定的 `autoime_pinyin` 资�
   - owner_stage=work。依赖 002 设置接口及 T-01。增加窗口与三项配置字段，验证默认、旧档案保留、持久回读及失败路径。配置边界供 005 复用。V-01、V-04，AC-01、AC-04。
 - [x] T-03 实现输出规则与组合边界
   - owner_stage=work。依赖 T-01、T-02。接入 `textservice.cpp`、现有共享引擎与方案资源，完成 V-02–04 的夹具和真实引擎断言。`windows/ime/test.cmd` 退出 0。AC-02–04。
-- [ ] T-04 验证实际安装版
+- [x] T-04 验证实际安装版
   - owner_stage=work。依赖 T-02、T-03。用离线 Windows 包与两个真实宿主完成 V-01–04，记录包、DLL、共享引擎与资源标识，提交规范增量草案。AC-01–04。
 - [ ] T-05 独立复核
   - owner_stage=review。依赖 T-04。在同一 clone 核对冻结提交、实际宿主和错误对照，复核规范增量。AC-05。

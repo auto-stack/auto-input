@@ -402,6 +402,17 @@ bool CTextService::Composing() { return engine_composing_; }
 bool CTextService::AsciiMode() { return ascii_mode_; }
 bool CTextService::EngineReady() { return EnsureEngine(); }
 bool CTextService::Sensitive() { return IsSensitiveContext(current_ctx_); }
+bool CTextService::ProgrammerMode() { return settings_.Get().programmer_mode; }
+
+bool CTextService::OpenQuickAdd() {
+  if (!EnsureEngine()) return false;
+  return engine_.OpenUi(1);
+}
+
+bool CTextService::OpenSettings() {
+  if (!EnsureEngine()) return false;
+  return engine_.OpenUi(2);
+}
 
 bool CTextService::CaretFollowsDigit() {
   ITfContext* ctx = current_ctx_;

@@ -181,6 +181,8 @@ int CopyAutoIMEResources(const std::string& dir, const std::string& user_dir,
                             "autoime_en.schema.yaml",
                             "autoime_words.schema.yaml",
                             "autoime_user_terms.schema.yaml",
+                            // PLAN-003: personal Chinese lexicon dependency.
+                            "autoime_personal.schema.yaml",
                             "autoime_terms.dict.yaml",
                             "autoime_en.dict.yaml",
                             "autoime_words.dict.yaml"};
@@ -202,7 +204,13 @@ int CopyAutoIMEResources(const std::string& dir, const std::string& user_dir,
     if (error) *error = "cannot copy autoime_user_terms.dict.yaml";
     return -1;
   }
-  return copied + 2;
+  // PLAN-003: the personal Chinese word table is user-owned too; the shipped
+  // template is only a seed (a caller that pre-seeded entries keeps them).
+  if (!CopyResourceFile(dir, "autoime_personal.dict.yaml", user_dir, true)) {
+    if (error) *error = "cannot copy autoime_personal.dict.yaml";
+    return -1;
+  }
+  return copied + 3;
 }
 
 // ------------------------------------------------------------------ tracing

@@ -10,6 +10,7 @@ add_library(autoime_ime SHARED
   edit_model.cpp
   deployment.cpp
   rime_engine.cpp
+  user_settings.cpp
   candidate_layout.cpp
   candidate_window.cpp
   lang_bar_item.cpp
@@ -39,9 +40,13 @@ add_executable(autoime_fixture
   edit_model.cpp
   deployment.cpp
   rime_engine.cpp
+  user_settings.cpp
   candidate_layout.cpp
   candidate_window.cpp
   ../engine/engine_client.cpp
+  ../engine/personal_lexicon.cpp
+  ../engine/personal_reading.cpp
+  ../engine/personal_service.cpp
 )
 target_compile_features(autoime_fixture PRIVATE cxx_std_17)
 target_compile_definitions(autoime_fixture PRIVATE _CRT_SECURE_NO_WARNINGS
@@ -63,11 +68,19 @@ target_compile_definitions(autoime_deploy PRIVATE _CRT_SECURE_NO_WARNINGS
                                                UNICODE _UNICODE)
 target_link_libraries(autoime_deploy PRIVATE advapi32 user32)
 
-# PLAN-078 T-02: per-user engine owner. It owns librime and the writable user
-# dictionary; clients connect over the per-user named pipe (engine_client.h).
+# PLAN-003/PLAN-004: per-user engine owner. It owns librime, the writable user
+# dictionary, the personal Chinese lexicon file, the user settings and the
+# desktop entry (tray icon + quick-add/settings windows).
 add_executable(autoime_engine
   ../engine/engine_server.cpp
   ../engine/engine_client.cpp
+  ../engine/engine_ui.cpp
+  ../engine/engine_dialogs.cpp
+  ../engine/personal_lexicon.cpp
+  ../engine/personal_reading.cpp
+  ../engine/personal_service.cpp
+  user_settings.cpp
+  key_router.cpp
   deployment.cpp
   diag.cpp
   edit_model.cpp

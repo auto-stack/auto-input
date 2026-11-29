@@ -24,7 +24,9 @@ namespace autoime {
 namespace ipc {
 
 constexpr uint32_t kMagic = 0x41494D45;  // 'AIME'
-constexpr uint16_t kProtocolVersion = 1;
+// PLAN-003/PLAN-004: v2 adds the desktop entry, the personal lexicon
+// transaction and the user settings read/write.
+constexpr uint16_t kProtocolVersion = 2;
 constexpr size_t kMaxPayload = 4u << 20;  // 4 MiB, one whole snapshot
 constexpr wchar_t kPipePrefix[] = L"\\\\.\\pipe\\autoime-engine-";
 constexpr wchar_t kMutexPrefix[] = L"Local\\AutoIME.Engine.";
@@ -56,6 +58,23 @@ enum class Op : uint16_t {
   kDeploy,           // client: {str resources_dir, str user_data_dir}
                      // server: {i32 ok, i32 fallback, i32 disabled, str schema,
                      //          str version, str detail, str error}
+  // PLAN-003/PLAN-004 desktop entry and user data. The owner process hosts the
+  // dialogs (it also owns the personal tables), so a host only forwards the
+  // request.
+  kOpenUi,           // client: {i32 kind}; server: {i32 ok}
+                     // kind: 1 = 添加到个人词库, 2 = 输入设置
+  kPersonalAdd,      // client: {str text, str reading}
+                     // server: {i32 ok, i32 already, str detail}
+  kPersonalDelete,   // client: {str text, str reading}  (reading may be empty)
+                     // server: {i32 ok, i32 removed, str detail}
+  kPersonalList,     // client: {}; server: {u32 count, {str text, str reading}*}
+  kSettingsGet,      // client: {}
+                     // server: {i32 ok, i32 traditional, i32 full_width,
+                     //          i32 ascii_punct, i32 programmer_mode,
+                     //          u32 generation}
+  kSettingsSet,      // client: {i32 traditional, i32 full_width,
+                     //          i32 ascii_punct, i32 programmer_mode}
+                     // server: {i32 ok, str detail, u32 generation}
 };
 
 #pragma pack(push, 1)

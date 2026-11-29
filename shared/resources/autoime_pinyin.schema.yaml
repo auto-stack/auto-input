@@ -11,7 +11,7 @@ __include: luna_pinyin.schema:/
 schema:
   schema_id: autoime_pinyin
   name: AutoInput 拼音
-  version: "0.3.1"
+  version: "0.3.2"
   author:
     - AutoIME
   description: |
@@ -24,11 +24,15 @@ schema:
     中文首选（`s` 首选「是」），完整码 `sqlite`/`ros`/`autoos` 保持有效。
     0.3.1（PLAN-078）：补充词表 autoime_words 与主拼音共用 autoime_user 学习域，
     确认「是的」这类词时按同一文字与读音写入并跨拼法生效。
+    0.3.2（PLAN-003）：新增个人中文词库 autoime_personal（文本 + 标准拼音音节），
+    全拼、简拼与全简混输召回同一条个人记录。
   dependencies:
     - autoime_terms
     - autoime_en
     - autoime_words
     - autoime_user_terms
+    # PLAN-003: personal Chinese words (text + standard pinyin syllables).
+    - autoime_personal
 
 switches:
   - name: ascii_mode
@@ -46,6 +50,10 @@ engine:
   translators:
     - punct_translator
     - table_translator@custom_phrase
+    # PLAN-003: personal Chinese words rank above the general vocabulary for
+    # their own code (a word the user just added must be reachable through its
+    # full, abbreviated and mixed spellings).
+    - script_translator@autoime_personal
     - script_translator
     - script_translator@autoime_terms
     - script_translator@autoime_words
@@ -102,6 +110,17 @@ autoime_words:
   dictionary: autoime_words
   enable_user_dict: true
   user_dict: autoime_user
+  enable_sentence: false
+  initial_quality: 1.0
+
+# Personal Chinese lexicon (PLAN-003): user-owned table compiled by the
+# dependency schema above. Codes are standard pinyin syllables, so a single
+# record serves full, abbreviated and mixed spellings; it competes with the
+# general vocabulary on the same candidate path but ahead of it for its own
+# exact code.
+autoime_personal:
+  dictionary: autoime_personal
+  enable_user_dict: false
   enable_sentence: false
   initial_quality: 1.0
 

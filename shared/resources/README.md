@@ -9,18 +9,20 @@
 
 | 文件 | 作用 | 字节 | SHA-256 |
 |---|---|---|---|
-| `autoime_pinyin.schema.yaml` | 默认方案 `autoime_pinyin`（全拼/简拼/全简混输、术语、常用词修正、中英混输、简体输出） | 5841 | `4A62060376F6274C913E156EDE01E74F931129158B16ECB19ACC91A3C90D1037` |
+| `autoime_pinyin.schema.yaml` | 默认方案 `autoime_pinyin`（全拼/简拼/全简混输、术语、常用词修正、中英混输、简体输出） | 6789 | `A33B3C54CF2D8A13ABF15804A987B9068C56D1AD9B44ADF7BA9CE471F7018415` |
 | `autoime_terms.dict.yaml` | 项目术语词表（原创条目，逐字拼音码） | 775 | `BB08D34D11E31F87ECBB7D2E5FE235D576C72D01F1149289840A08AC506154DC` |
 | `autoime_terms.schema.yaml` | 术语表部署入口（依赖方案，不在切换器展示；含拼音代数） | 1412 | `38CFA81B07D9D166D08C78E3357C38555037736654BBECF24B52337EA303D62E` |
 | `autoime_words.dict.yaml` | 共享自然拼音常用词修正（如「是的」；标准读音+权重，非短码） | 1091 | `9CBC93749591567DF778B3DC9C2FFDB5179CD8AA9D51CD96662BED397C831C86` |
 | `autoime_words.schema.yaml` | 常用词修正词表部署入口（依赖方案，含拼音代数） | 967 | `D39D0CD191664EF69E833ED6A1273761277BE85E12C47ACE89C6C1F8F983AE52` |
-| `autoime_en.dict.yaml` | 中英混输别名表（字母码，提交保留大小写/空格；含显式大小写触发码） | 732 | `D63B5FF7690E28D86E7D010DFF1D4B39F69A7A3BA72AFE6D875BC177177C0B8E` |
+| `autoime_en.dict.yaml` | 中英混输别名表（字母码，提交保留大小写/空格；含显式大小写触发码） | 703 | `7331D3EF93A3F37871B95229C4FF9558B498305637548F92169DFB2C1D2D186A` |
 | `autoime_en.schema.yaml` | 别名表部署入口（依赖方案，不在切换器展示） | 806 | `E0DC97CDDA323C239E31B8CABFCDC1DF0C37034F775111EE938F6CB5D9EBE112` |
 | `custom_phrase.txt` | 用户可编辑的显式短语模板（已存在时不覆盖） | 370 | `FB897BF717E34B5B4751D73E4878A87AF133F11133ED0D349AF77A2F0D3C0EB4` |
-| `autoime_user_terms.dict.yaml` | 个人英文术语覆盖层模板（Rime 表词库；已存在时不覆盖，管理者独占维护） | 905 | `4B095B6A12477D19F6748C06F1DE6B53A161C8142EF43F5FCDDAAB22ECF2F051` |
+| `autoime_user_terms.dict.yaml` | 个人英文术语覆盖层模板（Rime 表词库；已存在时不覆盖，管理者独占维护） | 1271 | `67A1AC1D5CBEECBBFB020B127F776123E3DED3F9F56795D4E95E23F8693F4539` |
 | `autoime_user_terms.schema.yaml` | 个人术语表的部署入口（依赖方案，不在切换器展示） | 790 | `A32725DE01716107A3F02FCDA7B7C8AF2124F48683BFE48E95D01232E5DB92A1` |
+| `autoime_personal.dict.yaml` | 个人中文词库模板（文本+标准拼音音节；已存在时不覆盖，收词事务独占维护） | 1194 | `3101B4EC23A67BA9387B83174B599BE47D774917B39558D39F843344FB6A33C9` |
+| `autoime_personal.schema.yaml` | 个人中文词库的部署入口（依赖方案，不在切换器展示） | 1270 | `F2436F07C67E57F696A0D027675B48FD901D5706E0347C76450A0961CE1908A5` |
 
-依赖方案（`autoime_terms`/`autoime_en`/`autoime_words`/`autoime_user_terms`）的作用
+依赖方案（`autoime_terms`/`autoime_en`/`autoime_words`/`autoime_user_terms`/`autoime_personal`）的作用
 是让 librime 的部署器编译对应词表：部署器只为 `schema/dependencies` 中每个方案的
 `translator/dictionary` 准备词典。它们不出现在方案选单中。`autoime_user_terms`
 的词典文件由管理者写入用户目录（模板只在缺失时复制），部署器编译用户目录里的
@@ -167,3 +169,18 @@ T-05 交付。设计要求示例中的 `ros2` 形态
 全拼、首字母简拼与全简混输都走自然拼音路径；`zlby`、`lxpy`、`hxck` 在空用户
 目录下进入前五（质量语料与逐例名次见 `shared/tests/pinyin-quality.json`）。
 个人显式短语（PLAN-072）仍是任意自定义短码的入口，不参与本条自然召回。
+
+## 版本 0.3.2（PLAN-003）：个人中文词库
+
+新增 `autoime_personal`：个人中文词条（文本 + 标准拼音音节），由托盘/语言栏的
+「添加到个人词库…」写入。主方案新增同名依赖与 `script_translator@autoime_personal`，
+因此一条记录经拼音代数派生全拼（`aositawei`）、首字母简拼（`astw`）与全简混输
+（`asitw`），三种拼写召回同一条记录（空档案为负例）。词表本身是**用户数据**：
+安装器仅在缺失时投放模板，部署不覆盖，也不计入资源版本哈希；改动会触发重新编译。
+空表保留一行惰性占位（`AutoIME<z z … z>`），收词事务隐藏并保护它。数据、读音
+判定与事务合同见
+[docs/specs/autoime/personal-chinese-lexicon.md](../../docs/specs/autoime/personal-chinese-lexicon.md)。
+
+`autoime_pinyin.schema.yaml` 随之升到 0.3.2（依赖与 translator 各加一条），
+`autoime_user_terms.dict.yaml` 的模板说明补全后尺寸变化，`autoime_en.dict.yaml`
+与下方表内哈希同步为当前文件值。

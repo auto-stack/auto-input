@@ -1,0 +1,39 @@
+# Rime dependency schema - AutoIME personal Chinese lexicon (PLAN-003).
+# encoding: utf-8
+#
+# Deployable entry for the personal Chinese word table. Like autoime_terms and
+# autoime_words, the compiled .prism.bin is derived from THIS schema's speller
+# algebra, so the pinyin algebra must match the main schema; otherwise a personal
+# entry would only be reachable through its complete syllable spelling and the
+# initial-letter / mixed spellings (astw, asitw) would miss it.
+#
+# The table itself (autoime_personal.dict.yaml) lives in the user data dir and is
+# owned by the user: the installer ships an empty template, and the quick-add
+# transaction rewrites it. Deployment only compiles it.
+schema:
+  schema_id: autoime_personal
+  name: AutoInput 个人词库（依赖）
+  version: "0.1.0"
+  author:
+    - AutoIME
+  description: |
+    AutoInput 个人中文词条的部署入口（不作为可选方案展示）。
+
+speller:
+  alphabet: zyxwvutsrqponmlkjihgfedcba
+  delimiter: " '"
+  max_code_length: 32
+  algebra:
+    __patch:
+      - pinyin:/abbreviation
+      - pinyin:/spelling_correction
+      - pinyin:/key_correction
+
+engine:
+  translators:
+    - script_translator
+
+translator:
+  dictionary: autoime_personal
+  enable_user_dict: false
+  enable_sentence: false

@@ -1,16 +1,16 @@
 # AutoInput 路线
 
-2026-11-28 更新。AutoInput 先补齐 Windows x64 日用体验和安装版验收。当前已具备离线拼音、简拼与混输、横排候选、跨应用学习和个人短语 CLI。最靠前的缺口是可达的设置入口和中英文反馈，其次是收词、分段造词和个人数据管理。 [日用能力盘点](design/05-auto-input-windows.md#8-日用能力盘点)
+2026-11-29 更新。AutoInput 已具备离线拼音、简拼与混输、横排候选、跨应用学习、个人短语 CLI、语言栏/托盘菜单、个人中文收词与简繁/字宽/标点设置。当前最靠前的缺口是 PLAN-002 的中英文状态反馈与安装版真机验收，其次是分段造词、图形管理器和个人数据备份。 [日用能力盘点](design/05-auto-input-windows.md#8-日用能力盘点)
 
 ## 已有计划与验收顺序
 
 | 顺序 | 计划与状态 | 交付门槛 |
 |---|---|---|
 | 先固定 Windows 基线 | [PLAN-002](plans/002-windows-programmer-mode-and-shift-feedback.md) 执行中 | 用同一份包与实际加载文件核对上下文标点、CUAS 宿主 Shift、中文选词与普通标点。交付托盘或语言栏上可找到的设置入口、默认关闭的程序员模式、「中 / 英」图标与短提示。 |
-| 接上快速收词 | [PLAN-003](plans/003-personal-chinese-lexicon-and-tray-quick-add.md) 草案 | 词库与读音事务可先验证，托盘动作复用 002。一次粘贴保存「奥司他韦」，全拼、简拼、混输均召回，重启后仍有效。 |
+| 接上快速收词 | [PLAN-003](plans/archived/003-personal-chinese-lexicon-and-tray-quick-add.md) 已归档 | 个人词库资源、读音判定、收词事务与语言栏/托盘入口。一次粘贴保存「奥司他韦」，全拼、简拼、混输均召回，重启后仍有效。安装版真机走查待随包验收。 |
 | 完善输入内纠错 | [PLAN-076](plans/076-auto-input-segment-selection-learning.md) 草案 | 逐段选字、回到后缀候选、整词一次上屏和学习。忘记指定词与读音的个人学习时，保留系统词和其他读音。 |
 | 让个人短语可图形维护 | [PLAN-074](plans/074-auto-input-av-phrase-ui.md) 草案 | 复用已交付 CLI 的业务与部署事务，从 Windows 开始菜单打开可搜索、编辑和导入导出的短语管理器。个人中文词库与英文术语界面后续沿各自的数据接口接入。 |
-| 下一批 · 基础设置 | [PLAN-004](plans/004-windows-input-preferences.md) 草案 | 复用 002 的入口和设置存储。简繁、字宽与标点可独立调整，重开后保留，程序员模式与 `5.4` 通过回归。 |
+| 下一批 · 基础设置 | [PLAN-004](plans/archived/004-windows-input-preferences.md) 已归档 | 简繁、字宽与标点可独立调整并持久化，跨进程生效；程序员模式与 `5.4` 通过回归。安装版入口走查待随包验收。 |
 | 下一批 · 备份与恢复 | [PLAN-005](plans/005-personal-data-backup-and-restore.md) 草案 | 先探明快照和学习恢复能力。接入 004 设置页及管理器后，使用离线备份恢复配置、同码短语、个人英文术语和词频。003 已交付时纳入自然拼音个人词。 |
 | 并行推进核心与宿主 | [PLAN-001](plans/001-windows-ace-av-librime-probe.md) 与 [AutoOS PLAN-080](../../auto-os/docs/plans/080-windows-desktop-autoinput-direct.md) 草案 | PLAN-001 验证 Windows x64 下 ACE AV 通过薄 C API 调用真实 librime。AutoOS 先用现有 C++ 共享引擎打通桌面直连。两路各自验收，之后再计划替换 Windows 所有者。 |
 
@@ -21,7 +21,7 @@
 
 ### AUTOIME-QUICK-ADD-PHRASE
 
-Windows 首版从托盘右键菜单进入。用户粘贴完整词条并保存，只有读音有歧义时才需要确认。验收用「奥司他韦」只保存一次，分别以全拼、简拼和全简混输召回，重开输入法后复验。 [PLAN-003 个人中文词库与托盘快速收词](plans/003-personal-chinese-lexicon-and-tray-quick-add.md)
+已交付（PLAN-003 归档）：语言栏下拉菜单与每用户通知区域图标提供「添加到个人词库…」，用户粘贴完整词条并保存，只有读音有歧义时才需要确认。验收用「奥司他韦」只保存一次，分别以全拼、简拼和全简混输召回，重开输入法后复验。合同见[个人中文词库规范](specs/autoime/personal-chinese-lexicon.md)，设置入口见[输入设置规范](specs/autoime/input-preferences.md)。
 
 ## 待立项功能
 

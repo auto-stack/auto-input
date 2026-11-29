@@ -1,0 +1,29 @@
+# Rime dictionary - AutoIME personal Chinese lexicon (PLAN-003).
+# encoding: utf-8
+#
+# PERSONAL layer. The installer ships this template; the quick-add window
+# ("添加到个人词库…") owns it from then on and deployment never overwrites a
+# user-edited copy (same rule as custom_phrase.txt and autoime_user_terms).
+# One entry per line:
+#
+#   <text><TAB><standard pinyin syllables separated by spaces><TAB><weight>
+#
+# The reading is the standard syllable sequence of the whole text, e.g.
+# `奥司他韦  ao si ta wei  100`. One entry per text+reading pair: the pinyin
+# algebra derives the full, abbreviated and mixed spellings from it, so
+# aositawei / astw / asitw all recall the same record. Saving the same
+# text+reading twice is idempotent; a different reading is a separate record.
+# The last row is the shipped PLACEHOLDER: librime cannot compile a table with
+# zero entries, so an otherwise empty table needs one inert row. The quick-add
+# transaction hides it from listing and re-emits it when the last personal entry
+# is removed.
+---
+name: autoime_personal
+version: "0.1.0"
+sort: by_weight
+columns:
+  - text
+  - code
+  - weight
+...
+AutoIME	z z z z z z z z z z z z z z z z	1

@@ -1,0 +1,20 @@
+// AutoInput desktop dialogs (PLAN-003 T-03, PLAN-004 T-02).
+#ifndef AUTOIME_ENGINE_DIALOGS_H_
+#define AUTOIME_ENGINE_DIALOGS_H_
+
+#include <windows.h>
+
+#include "engine_ui.h"
+
+namespace autoime {
+
+// Opens (or re-focuses) the quick-add window; created on the UI thread.
+void ShowQuickAddDialog(HWND owner, const UiHost& host);
+// Opens (or re-focuses) the input settings window; created on the UI thread.
+void ShowSettingsDialog(HWND owner, const UiHost& host);
+// Closes every dialog (owner shutdown).
+void CloseDialogs();
+
+}  // namespace autoime
+
+#endif  // AUTOIME_ENGINE_DIALOGS_H_

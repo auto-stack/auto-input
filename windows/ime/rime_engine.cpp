@@ -593,6 +593,15 @@ bool RimeEngine::ForgetCommit(uintptr_t session,
   return true;
 }
 
+bool RimeEngine::OpenUi(int kind) {
+  if (!remote_) return false;
+  std::lock_guard<std::mutex> guard(client_mutex_);
+  if (!client_ || !client_->connected()) return false;
+  std::string error;
+  if (!client_->OpenUi(kind, &error)) return RemoteFailed("open_ui", error);
+  return true;
+}
+
 uintptr_t RimeEngine::CreateSession() {
   if (remote_) {
     std::lock_guard<std::mutex> guard(client_mutex_);

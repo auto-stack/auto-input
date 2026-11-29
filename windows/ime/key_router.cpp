@@ -55,6 +55,26 @@ bool IsComposingKey(WPARAM vk) {
   }
 }
 
+// PLAN-004 programmer punctuation set: the keys whose ASCII form the user asked
+// for while typing Chinese. Brackets and the angle brackets are reached with
+// Shift on a US layout; unshifted `,` and `.` keep the Chinese forms (and the
+// decimal-point rule), so only the shifted forms of those two join the set.
+bool IsProgrammerLiteral(WPARAM vk, bool shift) {
+  switch (vk) {
+    case VK_OEM_2:      // / ?
+    case VK_OEM_MINUS:  // - _
+    case VK_OEM_4:      // [ {
+    case VK_OEM_5:      // \ |
+    case VK_OEM_6:      // ] }
+      return true;
+    case VK_OEM_COMMA:   // < (Shift+,)
+    case VK_OEM_PERIOD:  // > (Shift+.)
+      return shift;
+    default:
+      return false;
+  }
+}
+
 }  // namespace
 
 int RimeModifierMask(const KeyModifiers& mods) {
@@ -173,6 +193,12 @@ RouteDecision KeyRouter::Decide(const KeyEvent& key,
     d.reason = RouteReason::kPassDecimalPoint;
     return d;
   }
+  // PLAN-004: with the programmer preset on, idle Chinese input keeps the ASCII
+  // form of the listed keys and the host inserts the character itself.
+  if (!ascii && target_->ProgrammerMode() && IsProgrammerLiteral(key.vk, key.mods.shift)) {
+    d.reason = RouteReason::kPassProgrammerLiteral;
+    return d;
+  }
   // Idle Chinese mode: punctuation goes through the schema's punctuator so
   // "," becomes "，". Shift+digit is a number-row symbol (PLAN-073 T-07) and
   // must take the same path; the unshifted digit still belongs to the host.
@@ -268,6 +294,14 @@ RouteDecision KeyRouter::OnKeyDown(const KeyEvent& key, uint64_t generation) {
   if (d.eat) {
     const bool consumed = target_->ProcessKey(d.keysym, d.rime_modifiers);
     diag::Event("key", consumed ? "op" : "op_declined");
+    // PLAN-004: with English punctuation configured, librime declines the idle
+    // punctuation key (ascii_punct) instead of committing a Chinese form. Hand
+    // the key back to the host so it inserts the ASCII character; reporting
+    // "eaten" here would silently drop it.
+    if (!consumed && d.reason == RouteReason::kEatPunctuation) {
+      d.eat = false;
+      d.reason = RouteReason::kPassEngineDeclined;
+    }
   } else {
     diag::Event("key", "pass");
   }

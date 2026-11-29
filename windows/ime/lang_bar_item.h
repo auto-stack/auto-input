@@ -45,7 +45,10 @@ class CLangBarItem final : public ITfLangBarItemButton {
   LONG refs_ = 1;
   CTextService* service_ = nullptr;  // borrowed; the service outlives the item
   HICON icon_ = nullptr;
-  DWORD style_ = 0x00010000;  // TF_LBI_STYLE_BTN_BUTTON
+  // PLAN-003/PLAN-004: TF_LBI_STYLE_BTN_BUTTON | TF_LBI_STYLE_BTN_MENU. The
+  // menu style adds the drop-down arrow that carries the shared entries; a
+  // plain left click still toggles Chinese/English.
+  DWORD style_ = 0x00010000 | 0x00000002;
   GUID guid_ = {};
 };
 

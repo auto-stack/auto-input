@@ -1,0 +1,12 @@
+{
+  "format": "autoime-cases@1",
+  "schema": "autoime_pinyin",
+  "note": "PLAN-003 个人中文词库语料（平台无关，probe --cases 消费）。前置：按 PLAN-003 的收词事务在隔离用户目录保存「奥司他韦 / ao si ta wei」一次；随后全拼、首字母简拼与全简混输都必须召回同一条记录。无个人记录的空档案必须召回不到（负例），以排除内置词库造成的假阳性。固定前置同 cases.json：librime 1.13.1 + 朙月共享数据 + shared/resources 本版本。",
+  "cases": [
+    { "id": "personal-full", "keys": "aositawei", "target": "奥司他韦", "scan": true, "expect_top5": "奥司他韦" },
+    { "id": "personal-abbrev", "keys": "astw", "target": "奥司他韦", "scan": true, "expect_top5": "奥司他韦" },
+    { "id": "personal-mixed", "keys": "asitw", "target": "奥司他韦", "scan": true, "expect_top5": "奥司他韦" },
+    { "id": "personal-control-plain", "keys": "nihao", "expect_first": "你好" },
+    { "id": "personal-control-term", "keys": "zlby", "target": "增量编译", "scan": true, "expect_top5": "增量编译" }
+  ]
+}

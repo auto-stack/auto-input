@@ -94,6 +94,14 @@ pwsh -NoProfile -File ime\tests\run-t05.ps1
                                   :: 个人英文术语整链（PLAN-078 T-05：CLI 写入 →
                                   :: 部署编译 → 真实引擎召回；需先 prepare manager，
                                   :: 约 13 s）
+pwsh -NoProfile -File ime\tests\run-plan003.ps1
+                                  :: 个人中文词库与收词（PLAN-003：读音明确/歧义/
+                                  :: 拒收、一次保存三种拼写、重开、空档案负例、幂等、
+                                  :: 删除与只读失败回滚；隔离档案，~60 s）
+pwsh -NoProfile -File ime\tests\run-plan004.ps1
+                                  :: 输入设置（PLAN-004：缺省、旧档案保留、简繁/
+                                  :: 字宽/标点的真实候选与上屏、跨进程、失败保留；
+                                  :: 隔离档案，~60 s）
 pwsh -NoProfile -File ..\manager\tests\host-textbox.ps1 -Code vhost -Text 安装包验收词
                                   :: 宿主上屏验收（真实 WinForms TSF 窗口；需先 add 该短语）
 ```
@@ -101,6 +109,27 @@ pwsh -NoProfile -File ..\manager\tests\host-textbox.ps1 -Code vhost -Text 安装
 `run-t04.ps1` 覆盖：全新用户目录冷启、未变更重部署、引擎缺失直通、主方案
 损坏回退朙月、坏资源升级回滚到上一可用版本、升级保留用户短语与学习库、
 双宿主并发冷启、就绪后按键到候选延迟（中位数/P95）。
+
+### 引擎所有者的一次性命令（PLAN-003/PLAN-004）
+
+`autoime_engine.exe` 除 `--serve` 外还提供与窗口同一套逻辑的无界面入口，用于
+验收脚本与手工排查（`--user-data-dir`/`--resources-dir` 省略时取默认档案）：
+
+```cmd
+autoime_engine.exe --reading 奥司他韦        :: 只判定读音，不改任何文件
+autoime_engine.exe --reading-source          :: 读音来源路径与前 16 位 SHA-256
+autoime_engine.exe --personal-add 奥司他韦   :: 收词 + 重部署 + 回放核验
+autoime_engine.exe --personal-list           :: 列出个人中文记录
+autoime_engine.exe --personal-delete 奥司他韦 :: 删除该文本的个人记录
+autoime_engine.exe --settings-get            :: 读输入设置
+autoime_engine.exe --settings-set traditional=1,full_width=0,ascii_punct=1,programmer_mode=0
+autoime_engine.exe --type hanzi --commit-first :: 用当前设置回放，打印预编辑、
+                                              :: 候选与实际上屏文本
+autoime_engine.exe --type "vk:OEM_1"          :: 按键按 `vk:NAME[:shift]` 表示
+autoime_engine.exe --open-ui quickadd|settings :: 直接打开窗口（等同菜单入口）
+```
+
+所有输出是单行 JSON；`--settings-*` 与 `--reading-source` 不加载 librime。
 
 ## 安装、部署与恢复
 

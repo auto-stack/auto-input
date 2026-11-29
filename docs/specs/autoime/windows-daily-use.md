@@ -44,8 +44,24 @@ AutoInput Windows x64 在「日用」阶段的用户可见行为基线：候选�
 - 所有者不可用（未启动、崩溃、重部署）时按键透明直通，不删除文档内容；重新
   可用后下一次组合重新接入并重建会话，绝不退化为第二个词库所有者。
 
-## 3. 版本交接与部署
+## 2.1 桌面入口与个人数据（PLAN-003/PLAN-004）
 
+- **入口**：同一个 TSF 语言栏按钮同时提供下拉菜单（`TF_LBI_STYLE_BTN_MENU`）与左键
+  中英文切换；菜单项为「切换到中文/英文」「添加到个人词库…」「输入设置…」。传统
+  语言栏不呈现的宿主用**每用户一个**通知区域图标承载同一菜单，图标由所有者进程持有，
+  不随 TSF 宿主数量增长。
+- **窗口所有者**：两个窗口都由每用户 `autoime_engine.exe` 创建（它同时是词库与设置的
+  唯一写者）。TSF 侧只转发 `kOpenUi`，不自己开窗、不直接写用户数据。
+- **个人中文词库**：`autoime_personal.dict.yaml` 为个人数据，随安装模板投放，之后由
+  收词事务独占写入；升级与重部署不覆盖。数据、读音与事务合同见
+  [personal-chinese-lexicon.md](personal-chinese-lexicon.md)。
+- **输入设置**：`%LOCALAPPDATA%\AutoIME\settings.ini` 为每用户配置，字段、缺省、
+  生效边界与标点优先级见 [input-preferences.md](input-preferences.md)。旧档案缺字段
+  取缺省，已有键保留。
+- 升级保留两者与学习库；卸载默认保留，`--purge` 才删除。二者都进入备份范围
+  （[PLAN-005](../plans/005-personal-data-backup-and-restore.md)）。
+
+## 3. 版本交接与部署
 - 客户端与所有者用协议版本握手；不匹配的客户端拒绝接入，不做部分兼容。
 - 资源升级由所有者执行部署（内容哈希 + 上一可用版本回退）；运行中的第二个
   工具不得替换所有者已映射的文件，`autoime_deploy` 命中同用户目录所有者时
@@ -65,7 +81,8 @@ AutoInput Windows x64 在「日用」阶段的用户可见行为基线：候选�
 
 - 交付物：`AutoInput-Setup-x64.exe`（Inno Setup 6，机器级）+ 同名 `.sha256`。
   包内含 TSF DLL、引擎所有者、部署工具、管理器启动器与 Auto 源、方案与词表
-  （含个人英文术语模板）、锁定的 librime 1.13.1 与朙月/OpenCC/essay 数据。
+  （含个人英文术语模板与个人中文词库模板）、锁定的 librime 1.13.1 与朙月/OpenCC/essay
+  数据。
 - 锁定清单：`windows/installer/bundle-manifest.json` 逐文件记 SHA-256；打包脚本
   不一致即失败、不产包。仓库内 `shared/resources/README.md` 与清单两处一致。
 - 离线：安装、首次部署与日常输入全程不需要网络；安装时预部署词表，首次按键
@@ -84,6 +101,9 @@ AutoInput Windows x64 在「日用」阶段的用户可见行为基线：候选�
 | 补充词学习 | `autoime_fixture` 的 `supplement_learning_shared_db`（确认写入、取消不写） |
 | 英文准入与术语 | `shared/tests/en-admission.json`、`user-terms.json` + `run-t05.ps1` 整链 |
 | 部署/回退/升级 | `windows/ime/tests/run-t04.ps1` |
+| 个人词库与收词 | `windows/ime/tests/run-plan003.ps1`（读音、三种拼写、重开、负例、事务与失败）+ 夹具 `personal_*`、`engine_declined_punctuation` |
+| 输入设置 | `windows/ime/tests/run-plan004.ps1`（缺省、旧档案、简繁/字宽/标点真实候选与上屏、跨进程、失败保留） |
+| 桌面入口 | 安装版语言栏菜单与通知区域图标：Windows 11 x64 桌面手工走查（窗口交互已由真实窗口驱动记录） |
 | 包 | `windows/installer/run-t07.ps1`（哈希、清单、模拟安装部署、升级保留） |
 | 真实宿主 | 管理员安装后的记事本 + 浏览器双宿主走查（本计划 §10 记录执行条件） |
 

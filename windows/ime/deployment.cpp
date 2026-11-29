@@ -22,6 +22,9 @@ const char* const kManaged[] = {
     // compiles the personal term table; the table itself stays user-owned
     // (kUserTerms below).
     "autoime_user_terms.schema.yaml",
+    // PLAN-003: same split for the personal Chinese lexicon - the schema is
+    // managed, the table is user-owned (kPersonal below).
+    "autoime_personal.schema.yaml",
     "autoime_terms.dict.yaml",
     "autoime_en.dict.yaml",
     "autoime_words.dict.yaml",
@@ -31,6 +34,10 @@ const char* const kPhrase = "custom_phrase.txt";
 // copied only when absent, never overwritten and never part of the resource
 // version hash (the manager owns the content; deployment compiles it).
 const char* const kUserTerms = "autoime_user_terms.dict.yaml";
+// PLAN-003: personal Chinese lexicon. User-owned like custom_phrase.txt: copied
+// only when absent, never overwritten and never part of the resource version
+// hash (the quick-add transaction owns the content; deployment compiles it).
+const char* const kPersonal = "autoime_personal.dict.yaml";
 const char* const kMarker = ".autoime-resources";
 const char* const kPhraseMarker = ".autoime-phrase-version";
 const char* const kPending = ".autoime-resources.pending";
@@ -173,6 +180,7 @@ std::string PhrasePath(const std::string& dir) { return Join(dir, kPhrase); }
 std::string CurrentPhraseVersion(const std::string& user_dir) {
   std::string phrase;
   std::string terms;
+  std::string personal;
   bool any = false;
   std::string combined;
   if (ReadAll(PhrasePath(user_dir), &phrase)) {
@@ -182,6 +190,13 @@ std::string CurrentPhraseVersion(const std::string& user_dir) {
   if (ReadAll(Join(user_dir, kUserTerms), &terms)) {
     combined += "\n--autoime-user-terms--\n";
     combined += terms;
+    any = true;
+  }
+  // PLAN-003: the personal lexicon is compiled too, so adding a word must
+  // invalidate the "resources unchanged" fast path like the two files above.
+  if (ReadAll(Join(user_dir, kPersonal), &personal)) {
+    combined += "\n--autoime-personal--\n";
+    combined += personal;
     any = true;
   }
   if (!any) return std::string();
@@ -484,6 +499,10 @@ Status Prepare(const std::string& resources_dir, const std::string& user_dir) {
     CopyFileW(Wide(Join(resources_dir, kUserTerms)).c_str(),
               Wide(Join(user_dir, kUserTerms)).c_str(), FALSE);
   }
+  if (!FileExists(Join(user_dir, kPersonal))) {
+    CopyFileW(Wide(Join(resources_dir, kPersonal)).c_str(),
+              Wide(Join(user_dir, kPersonal)).c_str(), FALSE);
+  }
   // The pending marker carries the phrase identity this prepare observed;
   // Commit promotes it only after the engine validated the new set.
   std::string pending = status.version + "\n";
@@ -555,6 +574,8 @@ bool Rollback(const std::string& user_dir, std::string* detail) {
       "autoime_pinyin.table.bin",   "autoime_terms.table.bin",
       "autoime_terms.prism.bin",    "autoime_terms.reverse.bin",
       "autoime_en.table.bin",       "autoime_en.reverse.bin",
+      "autoime_personal.table.bin", "autoime_personal.prism.bin",
+      "autoime_personal.reverse.bin",
   };
   for (const char* name : stale) DeleteFileW(Wide(Join(build, name)).c_str());
   if (detail)

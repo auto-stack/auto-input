@@ -17,6 +17,10 @@
 #include "../edit_model.h"
 #include "../key_router.h"
 #include "../rime_engine.h"
+#include "../user_settings.h"
+#include "../../engine/personal_lexicon.h"
+#include "../../engine/personal_reading.h"
+#include "../../engine/personal_service.h"
 
 #include <windows.h>
 
@@ -66,6 +70,7 @@ struct FakeTarget final : IKeyTarget {
   bool sensitive = false;
   bool ready = true;
   bool after_digit = false;
+  bool programmer = false;
   bool accept = true;
   int ops = 0;
   int toggles = 0;
@@ -78,6 +83,7 @@ struct FakeTarget final : IKeyTarget {
   bool EngineReady() override { return ready; }
   bool Sensitive() override { return sensitive; }
   bool CaretFollowsDigit() override { return after_digit; }
+  bool ProgrammerMode() override { return programmer; }
   bool ProcessKey(int keysym, int mask) override {
     ++ops;
     last_keysym = keysym;
@@ -1219,6 +1225,397 @@ long long NowUs() {
   return freq.QuadPart ? now.QuadPart * 1000000 / freq.QuadPart : 0;
 }
 
+// ------------------------------------------------------- PLAN-003 / PLAN-004
+
+void CaseUserSettingsStore() {
+  char temp[MAX_PATH]{};
+  GetTempPathA(MAX_PATH, temp);
+  const std::string path = std::string(temp) + "autoime-fixture-settings-" +
+                           std::to_string(GetCurrentProcessId()) + ".ini";
+  DeleteFileA(path.c_str());
+  autoime::UserSettings settings;
+  std::string error;
+  // 1. A missing file means the documented defaults.
+  CHECK(autoime::LoadUserSettings(path, &settings, &error));
+  CHECK(!settings.traditional);
+  CHECK(!settings.full_width);
+  CHECK(!settings.ascii_punct);
+  CHECK(!settings.programmer_mode);
+  CHECK(settings.generation == 0);
+  // 2. Saving persists and bumps the generation.
+  settings.traditional = true;
+  settings.ascii_punct = true;
+  CHECK(autoime::SaveUserSettings(path, &settings, &error));
+  CHECK(settings.generation == 1);
+  autoime::UserSettings reloaded;
+  CHECK(autoime::LoadUserSettings(path, &reloaded, &error));
+  CHECK(reloaded.traditional);
+  CHECK(!reloaded.full_width);
+  CHECK(reloaded.ascii_punct);
+  CHECK(!reloaded.programmer_mode);
+  CHECK(reloaded.generation == 1);
+  // 3. A profile written by an older version keeps the keys it carries and
+  //    takes defaults for the rest (no reset of existing choices).
+  {
+    FILE* f = std::fopen(path.c_str(), "wb");
+    CHECK(f != nullptr);
+    if (f) {
+      std::fputs("version=1\nprogrammer_mode=1\ngeneration=7\n", f);
+      std::fclose(f);
+    }
+  }
+  autoime::UserSettings legacy;
+  CHECK(autoime::LoadUserSettings(path, &legacy, &error));
+  CHECK(legacy.programmer_mode);
+  CHECK(!legacy.traditional);
+  CHECK(!legacy.full_width);
+  CHECK(!legacy.ascii_punct);
+  CHECK(legacy.generation == 7);
+  // 4. The TSF-side cache follows the file.
+  autoime::UserSettingsCache cache(path);
+  CHECK(!cache.Get().programmer_mode == false);  // programmer_mode=1
+  Sleep(20);
+  autoime::UserSettings next;
+  CHECK(autoime::LoadUserSettings(path, &next, &error));
+  next.programmer_mode = false;
+  next.traditional = true;
+  CHECK(autoime::SaveUserSettings(path, &next, &error));
+  // The cache re-reads when the timestamp changes; force the cell that skips
+  // the one-second throttle by waiting for the throttled window in tests is not
+  // needed because Invalidate() is what the owner calls after it saves.
+  cache.Invalidate();
+  CHECK(!cache.Get().programmer_mode);
+  CHECK(cache.Get().traditional);
+  DeleteFileA(path.c_str());
+}
+
+// Programmer mode is a routing preference: idle Chinese input leaves the listed
+// ASCII punctuation to the host and keeps everything else unchanged.
+void CaseProgrammerModePunctuation() {
+  FakeTarget target;
+  KeyRouter router;
+  router.SetTarget(&target);
+  target.programmer = true;
+  struct Expect {
+    WPARAM vk;
+    bool shift;
+    bool eaten;
+    const char* label;
+  };
+  const Expect kKeys[] = {
+      {VK_OEM_2, false, false, "slash"},
+      {VK_OEM_2, true, false, "question"},
+      {VK_OEM_MINUS, false, false, "hyphen"},
+      {VK_OEM_MINUS, true, false, "underscore"},
+      {VK_OEM_4, false, false, "lbracket"},
+      {VK_OEM_4, true, false, "lbrace"},
+      {VK_OEM_6, true, false, "rbrace"},
+      {VK_OEM_5, false, false, "backslash"},
+      {VK_OEM_COMMA, true, false, "lt"},
+      {VK_OEM_PERIOD, true, false, "gt"},
+      // Unshifted comma/period keep the Chinese punctuation path.
+      {VK_OEM_COMMA, false, true, "comma"},
+      {VK_OEM_PERIOD, false, true, "period"},
+      {VK_OEM_1, false, true, "semicolon"},
+  };
+  for (const Expect& c : kKeys) {
+    KeyEvent key;
+    key.vk = c.vk;
+    key.mods.shift = c.shift;
+    const RouteDecision test = router.OnTestKeyDown(key, router.generation());
+    const RouteDecision down = router.OnKeyDown(key, router.generation());
+    CHECK(test.eat == c.eaten);
+    CHECK(down.eat == c.eaten);
+    router.OnKeyUp(key, router.generation());
+  }
+  // A decimal point after a digit still belongs to the host, and an active
+  // composition still consumes the punctuation whatever the preference says.
+  target.programmer = false;
+  target.after_digit = true;
+  KeyEvent period;
+  period.vk = VK_OEM_PERIOD;
+  CHECK(!router.OnTestKeyDown(period, router.generation()).eat);
+  router.OnKeyUp(period, router.generation());
+  target.after_digit = false;
+  target.composing = true;
+  target.programmer = true;
+  KeyEvent slash;
+  slash.vk = VK_OEM_2;
+  CHECK(router.OnTestKeyDown(slash, router.generation()).eat);
+  router.OnKeyUp(slash, router.generation());
+  // English mode keeps typing punctuation directly.
+  target.composing = false;
+  target.ascii = true;
+  CHECK(!router.OnTestKeyDown(slash, router.generation()).eat);
+  router.OnKeyUp(slash, router.generation());
+}
+
+// A declined engine operation must not swallow the key: with English punctuation
+// configured librime declines the idle punctuation and the host inserts it.
+void CaseEngineDeclinedPunctuationPasses() {
+  FakeTarget target;
+  KeyRouter router;
+  router.SetTarget(&target);
+  target.accept = false;
+  KeyEvent key;
+  key.vk = VK_OEM_1;
+  const RouteDecision test = router.OnTestKeyDown(key, router.generation());
+  const RouteDecision down = router.OnKeyDown(key, router.generation());
+  CHECK(test.eat);   // Test promised to handle it ...
+  CHECK(!down.eat);  // ... but the engine declined, so the host gets it back
+  CHECK(down.reason == RouteReason::kPassEngineDeclined);
+  router.OnKeyUp(key, router.generation());
+  // A letter the engine declines keeps the previous contract (it was eaten), so
+  // no half-typed pre-edit is handed to the host.
+  target.accept = true;
+  KeyEvent letter;
+  letter.vk = 'A';
+  CHECK(router.OnTestKeyDown(letter, router.generation()).eat);
+  target.accept = false;
+  CHECK(router.OnKeyDown(letter, router.generation()).eat);
+  router.OnKeyUp(letter, router.generation());
+}
+
+// A failed save must leave the previous table (and its recall) intact.
+void CasePersonalTransactionRollback() {
+  const char* env = std::getenv("AUTOIME_RESOURCES_DIR");
+  const std::string resources =
+      (env && *env) ? std::string(env)
+                    : ExeDir() + "\\..\\..\\..\\shared\\resources";
+  if (!FileExistsA(resources + "\\autoime_personal.schema.yaml")) {
+    std::printf("FAIL personal_transaction_rollback: resources missing at %s\n",
+                resources.c_str());
+    CHECK(false);
+    return;
+  }
+  char temp[MAX_PATH]{};
+  GetTempPathA(MAX_PATH, temp);
+  const std::string user = std::string(temp) + "autoime-fixture-rollback-" +
+                           std::to_string(GetCurrentProcessId());
+  RemoveTree(user);
+  RimeEngine engine;
+  engine.SetPaths(resources, user);
+  std::string error;
+  if (!engine.EnsureReady(&error)) {
+    std::printf("FAIL personal_transaction_rollback: engine unavailable: %s\n",
+                error.c_str());
+    CHECK(false);
+    RemoveTree(user);
+    return;
+  }
+  bool already = false;
+  std::string detail;
+  CHECK(autoime::PersonalAdd(engine, "奥司他韦", "ao si ta wei", &already,
+                             &detail));
+  const std::string table = user + "\\autoime_personal.dict.yaml";
+  std::string before;
+  {
+    FILE* f = std::fopen(table.c_str(), "rb");
+    CHECK(f != nullptr);
+    if (f) {
+      char buffer[4096];
+      const size_t n = std::fread(buffer, 1, sizeof(buffer), f);
+      before.assign(buffer, n);
+      std::fclose(f);
+    }
+  }
+  // A save that cannot write the table must fail without touching it, and the
+  // previous record must stay usable (V-05 failure path).
+  SetFileAttributesA(table.c_str(), FILE_ATTRIBUTE_READONLY);
+  CHECK(!autoime::PersonalAdd(engine, "新词", "xin ci", &already, &detail));
+  CHECK(!detail.empty());
+  SetFileAttributesA(table.c_str(), FILE_ATTRIBUTE_NORMAL);
+  std::string after;
+  {
+    FILE* f = std::fopen(table.c_str(), "rb");
+    CHECK(f != nullptr);
+    if (f) {
+      char buffer[4096];
+      const size_t n = std::fread(buffer, 1, sizeof(buffer), f);
+      after.assign(buffer, n);
+      std::fclose(f);
+    }
+  }
+  CHECK(before == after);
+  // The previous record is still recalled after the failed attempt.
+  {
+    autoime::RecallProbe probe(engine);
+    CHECK(probe.Rank("aositawei", L"奥司他韦") > 0);
+  }
+  engine.Shutdown();
+  for (int i = 0; i < 20; ++i) {
+    RemoveTree(user);
+    if (GetFileAttributesA(user.c_str()) == INVALID_FILE_ATTRIBUTES) break;
+    Sleep(100);
+  }
+}
+
+void CasePersonalReadingSource() {
+  const char* env = std::getenv("AUTOIME_RIME_SHARED_DATA_DIR");
+  const std::string shared =
+      (env && *env) ? std::string(env)
+                    : ExeDir() + "\\..\\..\\..\\installer\\stage\\rime\\data";
+  autoime::PinyinReadingSource source;
+  std::string error;
+  if (!source.Load(shared, &error)) {
+    std::printf("FAIL personal_reading_source: %s\n", error.c_str());
+    CHECK(false);
+    return;
+  }
+  CHECK(source.sha256_prefix().size() == 16);
+  CHECK(source.bytes() > 100000);
+  std::vector<std::string> word;
+  std::vector<std::vector<std::string>> per_char;
+  // 奥司他韦: every character has a reading, so the entry is resolvable.
+  CHECK(source.Candidates("奥司他韦", &word, &per_char, &error));
+  CHECK(per_char.size() == 4);
+  for (const std::vector<std::string>& codes : per_char) CHECK(!codes.empty());
+  // 行 lists both xing and hang, 业 lists its readings as well.
+  CHECK(source.Candidates("行", &word, &per_char, &error));
+  CHECK(per_char.size() == 1);
+  CHECK(per_char[0].size() >= 2);
+  // Boundaries: ASCII and over-long entries are refused with a reason.
+  CHECK(!source.Candidates("auto", &word, &per_char, &error));
+  CHECK(!error.empty());
+  std::string message;
+  CHECK(!autoime::PinyinReadingSource::ValidateText(std::string(20, 'a'),
+                                                    &message));
+  CHECK(!autoime::PinyinReadingSource::ValidateText("", &message));
+  CHECK(autoime::PinyinReadingSource::ValidateText("奥司他韦", &message));
+  // Reading normalisation.
+  std::string normalized;
+  CHECK(autoime::PinyinReadingSource::NormalizeReading("  AO  Si ta  wei ",
+                                                       &normalized, &message));
+  CHECK(normalized == "ao si ta wei");
+  CHECK(autoime::PinyinReadingSource::Keys(normalized) == "aositawei");
+  CHECK(!autoime::PinyinReadingSource::NormalizeReading("ao-sita", &normalized,
+                                                        &message));
+  CHECK(!autoime::PinyinReadingSource::NormalizeReading("b c d", &normalized,
+                                                        &message));
+}
+
+void CasePersonalLexiconFile() {
+  char temp[MAX_PATH]{};
+  GetTempPathA(MAX_PATH, temp);
+  const std::string dir = std::string(temp) +
+                          "autoime-fixture-lexicon-" +
+                          std::to_string(GetCurrentProcessId());
+  CreateDirectoryA(dir.c_str(), nullptr);
+  autoime::PersonalLexicon lexicon;
+  std::string error;
+  CHECK(lexicon.Load(dir, &error));
+  CHECK(!lexicon.existed());
+  CHECK(lexicon.entries().empty());
+  bool already = false;
+  CHECK(lexicon.Add("奥司他韦", "AO SI TA WEI", &already, &error));
+  CHECK(!already);
+  CHECK(lexicon.entries().size() == 1);
+  CHECK(lexicon.entries()[0].reading == "ao si ta wei");
+  // Idempotent: the same text+reading is not stored twice.
+  CHECK(lexicon.Add("奥司他韦", "ao si ta wei", &already, &error));
+  CHECK(already);
+  CHECK(lexicon.entries().size() == 1);
+  // A different reading is a separate record.
+  CHECK(lexicon.Add("奥司他韦", "yu si ta wei", &already, &error));
+  CHECK(!already);
+  CHECK(lexicon.entries().size() == 2);
+  // Invalid entries are refused before anything is written.
+  CHECK(!lexicon.Add("auto", "ao", &already, &error));
+  CHECK(!lexicon.Add("奥司他韦", "ao-sita", &already, &error));
+  CHECK(lexicon.Commit(&error));
+  // Re-load from disk and remove one record only.
+  autoime::PersonalLexicon reloaded;
+  CHECK(reloaded.Load(dir, &error));
+  CHECK(reloaded.existed());
+  CHECK(reloaded.entries().size() == 2);
+  bool removed = false;
+  CHECK(reloaded.Remove("奥司他韦", "yu si ta wei", &removed, &error));
+  CHECK(removed);
+  CHECK(reloaded.Commit(&error));
+  std::string serialized = reloaded.Serialize();
+  CHECK(serialized.find("yu si ta wei") == std::string::npos);
+  CHECK(serialized.find("ao si ta wei") != std::string::npos);
+  // Removing the last record re-emits the inert placeholder row.
+  CHECK(reloaded.Remove("奥司他韦", "", &removed, &error));
+  CHECK(removed);
+  CHECK(reloaded.entries().empty());
+  serialized = reloaded.Serialize();
+  CHECK(serialized.find("AutoIME\tz z z") != std::string::npos);
+  RemoveTree(dir);
+}
+
+// The production transaction: write, redeploy, verify the three spellings, then
+// remove the record and confirm it is gone.
+void CasePersonalTransactionEngine() {
+  const char* env = std::getenv("AUTOIME_RESOURCES_DIR");
+  const std::string resources =
+      (env && *env) ? std::string(env)
+                    : ExeDir() + "\\..\\..\\..\\shared\\resources";
+  if (!FileExistsA(resources + "\\autoime_personal.schema.yaml")) {
+    std::printf("FAIL personal_transaction_engine: resources missing at %s\n",
+                resources.c_str());
+    CHECK(false);
+    return;
+  }
+  char temp[MAX_PATH]{};
+  GetTempPathA(MAX_PATH, temp);
+  const std::string user = std::string(temp) + "autoime-fixture-personal-" +
+                           std::to_string(GetCurrentProcessId());
+  RemoveTree(user);
+  RimeEngine engine;
+  engine.SetPaths(resources, user);
+  std::string error;
+  if (!engine.EnsureReady(&error)) {
+    std::printf("FAIL personal_transaction_engine: engine unavailable: %s\n",
+                error.c_str());
+    CHECK(false);
+    RemoveTree(user);
+    return;
+  }
+  bool already = false;
+  std::string detail;
+  CHECK(autoime::PersonalAdd(engine, "奥司他韦", "ao si ta wei", &already,
+                             &detail));
+  CHECK(!already);
+  CHECK(detail.find("aositawei") != std::string::npos);
+  // All three spellings recall the stored record (V-03).
+  const char* const spellings[] = {"aositawei", "astw", "asitw"};
+  {
+    autoime::RecallProbe probe(engine);
+    CHECK(probe.ok());
+    for (const char* keys : spellings) {
+      const int rank = probe.Rank(keys, L"奥司他韦");
+      std::printf("PERSONAL spelling=%s rank=%d\n", keys, rank);
+      CHECK(rank > 0);
+    }
+    // The record is one row with the standard syllables (V-03).
+    autoime::PersonalLexicon lexicon;
+    CHECK(lexicon.Load(user, &error));
+    CHECK(lexicon.entries().size() == 1);
+    CHECK(lexicon.entries()[0].text == "奥司他韦");
+    CHECK(lexicon.entries()[0].reading == "ao si ta wei");
+  }
+  // Idempotent save (V-05).
+  CHECK(autoime::PersonalAdd(engine, "奥司他韦", "ao si ta wei", &already,
+                             &detail));
+  CHECK(already);
+  // Delete removes only the named record.
+  int removed = 0;
+  CHECK(autoime::PersonalDelete(engine, "奥司他韦", "", &removed, &detail));
+  CHECK(removed == 1);
+  {
+    autoime::RecallProbe probe(engine);
+    for (const char* keys : spellings) CHECK(probe.Rank(keys, L"奥司他韦") == 0);
+  }
+  engine.Shutdown();
+  for (int i = 0; i < 20; ++i) {
+    RemoveTree(user);
+    if (GetFileAttributesA(user.c_str()) == INVALID_FILE_ATTRIBUTES) break;
+    Sleep(100);
+  }
+}
+
+
 struct CaseEntry {
   const char* name;
   void (*run)();
@@ -1260,6 +1657,14 @@ int main() {
       {"remote_engine_session", CaseRemoteEngineSession},
       {"supplement_learning_shared_db", CaseSupplementLearningSharedDb},
       {"diagnostics_payload_free", CaseDiagnosticsArePayloadFree},
+      // PLAN-003 / PLAN-004
+      {"user_settings_store", CaseUserSettingsStore},
+      {"programmer_mode_punctuation", CaseProgrammerModePunctuation},
+      {"personal_reading_source", CasePersonalReadingSource},
+      {"personal_lexicon_file", CasePersonalLexiconFile},
+      {"personal_transaction_engine", CasePersonalTransactionEngine},
+      {"engine_declined_punctuation", CaseEngineDeclinedPunctuationPasses},
+      {"personal_transaction_rollback", CasePersonalTransactionRollback},
   };
   long long total_us = 0;
   for (const CaseEntry& entry : cases) {

@@ -73,6 +73,9 @@ class RimeEngine {
   // PLAN-078 T-02 confirmation contract, forwarded to the owner.
   bool ConfirmCommit(uintptr_t session);
   bool ForgetCommit(uintptr_t session, const std::string& text_utf8);
+  // PLAN-003/PLAN-004: ask the owner to open one of its windows (1 = 添加到个人
+  // 词库, 2 = 输入设置). False when no owner is connected.
+  bool OpenUi(int kind);
   // Explicit overrides (headless deploy tool / tests).
   void SetPaths(const std::string& resources_dir,
                 const std::string& user_data_dir) {
@@ -102,6 +105,7 @@ class RimeEngine {
   const std::string& dll_path() const { return dll_path_; }
   const std::string& user_data_dir() const { return user_data_dir_; }
   const std::string& resources_dir() const { return resources_dir_; }
+  const std::string& shared_data_dir() const { return shared_data_dir_; }
   const std::string& schema() const { return schema_; }
 
   uintptr_t CreateSession();

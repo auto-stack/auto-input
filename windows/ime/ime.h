@@ -12,6 +12,7 @@
 #include "lang_bar_item.h"
 #include "key_router.h"
 #include "rime_engine.h"
+#include "user_settings.h"
 
 #include <cstdio>
 #include <string>
@@ -108,6 +109,7 @@ class CTextService final : public ITfTextInputProcessor,
   bool AsciiMode() override;
   bool Sensitive() override;
   bool CaretFollowsDigit() override;
+  bool ProgrammerMode() override;
   bool EngineReady() override;
   bool ProcessKey(int keysym, int rime_modifiers) override;
   void ToggleMode() override;
@@ -136,6 +138,10 @@ class CTextService final : public ITfTextInputProcessor,
  public:
   void OnLangBarToggleMode();
   bool LangBarAsciiMode() const { return ascii_mode_; }
+  // PLAN-003/PLAN-004: the language bar menu forwards the desktop entries to
+  // the engine owner, which hosts the windows (it also owns the tables).
+  bool OpenQuickAdd();
+  bool OpenSettings();
  private:
   void RefreshCandidateWindow(ITfContext* pic);
   void SelectCandidate(int page_index, uint64_t version);
@@ -164,6 +170,9 @@ class CTextService final : public ITfTextInputProcessor,
   std::wstring composition_text_;
   CompositionOrigin origin_;
   CandidateWindow candidate_wnd_;
+  // PLAN-004: cached per-user preferences, re-read only when the file changes.
+  autoime::UserSettingsCache settings_;
+  bool settings_loaded_ = false;
   CLangBarItem* lang_bar_ = nullptr;
 
   KeyRouter router_;

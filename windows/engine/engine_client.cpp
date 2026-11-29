@@ -488,4 +488,128 @@ bool EngineClient::Deploy(const std::string& resources_dir,
   return true;
 }
 
+bool EngineClient::OpenUi(int kind, std::string* error) {
+  ipc::Writer out;
+  out.I32(kind);
+  std::string reply;
+  if (!Transact(ipc::Op::kOpenUi, 0, out.data(), &reply, error)) return false;
+  ipc::Reader in(reply.data(), reply.size());
+  int32_t ok = 0;
+  if (!in.I32(&ok)) {
+    if (error) *error = "malformed open-ui reply";
+    return false;
+  }
+  return ok != 0;
+}
+
+bool EngineClient::PersonalAdd(const std::string& text, const std::string& reading,
+                               bool* already_present, std::string* detail,
+                               std::string* error) {
+  ipc::Writer out;
+  out.Str(text);
+  out.Str(reading);
+  std::string reply;
+  if (!Transact(ipc::Op::kPersonalAdd, 0, out.data(), &reply, error))
+    return false;
+  ipc::Reader in(reply.data(), reply.size());
+  int32_t ok = 0;
+  int32_t already = 0;
+  if (!in.I32(&ok) || !in.I32(&already) || !in.Str(detail)) {
+    if (error) *error = "malformed personal-add reply";
+    return false;
+  }
+  if (already_present) *already_present = already != 0;
+  return ok != 0;
+}
+
+bool EngineClient::PersonalDelete(const std::string& text,
+                                  const std::string& reading, int* removed,
+                                  std::string* detail, std::string* error) {
+  ipc::Writer out;
+  out.Str(text);
+  out.Str(reading);
+  std::string reply;
+  if (!Transact(ipc::Op::kPersonalDelete, 0, out.data(), &reply, error))
+    return false;
+  ipc::Reader in(reply.data(), reply.size());
+  int32_t ok = 0;
+  int32_t count = 0;
+  if (!in.I32(&ok) || !in.I32(&count) || !in.Str(detail)) {
+    if (error) *error = "malformed personal-delete reply";
+    return false;
+  }
+  if (removed) *removed = count;
+  return ok != 0;
+}
+
+bool EngineClient::PersonalList(std::vector<PersonalRecord>* out,
+                                std::string* error) {
+  std::string reply;
+  if (!Transact(ipc::Op::kPersonalList, 0, std::string(), &reply, error))
+    return false;
+  ipc::Reader in(reply.data(), reply.size());
+  int32_t ok = 0;
+  uint32_t count = 0;
+  if (!in.I32(&ok) || !in.U32(&count)) {
+    if (error) *error = "malformed personal-list reply";
+    return false;
+  }
+  std::vector<PersonalRecord> records;
+  for (uint32_t i = 0; i < count; ++i) {
+    PersonalRecord record;
+    if (!in.Str(&record.text) || !in.Str(&record.reading)) {
+      if (error) *error = "malformed personal-list record";
+      return false;
+    }
+    records.push_back(record);
+  }
+  if (out) *out = std::move(records);
+  return ok != 0;
+}
+
+bool EngineClient::SettingsGet(SettingsSnapshot* out, std::string* error) {
+  std::string reply;
+  if (!Transact(ipc::Op::kSettingsGet, 0, std::string(), &reply, error))
+    return false;
+  ipc::Reader in(reply.data(), reply.size());
+  int32_t ok = 0;
+  int32_t traditional = 0, full_width = 0, ascii_punct = 0, programmer = 0;
+  uint32_t generation = 0;
+  if (!in.I32(&ok) || !in.I32(&traditional) || !in.I32(&full_width) ||
+      !in.I32(&ascii_punct) || !in.I32(&programmer) || !in.U32(&generation)) {
+    if (error) *error = "malformed settings reply";
+    return false;
+  }
+  if (out) {
+    out->traditional = traditional != 0;
+    out->full_width = full_width != 0;
+    out->ascii_punct = ascii_punct != 0;
+    out->programmer_mode = programmer != 0;
+    out->generation = generation;
+  }
+  return ok != 0;
+}
+
+bool EngineClient::SettingsSet(const SettingsSnapshot& in, std::string* detail,
+                               uint32_t* generation, std::string* error) {
+  ipc::Writer out;
+  out.I32(in.traditional ? 1 : 0);
+  out.I32(in.full_width ? 1 : 0);
+  out.I32(in.ascii_punct ? 1 : 0);
+  out.I32(in.programmer_mode ? 1 : 0);
+  std::string reply;
+  if (!Transact(ipc::Op::kSettingsSet, 0, out.data(), &reply, error))
+    return false;
+  ipc::Reader in_reply(reply.data(), reply.size());
+  int32_t ok = 0;
+  uint32_t generation_value = 0;
+  if (!in_reply.I32(&ok) || !in_reply.Str(detail) ||
+      !in_reply.U32(&generation_value)) {
+    if (error) *error = "malformed settings-set reply";
+    return false;
+  }
+  if (generation) *generation = generation_value;
+  return ok != 0;
+}
+
 }  // namespace autoime

@@ -112,6 +112,30 @@ class EngineClient {
   bool Ping(uint64_t* server_ms, std::string* error);
   bool Shutdown(std::string* error);
 
+  // PLAN-003/PLAN-004: desktop entry and user data, executed by the owner.
+  // 1 = 添加到个人词库, 2 = 输入设置.
+  bool OpenUi(int kind, std::string* error);
+  bool PersonalAdd(const std::string& text, const std::string& reading,
+                   bool* already_present, std::string* detail,
+                   std::string* error);
+  bool PersonalDelete(const std::string& text, const std::string& reading,
+                      int* removed, std::string* detail, std::string* error);
+  struct PersonalRecord {
+    std::string text;
+    std::string reading;
+  };
+  bool PersonalList(std::vector<PersonalRecord>* out, std::string* error);
+  struct SettingsSnapshot {
+    bool traditional = false;
+    bool full_width = false;
+    bool ascii_punct = false;
+    bool programmer_mode = false;
+    uint32_t generation = 0;
+  };
+  bool SettingsGet(SettingsSnapshot* out, std::string* error);
+  bool SettingsSet(const SettingsSnapshot& in, std::string* detail,
+                   uint32_t* generation, std::string* error);
+
  private:
   bool Transact(ipc::Op op, uint64_t session, const std::string& payload,
                 std::string* reply, std::string* error);

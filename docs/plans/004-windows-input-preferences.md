@@ -288,7 +288,30 @@ stage: work | plan_id: PLAN-004 | plan_revision: 1 | outcome: pass（本轮修�
 
 **未完成（工作站锁屏，01:09 截图确认为锁屏界面，`GetForegroundWindow` 返回 0，按键无法到达任何窗口）**：双宿主组合边界、只读设置文件失败路径、旧档案（仅程序员模式）重启读回、004 的 V-03 程序员字面量（`auto-shell`、`auto/shell`、`auto.at`、`5.4`、`12.34`）。解除：解锁后重新执行，约 10 分钟。
 
-stage: goal | plan_id: PLAN-003 | plan_revision: 1 | round: 5 | from: executing | to: executing | status: executing | outcome: waiting | worktree: D:/autostack/auto-input | commit: HEAD | next: user
+stage: goal | plan_id: PLAN-004 | plan_revision: 1 | round: 5 | from: executing | to: executing | status: executing | outcome: waiting | worktree: D:/autostack/auto-input | commit: HEAD | next: user
+
+stage: work | plan_id: PLAN-004 | plan_revision: 1 | outcome: pass | worktree_path: D:/autostack/auto-input | branch: main | base_commit: 754061f | code_commit: HEAD（0.3.8 出包与记录）| dependency_revisions: 无 | task_ids: T-04、T-05 | evidence: D:/autostack/plan-artifacts/plan-003-auto-input/{final3,ui2} | blockers: 无 | next_responsible_role: review
+
+2026-11-30 0.3.8 安装版走查补齐（解锁后）。身份：包 `E8612CA94877D5EA6C87F26F756385E45F08904A4EB7B18A43BD3AEB14DDD3A6`（9,542,037 字节）；安装版 DLL `1B099B83A971F81B6E1E4E4376C32448340B7C04F0015B66BBAD34BC0419459A`、引擎 `D96306420B3B6E886C07CC6EE2AAD6599BD9D2AB09392F92A41DB7E6B8C78C10`（与构建一致）；TSF `registered=1 enabled=1 path_matches_expected=1 version=0.3.8.0`；`rime.dll` 仍为锁定值 `2D8F1BC3…`。
+
+| 用例 | 0.3.8 结果 |
+|---|---|
+| V-01 入口 | 托盘菜单「添加到个人词库…」打开所有者窗口（`ui2/v038-menu.png`、`ui2/v038-quickadd-open.png`）；粘贴「奥司他韦」单次保存 →「已存在相同词条（幂等）：奥司他韦 / ao si ta wei」，词表仍 1 条 |
+| V-01 设置入口 | 托盘「输入设置…」→ `AutoInputSettingsWindow`；删配置后显示缺省 简体/半角/中文、程序员关；保存「繁体+全角」→「已保存，并已应用到所有窗口。」，文件 `traditional=1 full_width=1 generation=3`；关页重开读回一致 |
+| V-02 矩阵 | 繁体+全角+中文标点：`hanzi`→漢字、`=`→＝、`;`→；；半角+英文标点：`;`→`;`、`=`→`=`、`+`→`+`；缺省：`hanzi`→汉字、`;`→；、`=`→`=` |
+| V-03 三种拼写 | 三个全新真实宿主分别上屏「奥司他韦」 |
+| V-03 程序员字面量 | 记事本：`auto-shell`、`auto/shell`、`auto.at`、`5.4`、`12.34` 全部保持原样（`. ` 键路由为 `pass`） |
+| V-04 重开与隔离 | 所有者 42352 → 结束 → 40712，`asitw` 仍召回；隔离档案三种拼写均不召回（「阿斯特我」），词表 0 条 |
+| V-04 组合边界 | 缺省下宿主 A 打开 `hanzi` 组合，保存 `traditional=1`（generation 21）→ A 提交「汉字」（起始配置），A 下一轮与保存后打开的宿主 B 都得到「漢字」 |
+| V-04 失败回读 | 设置文件只读时保存 → `{"ok":false,"error":"cannot write settings file"}`，文件不变（`traditional=1 generation=21`）、无 `.tmp`，随后输入仍为「漢字」 |
+| 旧档案 | `version=1` + `programmer_mode=1`：结束所有者在 02:56:48 重开（PID 11744），输入得「汉字」，窗口显示简体/半角/中文 + 程序员勾选、文件未被改写；窗口保存后补齐缺键且 `programmer_mode=1` 保留（generation 1） |
+| 首次提示 | 删标记后首次启动生成 `%LOCALAPPDATA%\AutoIME\.tray-hint-shown`（0.3.8 修复后） |
+
+**宿主限制（记录，不改合同）**：WinForms 文本框宿主里 `.` 被输入法消费并提交「。」（`op`），因为该宿主不提供光标前的文本、`CaretFollowsDigit` 得 false；同一操作在记事本（计划的 V-03 指定宿主）四个键全为 `pass`，`5.4` 原样上屏。这一差异属于宿主文本范围能力，不是小数点规则本身。
+
+**夹具与脚本（本轮代码）**：`windows/ime/test.cmd` 49 例、3904 断言、0 失败；`run-plan003.ps1` 27 检查、`run-plan004.ps1` 40 检查，均 0 失败；新增 `tray_first_run_hint`（首次提示只出现一次）。
+
+stage: goal | plan_id: PLAN-003 | plan_revision: 1 | round: 6 | from: executing | to: execution_done | status: execution_done | outcome: pass | worktree: D:/autostack/auto-input | commit: HEAD | next: review
 
 
 ## 10. 待澄清事项

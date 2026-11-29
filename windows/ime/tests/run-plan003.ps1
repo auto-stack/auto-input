@@ -6,7 +6,22 @@
 # isolated profile; the installed product, the tray/language-bar entry and the
 # windows themselves are the manual half (see the plan's T-04).
 #
-# Usage: powershell -ExecutionPolicy Bypass -File windows\ime\tests\run-plan003.ps1
+# Cost (PLAN-003 review F5): the engine operations of one profile state run as
+# ONE process through `--batch` (the engine starts lazily, only a redeploy
+# compiles), and the shared corpus is replayed with `rime_probe --cases-only`,
+# which loads the engine's build without a maintenance of its own when the
+# engine's build stamp matches. An engine start whose inputs are unchanged
+# takes the non-full maintenance (build stamp). The same assertions are made
+# as before; what changed is the number of dictionary passes, not what is
+# checked. Recall inside a transaction step is read with `--personal-recall`,
+# the production verifier.
+#
+# Evidence (PLAN-003 review F13): profile-a is a profile in which the word was
+# saved through the transaction. The exact commands to replay the corpus
+# against it (and to recreate such a profile) are printed at the end; rerun
+# with -Keep to keep the profile on disk.
+#
+# Usage: powershell -ExecutionPolicy Bypass -File windows\ime\tests\run-plan003.ps1 [-Keep]
 # Exit codes: 0 all checks pass, 2 preparation missing, 5 at least one check
 # failed.
 param(
@@ -15,6 +30,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+$wall = [Diagnostics.Stopwatch]::StartNew()
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ime = Split-Path -Parent $here
 $repo = Split-Path -Parent (Split-Path -Parent $ime)
@@ -43,7 +59,7 @@ if ([string]::IsNullOrWhiteSpace($Root)) {
 }
 $userA = Join-Path $Root "profile-a"
 $userB = Join-Path $Root "profile-b"
-New-Item -ItemType Directory -Force -Path $userA, $userB | Out-Null
+New-Item -ItemType Directory -Force -Path $userA | Out-Null
 
 $env:AUTOIME_RIME_DLL = $rimeDll
 $env:AUTOIME_RIME_SHARED_DATA_DIR = $rimeData
@@ -51,6 +67,13 @@ $env:AUTOIME_SETTINGS_FILE = Join-Path $Root "settings.ini"
 
 $script:checks = 0
 $script:failures = 0
+$script:phase_ms = 0
+function Phase([string]$Name) {
+  # Structural timing of one step (P003-F5): shows where the wall time goes.
+  $now = $wall.ElapsedMilliseconds
+  Write-Host ("[plan003]   {0} ms={1}" -f $Name, ($now - $script:phase_ms))
+  $script:phase_ms = $now
+}
 function Check([bool]$Condition, [string]$Label) {
   $script:checks++
   if ($Condition) {
@@ -60,21 +83,31 @@ function Check([bool]$Condition, [string]$Label) {
     Write-Host ("  FAIL {0}" -f $Label)
   }
 }
-function Invoke-Engine {
-  param([string]$UserDir, [string[]]$Arguments)
+# Runs engine operations on one profile in ONE process (`--batch`): each line
+# is one operation, tab-separated. Returns the parsed JSON of every operation
+# in order. The exit code is not inspected: a line whose failure is the
+# expected outcome (the read-only save) makes it non-zero by design.
+function Invoke-EngineBatch {
+  param([string]$UserDir, [string[]]$Lines)
+  $batchFile = Join-Path $Root ("batch-" + [guid]::NewGuid().ToString("N").Substring(0, 6) + ".txt")
+  [IO.File]::WriteAllLines($batchFile, [string[]]$Lines, (New-Object System.Text.UTF8Encoding $false))
   $env:AUTOIME_RIME_USER_DATA_DIR = $UserDir
   # The engine logs deploy progress on stderr; native stderr must not be turned
   # into a terminating error by the surrounding preference.
   $previous = $ErrorActionPreference
   $ErrorActionPreference = "Continue"
   try {
-    $lines = & $engine @Arguments 2>&1 | ForEach-Object { "$_" }
+    $lines = & $engine --batch $batchFile --resources-dir $resources --user-data-dir $UserDir 2>&1 |
+      ForEach-Object { "$_" }
   } finally {
     $ErrorActionPreference = $previous
   }
-  $json = $lines | Where-Object { $_ -match '^\{' } | Select-Object -Last 1
-  if (-not $json) { return $null }
-  return $json | ConvertFrom-Json
+  Remove-Item -Force $batchFile -ErrorAction SilentlyContinue
+  $result = @()
+  foreach ($line in $lines) {
+    if ($line -match '^\{') { $result += ($line | ConvertFrom-Json) }
+  }
+  return $result
 }
 function Invoke-Probe {
   param([string]$UserDir)
@@ -82,84 +115,166 @@ function Invoke-Probe {
   $ErrorActionPreference = "Continue"
   try {
     $log = & $probe --rime-dll $rimeDll --shared-data-dir $rimeData --schema autoime_pinyin `
-      --resources-dir $resources --user-data-dir $UserDir --cases $cases 2>&1 |
+      --resources-dir $resources --user-data-dir $UserDir --cases $cases --cases-only 2>&1 |
       ForEach-Object { "$_" }
   } finally {
     $ErrorActionPreference = $previous
   }
   return $log
 }
+function ProbePassed([string[]]$Log, [string]$CaseId) {
+  return (($Log | Select-String ("RESULT case-" + $CaseId + "=PASS")) -ne $null)
+}
+function ProbeFailed([string[]]$Log, [string]$CaseId) {
+  return (($Log | Select-String ("RESULT case-" + $CaseId + "=FAIL")) -ne $null)
+}
+function RecallAllPositive($Recall) {
+  return ($null -ne $Recall) -and ($Recall.recall.full -gt 0) -and
+    ($Recall.recall.abbrev -gt 0) -and ($Recall.recall.mixed -gt 0)
+}
+function RecallAllZero($Recall) {
+  return ($null -ne $Recall) -and ($Recall.recall.full -eq 0) -and
+    ($Recall.recall.abbrev -eq 0) -and ($Recall.recall.mixed -eq 0)
+}
 
-Write-Host "[plan003] reading source"
-$source = Invoke-Engine -UserDir $userA -Arguments @("--reading-source")
+# Batch 1 = V-02 (reading source and resolution). The first operation that
+# needs librime compiles the fresh profile once.
+Write-Host "[plan003] V-02 reading resolution (T-01), one engine process"
+$tab = [string][char]9
+$first = Invoke-EngineBatch -UserDir $userA -Lines @(
+  "--reading-source",
+  ("--reading" + $tab + "奥司他韦"),
+  ("--reading" + $tab + "长大"),
+  ("--reading" + $tab + "auto"))
+if ($first.Count -ne 4) {
+  Write-Host ("[plan003] ERROR: expected 4 results from the first batch, got {0}" -f $first.Count)
+  exit 5
+}
+$source = $first[0]
+$reading = $first[1]
+$ambiguous = $first[2]
+$rejected = $first[3]
+Phase "batch 1 (readings; compiles the fresh profile)"
+
 Check ($null -ne $source -and $source.ok) "reading source loads"
 Check ($source.sha256_prefix.Length -eq 16) "reading source identity is recorded ($($source.sha256_prefix))"
-
-Write-Output ""
-Write-Host "[plan003] V-02 reading resolution (T-01)"
-$reading = Invoke-Engine -UserDir $userA -Arguments @("--reading", "奥司他韦")
 Check ($null -ne $reading -and $reading.ok) "unambiguous entry resolves"
 Check ($reading.options.Count -eq 1) "one reading, no confirmation"
 Check ($reading.options[0].reading -eq "ao si ta wei") "reading is 'ao si ta wei'"
-$ambiguous = Invoke-Engine -UserDir $userA -Arguments @("--reading", "长大")
 Check ($null -ne $ambiguous -and $ambiguous.ok) "polyphonic entry resolves"
 Check ($ambiguous.needs_confirmation) "polyphonic entry asks for confirmation"
 Check ($ambiguous.options.Count -ge 2) "alternative readings are offered"
-$rejected = Invoke-Engine -UserDir $userA -Arguments @("--reading", "auto")
 Check ($null -ne $rejected -and -not $rejected.ok) "non-CJK entry is refused with a reason"
 
-Write-Output ""
+# The negative control is a profile that never collected the word: a copy of
+# profile-a taken BEFORE the save (same compiled dictionaries, empty table).
+New-Item -ItemType Directory -Force -Path $userB | Out-Null
+Copy-Item -Path (Join-Path $userA "*") -Destination $userB -Recurse -Force
+
+# Batch 2 = the V-03 save in its own process.
+Write-Host ""
 Write-Host "[plan003] V-03 save once, recall three spellings"
-$added = Invoke-Engine -UserDir $userA -Arguments @("--personal-add", "奥司他韦")
+$saved = Invoke-EngineBatch -UserDir $userA -Lines @(
+  ("--personal-add" + $tab + "奥司他韦"),
+  "--personal-list")
+if ($saved.Count -ne 2) {
+  Write-Host ("[plan003] ERROR: expected 2 results from the save batch, got {0}" -f $saved.Count)
+  exit 5
+}
+$added = $saved[0]
+$list = $saved[1]
+Phase "batch 2 (save + list)"
 Check ($null -ne $added -and $added.ok) "save succeeds"
 Check ($added.reading -eq "ao si ta wei") "saved reading"
 Check ($added.detail -match "核验召回") "save reports the verified recall"
-$list = Invoke-Engine -UserDir $userA -Arguments @("--personal-list")
 Check ($null -ne $list -and $list.count -eq 1) "exactly one personal record"
+
 $probeLog = Invoke-Probe -UserDir $userA
+Phase "probe profile-a"
 $passed = ($probeLog | Select-String "SUMMARY").Line
 Check ($passed -match '"cases": \{"total": 5, "pass": 5') "probe corpus passes (5/5)"
-Check (($probeLog | Select-String "RESULT case-personal-full=PASS") -ne $null) "aositawei recalls the word"
-Check (($probeLog | Select-String "RESULT case-personal-abbrev=PASS") -ne $null) "astw recalls the word"
-Check (($probeLog | Select-String "RESULT case-personal-mixed=PASS") -ne $null) "asitw recalls the word"
+Check (ProbePassed $probeLog "personal-full") "aositawei recalls the word"
+Check (ProbePassed $probeLog "personal-abbrev") "astw recalls the word"
+Check (ProbePassed $probeLog "personal-mixed") "asitw recalls the word"
 
-Write-Output ""
+Write-Host ""
 Write-Host "[plan003] V-03 negative control (profile without the record)"
 $negative = Invoke-Probe -UserDir $userB
-Check (($negative | Select-String "RESULT case-personal-full=FAIL") -ne $null) "empty profile does not recall the word"
-Check (($negative | Select-String "RESULT case-personal-control-plain=PASS") -ne $null) "ordinary pinyin unaffected in that profile"
+Phase "probe profile-b"
+Check (ProbeFailed $negative "personal-full") "empty profile does not recall the word"
+Check (ProbePassed $negative "personal-control-plain") "ordinary pinyin unaffected in that profile"
 
-Write-Output ""
-Write-Host "[plan003] V-04 restart reads the same record"
-$again = Invoke-Engine -UserDir $userA -Arguments @("--personal-list")
-Check ($null -ne $again -and $again.count -eq 1) "a new engine process reads the record"
-$restart = Invoke-Probe -UserDir $userA
-Check (($restart | Select-String "RESULT case-personal-full=PASS") -ne $null) "aositawei still recalls after restart"
-Check (($restart | Select-String "RESULT case-personal-abbrev=PASS") -ne $null) "astw still recalls after restart"
-Check (($restart | Select-String "RESULT case-personal-mixed=PASS") -ne $null) "asitw still recalls after restart"
-
-Write-Output ""
-Write-Host "[plan003] V-05 idempotence, failure path and controlled delete"
-$repeat = Invoke-Engine -UserDir $userA -Arguments @("--personal-add", "奥司他韦")
-Check ($null -ne $repeat -and $repeat.ok -and $repeat.already) "saving the same text+reading is idempotent"
+Write-Host ""
+Write-Host "[plan003] V-04 restart + V-05 idempotence and the read-only failure, one engine process"
 $table = Join-Path $userA "autoime_personal.dict.yaml"
-$before = Get-Content -Raw $table
+$before = Get-Content -Raw -Encoding UTF8 $table
 Set-ItemProperty -Path $table -Name IsReadOnly -Value $true
-$blocked = Invoke-Engine -UserDir $userA -Arguments @("--personal-add", "新词")
+$second = Invoke-EngineBatch -UserDir $userA -Lines @(
+  "--personal-list",
+  ("--personal-add" + $tab + "奥司他韦" + $tab + "--code" + $tab + "ao si ta wei"),
+  ("--personal-add" + $tab + "新词" + $tab + "--code" + $tab + "xin ci"))
 Set-ItemProperty -Path $table -Name IsReadOnly -Value $false
+if ($second.Count -ne 3) {
+  Write-Host ("[plan003] ERROR: expected 3 results from the second batch, got {0}" -f $second.Count)
+  exit 5
+}
+$again = $second[0]
+$repeat = $second[1]
+$blocked = $second[2]
+Phase "batch 3 (list + idempotent + read-only)"
+Check ($null -ne $again -and $again.count -eq 1) "a new engine process reads the record"
+Check ($null -ne $repeat -and $repeat.ok -and $repeat.already) "saving the same text+reading is idempotent"
 Check ($null -ne $blocked -and -not $blocked.ok) "a failed save is reported as a failure"
-Check ((Get-Content -Raw $table) -eq $before) "the previous table is untouched by the failure"
-$still = Invoke-Probe -UserDir $userA
-Check (($still | Select-String "RESULT case-personal-full=PASS") -ne $null) "the previous record is still recalled"
-$removed = Invoke-Engine -UserDir $userA -Arguments @("--personal-delete", "奥司他韦")
+Check ((Get-Content -Raw -Encoding UTF8 $table) -eq $before) "the previous table is untouched by the failure"
+
+Write-Host ""
+Write-Host "[plan003] V-04 recall after restart + V-05 controlled delete, one engine process"
+$third = Invoke-EngineBatch -UserDir $userA -Lines @(
+  ("--personal-recall" + $tab + "奥司他韦"),
+  ("--personal-delete" + $tab + "奥司他韦"),
+  ("--personal-recall" + $tab + "奥司他韦"),
+  "--personal-list")
+if ($third.Count -ne 4) {
+  Write-Host ("[plan003] ERROR: expected 4 results from the third batch, got {0}" -f $third.Count)
+  exit 5
+}
+$still = $third[0]
+$removed = $third[1]
+$gone = $third[2]
+$listAfter = $third[3]
+Phase "batch 4 (recall + delete + recall)"
+Check (RecallAllPositive $still) "aositawei, astw and asitw still recall after restart (new engine process) and after the failed save"
 Check ($null -ne $removed -and $removed.ok -and $removed.removed -eq 1) "delete removes the named record"
-$afterDelete = Invoke-Probe -UserDir $userA
-Check (($afterDelete | Select-String "RESULT case-personal-full=FAIL") -ne $null) "the deleted word is gone"
-$listAfter = Invoke-Engine -UserDir $userA -Arguments @("--personal-list")
+Check (RecallAllZero $gone) "the deleted word is gone (three spellings)"
 Check ($null -ne $listAfter -and $listAfter.count -eq 0) "no personal record remains"
 
-Write-Output ""
-Write-Host ("[plan003] SUMMARY checks={0} failures={1} root={2}" -f $script:checks, $script:failures, $Root)
+Write-Host ""
+# PLAN-003 review F13: the corpus needs a profile in which the word was saved
+# through the transaction. Print the commands that reproduce one, with the
+# exact paths of this checkout, so the 5/5 can be replayed by anyone.
+$probeCommand = "`"$probe`" --rime-dll `"$rimeDll`" --shared-data-dir `"$rimeData`" --schema autoime_pinyin --resources-dir `"$resources`" --user-data-dir `"$userA`" --cases `"$cases`" --cases-only"
+$engineCommand = "`"$engine`" --resources-dir `"$resources`" --user-data-dir `"$userA`" --personal-add 奥司他韦"
+Write-Host "[plan003] evidence (P003-F13): profile-a was saved through the transaction (kept on disk with -Keep)"
+Write-Host "[plan003]   recreate such a profile from scratch (fresh empty directory):"
+Write-Host "[plan003]     $engineCommand"
+Write-Host "[plan003]   replay the corpus against it (expect `"cases`": {`"total`": 5, `"pass`": 5}):"
+Write-Host "[plan003]     $probeCommand"
+if ($Keep) {
+  # Restore the record so the kept profile is exactly the evidence profile.
+  $env:AUTOIME_RIME_USER_DATA_DIR = $userA
+  $previous = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try {
+    $restored = & $engine --personal-add 奥司他韦 --resources-dir $resources --user-data-dir $userA 2>&1 |
+      ForEach-Object { "$_" } | Where-Object { $_ -match '^\{' } | Select-Object -Last 1
+  } finally {
+    $ErrorActionPreference = $previous
+  }
+  Write-Host "[plan003]   kept: $Root (record saved again: $restored)"
+}
+
+Write-Host ""
+Write-Host ("[plan003] SUMMARY checks={0} failures={1} wall_ms={2} root={3}" -f $script:checks, $script:failures, $wall.ElapsedMilliseconds, $Root)
 if (-not $Keep) {
   Remove-Item -Recurse -Force $Root -ErrorAction SilentlyContinue
 }

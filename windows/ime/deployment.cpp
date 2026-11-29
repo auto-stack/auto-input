@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <algorithm>
 
 #include "diag.h"
 
@@ -48,6 +49,7 @@ const char* const kBuildDir = "build";
 // in the user data dir and are removed when the transaction settles).
 const char* const kTxnJournal = ".autoime-phrase-txn";
 const char* const kTxnBackup = ".autoime-phrase-backup";
+const char* const kBuildStamp = ".autoime-build-stamp";
 
 // ---- UTF-8 <-> UTF-16 boundary -------------------------------------------
 
@@ -177,10 +179,16 @@ std::string PhrasePath(const std::string& dir) { return Join(dir, kPhrase); }
 // personal-terms table is compiled, so a changed terms file must invalidate the
 // "resources unchanged" fast path exactly like custom_phrase.txt does; without
 // this an added term was written but the deployed table stayed stale.
+// PLAN-003 review F5: the personal lexicon (kPersonal) is deliberately NOT part
+// of this identity. The save transaction redeploys in the owner and the full
+// maintenance rebuilds a dictionary whose source is newer than its build
+// output, so the changed table is recompiled either way; counting it here only
+// forced every save through the slow path (recopy all managed files, wipe
+// build/, recompile every dictionary). An edit made outside the transaction is
+// picked up by the next full maintenance the same way.
 std::string CurrentPhraseVersion(const std::string& user_dir) {
   std::string phrase;
   std::string terms;
-  std::string personal;
   bool any = false;
   std::string combined;
   if (ReadAll(PhrasePath(user_dir), &phrase)) {
@@ -190,13 +198,6 @@ std::string CurrentPhraseVersion(const std::string& user_dir) {
   if (ReadAll(Join(user_dir, kUserTerms), &terms)) {
     combined += "\n--autoime-user-terms--\n";
     combined += terms;
-    any = true;
-  }
-  // PLAN-003: the personal lexicon is compiled too, so adding a word must
-  // invalidate the "resources unchanged" fast path like the two files above.
-  if (ReadAll(Join(user_dir, kPersonal), &personal)) {
-    combined += "\n--autoime-personal--\n";
-    combined += personal;
     any = true;
   }
   if (!any) return std::string();
@@ -768,6 +769,136 @@ bool CleanupLegacyLog(std::string* path) {
   if (path) *path = legacy;
   if (!FileExists(legacy)) return false;
   return DeleteFileW(Wide(legacy).c_str()) != 0;
+}
+
+// ---- build stamp (PLAN-003 review F5, second round) ------------------------
+//
+// A full maintenance on an intact build costs 0.5-0.6 s even when nothing
+// changed (librime rebuilds every prism). The stamp records the identity of
+// every input the compiled output depends on; when it matches, the engine
+// starts with a non-full maintenance (a few ms) instead. Anything else - an
+// upgraded install, an edited table, new shared data, a missing build output,
+// another librime - makes it differ and the full maintenance runs as before.
+// The stamp lives in build/, so wiping the build directory drops it too.
+
+namespace {
+
+void AppendFileIdentity(std::string* out, const char* tag,
+                        const std::string& base, const std::string& path) {
+  *out += tag;
+  *out += '\t';
+  *out += path.size() > base.size() ? path.substr(base.size() + 1) : path;
+  WIN32_FILE_ATTRIBUTE_DATA fad{};
+  if (GetFileAttributesExW(Wide(path).c_str(), GetFileExInfoStandard, &fad)) {
+    ULARGE_INTEGER size{}, time{};
+    size.HighPart = fad.nFileSizeHigh;
+    size.LowPart = fad.nFileSizeLow;
+    time.HighPart = fad.ftLastWriteTime.dwHighDateTime;
+    time.LowPart = fad.ftLastWriteTime.dwLowDateTime;
+    *out += "\t" + std::to_string(size.QuadPart) + "\t" +
+            std::to_string(time.QuadPart);
+  } else {
+    *out += "\tabsent";
+  }
+  *out += '\n';
+}
+
+// Top-level "*.yaml" of the user dir except the two librime rewrites on
+// every start: the schema, patch and dictionary sources a user may edit.
+void AppendUserSources(std::string* out, const std::string& user_dir) {
+  WIN32_FIND_DATAW fd{};
+  HANDLE find = FindFirstFileW(Wide(Join(user_dir, "*.yaml")).c_str(), &fd);
+  if (find == INVALID_HANDLE_VALUE) return;
+  std::vector<std::string> names;
+  do {
+    const std::string name = Utf8(fd.cFileName);
+    if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+    if (name == "installation.yaml" || name == "user.yaml") continue;
+    names.push_back(name);
+  } while (FindNextFileW(find, &fd));
+  FindClose(find);
+  std::sort(names.begin(), names.end());
+  for (const std::string& name : names)
+    AppendFileIdentity(out, "user", user_dir, Join(user_dir, name));
+}
+
+void AppendDirListing(std::string* out, const char* tag,
+                      const std::string& base, const std::string& dir,
+                      bool recursive) {
+  WIN32_FIND_DATAW fd{};
+  HANDLE find = FindFirstFileW(Wide(Join(dir, "*")).c_str(), &fd);
+  if (find == INVALID_HANDLE_VALUE) {
+    *out += std::string(tag) + "\tmissing-dir\n";
+    return;
+  }
+  std::vector<std::string> names;
+  do {
+    const std::string name = Utf8(fd.cFileName);
+    if (name == "." || name == "..") continue;
+    if (name == kBuildStamp) continue;
+    if (!recursive || !(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
+      names.push_back(name);
+    else
+      AppendDirListing(out, tag, base, Join(dir, name), true);
+  } while (FindNextFileW(find, &fd));
+  FindClose(find);
+  std::sort(names.begin(), names.end());
+  for (const std::string& name : names)
+    AppendFileIdentity(out, tag, base, Join(dir, name));
+}
+
+}  // namespace
+
+std::string BuildStampIdentity(const std::string& user_dir,
+                               const std::string& shared_data_dir,
+                               const char* engine_version) {
+  std::string out;
+  std::string body;
+  out += "resources\t";
+  out += ReadAll(MarkerPath(user_dir), &body) ? Trim(body) : std::string("none");
+  out += "\nphrase\t";
+  out += ReadAll(PhraseMarkerPath(user_dir), &body) ? Trim(body)
+                                                   : std::string("none");
+  out += "\n";
+  AppendFileIdentity(&out, "user", user_dir, Join(user_dir, kPersonal));
+  AppendUserSources(&out, user_dir);
+  out += std::string("engine\t") + (engine_version ? engine_version : "") + "\n";
+  if (shared_data_dir.empty()) {
+    out += "shared\tnone\n";
+  } else {
+    AppendDirListing(&out, "shared", shared_data_dir, shared_data_dir, true);
+  }
+  AppendDirListing(&out, "build", Join(user_dir, kBuildDir),
+                   Join(user_dir, kBuildDir), false);
+  return out;
+}
+
+StampState CheckBuildStamp(const std::string& user_dir,
+                           const std::string& shared_data_dir,
+                           const char* engine_version) {
+  std::string stored;
+  if (!ReadAll(Join(Join(user_dir, kBuildDir), kBuildStamp), &stored)) {
+    diag::Event("deploy", "stamp_missing");
+    return kStampMissing;
+  }
+  const bool same = stored == BuildStampIdentity(user_dir, shared_data_dir,
+                                                 engine_version);
+  diag::Event("deploy", same ? "stamp_match" : "stamp_stale");
+  return same ? kStampMatch : kStampStale;
+}
+
+bool BuildStampMatches(const std::string& user_dir,
+                       const std::string& shared_data_dir,
+                       const char* engine_version) {
+  return CheckBuildStamp(user_dir, shared_data_dir, engine_version) == kStampMatch;
+}
+
+bool WriteBuildStamp(const std::string& user_dir,
+                     const std::string& shared_data_dir,
+                     const char* engine_version) {
+  return WriteAll(Join(Join(user_dir, kBuildDir), kBuildStamp),
+                  BuildStampIdentity(user_dir, shared_data_dir,
+                                      engine_version));
 }
 
 }  // namespace deployment

@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <utility>
 #include <vector>
 
@@ -39,24 +40,65 @@ std::vector<std::string> Utf8Chars(const std::string& text) {
 }
 
 // Restores the previous table bytes (or removes a file that did not exist).
-void RestoreFile(const std::string& path, const std::string& bytes,
-                 bool existed) {
-  const std::wstring wide(path.begin(), path.end());
+// P003-F1: the path goes through the UTF-8 -> UTF-16 boundary (a Chinese user
+// name must not be widened byte by byte) and every step is checked; false is
+// returned with the reason so the caller can tell the user the profile could
+// not be put back. P003-F8: the temporary file never survives a failure.
+bool RestoreFile(const std::string& path, const std::string& bytes,
+                 bool existed, std::string* error) {
+  auto fail = [error](const char* what, DWORD code) {
+    if (error)
+      *error = std::string("恢复个人词库失败：") + what + "（错误 " +
+                std::to_string(code) + "）";
+    return false;
+  };
   if (!existed) {
-    DeleteFileW(wide.c_str());
-    return;
+    if (!DeleteFileW(Wide(path).c_str())) {
+      const DWORD code = GetLastError();
+      if (code != ERROR_FILE_NOT_FOUND) return fail("删除新建的词表", code);
+    }
+    return true;
   }
   const std::string tmp = path + ".restore";
-  const std::wstring wide_tmp(tmp.begin(), tmp.end());
-  HANDLE h = CreateFileW(wide_tmp.c_str(), GENERIC_WRITE, 0, nullptr,
+  HANDLE h = CreateFileW(Wide(tmp).c_str(), GENERIC_WRITE, 0, nullptr,
                          CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-  if (h == INVALID_HANDLE_VALUE) return;
+  if (h == INVALID_HANDLE_VALUE) return fail("无法创建临时文件", GetLastError());
   DWORD written = 0;
-  WriteFile(h, bytes.data(), static_cast<DWORD>(bytes.size()), &written,
-            nullptr);
+  if (!WriteFile(h, bytes.data(), static_cast<DWORD>(bytes.size()), &written,
+                 nullptr) ||
+      written != bytes.size()) {
+    const DWORD code = GetLastError();
+    CloseHandle(h);
+    DeleteFileW(Wide(tmp).c_str());
+    return fail("写入临时文件", code);
+  }
+  const BOOL flushed = FlushFileBuffers(h);
+  const DWORD flush_error = GetLastError();
   CloseHandle(h);
-  MoveFileExW(wide_tmp.c_str(), wide.c_str(),
-              MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+  if (!flushed) {
+    DeleteFileW(Wide(tmp).c_str());
+    return fail("写入临时文件", flush_error);
+  }
+  if (!MoveFileExW(Wide(tmp).c_str(), Wide(path).c_str(),
+                   MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+    const DWORD code = GetLastError();
+    DeleteFileW(Wide(tmp).c_str());
+    return fail("替换词表", code);
+  }
+  return true;
+}
+
+// P003-F6 test seam: with AUTOIME_PERSONAL_TEST_FAIL_VERIFY=1 the post-deploy
+// verification reports "not recalled" for every save, which drives the
+// rollback branch (write, redeploy, restore, redeploy) in a test. It can only
+// make a save fail and roll back, so it is harmless outside tests.
+bool ForcedVerifyFailure() {
+  // GetEnvironmentVariableW, not getenv: the UCRT answers narrow getenv from
+  // a cache that SetEnvironmentVariable does not refresh.
+  wchar_t value[4] = {};
+  const DWORD n = GetEnvironmentVariableW(L"AUTOIME_PERSONAL_TEST_FAIL_VERIFY",
+                                          value, 4);
+  return n == 1 && value[0] == L'1';
 }
 
 }  // namespace
@@ -112,16 +154,29 @@ int RecallProbe::CharRank(const std::string& code, const std::string& ch) {
   return Rank(keys, Wide(ch));
 }
 
-bool PersonalAdd(RimeEngine& engine, const std::string& text,
+bool PersonalAdd(RimeEngine& engine, const std::string& raw_text,
                  const std::string& reading, bool* already_present,
                  std::string* detail) {
   if (already_present) *already_present = false;
+  // P003-F11: the stored and the verified word are the trimmed text.
+  const std::string text = PinyinReadingSource::TrimText(raw_text);
   PersonalLexicon lexicon;
   std::string error;
-  lexicon.Load(engine.user_data_dir(), &error);
+  if (!lexicon.Load(engine.user_data_dir(), &error)) {
+    if (detail) *detail = error;
+    return false;
+  }
   const std::string before = lexicon.original_bytes();
   const bool existed = lexicon.existed();
-  if (!lexicon.Add(text, reading, already_present, &error)) {
+  // P003-F10: verification must replay the reading that is actually stored.
+  // Add() normalises, so an unnormalised CLI reading ("AO SI") used to be
+  // saved lowercase but replayed with Shift held, failing the recall check.
+  std::string normalized;
+  if (!PinyinReadingSource::NormalizeReading(reading, &normalized, &error)) {
+    if (detail) *detail = error;
+    return false;
+  }
+  if (!lexicon.Add(text, normalized, already_present, &error)) {
     if (detail) *detail = error.empty() ? "词条无效" : error;
     return false;
   }
@@ -136,28 +191,30 @@ bool PersonalAdd(RimeEngine& engine, const std::string& text,
   std::string deploy_error;
   const bool deployed = engine.Redeploy(&deploy_error);
   int rank = 0;
-  int verified_rank = 0;
-  std::string verified_keys;
   if (deployed) {
     RecallProbe probe(engine);
-    const std::string full = PinyinReadingSource::Keys(reading);
-    rank = probe.Rank(full, Wide(text));
+    rank = probe.Rank(PinyinReadingSource::Keys(normalized), Wide(text));
   }
+  if (ForcedVerifyFailure()) rank = 0;
   if (!deployed || rank == 0) {
-    RestoreFile(lexicon.path(), before, existed);
     std::string restore_error;
-    engine.Redeploy(&restore_error);
+    const bool restored =
+        RestoreFile(lexicon.path(), before, existed, &restore_error);
+    std::string redeploy_error;
+    const bool back = engine.Redeploy(&redeploy_error);
     if (detail) {
       *detail = !deployed ? ("部署失败：" + deploy_error)
                           : "写入后未召回该词，已回滚到上一版本";
+      // The user must learn when the previous table is NOT back.
+      if (!restored) *detail += "；" + restore_error;
+      if (!back) *detail += "；回滚后重新部署失败：" + redeploy_error;
     }
     return false;
   }
-  verified_keys = PinyinReadingSource::Keys(reading);
-  verified_rank = rank;
+  const std::string verified_keys = PinyinReadingSource::Keys(normalized);
   if (detail)
     *detail = "已核验召回（全拼 " + verified_keys + " 第 " +
-              std::to_string(verified_rank) + " 位）";
+              std::to_string(rank) + " 位）";
   return true;
 }
 
@@ -167,7 +224,10 @@ bool PersonalDelete(RimeEngine& engine, const std::string& text,
   if (removed) *removed = 0;
   PersonalLexicon lexicon;
   std::string error;
-  lexicon.Load(engine.user_data_dir(), &error);
+  if (!lexicon.Load(engine.user_data_dir(), &error)) {
+    if (detail) *detail = error;
+    return false;
+  }
   const std::string before = lexicon.original_bytes();
   const bool existed = lexicon.existed();
   const size_t count_before = lexicon.entries().size();
@@ -190,10 +250,16 @@ bool PersonalDelete(RimeEngine& engine, const std::string& text,
   }
   std::string deploy_error;
   if (!engine.Redeploy(&deploy_error)) {
-    RestoreFile(lexicon.path(), before, existed);
     std::string restore_error;
-    engine.Redeploy(&restore_error);
-    if (detail) *detail = "部署失败，已恢复上一版本：" + deploy_error;
+    const bool restored =
+        RestoreFile(lexicon.path(), before, existed, &restore_error);
+    std::string redeploy_error;
+    const bool back = engine.Redeploy(&redeploy_error);
+    if (detail) {
+      *detail = "部署失败，已恢复上一版本：" + deploy_error;
+      if (!restored) *detail += "；" + restore_error;
+      if (!back) *detail += "；回滚后重新部署失败：" + redeploy_error;
+    }
     return false;
   }
   const size_t count_after = lexicon.entries().size();
@@ -206,8 +272,10 @@ bool PersonalDelete(RimeEngine& engine, const std::string& text,
 }
 
 ReadingResult ResolveReading(RimeEngine& engine, const PinyinReadingSource& source,
-                             const std::string& text) {
+                             const std::string& raw_text) {
   ReadingResult result;
+  // P003-F11: trim what a paste left around the word before judging it.
+  const std::string text = PinyinReadingSource::TrimText(raw_text);
   std::vector<std::string> word_codes;
   std::vector<std::vector<std::string>> per_char;
   std::string error;
@@ -290,6 +358,10 @@ ReadingResult ResolveReading(RimeEngine& engine, const PinyinReadingSource& sour
       if (result.options.size() >= 4) break;
     }
     result.ok = true;
+    return result;
+  }
+  if (candidates.empty()) {
+    result.error = "无法判定读音";
     return result;
   }
   result.options.push_back(ReadingOption{

@@ -33,25 +33,45 @@ std::string Join(const std::string& a, const std::string& b) {
   return a + "\\" + b;
 }
 
-bool ReadAll(const std::string& path, std::string* out) {
+// PLAN-003 review F2: a failed read reports the Win32 error so the caller can
+// tell "never existed" (ERROR_FILE_NOT_FOUND / ERROR_PATH_NOT_FOUND) from
+// "exists but unreadable" (sharing violation, access denied, I/O error).
+bool ReadAll(const std::string& path, std::string* out, DWORD* error) {
   HANDLE h = CreateFileW(Wide(path).c_str(), GENERIC_READ,
                          FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
                          OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-  if (h == INVALID_HANDLE_VALUE) return false;
+  if (h == INVALID_HANDLE_VALUE) {
+    *error = GetLastError();
+    return false;
+  }
   out->clear();
   char buffer[8192];
-  DWORD n = 0;
-  while (ReadFile(h, buffer, sizeof(buffer), &n, nullptr) && n > 0)
+  for (;;) {
+    DWORD n = 0;
+    if (!ReadFile(h, buffer, sizeof(buffer), &n, nullptr)) {
+      *error = GetLastError();
+      CloseHandle(h);
+      return false;
+    }
+    if (n == 0) break;
     out->append(buffer, n);
+  }
   CloseHandle(h);
   return true;
 }
 
-bool WriteAllAtomic(const std::string& path, const std::string& data) {
+// PLAN-003 review F8: a failed replace must not leave the temporary file
+// behind (it would look like debris of a half-written transaction).
+bool WriteAllAtomic(const std::string& path, const std::string& data,
+                    DWORD* error) {
+  *error = 0;
   const std::string tmp = path + ".tmp";
   HANDLE h = CreateFileW(Wide(tmp).c_str(), GENERIC_WRITE, 0, nullptr,
                          CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-  if (h == INVALID_HANDLE_VALUE) return false;
+  if (h == INVALID_HANDLE_VALUE) {
+    *error = GetLastError();
+    return false;
+  }
   bool wrote = true;
   size_t off = 0;
   while (off < data.size()) {
@@ -59,19 +79,28 @@ bool WriteAllAtomic(const std::string& path, const std::string& data) {
         data.size() - off > 65536 ? 65536 : data.size() - off);
     DWORD n = 0;
     if (!WriteFile(h, data.data() + off, chunk, &n, nullptr) || n == 0) {
+      *error = GetLastError();
       wrote = false;
       break;
     }
     off += n;
   }
-  if (wrote) FlushFileBuffers(h);
+  if (wrote && !FlushFileBuffers(h)) {
+    *error = GetLastError();
+    wrote = false;
+  }
   CloseHandle(h);
   if (!wrote) {
     DeleteFileW(Wide(tmp).c_str());
     return false;
   }
-  return MoveFileExW(Wide(tmp).c_str(), Wide(path).c_str(),
-                     MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+  if (!MoveFileExW(Wide(tmp).c_str(), Wide(path).c_str(),
+                   MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+    *error = GetLastError();
+    DeleteFileW(Wide(tmp).c_str());
+    return false;
+  }
+  return true;
 }
 
 std::string Trim(const std::string& s) {
@@ -149,7 +178,18 @@ bool PersonalLexicon::Load(const std::string& user_dir, std::string* error) {
   original_bytes_.clear();
   existed_ = false;
   std::string body;
-  if (!ReadAll(path_, &body)) {
+  DWORD read_error = 0;
+  if (!ReadAll(path_, &body, &read_error)) {
+    if (read_error != ERROR_FILE_NOT_FOUND &&
+        read_error != ERROR_PATH_NOT_FOUND) {
+      // P003-F2: the table exists but cannot be read (locked, denied, I/O).
+      // Treating that as "never existed" would let the next successful commit
+      // replace the user's records with a table holding only the new word.
+      if (error)
+        *error = "无法读取现有个人词库（错误 " + std::to_string(read_error) +
+                 "），本次未做任何修改";
+      return false;
+    }
     // A profile that never saved anything starts from the shipped template.
     const std::string templ = DefaultFileText();
     header_ = templ.substr(0, templ.find("...\n") + 4);
@@ -203,9 +243,11 @@ bool PersonalLexicon::Load(const std::string& user_dir, std::string* error) {
 }
 
 
-bool PersonalLexicon::Add(const std::string& text, const std::string& reading,
+bool PersonalLexicon::Add(const std::string& raw_text, const std::string& reading,
                           bool* already_present, std::string* error) {
   if (already_present) *already_present = false;
+  // P003-F11: a pasted word may carry line breaks or spaces around it.
+  const std::string text = PinyinReadingSource::TrimText(raw_text);
   std::string text_error;
   if (!PinyinReadingSource::ValidateText(text, &text_error)) {
     if (error) *error = text_error;
@@ -224,9 +266,11 @@ bool PersonalLexicon::Add(const std::string& text, const std::string& reading,
   return true;
 }
 
-bool PersonalLexicon::Remove(const std::string& text, const std::string& reading,
-                             bool* removed, std::string* error) {
+bool PersonalLexicon::Remove(const std::string& raw_text,
+                             const std::string& reading, bool* removed,
+                             std::string* error) {
   if (removed) *removed = false;
+  const std::string text = PinyinReadingSource::TrimText(raw_text);
   std::string normalized = reading;
   if (!normalized.empty() &&
       !PinyinReadingSource::NormalizeReading(reading, &normalized, error))
@@ -260,8 +304,13 @@ std::string PersonalLexicon::Serialize() const {
 }
 
 bool PersonalLexicon::Commit(std::string* error) {
-  if (!WriteAllAtomic(path_, Serialize())) {
-    if (error) *error = "无法写入个人词库文件";
+  DWORD write_error = 0;
+  if (!WriteAllAtomic(path_, Serialize(), &write_error)) {
+    if (error)
+      *error = write_error == ERROR_ACCESS_DENIED
+                   ? "无法写入个人词库文件（文件为只读或被占用）"
+                   : "无法写入个人词库文件（错误 " +
+                         std::to_string(write_error) + "）";
     return false;
   }
   return true;

@@ -30,8 +30,10 @@ struct PersonalEntry {
 
 class PersonalLexicon {
  public:
-  // Reads the current table (a missing file starts from the shipped template).
-  // `error` explains an unreadable or malformed table.
+  // Reads the current table. A missing file starts from the shipped template
+  // (existed() == false). Returns false - with the reason in `error` - when the
+  // file exists but cannot be read (P003-F2): the caller must then abort
+  // without writing, because there are no previous bytes to restore.
   bool Load(const std::string& user_dir, std::string* error);
 
   const std::string& path() const { return path_; }

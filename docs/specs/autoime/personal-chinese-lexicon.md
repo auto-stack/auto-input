@@ -25,7 +25,8 @@
 - 空词表必须保留一行惰性占位（`AutoIME<z z … z>`）：librime 不能编译零条目的词表。
   占位行不出现在列表、不可添加或删除，最后一条个人记录删除后重新写回。
 - 文件是用户数据：安装器只在文件缺失时投放模板，部署从不覆盖它；它不参与资源
-  版本哈希，但改动会让下一次准备重新编译。
+  版本哈希。收词事务在所有者内重部署并重编译这张表；带外编辑（另一个工具、手工修改）
+  由所有者启动时的构建戳识别——戳记录该文件的大小与时间，改动即触发全量维护。
 - 该文件属于备份范围（[PLAN-005](../plans/005-personal-data-backup-and-restore.md)）。
 
 ## 2. 读音判定
@@ -45,7 +46,10 @@
 ## 3. 收词事务
 
 - 单一写者：每用户 `autoime_engine.exe` 所有者。窗口、菜单、IPC 与命令行工具都经它
-  写文件与重部署，两个宿主不会交错提交。
+  写文件与重部署，两个宿主不会交错提交。命令行工具在所有者正在服务时把
+  `--personal-add`/`--personal-delete`/`--personal-list` 转发给所有者（输出带
+  `"via":"owner"`）；所有者不在时，工具先取得该档案的每用户互斥量再本地执行
+  （`"via":"local"`），因此两者不会同时写同一份词表。
 - 事务步骤：读当前词表（含原始字节）→ 幂等判定 → 写临时文件并替换 → 重部署
   （`Redeploy`：准备、编译、校验方案）→ 用**全拼**回放核验召回 → 报告结果。
 - 失败回退：部署失败或核验不到时恢复上一份词表字节（原本不存在则删除）并再次
@@ -74,9 +78,12 @@
 | 面 | 证据 |
 |---|---|
 | 读音（明确/歧义/拒收） | `windows/ime/tests/run-plan003.ps1` V-02 段；来源身份随结果返回 |
-| 一次保存、三种拼写 | 同上 V-03 段：`shared/tests/personal-lexicon.json` 5/5，含负例档案 |
+| 一次保存、三种拼写 | 同上 V-03 段：`shared/tests/personal-lexicon.json` 5/5，含负例档案；脚本打印从空档案重建该语料档案的命令 |
 | 重开与档案隔离 | 同上 V-04 段（新进程读同一条记录；另一档案为空） |
-| 事务、幂等、删除、失败 | 同上 V-05 段 + 夹具 `personal_transaction_engine`、`personal_transaction_rollback`、`personal_lexicon_file` |
+| 事务、幂等、删除、失败 | 同上 V-05 段 + 夹具 `personal_transaction_engine`、`personal_transaction_rollback`、`personal_transaction_restore`（非 ASCII 档案路径下的字节级回滚）、`personal_lexicon_file` |
+| 保存的等待状态 | 夹具 `quickadd_window_save`（`WM_COMMAND` 立即返回、显示「正在保存…」、控件禁用、关闭等待事务） |
+| 命令行与所有者并发 | 夹具 `personal_headless_local`、`personal_headless_owner`（所有者服务时 `via=owner`，之后 `via=local`） |
+| 启动维护与构建戳 | 夹具 `personal_build_stamp`、`personal_build_stamp_upgrade`（词表/共享数据/资源/构建产物/戳缺失各自触发全量维护并给出正确结果） |
 | 入口与窗口 | 语言栏/托盘菜单为安装版手工走查项（Windows 11 x64 桌面）；窗口交互由真实窗口驱动记录（词条框、保存、歧义列表、状态行） |
 
 ## 6. 不在本规范

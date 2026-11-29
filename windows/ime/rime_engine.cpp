@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 #include "deployment.h"
@@ -69,7 +70,20 @@ std::string Utf16ToUtf8(const std::wstring& wide) {
   return out;
 }
 
+bool IsAsciiDigit(int ch) { return ch >= '0' && ch <= '9'; }
+
 }  // namespace
+
+bool EnglishPunctuationText(int keysym, int modifiers, std::string* utf8) {
+  // Letters and digits belong to the composition, control keys and shortcuts
+  // never reach this point.
+  if ((modifiers & ~1) != 0 || keysym <= 0x20 || keysym >= 0x7f ||
+      IsAsciiLetter(static_cast<unsigned char>(keysym)) ||
+      IsAsciiDigit(keysym))
+    return false;
+  utf8->assign(1, static_cast<char>(keysym));
+  return true;
+}
 
 uint64_t NextSnapshotVersion() {
   static std::atomic<uint64_t> counter{0};
@@ -155,6 +169,13 @@ bool RimeEngine::LoadDll(std::string* error) {
 // (no AutoIME marker) is left untouched.
 void RimeEngine::WriteDefaultCustomYaml() const {
   const std::string custom = JoinPath(user_data_dir_, "default.custom.yaml");
+  std::string wanted =
+      "# AutoIME (PLAN-070): pinned schema list with Luna fallback\n"
+      "patch:\n"
+      "  schema_list:\n"
+      "    - schema: " + schema_ + "\n";
+  if (schema_ != "luna_pinyin_simp")
+    wanted += "    - schema: luna_pinyin_simp\n";
   std::string existing;
   {
     FILE* f = _wfopen(Utf8ToUtf16(custom).c_str(), L"rb");
@@ -166,20 +187,19 @@ void RimeEngine::WriteDefaultCustomYaml() const {
     }
   }
   if (!existing.empty() && existing.find("# AutoIME") != 0) return;
+  // Rewriting an identical file gives it a new time, which librime's build
+  // info takes as "every schema changed" and rebuilds every prism.
+  if (existing == wanted) return;
   FILE* f = _wfopen(Utf8ToUtf16(custom).c_str(), L"wb");
   if (!f) return;
-  std::fprintf(f,
-               "# AutoIME (PLAN-070): pinned schema list with Luna fallback\n"
-               "patch:\n"
-               "  schema_list:\n"
-               "    - schema: %s\n",
-               schema_.c_str());
-  if (schema_ != "luna_pinyin_simp")
-    std::fprintf(f, "    - schema: luna_pinyin_simp\n");
+  std::fwrite(wanted.data(), 1, wanted.size(), f);
   std::fclose(f);
 }
 
-bool RimeEngine::InitializeAndMaintain(bool full_check) {
+// 0 = no maintenance, 1 = non-full, 2 = full (see rime_engine.h).
+int RimeEngine::LastMaintenance() const { return last_maintenance_.load(); }
+
+bool RimeEngine::InitializeAndMaintain(int maintenance) {
   if (!api_) return false;
   CreateDirectoryW(Utf8ToUtf16(user_data_dir_).c_str(), nullptr);
   WriteDefaultCustomYaml();
@@ -191,15 +211,34 @@ bool RimeEngine::InitializeAndMaintain(bool full_check) {
   traits.distribution_version = "0.1.0";
   traits.app_name = "rime.autoime";
   api_->set_notification_handler(nullptr, nullptr);
+  // Optional librime info log, for diagnosing deploy cost: the directory.
+  if (const char* log_dir = std::getenv("AUTOIME_RIME_LOG_DIR")) {
+    traits.min_log_level = 0;
+    traits.log_dir = log_dir;
+  }
   api_->setup(&traits);
   api_->initialize(&traits);
-  api_->start_maintenance(full_check ? True : False);
+  const ULONGLONG start = GetTickCount64();
+  if (maintenance == kMaintenanceFull) api_->start_maintenance(True);
+  else if (maintenance == kMaintenanceNonFull) api_->start_maintenance(False);
   if (api_->is_maintenance_mode()) api_->join_maintenance_thread();
+  last_maintenance_.store(maintenance);
+  // Structural timing only (PLAN-003 review F5): shows whether a redeploy
+  // recompiled dictionaries or found the build output current.
+  ImeLog("maintenance mode=%d ms=%llu", maintenance,
+         static_cast<unsigned long long>(GetTickCount64() - start));
   return true;
+}
+
+std::string RimeEngine::RimeVersion() const {
+  return (api_ && RIME_PROVIDED(api_, get_version) && api_->get_version())
+             ? api_->get_version()
+             : std::string();
 }
 
 void RimeEngine::FinalizeEngine() {
   literal_compositions_.clear();
+  adapter_commits_.clear();
   if (api_) api_->finalize();
 }
 
@@ -325,16 +364,20 @@ bool RimeEngine::EnsureReady(std::string* error) {
   // Hold the cross-process deployment gate across Prepare + compile + commit:
   // two hosts cold-starting together must compile the dictionaries only once.
   deployment::DeployLock deploy_lock;
+  const ULONGLONG prepare_start = GetTickCount64();
   bool resources_ok = false;
+  deployment::Status st;
   if (!resources_dir_.empty()) {
-    const deployment::Status st =
-        deployment::Prepare(resources_dir_, user_data_dir_);
+    st = deployment::Prepare(resources_dir_, user_data_dir_);
     resources_ok = st.ok;
     deployment_version_ = st.version;
     deployment_detail_ = st.detail;
-    ImeLog("deploy resources=%s version=%s copied=%d unchanged=%d detail=%s",
+    ImeLog("deploy resources=%s version=%s copied=%d unchanged=%d ms=%llu "
+           "detail=%s",
            resources_dir_.c_str(), st.version.c_str(), st.copied ? 1 : 0,
-           st.unchanged ? 1 : 0, st.detail.c_str());
+           st.unchanged ? 1 : 0,
+           static_cast<unsigned long long>(GetTickCount64() - prepare_start),
+           st.detail.c_str());
     diag::Event("deploy", st.ok ? (st.unchanged ? "unchanged" : "prepared")
                                 : "failed");
   } else {
@@ -350,14 +393,44 @@ bool RimeEngine::EnsureReady(std::string* error) {
   const std::string env_schema = EnvOr("AUTOIME_RIME_SCHEMA", "");
   if (!env_schema.empty()) schema_ = env_schema;
 
-  if (!InitializeAndMaintain(true)) {
+  // PLAN-003 review F5: the build stamp says whether every input of the
+  // compiled dictionaries is what the last successful maintenance saw. If
+  // so, a full maintenance is redundant and a non-full one is enough (it
+  // still lets librime detect a changed main schema). Anything else - a
+  // stale or missing stamp: upgraded install, edited table, new shared
+  // data, wiped output - runs the full maintenance as before.
+  bool light = false;
+  bool stamp_current = false;  // the stamp already names this exact state
+  if (resources_ok && st.unchanged) {
+    light = stamp_current = deployment::CheckBuildStamp(
+        user_data_dir_, shared_data_dir_, RimeVersion().c_str()) ==
+                                deployment::kStampMatch;
+  }
+  if (!InitializeAndMaintain(light ? kMaintenanceNonFull : kMaintenanceFull)) {
     finished_.store(true);
     deployment_detail_ += " | initialize failed";
     return false;
   }
   std::string actual;
-  if (ValidateSchema(schema_, &actual)) {
-    if (resources_ok) CommitResources();
+  const ULONGLONG validate_start = GetTickCount64();
+  bool validated = ValidateSchema(schema_, &actual);
+  if (!validated && light) {
+    // The stamp vouched for a build that does not work: do not trust it.
+    ImeLog("stamped build failed validation; running full maintenance");
+    FinalizeEngine();
+    validated = InitializeAndMaintain(kMaintenanceFull) &&
+                ValidateSchema(schema_, &actual);
+    stamp_current = false;
+  }
+  if (validated) {
+    ImeLog("schema validate ms=%llu",
+           static_cast<unsigned long long>(GetTickCount64() - validate_start));
+    if (resources_ok) {
+      CommitResources();
+      if (!stamp_current)
+        deployment::WriteBuildStamp(user_data_dir_, shared_data_dir_,
+                                    RimeVersion().c_str());
+    }
     ready_.store(true);
     diag::Event("engine", "ready");
   } else {
@@ -365,7 +438,7 @@ bool RimeEngine::EnsureReady(std::string* error) {
     // first so the compile output is no longer mapped and can be dropped.
     FinalizeEngine();
     RollbackResources();
-    if (InitializeAndMaintain(true) && ValidateSchema(schema_, &actual)) {
+    if (InitializeAndMaintain(kMaintenanceFull) && ValidateSchema(schema_, &actual)) {
       ready_.store(true);
       diag::Event("engine", "ready_after_rollback");
     } else {
@@ -374,7 +447,7 @@ bool RimeEngine::EnsureReady(std::string* error) {
       schema_override_ = "luna_pinyin_simp";
       fallback_.store(true);
       FinalizeEngine();
-      if (InitializeAndMaintain(true) && ValidateSchema(schema_, &actual)) {
+      if (InitializeAndMaintain(kMaintenanceFull) && ValidateSchema(schema_, &actual)) {
         ready_.store(true);
         diag::Event("engine", "ready_luna");
       } else {
@@ -391,8 +464,10 @@ bool RimeEngine::EnsureReady(std::string* error) {
 }
 
 bool RimeEngine::Redeploy(std::string* error) {
-  if (remote_ || !api_) return false;
-  {
+  // A not-yet-initialized local engine is simply started by the EnsureReady
+  // below (headless tools start librime lazily; PLAN-003 review F5).
+  if (remote_) return false;
+  if (api_) {
     std::lock_guard<std::mutex> guard(init_mutex_);
     FinalizeEngine();
     ready_.store(false);
@@ -602,6 +677,15 @@ bool RimeEngine::OpenUi(int kind) {
   return true;
 }
 
+void RimeEngine::AttachClient(std::unique_ptr<autoime::EngineClient> client) {
+  remote_ = true;
+  std::lock_guard<std::mutex> guard(client_mutex_);
+  deployment_detail_ = "shared engine owner (" + client->engine_version() + ")";
+  client_ = std::move(client);
+  ready_.store(true);
+  finished_.store(true);
+}
+
 uintptr_t RimeEngine::CreateSession() {
   if (remote_) {
     std::lock_guard<std::mutex> guard(client_mutex_);
@@ -632,6 +716,7 @@ void RimeEngine::DestroySession(uintptr_t session) {
     return;
   }
   literal_compositions_.erase(session);
+  adapter_commits_.erase(session);
   if (api_ && session) api_->destroy_session(session);
 }
 
@@ -658,7 +743,33 @@ bool RimeEngine::ProcessKey(uintptr_t session, int keysym, int modifiers) {
     if (IsTokenSeparator(keysym) && StartLiteralComposition(session, keysym))
       return true;
   }
-  return api_->process_key(session, keysym, modifiers);
+  if (api_->process_key(session, keysym, modifiers)) return true;
+  // PLAN-004 F1: the key reached librime and was declined while English
+  // punctuation is on: librime committed the running composition and dropped
+  // the key itself (librime 1.13.1: with `ascii_punct` its punctuator steps
+  // aside in half width and the editor only commits). Commit the typed
+  // character here so the document gets both, through the normal commit path
+  // - the host never has to insert it and the router needs no special case.
+  return SupplyEnglishPunctuation(session, keysym, modifiers);
+}
+
+bool RimeEngine::SupplyEnglishPunctuation(uintptr_t session, int keysym,
+                                          int modifiers) {
+  if (!RIME_PROVIDED(api_, get_option)) return false;
+  if (api_->get_option(session, "ascii_punct") == False) return false;
+  std::string text;
+  if (!EnglishPunctuationText(keysym, modifiers, &text)) return false;
+  // Take librime's commit of the same key first: both texts belong to one key
+  // press and reach the host in order and as one piece.
+  std::string& pending = adapter_commits_[session];
+  pending.clear();
+  RIME_STRUCT(RimeCommit, commit);
+  if (api_->get_commit(session, &commit)) {
+    if (commit.text) pending = commit.text;
+    api_->free_commit(&commit);
+  }
+  pending += text;
+  return true;
 }
 
 bool RimeEngine::StartLiteralComposition(uintptr_t session, int keysym) {
@@ -793,17 +904,33 @@ bool RimeEngine::GetStatus(uintptr_t session, bool* ascii_mode, bool* disabled) 
   return true;
 }
 
-void RimeEngine::SetOption(uintptr_t session, const char* option, bool value) {
+bool RimeEngine::SetOption(uintptr_t session, const char* option, bool value) {
   if (remote_) {
-    if (!session || !option) return;
+    if (!session || !option) return false;
     std::lock_guard<std::mutex> guard(client_mutex_);
-    if (!client_ || !client_->connected()) return;
+    if (!client_ || !client_->connected()) return false;
+    bool applied = false;
     std::string error;
-    client_->SetOption(static_cast<uint64_t>(session), option, value, &error);
-    return;
+    // P004-F10: the owner answers with what the engine now reports.
+    if (!client_->SetOption(static_cast<uint64_t>(session), option, value,
+                            &applied, &error))
+      return RemoteFailed("set_option", error);
+    return applied;
   }
-  if (api_ && session && option && RIME_PROVIDED(api_, set_option))
-    api_->set_option(session, option, value ? True : False);
+  if (!api_ || !session || !option || !RIME_PROVIDED(api_, set_option))
+    return false;
+  api_->set_option(session, option, value ? True : False);
+  // P004-F10: only a value the engine reports back counts as applied; an
+  // option this schema does not know stays unchanged and the caller retries.
+  if (!RIME_PROVIDED(api_, get_option)) return true;
+  return api_->get_option(session, option) == (value ? True : False);
+}
+
+bool RimeEngine::GetOption(uintptr_t session, const char* option, bool* value) {
+  if (remote_ || !api_ || !session || !option) return false;
+  if (!RIME_PROVIDED(api_, get_option)) return false;
+  *value = api_->get_option(session, option) != False;
+  return true;
 }
 
 bool RimeEngine::GetContext(uintptr_t session, Snapshot* out) {
@@ -952,6 +1079,14 @@ std::string RimeEngine::TakeCommit(uintptr_t session, bool* has_commit,
     return has ? text : std::string();
   }
   if (!api_ || !session) return "";
+  // Text the adapter committed itself (English punctuation) goes first.
+  const auto adapter = adapter_commits_.find(session);
+  if (adapter != adapter_commits_.end()) {
+    std::string text = std::move(adapter->second);
+    adapter_commits_.erase(adapter);
+    *has_commit = true;
+    return text;
+  }
   const auto literal = literal_compositions_.find(session);
   if (literal != literal_compositions_.end() && literal->second.committed) {
     std::string text = std::move(literal->second.text);
@@ -980,6 +1115,7 @@ void RimeEngine::ClearComposition(uintptr_t session) {
     return;
   }
   literal_compositions_.erase(session);
+  adapter_commits_.erase(session);
   if (api_ && session) api_->clear_composition(session);
 }
 

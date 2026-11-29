@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace autoime {
@@ -101,6 +102,8 @@ void ApplyFont(HWND control, HFONT font) {
 
 // ---------------------------------------------------------------- quick add
 
+struct QuickAddJob;
+
 struct QuickAddState {
   const UiHost* host = nullptr;
   HWND window = nullptr;
@@ -117,6 +120,11 @@ struct QuickAddState {
   // selected one. Empty when nothing needed confirmation.
   std::wstring resolved_text;
   std::vector<ReadingOption> options;
+  // P003-F4: a save in flight. `worker` is joined before the state is freed.
+  bool busy = false;
+  bool suppress_change = false;  // the edit was rewritten by the window itself
+  QuickAddJob* pending_job = nullptr;
+  std::thread worker;
 };
 
 QuickAddState* g_quick_add = nullptr;
@@ -154,80 +162,152 @@ void QuickAddLayout(QuickAddState* state) {
              button_h, TRUE);
 }
 
-void QuickAddCommit(QuickAddState* state, const std::wstring& text,
-                    const ReadingOption& option) {
-  if (!state->host || !state->host->add_personal) return;
+// ---- P003-F4: the save runs off the UI thread ------------------------------
+//
+// resolve + write + redeploy + verify used to run inside WM_COMMAND. The
+// window now shows and paints "正在保存…" first, then a worker runs the
+// transaction and posts kQuickAddDone. The worker takes g_engine_mutex inside
+// the host callbacks exactly as the UI thread did before; the UI thread never
+// holds that mutex while it waits, so a host's keys are served during a save
+// and the UI thread cannot deadlock against the worker.
+
+// One save request, owned by the window: created on the UI thread, filled on
+// the worker, deleted on the UI thread (or on WM_DESTROY after a join).
+struct QuickAddJob {
+  std::wstring text;
+  bool chosen = false;  // second click: the reading was already confirmed
+  ReadingOption option;
+  std::string reading;  // the reading that was saved (or offered alone)
+  // resolve results (first click)
+  bool resolved_ok = false;
+  std::string resolve_error;
+  std::vector<ReadingOption> options;
+  // add_personal results
+  bool saved = false;
+  bool ok = false;
   bool already = false;
   std::string detail;
-  const std::string text_utf8 = Utf8(text);
-  const bool ok =
-      state->host->add_personal(text_utf8, option.reading, &already, &detail);
-  if (ok && already) {
-    SetStatus(state->status,
-              Wide("已存在相同词条（幂等）：" + text_utf8 + " / " +
-                   option.reading));
-  } else if (ok) {
-    SetStatus(state->status,
-              Wide("已加入个人词库并核验召回：" + text_utf8 + " / " +
-                   option.reading + "（" + option.detail + "）"));
-    SetWindowTextW(state->edit, L"");
-    state->options.clear();
-    state->resolved_text.clear();
-    SetWindowTextW(state->reading_label, L"读音：保存时自动判定（多音字会请你确认）");
-    ShowWindow(state->list, SW_HIDE);
+};
+
+constexpr UINT kQuickAddDone = WM_APP + 5;
+
+void QuickAddWorker(const UiHost* host, HWND window, QuickAddJob* job) {
+  // Copies, so a host that is re-installed during the run cannot dangle.
+  const auto resolve = host ? host->resolve : nullptr;
+  const auto add_personal = host ? host->add_personal : nullptr;
+  const std::string text_utf8 = Utf8(job->text);
+  auto store = [&](const std::string& reading) {
+    job->reading = reading;
+    job->saved = true;
+    job->ok = add_personal ? add_personal(text_utf8, reading, &job->already,
+                                          &job->detail)
+                           : false;
+    if (!job->ok && job->detail.empty()) job->detail = "保存不可用";
+  };
+  if (job->chosen) {
+    store(job->option.reading);
+  } else if (resolve) {
+    const ReadingResult result = resolve(text_utf8);
+    job->resolved_ok = result.ok;
+    job->resolve_error = result.error;
+    job->options = result.options;
+    if (result.ok && result.options.size() == 1)
+      store(result.options[0].reading);
   } else {
-    SetStatus(state->status,
-              Wide("保存失败：" + (detail.empty() ? std::string("未知原因")
-                                                 : detail) +
-                   "（草稿已保留）"));
+    job->resolve_error = "保存不可用";
+  }
+  PostMessageW(window, kQuickAddDone, 0, reinterpret_cast<LPARAM>(job));
+}
+
+void QuickAddStart(QuickAddState* state, const std::wstring& text,
+                   const ReadingOption& option) {
+  if (state->busy || !state->host) return;
+  auto* job = new QuickAddJob();
+  job->text = text;
+  job->chosen = !option.reading.empty();
+  job->option = option;
+  state->pending_job = job;
+  state->busy = true;
+  SetStatus(state->status, L"正在保存…");
+  EnableWindow(state->save, FALSE);
+  EnableWindow(state->remove, FALSE);
+  EnableWindow(state->edit, FALSE);
+  // Paint the pending state before the first byte is written.
+  UpdateWindow(state->status);
+  RedrawWindow(state->window, nullptr, nullptr,
+               RDW_UPDATENOW | RDW_ALLCHILDREN | RDW_INVALIDATE);
+  try {
+    state->worker = std::thread(QuickAddWorker, state->host, state->window, job);
+  } catch (...) {
+    state->busy = false;
+    state->pending_job = nullptr;
+    delete job;
+    EnableWindow(state->save, TRUE);
+    EnableWindow(state->remove, TRUE);
+    EnableWindow(state->edit, TRUE);
+    SetStatus(state->status, L"保存失败：无法启动后台保存（草稿已保留）");
   }
 }
 
-void QuickAddSave(QuickAddState* state) {
-  wchar_t buffer[256] = {};
-  GetWindowTextW(state->edit, buffer, 256);
-  const std::wstring text(buffer);
-  if (text.empty()) {
-    SetStatus(state->status, L"请先输入或粘贴词条");
-    SetFocus(state->edit);
+// Applies a finished save (UI thread). A failure keeps the draft and, after a
+// reading was confirmed, the chosen reading; a successful save clears both.
+void QuickAddFinish(QuickAddState* state, const QuickAddJob& job) {
+  state->pending_job = nullptr;
+  state->busy = false;
+  EnableWindow(state->save, TRUE);
+  EnableWindow(state->remove, TRUE);
+  EnableWindow(state->edit, TRUE);
+  const std::string text_utf8 = Utf8(job.text);
+  auto report = [&]() {
+    if (!job.saved) return;
+    if (job.ok && job.already) {
+      SetStatus(state->status,
+                Wide("已存在相同词条（幂等）：" + text_utf8 + " / " + job.reading));
+    } else if (job.ok) {
+      SetStatus(state->status,
+                Wide("已加入个人词库并核验召回：" + text_utf8 + " / " + job.reading +
+                     "（" + job.detail + "）"));
+      SetWindowTextW(state->edit, L"");
+      state->options.clear();
+      state->resolved_text.clear();
+      SetWindowTextW(state->reading_label,
+                     L"读音：保存时自动判定（多音字会请你确认）");
+      ShowWindow(state->list, SW_HIDE);
+    } else {
+      SetStatus(state->status,
+                Wide("保存失败：" +
+                     (job.detail.empty() ? std::string("未知原因") : job.detail) +
+                     "（草稿已保留）"));
+    }
+  };
+  if (job.chosen) {
+    report();
     return;
   }
-  const std::string text_utf8 = Utf8(text);
-  // Second click with a chosen reading for the same text: store that one.
-  if (!state->options.empty() && state->resolved_text == text) {
-    const int selected = static_cast<int>(
-        SendMessageW(state->list, LB_GETCURSEL, 0, 0));
-    if (selected >= 0 &&
-        static_cast<size_t>(selected) < state->options.size()) {
-      QuickAddCommit(state, text, state->options[static_cast<size_t>(selected)]);
-      return;
-    }
-  }
-  if (!state->host || !state->host->resolve) return;
-  const ReadingResult result = state->host->resolve(text_utf8);
   state->options.clear();
   state->resolved_text.clear();
   SendMessageW(state->list, LB_RESETCONTENT, 0, 0);
   ShowWindow(state->list, SW_HIDE);
-  if (!result.ok) {
+  if (!job.resolved_ok) {
     SetStatus(state->status,
-              Wide("无法判定读音：" +
-                   (result.error.empty() ? std::string("未知原因") : result.error)));
+              Wide("无法判定读音：" + (job.resolve_error.empty()
+                                          ? std::string("未知原因")
+                                          : job.resolve_error)));
     SetWindowTextW(state->reading_label, L"读音：—");
     return;
   }
-  if (result.options.size() == 1) {
+  if (job.options.size() == 1) {
     SetWindowTextW(state->reading_label,
-                   Wide("读音：" + result.options[0].reading + "（" +
-                        result.options[0].detail + "）")
+                   Wide("读音：" + job.options[0].reading + "（" +
+                        job.options[0].detail + "）")
                        .c_str());
-    QuickAddCommit(state, text, result.options[0]);
+    report();
     return;
   }
   // Genuine ambiguity: only the reading is asked, in this same window.
-  state->options = result.options;
-  state->resolved_text = text;
-  for (const ReadingOption& option : result.options) {
+  state->options = job.options;
+  state->resolved_text = job.text;
+  for (const ReadingOption& option : job.options) {
     const std::wstring line = Wide(option.reading + "　（" + option.detail + "）");
     SendMessageW(state->list, LB_ADDSTRING, 0,
                  reinterpret_cast<LPARAM>(line.c_str()));
@@ -237,15 +317,61 @@ void QuickAddSave(QuickAddState* state) {
   SetWindowTextW(
       state->reading_label,
       Wide("读音：该词有多种合理读音（" +
-           std::to_string(result.options.size()) + " 条），请选择后再次点击保存")
+           std::to_string(job.options.size()) + " 条），请选择后再次点击保存")
           .c_str());
   SetStatus(state->status, L"已列出可能的读音，确认后即保存");
 }
 
-void QuickAddRemove(QuickAddState* state) {
+// P003-F11: the same whitespace set as PinyinReadingSource::TrimText (line
+// breaks, tabs, ASCII and ideographic spaces, a pasted BOM).
+std::wstring TrimWord(const std::wstring& text) {
+  auto space = [](wchar_t c) {
+    return (c >= 0x09 && c <= 0x0D) || c == 0x20 || c == 0xA0 || c == 0x3000 ||
+           c == 0xFEFF;
+  };
+  size_t a = 0;
+  size_t b = text.size();
+  while (a < b && space(text[a])) ++a;
+  while (b > a && space(text[b - 1])) --b;
+  return text.substr(a, b - a);
+}
+
+void QuickAddSave(QuickAddState* state) {
+  if (state->busy) return;
   wchar_t buffer[256] = {};
   GetWindowTextW(state->edit, buffer, 256);
-  const std::wstring text(buffer);
+  // A paste can carry line breaks or spaces around the word (P003-F11).
+  const std::wstring text = TrimWord(buffer);
+  if (text.empty()) {
+    SetStatus(state->status, L"请先输入或粘贴词条");
+    SetFocus(state->edit);
+    return;
+  }
+  if (text != std::wstring(buffer)) {
+    // Show exactly the text that is validated and stored.
+    state->suppress_change = true;
+    SetWindowTextW(state->edit, text.c_str());
+    state->suppress_change = false;
+  }
+  // Second click with a chosen reading for the same text: store that one.
+  if (!state->options.empty() && state->resolved_text == text) {
+    const int selected = static_cast<int>(
+        SendMessageW(state->list, LB_GETCURSEL, 0, 0));
+    if (selected >= 0 &&
+        static_cast<size_t>(selected) < state->options.size()) {
+      QuickAddStart(state, text, state->options[static_cast<size_t>(selected)]);
+      return;
+    }
+  }
+  if (!state->host || !state->host->resolve) return;
+  QuickAddStart(state, text, ReadingOption{});
+}
+
+void QuickAddRemove(QuickAddState* state) {
+  if (state->busy) return;
+  wchar_t buffer[256] = {};
+  GetWindowTextW(state->edit, buffer, 256);
+  const std::wstring text = TrimWord(buffer);
   if (text.empty()) {
     SetStatus(state->status, L"请先输入要删除的词条");
     return;
@@ -345,6 +471,16 @@ LRESULT CALLBACK QuickAddProc(HWND window, UINT message, WPARAM wparam,
                         reinterpret_cast<LONG_PTR>(created));
       return 0;
     }
+    case kQuickAddDone: {
+      // P003-F4: the worker finished this save.
+      auto* job = reinterpret_cast<QuickAddJob*>(lparam);
+      if (state) {
+        if (state->worker.joinable()) state->worker.join();
+        QuickAddFinish(state, *job);
+      }
+      delete job;
+      return 0;
+    }
     case WM_SIZE:
       if (state) QuickAddLayout(state);
       return 0;
@@ -367,6 +503,7 @@ LRESULT CALLBACK QuickAddProc(HWND window, UINT message, WPARAM wparam,
         return 0;
       }
       if (id == kIdTextEdit && HIWORD(wparam) == EN_CHANGE) {
+        if (state->suppress_change) return 0;
         // A new text invalidates the offered readings.
         wchar_t buffer[256] = {};
         GetWindowTextW(state->edit, buffer, 256);
@@ -385,6 +522,11 @@ LRESULT CALLBACK QuickAddProc(HWND window, UINT message, WPARAM wparam,
       return 0;
     case WM_DESTROY:
       if (state) {
+        // A save that is still running must end before the state goes away.
+        // Closing during a save waits for it (about a second); the UI thread
+        // holds no engine lock here, so the worker can always finish.
+        if (state->worker.joinable()) state->worker.join();
+        delete state->pending_job;
         if (state->font) DeleteObject(state->font);
         if (g_quick_add == state) g_quick_add = nullptr;
         delete state;
@@ -410,16 +552,40 @@ struct SettingsState {
   HWND en_punct = nullptr;
   HWND programmer = nullptr;
   HWND status = nullptr;
+  HWND save = nullptr;
   HFONT font = nullptr;
   UserSettings settings;
+  // P004-F7: the persisted values were read. Until then the controls show
+  // nothing and 保存 stays disabled, so a later click cannot write the
+  // defaults over good values.
+  bool loaded = false;
 };
 
 SettingsState* g_settings = nullptr;
 
-void SettingsLoadInto(SettingsState* state) {
+constexpr wchar_t kSettingsReadFailure[] = L"读取设置失败：";
+
+// Reads the persisted values into the window. False when they cannot be read:
+// the reason is shown, the option controls and 保存 stay disabled, and the
+// last valid settings are kept. Reopening the window retries the read.
+bool SettingsLoadInto(SettingsState* state) {
+  if (!state->host || !state->host->load_settings) return false;
   std::string error;
-  if (state->host && state->host->load_settings)
-    state->host->load_settings(&state->settings, &error);
+  if (!state->host->load_settings(&state->settings, &error)) {
+    state->loaded = false;
+    SetStatus(state->status,
+              std::wstring(kSettingsReadFailure) +
+                  Wide(error.empty() ? std::string("未知原因") : error) +
+                  L"。为避免覆盖已有设置，保存已停用；排除问题后请关闭并重新打开「输入设置」。");
+    for (HWND control :
+         {state->simplified, state->traditional, state->half_shape,
+          state->full_shape, state->cn_punct, state->en_punct,
+          state->programmer, state->save}) {
+      if (control) EnableWindow(control, FALSE);
+    }
+    return false;
+  }
+  state->loaded = true;
   SendMessageW(state->traditional, BM_SETCHECK,
                state->settings.traditional ? BST_CHECKED : BST_UNCHECKED, 0);
   SendMessageW(state->simplified, BM_SETCHECK,
@@ -434,13 +600,36 @@ void SettingsLoadInto(SettingsState* state) {
                state->settings.ascii_punct ? BST_UNCHECKED : BST_CHECKED, 0);
   SendMessageW(state->programmer, BM_SETCHECK,
                state->settings.programmer_mode ? BST_CHECKED : BST_UNCHECKED, 0);
+  for (HWND control :
+       {state->simplified, state->traditional, state->half_shape,
+        state->full_shape, state->cn_punct, state->en_punct,
+        state->programmer, state->save}) {
+    if (control) EnableWindow(control, TRUE);
+  }
+  // A retry after a failed read replaces the error line.
+  SetStatus(state->status, L"");
+  return true;
 }
 
 bool IsChecked(HWND control) {
   return SendMessageW(control, BM_GETCHECK, 0, 0) == BST_CHECKED;
 }
 
+// "已保存" and "谁在什么时候生效" are two facts (P004-F7): the line tells a
+// save every session already runs from one that some sessions still wait for.
+std::wstring SettingsSavedStatus(const UiHost* host) {
+  if (!host || !host->pending_settings_sessions) {
+    return L"已保存。已打开窗口的下一次输入生效；正在编辑的组合按原设置完成。";
+  }
+  const uint32_t pending = host->pending_settings_sessions();
+  if (pending == 0) return L"已保存，并已应用到所有窗口。";
+  return L"已保存。" + std::to_wstring(pending) +
+         L" 个窗口正在编辑组合，将在其下一次输入生效；其余窗口已生效。"
+         L"正在编辑的组合按原设置完成。";
+}
+
 void SettingsSave(SettingsState* state) {
+  if (!state->loaded) return;  // never write values that were not read (F7)
   UserSettings next = state->settings;
   next.traditional = IsChecked(state->traditional) != 0;
   next.full_width = IsChecked(state->full_shape) != 0;
@@ -459,10 +648,7 @@ void SettingsSave(SettingsState* state) {
     return;
   }
   state->settings = next;
-  // "已保存" and "待应用": the value is durable now; a live composition keeps
-  // the configuration it started with and the next input reads the new one.
-  SetStatus(state->status,
-            L"已保存。已打开窗口的下一次输入生效；正在编辑的组合按原设置完成。");
+  SetStatus(state->status, SettingsSavedStatus(state->host));
 }
 
 LRESULT CALLBACK SettingsProc(HWND window, UINT message, WPARAM wparam,
@@ -551,6 +737,10 @@ LRESULT CALLBACK SettingsProc(HWND window, UINT message, WPARAM wparam,
           GetModuleHandleW(nullptr), nullptr);
       ApplyFont(save, created->font);
       ApplyFont(close, created->font);
+      created->save = save;
+      // P004-F7: 保存 stays disabled until the persisted values were read
+      // (ShowSettingsDialog binds the host and loads right after creation).
+      EnableWindow(save, FALSE);
       SetWindowLongPtrW(window, GWLP_USERDATA,
                         reinterpret_cast<LONG_PTR>(created));
       SettingsLoadInto(created);
@@ -655,6 +845,9 @@ void ShowQuickAddDialog(HWND owner, const UiHost& host) {
 void ShowSettingsDialog(HWND owner, const UiHost& host) {
   if (g_settings && g_settings->window) {
     SetForegroundWindow(g_settings->window);
+    // P004-F7: a window whose read failed (its 保存 is disabled) retries the
+    // read the next time the entry is opened.
+    if (!g_settings->loaded) SettingsLoadInto(g_settings);
     return;
   }
   if (!EnsureClass(kSettingsClass, SettingsProc)) return;

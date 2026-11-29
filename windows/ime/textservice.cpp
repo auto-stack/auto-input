@@ -445,6 +445,9 @@ bool CTextService::CaretFollowsDigit() {
 }
 
 bool CTextService::ProcessKey(int keysym, int rime_modifiers) {
+  // PLAN-004 F6: until the engine has answered this key, "not consumed" means
+  // "not answered", never "declined" (see KeyRouter::OnKeyDown).
+  key_answered_ = false;
   if (!EnsureEngine()) return false;
   // PLAN-078 follow-up: a digit over a visible page always selects the
   // candidate carrying that label. Some compositions (explicit uppercase table
@@ -463,6 +466,8 @@ bool CTextService::ProcessKey(int keysym, int rime_modifiers) {
     if (composition_) CancelComposition();
     return false;
   }
+  // The call came back from a ready engine with a live session.
+  key_answered_ = true;
   bool has_commit = false;
   const std::string commit = engine_.TakeCommit(rime_session_, &has_commit);
   RimeEngine::Snapshot snap;
@@ -487,6 +492,8 @@ bool CTextService::ProcessKey(int keysym, int rime_modifiers) {
 }
 
 void CTextService::ToggleMode() { OnLangBarToggleMode(); }
+
+bool CTextService::EngineAnsweredLastKey() { return key_answered_; }
 
 void CTextService::OnLangBarToggleMode() {
   if (!EnsureEngine()) return;

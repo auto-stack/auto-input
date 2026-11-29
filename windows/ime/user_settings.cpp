@@ -56,9 +56,22 @@ bool ReadAll(const std::string& path, std::string* out) {
   out->clear();
   char buffer[4096];
   DWORD n = 0;
-  while (ReadFile(h, buffer, sizeof(buffer), &n, nullptr) && n > 0)
+  bool failed = false;
+  for (;;) {
+    if (!ReadFile(h, buffer, sizeof(buffer), &n, nullptr)) {
+      failed = true;  // a read error is not the end of the file (P004-F8)
+      break;
+    }
+    if (n == 0) break;  // end of file: ReadFile reports TRUE and no bytes
     out->append(buffer, n);
+  }
+  // CloseHandle may reset the thread's last error; hand the read error back.
+  const DWORD error = failed ? GetLastError() : ERROR_SUCCESS;
   CloseHandle(h);
+  if (failed) {
+    SetLastError(error);
+    return false;
+  }
   return true;
 }
 
@@ -85,8 +98,15 @@ bool WriteAllAtomic(const std::string& path, const std::string& data) {
     DeleteFileW(Wide(tmp).c_str());
     return false;
   }
-  return MoveFileExW(Wide(tmp).c_str(), Wide(path).c_str(),
-                     MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+  if (MoveFileExW(Wide(tmp).c_str(), Wide(path).c_str(),
+                  MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+    return true;
+  // P004-F8: a failed replace must not leave settings.ini.tmp behind (a later
+  // reader would see a stale partial file next to the untouched real one).
+  const DWORD error = GetLastError();
+  DeleteFileW(Wide(tmp).c_str());
+  SetLastError(error);
+  return false;
 }
 
 std::string Trim(const std::string& s) {
@@ -140,6 +160,8 @@ bool LoadUserSettings(const std::string& path, UserSettings* out,
       static_cast<unsigned char>(body[1]) == 0xBB &&
       static_cast<unsigned char>(body[2]) == 0xBF)
     body.erase(0, 3);
+  // A file without the line is an older profile of the current format.
+  uint32_t file_version = kSettingsFileVersion;
   size_t pos = 0;
   while (pos <= body.size()) {
     const size_t nl = body.find('\n', pos);
@@ -159,7 +181,22 @@ bool LoadUserSettings(const std::string& path, UserSettings* out,
     else if (key == "generation") {
       const long long v = std::atoll(value.c_str());
       if (v > 0 && v < 0x7fffffffLL) s.generation = static_cast<uint32_t>(v);
+    } else if (key == "version") {
+      const long long v = std::atoll(value.c_str());
+      // An unparsable value takes the default like any other key.
+      file_version = (v > 0 && v <= 0x7fffffffLL)
+                        ? static_cast<uint32_t>(v)
+                        : kSettingsFileVersion;
     }
+  }
+  // P004-F8: the version is written, so it must be read too. A file of a
+  // format this build does not know is refused whole rather than guessed at;
+  // the caller keeps its previous state instead of silently losing keys.
+  if (file_version != kSettingsFileVersion) {
+    if (error)
+      *error = "unsupported settings file version " +
+               std::to_string(file_version);
+    return false;
   }
   *out = s;
   return true;
@@ -176,9 +213,10 @@ bool SaveUserSettings(const std::string& path, UserSettings* in,
   if (!dir.empty()) CreateDirectoryW(Wide(dir).c_str(), nullptr);
   UserSettings next = *in;
   next.generation = in->generation + 1;
+  // A written file always carries the format this build reads.
   std::string body =
       "# AutoInput 输入设置（PLAN-004）。删掉某一行即恢复该项默认值。\n"
-      "version=1\n";
+      "version=" + std::to_string(kSettingsFileVersion) + "\n";
   body += std::string("traditional=") + (next.traditional ? "1" : "0") + "\n";
   body += std::string("full_width=") + (next.full_width ? "1" : "0") + "\n";
   body += std::string("ascii_punct=") + (next.ascii_punct ? "1" : "0") + "\n";

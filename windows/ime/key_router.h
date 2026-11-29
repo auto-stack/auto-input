@@ -18,6 +18,7 @@
 #define AUTOIME_KEY_ROUTER_H_
 
 #include <cstdint>
+#include <string>
 #include <windows.h>
 
 struct KeyModifiers {
@@ -47,8 +48,9 @@ enum class RouteReason {
   // PLAN-004: programmer mode leaves the listed ASCII punctuation to the host
   // while Chinese mode is idle.
   kPassProgrammerLiteral,
-  // PLAN-004: with English punctuation configured the engine declines idle
-  // punctuation; the host then inserts the ASCII character itself.
+  // PLAN-004 F1/F6: the engine really declined a punctuation key (idle or
+  // during a composition) and answered the call; the host then inserts the
+  // ASCII character itself instead of the key being dropped.
   kPassEngineDeclined,
   kEatLetter,
   kEatComposingKey,
@@ -80,6 +82,11 @@ class IKeyTarget {
   // Advances the engine by exactly one operation. Returns whether the engine
   // consumed the key.
   virtual bool ProcessKey(int keysym, int rime_modifiers) = 0;
+  // PLAN-004 F6: true when the last ProcessKey result was the engine's own
+  // answer (engine ready, session valid, call answered). False when the key
+  // was never answered - no engine, a lost owner, a dead session - in which
+  // case "not consumed" is a failure and never a reason to hand the key back.
+  virtual bool EngineAnsweredLastKey() = 0;
   // Single Shift-click switches Chinese/English (ascii_mode).
   virtual void ToggleMode() = 0;
   // Discards the current composition (used when the mode switch cancels it).
@@ -91,6 +98,16 @@ class IKeyTarget {
 // return the shifted character (e.g. VK_OEM_1+Shift -> ':'). Returns 0 when
 // unmapped.
 int KeysymForVk(WPARAM vk, bool shift);
+
+// PLAN-004 F1: the character a punctuation key produces when librime declined
+// it under `ascii_punct`: the ASCII character the user typed. librime 1.13.1
+// steps aside for every punctuation key with English punctuation in half width
+// (its editor then only commits the running composition), so the engine
+// adapter commits the key itself. Width is not applied here: in full width
+// librime keeps the key and commits the full-width form (F5). Returns false
+// for a key that is not a printable ASCII punctuation/symbol without
+// Ctrl/Alt/Win (letters, digits and control keys keep their librime result).
+bool EnglishPunctuationText(int keysym, int modifiers, std::string* utf8);
 
 // Rime modifier mask built from a modifier snapshot.
 int RimeModifierMask(const KeyModifiers& mods);

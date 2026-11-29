@@ -141,6 +141,31 @@ bool CleanupLegacyLog(std::string* path);
 // Recursively deletes a directory tree (best effort).
 bool RemoveTree(const std::string& path);
 
+// Build stamp (PLAN-003 review F5). `BuildStampIdentity` names every input
+// the compiled dictionaries depend on: the resource and phrase markers, the
+// personal table, the engine (librime) version, every shared-data file and
+// the build directory listing. The owner writes the stamp after a successful
+// maintenance + validation; at the next start `BuildStampMatches` then allows
+// a non-full maintenance. A missing or differing stamp means "full".
+std::string BuildStampIdentity(const std::string& user_dir,
+                               const std::string& shared_data_dir,
+                               const char* engine_version);
+// Result of CheckBuildStamp.
+enum StampState {
+  kStampMissing = 0,  // no stamp: first start with this build
+  kStampMatch = 1,    // every input is what the stamp recorded
+  kStampStale = 2,    // something differs
+};
+StampState CheckBuildStamp(const std::string& user_dir,
+                           const std::string& shared_data_dir,
+                           const char* engine_version);
+bool BuildStampMatches(const std::string& user_dir,
+                       const std::string& shared_data_dir,
+                       const char* engine_version);
+bool WriteBuildStamp(const std::string& user_dir,
+                     const std::string& shared_data_dir,
+                     const char* engine_version);
+
 }  // namespace deployment
 
 #endif  // AUTOIME_DEPLOYMENT_H_

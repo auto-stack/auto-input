@@ -31,8 +31,14 @@ struct UiHost {
   // Removes every record of one text (optionally a single reading).
   std::function<bool(const std::string&, const std::string&, int*, std::string*)>
       remove_personal;
+  // PLAN-004 repair F7: load_settings returns false with the reason in
+  // `detail` when the persisted values cannot be read (the window then shows
+  // the error and refuses to save); save_settings is the single writer.
   std::function<bool(UserSettings*, std::string*)> load_settings;
   std::function<bool(UserSettings*, std::string*)> save_settings;
+  // Live sessions that do not run the saved settings yet (busy with a
+  // composition that started under other values). Optional.
+  std::function<uint32_t()> pending_settings_sessions;
   std::string version;      // shown in both windows
   std::string reading_source;  // frozen reading-source identity
 };
@@ -44,7 +50,9 @@ enum class UiKind { kQuickAdd = 1, kSettings = 2 };
 bool StartUiThread(const std::string& module_dir, const UiHost& host,
                    std::function<void()> on_quit);
 // Posts a request to open a window on the UI thread (safe from any thread).
-void RequestUi(UiKind kind);
+// False when there is no UI thread/window to serve it (P003-F12: the caller
+// must not report success then).
+bool RequestUi(UiKind kind);
 // Stops the UI thread and removes the icon.
 void StopUiThread();
 

@@ -183,10 +183,10 @@ bool StartUiThread(const std::string& module_dir, const UiHost& host,
   return g_running.load();
 }
 
-void RequestUi(UiKind kind) {
+bool RequestUi(UiKind kind) {
   HWND window = g_window.load();
-  if (!window) return;
-  PostMessageW(window, kOpenUiMessage, static_cast<WPARAM>(kind), 0);
+  if (!window) return false;
+  return PostMessageW(window, kOpenUiMessage, static_cast<WPARAM>(kind), 0) != 0;
 }
 
 void StopUiThread() {

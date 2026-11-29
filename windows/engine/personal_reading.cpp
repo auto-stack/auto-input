@@ -279,6 +279,7 @@ bool PinyinReadingSource::Load(const std::string& shared_data_dir,
   size_t pos = 0;
   bool in_body = false;
   chars_.clear();
+  words_.clear();
   while (pos < body.size()) {
     const size_t nl = body.find('\n', pos);
     std::string line =
@@ -295,13 +296,14 @@ bool PinyinReadingSource::Load(const std::string& shared_data_dir,
     const std::string& text = cols[0];
     const std::string& code = cols[1];
     if (text.empty() || code.empty()) continue;
-    // Only single characters are indexed; whole words are matched exactly at
-    // resolve time so the multi-word table stays out of memory.
-    if (SplitUtf8Codepoints(text).size() != 1) continue;
     const double share = cols.size() > 2 ? ParseShare(cols[2]) : ParseShare("");
-    chars_[text].push_back(Entry{code, share});
+    // P003-F9: every row is indexed by its exact text once, here, so a resolve
+    // is a hash lookup instead of a scan of the whole ~960 KB table.
+    words_[text].push_back(Entry{code, share});
+    // Only single characters are indexed per character.
+    if (SplitUtf8Codepoints(text).size() == 1)
+      chars_[text].push_back(Entry{code, share});
   }
-  body_.swap(body);
   loaded_ = !chars_.empty();
   if (!loaded_) {
     if (error) *error = "读音来源没有可用单字条目：" + path;
@@ -329,27 +331,30 @@ std::vector<PinyinReadingSource::Entry> PinyinReadingSource::CharReadings(
 std::vector<PinyinReadingSource::Entry> PinyinReadingSource::WordReadings(
     const std::string& text) const {
   std::vector<std::pair<std::string, double>> pairs;
-  size_t pos = 0;
-  bool in_body = false;
-  while (pos < body_.size()) {
-    const size_t nl = body_.find('\n', pos);
-    std::string line = body_.substr(
-        pos, nl == std::string::npos ? std::string::npos : nl - pos);
-    pos = nl == std::string::npos ? body_.size() : nl + 1;
-    if (!line.empty() && line.back() == '\r') line.pop_back();
-    if (!in_body) {
-      if (line == "...") in_body = true;
-      continue;
-    }
-    if (line.empty() || line[0] == '#') continue;
-    const std::vector<std::string> cols = Split(line, '\t');
-    if (cols.size() < 2 || cols[0] != text) continue;
-    pairs.emplace_back(cols[1], cols.size() > 2 ? ParseShare(cols[2])
-                                                : ParseShare(""));
+  const auto it = words_.find(text);
+  if (it != words_.end()) {
+    for (const Entry& entry : it->second) pairs.emplace_back(entry.code, entry.share);
   }
   std::vector<Entry> out;
   for (const auto& ranked : RankCodes(pairs))
     out.push_back(Entry{ranked.first, ranked.second});
+  return out;
+}
+
+std::string PinyinReadingSource::TrimText(const std::string& text_utf8) {
+  const std::vector<std::string> chars = SplitUtf8Codepoints(text_utf8);
+  auto space = [](const std::string& ch) {
+    const unsigned int cp = Utf8Codepoint(ch);
+    // ASCII whitespace, NBSP, the ideographic space and a pasted BOM.
+    return (cp >= 0x09 && cp <= 0x0D) || cp == 0x20 || cp == 0xA0 ||
+           cp == 0x3000 || cp == 0xFEFF;
+  };
+  size_t a = 0;
+  size_t b = chars.size();
+  while (a < b && space(chars[a])) ++a;
+  while (b > a && space(chars[b - 1])) --b;
+  std::string out;
+  for (size_t i = a; i < b; ++i) out += chars[i];
   return out;
 }
 

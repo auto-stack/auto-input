@@ -19,9 +19,10 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <mutex>
 #include <algorithm>
+#include <cstdarg>
 #include <map>
+#include <mutex>
 #include <set>
 #include <string>
 #include <thread>
@@ -81,6 +82,15 @@ struct Options {
   // preferences applied. Tokens are single letters/digits or `vk:NAME[:shift]`.
   std::string type_keys;
   bool commit_first = false;
+  // PLAN-003 review F5/F13: `--recall <text>` reports the rank of a personal
+  // record through its full, abbreviated and mixed spelling (the production
+  // verifier), so a harness can observe recall in the same process as a save.
+  std::string personal_recall_text;
+  // `--batch <file>`: one UTF-8 operation per line (tab-separated arguments,
+  // '#' comments), run by ONE process on one profile ownership. The engine is
+  // started lazily, so a line whose outcome needs no redeploy (idempotent save,
+  // refused write) costs no dictionary session.
+  std::string batch_file;
 };
 
 RimeEngine g_engine;
@@ -96,6 +106,9 @@ autoime::PinyinReadingSource g_readings;
 // keep the configuration their composition started with and pick up the new one
 // at the next idle boundary (kKey/kContext).
 std::map<uint64_t, uint32_t> g_session_settings;
+// Every session this owner serves (PLAN-004 repair F3/F7: the settings page
+// reports how many of them still wait for the current generation).
+std::set<uint64_t> g_live_sessions;
 std::string g_module_dir;
 
 uint64_t NowMs() { return GetTickCount64(); }
@@ -164,11 +177,20 @@ void Touch() { g_last_activity_ms.store(NowMs()); }
 // per-session (the user's Shift click), so it is never overwritten here.
 void ApplySettingsToSession(uint64_t session) {
   if (!session) return;
+  bool all_applied = true;
   autoime::ApplyOutputOptions(
-      g_settings, [session](const char* name, bool value) {
-        g_engine.SetOption(static_cast<uintptr_t>(session), name, value);
+      g_settings, [session, &all_applied](const char* name, bool value) {
+        // PLAN-004 repair F10: a value the engine did not take is not
+        // "applied"; the session stays behind and retries at its next key
+        // instead of being marked current with its previous values.
+        all_applied = g_engine.SetOption(static_cast<uintptr_t>(session), name,
+                                         value) &&
+                      all_applied;
       });
-  g_session_settings[session] = g_settings.generation;
+  if (all_applied)
+    g_session_settings[session] = g_settings.generation;
+  else
+    g_session_settings.erase(session);
 }
 
 // A settings change reaches a session at the next safe boundary: an idle
@@ -189,20 +211,89 @@ void ApplyPendingSettings(uint64_t session, bool allow_while_composing) {
   ApplySettingsToSession(session);
 }
 
-bool LoadSettingsFromDisk(std::string* detail) {
-  autoime::UserSettings loaded;
-  std::string error;
-  if (!autoime::LoadUserSettings(&loaded, &error)) {
-    if (detail) *detail = error;
+// Sessions that still wait for the current generation (PLAN-004 repair F3/F7):
+// live sessions running another generation while a composition is open. An
+// idle session behind the file catches up at its next key and is not counted
+// as "editing". Callers hold g_engine_mutex.
+uint32_t PendingSettingsSessions() {
+  uint32_t pending = 0;
+  for (const uint64_t session : g_live_sessions) {
+    const auto applied = g_session_settings.find(session);
+    if (applied != g_session_settings.end() &&
+        applied->second == g_settings.generation)
+      continue;
+    RimeEngine::Snapshot snapshot;
+    if (g_engine.GetContext(static_cast<uintptr_t>(session), &snapshot) &&
+        snapshot.is_composing)
+      ++pending;
+  }
+  return pending;
+}
+
+// PLAN-004 repair F2: the file is the single source of truth. The owner used
+// to read it once at start, so a write made any other way (command line, a
+// restored backup) never reached the three options it applies, while the TSF
+// host kept reading `programmer_mode` from the file - two sources of truth.
+// The owner now re-reads the file at every key boundary when its stamp changed
+// (or once per second, which also covers a write that landed on the same
+// timestamp tick as the previous read) and keeps the generation monotonic:
+// max(file, memory) + 1 when the values changed.
+std::string g_settings_path;
+uint64_t g_settings_stamp = 0;
+uint64_t g_settings_checked_ms = 0;
+bool g_settings_loaded = false;
+
+void AdoptSettings(const autoime::UserSettings& disk) {
+  const bool first = !g_settings_loaded;
+  const bool same_values = autoime::SameSettingsValues(disk, g_settings);
+  uint32_t generation = g_settings.generation;
+  if (!first && !same_values) {
+    // A new effective generation whether the file's number went up, stayed or
+    // went backwards (an older backup restored over newer values).
+    generation = (std::max)(disk.generation, g_settings.generation) + 1;
+  } else {
+    generation = (std::max)(disk.generation, g_settings.generation);
+  }
+  g_settings = disk;
+  g_settings.generation = generation;
+  g_settings_loaded = true;
+}
+
+// Brings g_settings in line with the file (throttled as described above).
+// False when the file cannot be read: the last valid state is kept and the
+// read is retried at the next boundary; `error` says why.
+bool SyncSettings(std::string* error) {
+  const std::string path = autoime::DefaultSettingsPath();
+  const uint64_t stamp = autoime::FileStamp(path);
+  const uint64_t now = NowMs();
+  if (g_settings_loaded && g_settings_path == path &&
+      stamp == g_settings_stamp && now - g_settings_checked_ms < 1000)
+    return true;
+  g_settings_checked_ms = now;
+  autoime::UserSettings disk;
+  std::string read_error;
+  if (!autoime::LoadUserSettings(path, &disk, &read_error)) {
+    if (error) *error = read_error;
     return false;
   }
-  g_settings = loaded;
+  g_settings_path = path;
+  g_settings_stamp = stamp;
+  AdoptSettings(disk);
   return true;
+}
+
+bool LoadSettingsFromDisk(std::string* detail) {
+  g_settings_loaded = false;  // the first read adopts the file as it is
+  return SyncSettings(detail);
 }
 
 // Persists the settings through the single writer (this process) and lets every
 // idle session pick them up immediately.
 bool ApplyAndSaveSettings(const autoime::UserSettings& next, std::string* detail) {
+  // Base the new generation on what the file says now, so a value written
+  // behind our back is not overwritten by a smaller number (F2).
+  std::string ignored;
+  SyncSettings(&ignored);
   autoime::UserSettings saved = next;
   saved.generation = g_settings.generation;
   std::string error;
@@ -211,11 +302,80 @@ bool ApplyAndSaveSettings(const autoime::UserSettings& next, std::string* detail
     return false;
   }
   g_settings = saved;
-  for (const auto& entry : g_session_settings)
-    ApplyPendingSettings(entry.first, false);
+  g_settings_path = autoime::DefaultSettingsPath();
+  g_settings_stamp = autoime::FileStamp(g_settings_path);
+  for (const uint64_t session : g_live_sessions)
+    ApplyPendingSettings(session, false);
   if (detail)
     *detail = "已保存（generation " + std::to_string(g_settings.generation) + "）";
   return true;
+}
+
+// The settings window uses the same single writer as IPC and the command line
+// (PLAN-004 repair F2/F7): it reads what the owner would apply now, reports a
+// read failure instead of showing defaults, and can tell how many sessions
+// still wait for the saved values.
+void BindSettingsHost(autoime::UiHost* host) {
+  host->load_settings = [](autoime::UserSettings* out, std::string* detail) {
+    std::lock_guard<std::mutex> lock(g_engine_mutex);
+    std::string error;
+    if (!SyncSettings(&error)) {
+      if (detail)
+        *detail = error.empty() ? std::string("无法读取设置文件") : error;
+      return false;
+    }
+    *out = g_settings;
+    return true;
+  };
+  host->save_settings = [](autoime::UserSettings* next, std::string* detail) {
+    std::lock_guard<std::mutex> lock(g_engine_mutex);
+    return ApplyAndSaveSettings(*next, detail);
+  };
+  host->pending_settings_sessions = []() -> uint32_t {
+    std::lock_guard<std::mutex> lock(g_engine_mutex);
+    SyncSettings(nullptr);
+    return PendingSettingsSessions();
+  };
+}
+
+// The TSF DLL keeps its structural log in %TEMP%\autoime-host.log. An owner
+// started by the DLL runs hidden without a console, so a failure that only
+// reached stderr was invisible; append it to the same file (PLAN-004 repair
+// F7). Payload-free like the DLL's log; `AUTOIME_HOST_LOG` redirects the file
+// (isolated tests).
+void HostLog(const char* fmt, ...) {
+  char path[MAX_PATH];
+  size_t length = 0;
+  if (const char* override_path = std::getenv("AUTOIME_HOST_LOG")) {
+    strncpy_s(path, override_path, _TRUNCATE);
+    length = strlen(path);
+  } else if (GetTempPathA(MAX_PATH, path) != 0) {
+    if (strcat_s(path, "autoime-host.log") != 0) return;
+    length = strlen(path);
+  } else {
+    return;
+  }
+  if (length == 0) return;
+  HANDLE file = CreateFileA(path, FILE_APPEND_DATA,
+                            FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                            OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (file == INVALID_HANDLE_VALUE) return;
+  SYSTEMTIME st;
+  GetLocalTime(&st);
+  char line[1024];
+  int n = _snprintf_s(line, sizeof(line), _TRUNCATE,
+                      "%04u-%02u-%02u %02u:%02u:%02u pid=%lu [engine-owner] ",
+                      st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute,
+                      st.wSecond, GetCurrentProcessId());
+  va_list args;
+  va_start(args, fmt);
+  _vsnprintf_s(line + n, sizeof(line) - static_cast<size_t>(n), _TRUNCATE, fmt,
+               args);
+  va_end(args);
+  strcat_s(line, "\r\n");
+  DWORD written = 0;
+  WriteFile(file, line, static_cast<DWORD>(strlen(line)), &written, nullptr);
+  CloseHandle(file);
 }
 
 // Reading source identity/logging without forcing a full deploy (the CLI
@@ -224,10 +384,10 @@ std::string ResolveSharedDataDirForReading(const std::string& module_dir) {
   wchar_t buffer[32768];
   const DWORD n = GetEnvironmentVariableW(L"AUTOIME_RIME_SHARED_DATA_DIR", buffer,
                                           static_cast<DWORD>(32768));
-  if (n > 0 && n < 32768) return std::string(buffer, buffer + n);
+  if (n > 0 && n < 32768) return WideToUtf8(std::wstring(buffer, n));
   if (!module_dir.empty()) {
     const std::string candidate = module_dir + "\\data";
-    if (GetFileAttributesW(std::wstring(candidate.begin(), candidate.end()).c_str()) !=
+    if (GetFileAttributesW(Utf8ToWide(candidate).c_str()) !=
         INVALID_FILE_ATTRIBUTES)
       return candidate;
   }
@@ -378,8 +538,13 @@ void HandleConnection(HANDLE pipe) {
         const uintptr_t session = g_engine.CreateSession();
         sessions.insert(static_cast<uint64_t>(session));
         // PLAN-004: a new session reads the persisted output preferences once,
-        // so reopening a host never needs a settings visit.
-        if (session) ApplySettingsToSession(static_cast<uint64_t>(session));
+        // so reopening a host never needs a settings visit. F2: from the file
+        // as it is now, not as it was when the owner started.
+        if (session) {
+          g_live_sessions.insert(static_cast<uint64_t>(session));
+          SyncSettings(nullptr);
+          ApplySettingsToSession(static_cast<uint64_t>(session));
+        }
         out.I32(session != 0 ? 1 : 0);
         out.U64(static_cast<uint64_t>(session));
         WriteMessage(pipe, ipc::Op::kCreateSessionReply, 0, out.data());
@@ -391,6 +556,7 @@ void HandleConnection(HANDLE pipe) {
         if (sessions.erase(header.session) != 0) {
           std::lock_guard<std::mutex> lock(g_engine_mutex);
           g_session_settings.erase(header.session);
+          g_live_sessions.erase(header.session);
           g_engine.DestroySession(static_cast<uintptr_t>(header.session));
         }
         out.I32(1);
@@ -414,6 +580,9 @@ void HandleConnection(HANDLE pipe) {
           std::lock_guard<std::mutex> lock(g_engine_mutex);
           // PLAN-004: the next key after a settings save uses the new values -
           // unless a composition is running, which keeps its own configuration.
+          // F2: a save made any other way (file written behind the owner's
+          // back) converges here too, before the pending check.
+          SyncSettings(nullptr);
           ApplyPendingSettings(header.session, false);
           consumed = g_engine.ProcessKey(static_cast<uintptr_t>(header.session),
                                         keysym, modifiers);
@@ -499,13 +668,15 @@ void HandleConnection(HANDLE pipe) {
         ipc::Reader in(payload, payload_size);
         std::string name;
         int32_t value = 0;
+        bool applied = false;
         if (in.Str(&name) && in.I32(&value) &&
             sessions.count(header.session) != 0) {
           std::lock_guard<std::mutex> lock(g_engine_mutex);
-          g_engine.SetOption(static_cast<uintptr_t>(header.session),
-                             name.c_str(), value != 0);
+          // PLAN-004 repair F10: answer what the engine did, not "ok".
+          applied = g_engine.SetOption(static_cast<uintptr_t>(header.session),
+                                       name.c_str(), value != 0);
         }
-        out.I32(1);
+        out.I32(applied ? 1 : 0);
         WriteMessage(pipe, ipc::Op::kSetOption, header.session, out.data());
         break;
       }
@@ -653,6 +824,9 @@ void HandleConnection(HANDLE pipe) {
           std::lock_guard<std::mutex> lock(g_engine_mutex);
           if (!resources.empty()) g_engine.SetPaths(resources, g_engine.user_data_dir());
           ok = g_engine.Redeploy(&deploy_error);
+          // The old session ids are gone with them; forget their settings state.
+          g_session_settings.clear();
+          g_live_sessions.clear();
         }
         // PLAN-078 review N-04: copy the deploy result under the engine lock;
         // another connection may be inside Redeploy while this reply is built.
@@ -683,10 +857,12 @@ void HandleConnection(HANDLE pipe) {
         ipc::Reader in(payload, payload_size);
         int32_t kind = 0;
         const bool parsed = in.I32(&kind);
-        if (parsed)
-          autoime::RequestUi(kind == 1 ? autoime::UiKind::kQuickAdd
-                                       : autoime::UiKind::kSettings);
-        out.I32(parsed ? 1 : 0);
+        // P003-F12: answer ok=0 when no UI thread/window can show it.
+        const bool opened =
+            parsed &&
+            autoime::RequestUi(kind == 1 ? autoime::UiKind::kQuickAdd
+                                         : autoime::UiKind::kSettings);
+        out.I32(opened ? 1 : 0);
         WriteMessage(pipe, ipc::Op::kOpenUi, 0, out.data());
         break;
       }
@@ -704,6 +880,7 @@ void HandleConnection(HANDLE pipe) {
           // A redeploy drops every live session; forget the tracked ones so the
           // next composition recreates them.
           g_session_settings.clear();
+          g_live_sessions.clear();
         }
         out.I32(ok ? 1 : 0);
         out.I32(already ? 1 : 0);
@@ -723,6 +900,7 @@ void HandleConnection(HANDLE pipe) {
           std::lock_guard<std::mutex> lock(g_engine_mutex);
           ok = autoime::PersonalDelete(g_engine, text, reading, &removed, &detail);
           g_session_settings.clear();
+          g_live_sessions.clear();
         }
         out.I32(ok ? 1 : 0);
         out.I32(removed);
@@ -734,7 +912,13 @@ void HandleConnection(HANDLE pipe) {
         autoime::PersonalLexicon lexicon;
         std::string error;
         std::lock_guard<std::mutex> lock(g_engine_mutex);
-        lexicon.Load(g_engine.user_data_dir(), &error);
+        // P003-F12: a table the owner cannot read is an error, not "empty".
+        if (!lexicon.Load(g_engine.user_data_dir(), &error)) {
+          out.I32(0);
+          out.Str(error);
+          WriteMessage(pipe, ipc::Op::kPersonalList, 0, out.data());
+          break;
+        }
         const std::vector<autoime::PersonalEntry>& entries = lexicon.entries();
         out.I32(1);
         out.U32(static_cast<uint32_t>(entries.size()));
@@ -746,12 +930,43 @@ void HandleConnection(HANDLE pipe) {
         break;
       }
       case ipc::Op::kSettingsGet: {
+        // F2: report the file as it is now (an out-of-band write is adopted
+        // here first). F10: with a session id the reply also carries what that
+        // session's engine reports, and how many sessions still wait.
+        bool known = false;
+        bool simplification = true;
+        bool full_shape = false;
+        bool ascii_punct = false;
+        uint32_t applied_generation = 0;
+        uint32_t pending = 0;
+        {
+          std::lock_guard<std::mutex> lock(g_engine_mutex);
+          SyncSettings(nullptr);
+          pending = PendingSettingsSessions();
+          if (sessions.count(header.session) != 0) {
+            const uintptr_t session = static_cast<uintptr_t>(header.session);
+            known = g_engine.GetOption(session, "simplification", &simplification) &&
+                    g_engine.GetOption(session, "full_shape", &full_shape) &&
+                    g_engine.GetOption(session, "ascii_punct", &ascii_punct);
+            if (known) {
+              const auto applied = g_session_settings.find(header.session);
+              if (applied != g_session_settings.end())
+                applied_generation = applied->second;
+            }
+          }
+        }
         out.I32(1);
         out.I32(g_settings.traditional ? 1 : 0);
         out.I32(g_settings.full_width ? 1 : 0);
         out.I32(g_settings.ascii_punct ? 1 : 0);
         out.I32(g_settings.programmer_mode ? 1 : 0);
         out.U32(g_settings.generation);
+        out.U32(pending);
+        out.I32(known ? 1 : 0);
+        out.I32(known && !simplification ? 1 : 0);  // traditional
+        out.I32(full_shape ? 1 : 0);
+        out.I32(ascii_punct ? 1 : 0);
+        out.U32(applied_generation);
         WriteMessage(pipe, ipc::Op::kSettingsGet, 0, out.data());
         break;
       }
@@ -775,6 +990,10 @@ void HandleConnection(HANDLE pipe) {
         out.I32(ok ? 1 : 0);
         out.Str(detail);
         out.U32(g_settings.generation);
+        // PLAN-004 repair F7: "saved" and "who applies it when" are two facts.
+        // Sessions still editing a composition apply the save at their next
+        // input; the settings page reports that instead of a constant line.
+        out.U32(ok ? PendingSettingsSessions() : 0);
         WriteMessage(pipe, ipc::Op::kSettingsSet, 0, out.data());
         break;
       }
@@ -853,6 +1072,10 @@ bool ParseArgs(int argc, char** argv, Options* options, std::string* error) {
       if (!value(&options->personal_delete_text)) return false;
     } else if (arg == "--personal-list") {
       options->personal_list = true;
+    } else if (arg == "--personal-recall") {
+      if (!value(&options->personal_recall_text)) return false;
+    } else if (arg == "--batch") {
+      if (!value(&options->batch_file)) return false;
     } else if (arg == "--settings-get") {
       options->settings_get = true;
     } else if (arg == "--settings-set") {
@@ -904,99 +1127,294 @@ int RunFileOperations(const Options& options) {
                 static_cast<unsigned long long>(g_readings.bytes()));
     return 0;
   }
-  if (options.settings_get) {
-    autoime::UserSettings settings;
-    std::string error;
-    if (!autoime::LoadUserSettings(&settings, &error)) {
-      std::printf("{\"ok\":false,\"error\":\"%s\"}\n", error.c_str());
-      return 1;
-    }
-    std::printf("{\"ok\":true,\"path\":\"%s\",\"traditional\":%d,"
-                "\"full_width\":%d,\"ascii_punct\":%d,\"programmer_mode\":%d,"
-                "\"generation\":%u}\n",
-                JsonEscape(autoime::DefaultSettingsPath()).c_str(),
-                settings.traditional ? 1 : 0, settings.full_width ? 1 : 0,
-                settings.ascii_punct ? 1 : 0,
-                settings.programmer_mode ? 1 : 0, settings.generation);
-    return 0;
-  }
-  if (!options.settings_set.empty()) {
-    autoime::UserSettings settings;
-    std::string error;
-    autoime::LoadUserSettings(&settings, &error);
-    if (!error.empty()) {
-      std::printf("{\"ok\":false,\"error\":\"%s\"}\n", error.c_str());
-      return 1;
-    }
-    // "traditional=1,full_width=0,ascii_punct=1,programmer_mode=0"
-    std::string pending = options.settings_set;
-    size_t pos = 0;
-    while (pos <= pending.size()) {
-      const size_t comma = pending.find(',', pos);
-      const std::string pair =
-          pending.substr(pos, comma == std::string::npos ? std::string::npos
-                                                         : comma - pos);
-      const size_t eq = pair.find('=');
-      if (eq != std::string::npos) {
-        const std::string key = pair.substr(0, eq);
-        const bool value = pair.substr(eq + 1) == "1";
-        if (key == "traditional") settings.traditional = value;
-        else if (key == "full_width") settings.full_width = value;
-        else if (key == "ascii_punct") settings.ascii_punct = value;
-        else if (key == "programmer_mode") settings.programmer_mode = value;
-      }
-      if (comma == std::string::npos) break;
-      pos = comma + 1;
-    }
-    if (!autoime::SaveUserSettings(&settings, &error)) {
-      std::printf("{\"ok\":false,\"error\":\"%s\"}\n", error.c_str());
-      return 1;
-    }
-    std::printf("{\"ok\":true,\"path\":\"%s\",\"traditional\":%d,"
-                "\"full_width\":%d,\"ascii_punct\":%d,\"programmer_mode\":%d,"
-                "\"generation\":%u}\n",
-                JsonEscape(autoime::DefaultSettingsPath()).c_str(),
-                settings.traditional ? 1 : 0, settings.full_width ? 1 : 0,
-                settings.ascii_punct ? 1 : 0, settings.programmer_mode ? 1 : 0,
-                settings.generation);
-    return 0;
-  }
   return -1;  // no file-only operation requested
+}
+
+// "traditional=1,full_width=0,ascii_punct=1,programmer_mode=0": the keys the
+// line names are replaced, the others keep the current value.
+void ParseSettingsSpec(const std::string& spec, autoime::UserSettings* settings) {
+  size_t pos = 0;
+  while (pos <= spec.size()) {
+    const size_t comma = spec.find(',', pos);
+    const std::string pair =
+        spec.substr(pos, comma == std::string::npos ? std::string::npos
+                                                    : comma - pos);
+    const size_t eq = pair.find('=');
+    if (eq != std::string::npos) {
+      const std::string key = pair.substr(0, eq);
+      const bool value = pair.substr(eq + 1) == "1";
+      if (key == "traditional") settings->traditional = value;
+      else if (key == "full_width") settings->full_width = value;
+      else if (key == "ascii_punct") settings->ascii_punct = value;
+      else if (key == "programmer_mode") settings->programmer_mode = value;
+    }
+    if (comma == std::string::npos) break;
+    pos = comma + 1;
+  }
+}
+
+void PrintSettings(const char* via, const autoime::UserSettings& s) {
+  std::printf("{\"ok\":true,\"via\":\"%s\",\"path\":\"%s\",\"traditional\":%d,"
+              "\"full_width\":%d,\"ascii_punct\":%d,\"programmer_mode\":%d,"
+              "\"generation\":%u}\n",
+              via, JsonEscape(autoime::DefaultSettingsPath()).c_str(),
+              s.traditional ? 1 : 0, s.full_width ? 1 : 0, s.ascii_punct ? 1 : 0,
+              s.programmer_mode ? 1 : 0, s.generation);
+  std::fflush(stdout);
+}
+
+// PLAN-004 repair F2: `--settings-get` / `--settings-set` go through whoever
+// serves the profile. A running owner is the single writer (its live sessions
+// pick the values up at once and the generation stays monotonic); without one
+// this process holds the profile mutex and writes the file itself.
+extern autoime::EngineClient* g_owner_client;  // defined below ClaimProfile
+int RunSettingsOp(const Options& options) {
+  const char* via = g_owner_client ? "owner" : "local";
+  autoime::UserSettings current;
+  if (g_owner_client) {
+    autoime::EngineClient::SettingsSnapshot snapshot;
+    std::string error;
+    if (!g_owner_client->SettingsGet(&snapshot, &error)) {
+      std::printf("{\"ok\":false,\"via\":\"owner\",\"error\":\"%s\"}\n",
+                  JsonEscape(error).c_str());
+      return 1;
+    }
+    current.traditional = snapshot.traditional;
+    current.full_width = snapshot.full_width;
+    current.ascii_punct = snapshot.ascii_punct;
+    current.programmer_mode = snapshot.programmer_mode;
+    current.generation = snapshot.generation;
+  } else {
+    std::string error;
+    if (!autoime::LoadUserSettings(&current, &error)) {
+      std::printf("{\"ok\":false,\"error\":\"%s\"}\n", JsonEscape(error).c_str());
+      return 1;
+    }
+  }
+  if (options.settings_get) {
+    PrintSettings(via, current);
+    return 0;
+  }
+  ParseSettingsSpec(options.settings_set, &current);
+  std::string detail;
+  bool ok = false;
+  if (g_owner_client) {
+    autoime::EngineClient::SettingsSnapshot next;
+    next.traditional = current.traditional;
+    next.full_width = current.full_width;
+    next.ascii_punct = current.ascii_punct;
+    next.programmer_mode = current.programmer_mode;
+    std::string error;
+    uint32_t generation = current.generation;
+    ok = g_owner_client->SettingsSet(next, &detail, &generation, &error);
+    if (!ok && detail.empty()) detail = error;
+    if (ok) current.generation = generation;
+  } else {
+    std::lock_guard<std::mutex> lock(g_engine_mutex);
+    ok = ApplyAndSaveSettings(current, &detail);
+    if (ok) current = g_settings;
+  }
+  if (!ok) {
+    std::printf("{\"ok\":false,\"via\":\"%s\",\"error\":\"%s\"}\n", via,
+                JsonEscape(detail).c_str());
+    return 1;
+  }
+  PrintSettings(via, current);
+  return 0;
+}
+
+// True when an operation needs librime (sessions, a redeploy).
+bool NeedsEngine(const Options& options) {
+  return !options.reading_text.empty() || !options.type_keys.empty() ||
+         !options.personal_add_text.empty() ||
+         !options.personal_delete_text.empty() || !options.open_ui.empty();
+}
+
+// Prints the personal table as one JSON line. Reading the file needs neither
+// librime nor the engine owner (the writer replaces it atomically), so the
+// list stays a file-only operation; a load error is reported, never shown as
+// an empty table (P003-F12).
+int PrintPersonalList(const std::string& user_dir) {
+  autoime::PersonalLexicon lexicon;
+  std::string error;
+  if (!lexicon.Load(user_dir, &error)) {
+    std::printf("{\"ok\":false,\"error\":\"%s\"}\n", JsonEscape(error).c_str());
+    return 1;
+  }
+  std::printf("{\"ok\":true,\"via\":\"local\",\"path\":\"%s\",\"count\":%zu,"
+              "\"entries\":[",
+              JsonEscape(lexicon.path()).c_str(), lexicon.entries().size());
+  for (size_t i = 0; i < lexicon.entries().size(); ++i) {
+    std::printf("%s{\"text\":\"%s\",\"reading\":\"%s\"}", i ? "," : "",
+                JsonEscape(lexicon.entries()[i].text).c_str(),
+                JsonEscape(lexicon.entries()[i].reading).c_str());
+  }
+  std::printf("]}\n");
+  return 0;
 }
 
 bool IsHeadlessOperation(const Options& options) {
   return !options.reading_text.empty() || options.show_reading_source ||
          !options.personal_add_text.empty() ||
          !options.personal_delete_text.empty() || options.personal_list ||
+         !options.personal_recall_text.empty() ||
+         !options.batch_file.empty() ||
          options.settings_get || !options.settings_set.empty() ||
          !options.open_ui.empty() || !options.type_keys.empty();
 }
 
+// P003-F3: who owns a user data dir. The owner (`--serve`) and every headless
+// operation derive the same per-profile instance from the directory, so a
+// headless tool either holds that mutex itself (it is the single writer for
+// the life of the process) or finds it held (an owner is serving and the
+// operation is forwarded over IPC instead of writing behind its back).
+struct ProfileOwnership {
+  HANDLE mutex = nullptr;       // held for the process life when acquired
+  bool owner_serving = false;   // the per-profile mutex is held elsewhere
+  bool known = false;           // the mutex could be created and tried
+  std::string instance;         // per-profile instance of this dir
+};
+
+ProfileOwnership ClaimProfile(const std::string& user_dir) {
+  ProfileOwnership result;
+  std::wstring mutex_name;
+  if (!autoime::ProfileInstanceForUserDir(user_dir, &result.instance, nullptr) ||
+      !autoime::UserMutexName(result.instance, &mutex_name, nullptr)) {
+    return result;
+  }
+  HANDLE mutex = CreateMutexW(nullptr, FALSE, mutex_name.c_str());
+  if (!mutex) return result;
+  if (GetLastError() == ERROR_ALREADY_EXISTS) {
+    // Somebody holds a handle to the per-profile mutex. The owner takes no
+    // ownership of it (it only tests for its existence), so "exists" - not
+    // "owned" - is the signal that the profile is being served.
+    CloseHandle(mutex);
+    result.owner_serving = true;
+    result.known = true;
+    return result;
+  }
+  // Created here: own it for the life of this process, so a second tool for
+  // the same profile and a later `--serve` both see it.
+  const DWORD wait = WaitForSingleObject(mutex, 0);
+  if (wait == WAIT_OBJECT_0 || wait == WAIT_ABANDONED) {
+    result.mutex = mutex;
+    result.known = true;
+    return result;
+  }
+  CloseHandle(mutex);
+  return result;
+}
+
+autoime::EngineClient* g_owner_client = nullptr;  // set in forwarded mode
+
+// One save/delete in the mode this process runs: in-process under the profile
+// mutex, or through the owner's kPersonalAdd/kPersonalDelete.
+bool HeadlessPersonalAdd(const std::string& text, const std::string& reading,
+                         bool* already, std::string* detail) {
+  if (g_owner_client) {
+    std::string error;
+    const bool ok =
+        g_owner_client->PersonalAdd(text, reading, already, detail, &error);
+    if (!ok && detail && detail->empty()) *detail = error;
+    return ok;
+  }
+  std::lock_guard<std::mutex> lock(g_engine_mutex);
+  return autoime::PersonalAdd(g_engine, text, reading, already, detail);
+}
+
+bool HeadlessPersonalDelete(const std::string& text, const std::string& reading,
+                            int* removed, std::string* detail) {
+  if (g_owner_client) {
+    std::string error;
+    const bool ok =
+        g_owner_client->PersonalDelete(text, reading, removed, detail, &error);
+    if (!ok && detail && detail->empty()) *detail = error;
+    return ok;
+  }
+  std::lock_guard<std::mutex> lock(g_engine_mutex);
+  return autoime::PersonalDelete(g_engine, text, reading, removed, detail);
+}
+
 int RunHeadless(const Options& options, const std::string& pipe_name,
-                const std::string& mutex_name) {
-  (void)pipe_name;
-  (void)mutex_name;
-  g_module_dir = SelfDirUtf8();
+                const std::string& mutex_name);
+
+// One operation of a headless run. `ownership` has been claimed for the
+// process; in forwarded mode g_owner_client is set and g_engine is attached
+// to the owner. The local engine starts lazily: only an operation that needs
+// a session or a redeploy pays for it.
+int RunHeadlessOp(const Options& options, const ProfileOwnership& ownership) {
+  if (options.personal_list && !NeedsEngine(options))
+    return PrintPersonalList(options.user_data_dir);
   const int file_result = RunFileOperations(options);
   if (file_result >= 0) return file_result;
 
-  // Personal-lexicon operations and the window need the engine.
   g_engine.SetModuleDir(g_module_dir);
   g_engine.SetPaths(options.resources_dir, options.user_data_dir);
   std::string error;
   LoadSettingsFromDisk(&error);
-  // The personal transaction is owner-side work: make sure we are the owner.
-  if (!g_engine.EnsureReady(&error)) {
-    std::printf("{\"ok\":false,\"error\":\"engine not ready: %s\"}\n",
-                JsonEscape(error).c_str());
-    return 4;
+  const char* via = "local";
+  if (ownership.owner_serving) {
+    // Forwarded mode: attach to the running owner; never start a second
+    // engine on a directory somebody else is serving.
+    auto client = std::make_unique<autoime::EngineClient>();
+    std::wstring owner_pipe;
+    if (autoime::UserPipeName(ownership.instance, &owner_pipe, &error) &&
+        client->Connect(&error, 5000, owner_pipe) && client->Hello(&error)) {
+      if (SamePath(client->user_data_dir(), options.user_data_dir)) {
+        g_owner_client = client.get();
+        g_engine.AttachClient(std::move(client));
+        via = "owner";
+      } else {
+        error = "共享引擎正在服务另一个用户数据目录";
+      }
+    }
+    if (!g_owner_client) {
+      std::printf("{\"ok\":false,\"via\":\"owner\",\"busy\":true,"
+                  "\"error\":\"%s\"}\n",
+                  JsonEscape("操作由运行中的共享引擎管理，暂时无法连接：" + error)
+                      .c_str());
+      return 8;
+    }
   }
+  // PLAN-004 repair F2: the settings read/write goes through the serving
+  // owner when there is one, so nobody writes the file behind its back.
+  if (options.settings_get || !options.settings_set.empty())
+    return RunSettingsOp(options);
+  // The reading source is a file; load it once. Without a running engine the
+  // directory is resolved the way the engine itself resolves it (env, module
+  // dir, registry), so a file-only operation never starts librime for it.
   std::string shared = options.shared_data_dir;
-  if (shared.empty()) shared = g_engine.shared_data_dir();
+  if (shared.empty() && !ownership.owner_serving && g_engine.ready())
+    shared = g_engine.shared_data_dir();
+  if (shared.empty()) shared = ResolveSharedDataDirForReading(g_module_dir);
   std::string reading_error;
   g_readings.Load(shared, &reading_error);
+  // Lazily starts the in-process engine (owner of this profile). No-op when
+  // it is running or when the operations are forwarded.
+  auto ensure_engine = [&](const char* what) {
+    if (g_owner_client || g_engine.ready()) return true;
+    std::string ready_error;
+    if (!g_engine.EnsureReady(&ready_error)) {
+      std::printf("{\"ok\":false,\"error\":\"engine not ready for %s: %s\"}\n",
+                  what, JsonEscape(ready_error).c_str());
+      return false;
+    }
+    if (!g_readings.loaded())
+      g_readings.Load(g_engine.shared_data_dir(), &reading_error);
+    return true;
+  };
 
   if (!options.open_ui.empty()) {
+    const autoime::UiKind kind = options.open_ui == "settings"
+                                     ? autoime::UiKind::kSettings
+                                     : autoime::UiKind::kQuickAdd;
+    if (g_owner_client) {
+      // The owner hosts the windows; ask it and report honestly.
+      const bool opened = g_engine.OpenUi(static_cast<int>(kind));
+      std::printf("{\"ok\":%s,\"via\":\"owner\",\"ui\":\"%s\"}\n",
+                  opened ? "true" : "false", options.open_ui.c_str());
+      return opened ? 0 : 5;
+    }
     autoime::UiHost host;
     host.resolve = [](const std::string& text) {
       std::lock_guard<std::mutex> lock(g_engine_mutex);
@@ -1020,21 +1438,27 @@ int RunHeadless(const Options& options, const std::string& pipe_name,
       std::lock_guard<std::mutex> lock(g_engine_mutex);
       return ApplyAndSaveSettings(*next, detail);
     };
+    BindSettingsHost(&host);
     host.version = kEngineVersion;
     host.reading_source = g_readings.path() + " " + g_readings.sha256_prefix();
+    if (!ensure_engine("open-ui")) return 4;
     if (!autoime::StartUiThread(g_module_dir, host, [] {})) {
       std::printf("{\"ok\":false,\"error\":\"ui unavailable\"}\n");
       return 5;
     }
-    autoime::RequestUi(options.open_ui == "settings"
-                           ? autoime::UiKind::kSettings
-                           : autoime::UiKind::kQuickAdd);
+    if (!autoime::RequestUi(options.open_ui == "settings"
+                                ? autoime::UiKind::kSettings
+                                : autoime::UiKind::kQuickAdd)) {
+      std::printf("{\"ok\":false,\"error\":\"ui unavailable\"}\n");
+      return 5;
+    }
     std::printf("{\"ok\":true,\"ui\":\"%s\"}\n", options.open_ui.c_str());
     std::fflush(stdout);
     // Keep the window alive until the process is closed.
     for (;;) Sleep(1000);
   }
   if (!options.reading_text.empty()) {
+    if (!ensure_engine("reading")) return 4;
     autoime::ReadingResult result;
     {
       std::lock_guard<std::mutex> lock(g_engine_mutex);
@@ -1047,10 +1471,11 @@ int RunHeadless(const Options& options, const std::string& pipe_name,
       return 1;
     }
     std::printf("{\"ok\":true,\"text\":\"%s\",\"needs_confirmation\":%s,"
+                "\"via\":\"%s\","
                 "\"source\":\"%s\",\"source_sha256_prefix\":\"%s\","
                 "\"options\":[",
                 JsonEscape(options.reading_text).c_str(),
-                result.needs_confirmation() ? "true" : "false",
+                result.needs_confirmation() ? "true" : "false", via,
                 JsonEscape(g_readings.path()).c_str(),
                 g_readings.sha256_prefix().c_str());
     for (size_t i = 0; i < result.options.size(); ++i) {
@@ -1062,6 +1487,7 @@ int RunHeadless(const Options& options, const std::string& pipe_name,
     return 0;
   }
   if (!options.type_keys.empty()) {
+    if (!ensure_engine("type-keys")) return 4;
     std::lock_guard<std::mutex> lock(g_engine_mutex);
     const uintptr_t session = g_engine.CreateSession();
     if (!session) {
@@ -1163,13 +1589,20 @@ int RunHeadless(const Options& options, const std::string& pipe_name,
     std::printf("}\n");
     g_engine.DestroySession(session);
     g_session_settings.erase(static_cast<uint64_t>(session));
+    g_live_sessions.erase(static_cast<uint64_t>(session));
     return 0;
   }
   if (!options.personal_add_text.empty()) {
     std::string reading = options.personal_code;
     if (reading.empty()) {
+      // Only the reading resolution needs a session; a save that turns out to
+      // be idempotent or refused starts the engine only when it redeploys.
+      if (!ensure_engine("personal-add")) return 4;
       std::lock_guard<std::mutex> lock(g_engine_mutex);
-      const autoime::ReadingResult resolved = autoime::ResolveReading(g_engine, g_readings, options.personal_add_text);
+      const autoime::ReadingResult resolved =
+          autoime::ResolveReading(g_engine, g_readings,
+                                  autoime::PinyinReadingSource::TrimText(
+                                      options.personal_add_text));
       if (!resolved.ok || resolved.needs_confirmation()) {
         std::printf("{\"ok\":false,\"error\":\"%s\",\"options\":%zu}\n",
                     resolved.ok ? "读音需要确认" : resolved.error.c_str(),
@@ -1180,44 +1613,196 @@ int RunHeadless(const Options& options, const std::string& pipe_name,
     }
     bool already = false;
     std::string detail;
-    std::lock_guard<std::mutex> lock(g_engine_mutex);
-    const bool ok = autoime::PersonalAdd(g_engine, options.personal_add_text, reading,
-                                           &already, &detail);
-    std::printf("{\"ok\":%s,\"already\":%s,\"text\":\"%s\",\"reading\":\"%s\","
-                "\"detail\":\"%s\"}\n",
-                ok ? "true" : "false", already ? "true" : "false",
-                JsonEscape(options.personal_add_text).c_str(),
+    // P003-F11: the word is validated and stored without paste whitespace.
+    const std::string text =
+        autoime::PinyinReadingSource::TrimText(options.personal_add_text);
+    const bool ok = HeadlessPersonalAdd(text, reading, &already, &detail);
+    std::printf("{\"ok\":%s,\"already\":%s,\"via\":\"%s\",\"text\":\"%s\","
+                "\"reading\":\"%s\",\"detail\":\"%s\"}\n",
+                ok ? "true" : "false", already ? "true" : "false", via,
+                JsonEscape(text).c_str(),
                 JsonEscape(reading).c_str(), JsonEscape(detail).c_str());
     return ok ? 0 : 1;
   }
   if (!options.personal_delete_text.empty()) {
     int removed = 0;
     std::string detail;
-    std::lock_guard<std::mutex> lock(g_engine_mutex);
-    const bool ok = autoime::PersonalDelete(g_engine, options.personal_delete_text,
-                                              options.personal_code, &removed,
-                                              &detail);
-    std::printf("{\"ok\":%s,\"removed\":%d,\"detail\":\"%s\"}\n",
-                ok ? "true" : "false", removed, JsonEscape(detail).c_str());
+    const std::string text =
+        autoime::PinyinReadingSource::TrimText(options.personal_delete_text);
+    const bool ok =
+        HeadlessPersonalDelete(text, options.personal_code, &removed, &detail);
+    std::printf("{\"ok\":%s,\"via\":\"%s\",\"removed\":%d,\"detail\":\"%s\"}\n",
+                ok ? "true" : "false", via, removed, JsonEscape(detail).c_str());
     return ok ? 0 : 1;
   }
-  if (options.personal_list) {
-    autoime::PersonalLexicon lexicon;
-    std::string list_error;
-    std::lock_guard<std::mutex> lock(g_engine_mutex);
-    lexicon.Load(g_engine.user_data_dir(), &list_error);
-    std::printf("{\"ok\":true,\"path\":\"%s\",\"count\":%zu,\"entries\":[",
-                JsonEscape(lexicon.path()).c_str(),
-                lexicon.entries().size());
-    for (size_t i = 0; i < lexicon.entries().size(); ++i) {
-      std::printf("%s{\"text\":\"%s\",\"reading\":\"%s\"}", i ? "," : "",
-                  JsonEscape(lexicon.entries()[i].text).c_str(),
-                  JsonEscape(lexicon.entries()[i].reading).c_str());
+  if (!options.personal_recall_text.empty()) {
+    // Rank of the text through the full, abbreviated and one mixed spelling of
+    // its reading (P003-F5: a harness observes recall without another process).
+    std::string reading = options.personal_code;
+    if (reading.empty()) {
+      if (!ensure_engine("personal-recall")) return 4;
+      std::lock_guard<std::mutex> lock(g_engine_mutex);
+      const autoime::ReadingResult resolved =
+          autoime::ResolveReading(g_engine, g_readings,
+                                  autoime::PinyinReadingSource::TrimText(
+                                      options.personal_recall_text));
+      if (!resolved.ok || resolved.options.empty()) {
+        std::printf("{\"ok\":false,\"error\":\"%s\"}\n",
+                    JsonEscape(resolved.ok ? "读音需要确认" : resolved.error)
+                        .c_str());
+        return 1;
+      }
+      reading = resolved.options[0].reading;
     }
-    std::printf("]}\n");
+    std::string normalized;
+    std::string normalize_error;
+    if (!autoime::PinyinReadingSource::NormalizeReading(reading, &normalized,
+                                                        &normalize_error)) {
+      std::printf("{\"ok\":false,\"error\":\"%s\"}\n",
+                  JsonEscape(normalize_error).c_str());
+      return 1;
+    }
+    if (!ensure_engine("personal-recall")) return 4;
+    const std::vector<std::string> syllables =
+        autoime::PinyinReadingSource::Syllables(normalized);
+    std::string full, abbrev, mixed;
+    for (size_t i = 0; i < syllables.size(); ++i) {
+      full += syllables[i];
+      abbrev += syllables[i][0];
+      // Mixed: every syllable abbreviated except the second, e.g. asitw.
+      mixed += (i == 1) ? syllables[i] : std::string(1, syllables[i][0]);
+    }
+    const std::string text =
+        autoime::PinyinReadingSource::TrimText(options.personal_recall_text);
+    int rank_full = 0, rank_abbrev = 0, rank_mixed = 0;
+    {
+      std::lock_guard<std::mutex> lock(g_engine_mutex);
+      autoime::RecallProbe probe(g_engine);
+      rank_full = probe.Rank(full, Utf8ToWide(text));
+      rank_abbrev = probe.Rank(abbrev, Utf8ToWide(text));
+      rank_mixed = syllables.size() > 1 ? probe.Rank(mixed, Utf8ToWide(text)) : 0;
+    }
+    std::printf("{\"ok\":true,\"via\":\"%s\",\"text\":\"%s\",\"reading\":\"%s\","
+                "\"keys\":{\"full\":\"%s\",\"abbrev\":\"%s\",\"mixed\":\"%s\"},"
+                "\"recall\":{\"full\":%d,\"abbrev\":%d,\"mixed\":%d}}\n",
+                via, JsonEscape(text).c_str(), JsonEscape(normalized).c_str(),
+                full.c_str(), abbrev.c_str(), mixed.c_str(), rank_full,
+                rank_abbrev, rank_mixed);
     return 0;
   }
+  if (options.personal_list) {
+    // Reached only together with an engine operation; a plain list was
+    // answered above without starting librime.
+    return PrintPersonalList(options.user_data_dir);
+  }
   return 0;
+}
+
+// Splits one batch line into tab-separated arguments ('#' starts a comment).
+std::vector<std::string> BatchLineTokens(const std::string& line) {
+  std::vector<std::string> tokens;
+  size_t pos = 0;
+  for (;;) {
+    const size_t tab = line.find('\t', pos);
+    std::string token =
+        line.substr(pos, tab == std::string::npos ? std::string::npos : tab - pos);
+    while (!token.empty() && (token.back() == '\r' || token.back() == ' '))
+      token.pop_back();
+    while (!token.empty() && token.front() == ' ') token.erase(token.begin());
+    if (!token.empty()) tokens.push_back(token);
+    if (tab == std::string::npos) break;
+    pos = tab + 1;
+  }
+  return tokens;
+}
+
+// `--batch FILE` (PLAN-003 review F5/F13): the lines of FILE are headless
+// operations on ONE profile, executed by ONE process that claims the profile
+// once. Each line is tab-separated arguments (the global --user-data-dir /
+// --resources-dir / --shared-data-dir of the command line apply to every
+// line); '#' starts a comment. Every operation prints its usual JSON line.
+// Exit code: 0 when every operation returned 0, else 1.
+// `--batch FILE` (PLAN-003 review F5/F13): the lines of FILE are headless
+// operations on ONE profile, executed by ONE process that claims the profile
+// once. Each line is tab-separated arguments (the --user-data-dir /
+// --resources-dir / --shared-data-dir of the command line apply to every
+// line); '#' starts a comment. Every operation prints its usual JSON line.
+// Exit code: 0 when every operation returned 0, else 1.
+int RunBatch(const Options& base) {
+  std::string body;
+  {
+    FILE* f = _wfopen(Utf8ToWide(base.batch_file).c_str(), L"rb");
+    if (!f) {
+      std::printf("{\"ok\":false,\"error\":\"batch file unreadable\"}\n");
+      return 2;
+    }
+    char buffer[8192];
+    size_t n = 0;
+    while ((n = std::fread(buffer, 1, sizeof(buffer), f)) > 0) body.append(buffer, n);
+    std::fclose(f);
+  }
+  const ProfileOwnership ownership = ClaimProfile(base.user_data_dir);
+  if (!ownership.known) {
+    std::printf("{\"ok\":false,\"error\":\"%s\"}\n",
+                "无法确认个人词库的所有者（无法创建每用户互斥量）");
+    return 8;
+  }
+  bool all_ok = true;
+  size_t pos = 0;
+  while (pos <= body.size()) {
+    const size_t nl = body.find('\n', pos);
+    std::string line =
+        body.substr(pos, nl == std::string::npos ? std::string::npos : nl - pos);
+    pos = nl == std::string::npos ? body.size() + 1 : nl + 1;
+    const std::vector<std::string> tokens = BatchLineTokens(line);
+    if (tokens.empty() || tokens[0][0] == '#') continue;
+    Options op = base;
+    op.batch_file.clear();
+    // ParseArgs works on argv style; reuse it through a small adapter.
+    std::vector<char*> argv;
+    argv.push_back(const_cast<char*>("autoime_engine"));
+    for (const std::string& token : tokens)
+      argv.push_back(const_cast<char*>(token.c_str()));
+    std::string parse_error;
+    if (!ParseArgs(static_cast<int>(argv.size()), argv.data(), &op, &parse_error)) {
+      std::printf("{\"ok\":false,\"error\":\"bad batch line: %s\"}\n",
+                  JsonEscape(parse_error).c_str());
+      all_ok = false;
+      continue;
+    }
+    if (op.user_data_dir.empty()) op.user_data_dir = base.user_data_dir;
+    if (op.resources_dir.empty()) op.resources_dir = base.resources_dir;
+    if (op.shared_data_dir.empty()) op.shared_data_dir = base.shared_data_dir;
+    if (RunHeadlessOp(op, ownership) != 0) all_ok = false;
+  }
+  {
+    std::lock_guard<std::mutex> lock(g_engine_mutex);
+    g_engine.Shutdown();
+  }
+  std::fflush(stdout);
+  return all_ok ? 0 : 1;
+}
+
+int RunHeadless(const Options& options, const std::string& pipe_name,
+                const std::string& mutex_name) {
+  (void)pipe_name;
+  (void)mutex_name;
+  g_module_dir = SelfDirUtf8();
+  if (options.batch_file.empty()) {
+    // A plain list reads the file only: no owner claim, no engine.
+    if (options.personal_list && !NeedsEngine(options))
+      return PrintPersonalList(options.user_data_dir);
+    const int file_result = RunFileOperations(options);
+    if (file_result >= 0) return file_result;
+    const ProfileOwnership ownership = ClaimProfile(options.user_data_dir);
+    if (!ownership.known) {
+      std::printf("{\"ok\":false,\"error\":\"%s\"}\n",
+                  "无法确认个人词库的所有者（无法创建每用户互斥量）");
+      return 8;
+    }
+    return RunHeadlessOp(options, ownership);
+  }
+  return RunBatch(options);
 }
 
 // PLAN-078 T-02: an owner that nobody talks to must not keep the user
@@ -1256,7 +1841,9 @@ int main(int argc, char** argv) {
         "       --resources-dir DIR --user-data-dir DIR [--idle-exit-ms N]\n"
         "       --reading TEXT | --reading-source\n"
         "       --personal-add TEXT [--code SYLLABLES] | --personal-delete TEXT\n"
-        "       --personal-list | --settings-get\n"
+        "       --personal-list | --personal-recall TEXT [--code SYLLABLES]\n"
+        "       --batch FILE (one tab-separated operation per line)\n"
+        "       --settings-get\n"
         "       --settings-set traditional=1,full_width=0,ascii_punct=1,"
         "programmer_mode=0\n"
         "       --open-ui quickadd|settings\n");
@@ -1294,12 +1881,44 @@ int main(int argc, char** argv) {
     std::fflush(stdout);
     return 8;  // another owner is already serving this user
   }
+  // P003-F3: the directory identity is what headless tools probe, so the owner
+  // holds the per-profile mutex as well (a headless tool that still runs for
+  // this directory is caught here instead of racing the owner).
+  HANDLE profile_mutex = nullptr;
+  {
+    std::string derived;
+    std::wstring derived_name;
+    if (autoime::ProfileInstanceForUserDir(options.user_data_dir, &derived,
+                                           &error) &&
+        autoime::UserMutexName(derived, &derived_name, &error) &&
+        derived_name != mutex_name) {
+      profile_mutex = CreateMutexW(nullptr, FALSE, derived_name.c_str());
+      const bool exists = profile_mutex && GetLastError() == ERROR_ALREADY_EXISTS;
+      const DWORD wait =
+          profile_mutex ? WaitForSingleObject(profile_mutex, 0) : WAIT_FAILED;
+      // A headless tool that still runs for this directory OWNS the mutex; an
+      // owner only keeps a handle. Either way no second owner may start here.
+      const bool busy = !profile_mutex || exists ||
+                        (wait != WAIT_OBJECT_0 && wait != WAIT_ABANDONED);
+      if (busy) {
+        if (profile_mutex) CloseHandle(profile_mutex);
+        std::printf("{\"engine\":\"%s\",\"ready\":false,\"already_running\":true,"
+                    "\"reason\":\"profile busy\"}\n",
+                    kEngineVersion);
+        std::fflush(stdout);
+        return 8;
+      }
+    }
+  }
 
   g_engine.SetModuleDir(SelfDirUtf8());
   g_engine.SetPaths(options.resources_dir, options.user_data_dir);
   const long long deploy_start = static_cast<long long>(NowMs());
   if (!g_engine.EnsureReady(&error)) {
     PrintStatus(false, static_cast<long long>(NowMs()) - deploy_start, error);
+    // F7: an owner started by the DLL has no console; keep the reason in the
+    // host log as well. Payload-free: the message names files and error codes.
+    HostLog("owner start failed: %s", error.c_str());
     return 4;
   }
   const long long deploy_ms = static_cast<long long>(NowMs()) - deploy_start;
@@ -1311,9 +1930,14 @@ int main(int argc, char** argv) {
   // once and let new sessions apply them, then host the desktop entry.
   {
     std::string settings_detail;
-    if (!LoadSettingsFromDisk(&settings_detail))
+    if (!LoadSettingsFromDisk(&settings_detail)) {
+      // The last valid state (here: the defaults) stays in effect and every
+      // key boundary retries the read. Also record it where a hidden owner's
+      // stderr never reaches: the host log the TSF DLL writes (F7).
       std::fprintf(stderr, "[engine] settings load failed: %s\n",
                    settings_detail.c_str());
+      HostLog("settings load failed: %s", settings_detail.c_str());
+    }
     std::string reading_error;
     if (!g_readings.Load(g_engine.shared_data_dir(), &reading_error))
       std::fprintf(stderr, "[engine] reading source unavailable: %s\n",
@@ -1334,13 +1958,7 @@ int main(int argc, char** argv) {
       std::lock_guard<std::mutex> lock(g_engine_mutex);
       return autoime::PersonalDelete(g_engine, text, reading, removed, detail);
     };
-    host.load_settings = [](autoime::UserSettings* out, std::string* detail) {
-      return autoime::LoadUserSettings(out, detail);
-    };
-    host.save_settings = [](autoime::UserSettings* next, std::string* detail) {
-      std::lock_guard<std::mutex> lock(g_engine_mutex);
-      return ApplyAndSaveSettings(*next, detail);
-    };
+    BindSettingsHost(&host);
     host.version = kEngineVersion;
     host.reading_source = g_readings.path();
     if (!autoime::StartUiThread(g_module_dir, host, [] {

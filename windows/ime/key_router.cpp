@@ -75,6 +75,15 @@ bool IsProgrammerLiteral(WPARAM vk, bool shift) {
   }
 }
 
+// The routes whose key is punctuation (a punctuation VK or a number-row
+// symbol). Only these are handed back when the engine declines them; an
+// unanswered space, Return or Backspace stays with the IME (PLAN-004 F1/F6).
+bool EngineMayDeclinePunctuation(RouteReason reason, const KeyEvent& key) {
+  if (reason == RouteReason::kEatPunctuation) return true;
+  if (reason != RouteReason::kEatComposingKey) return false;
+  return IsPunctuation(key.vk) || (IsDigit(key.vk) && key.mods.shift);
+}
+
 }  // namespace
 
 int RimeModifierMask(const KeyModifiers& mods) {
@@ -294,11 +303,15 @@ RouteDecision KeyRouter::OnKeyDown(const KeyEvent& key, uint64_t generation) {
   if (d.eat) {
     const bool consumed = target_->ProcessKey(d.keysym, d.rime_modifiers);
     diag::Event("key", consumed ? "op" : "op_declined");
-    // PLAN-004: with English punctuation configured, librime declines the idle
-    // punctuation key (ascii_punct) instead of committing a Chinese form. Hand
-    // the key back to the host so it inserts the ASCII character; reporting
-    // "eaten" here would silently drop it.
-    if (!consumed && d.reason == RouteReason::kEatPunctuation) {
+    // PLAN-004 F1: a punctuation key the engine declined - idle or over a
+    // composition - was not written anywhere; hand it back so the host inserts
+    // the character itself. Reporting it eaten dropped it (F1: `nihao;` lost
+    // the `;`). F6: only a real engine answer counts. When the key was never
+    // answered (no engine, lost owner, dead session) "not consumed" is a
+    // failure, and handing the key back would silently type ASCII `,` `;` `/`
+    // into a document configured for Chinese punctuation.
+    if (!consumed && EngineMayDeclinePunctuation(d.reason, key) &&
+        target_->EngineAnsweredLastKey()) {
       d.eat = false;
       d.reason = RouteReason::kPassEngineDeclined;
     }

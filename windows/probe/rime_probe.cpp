@@ -47,6 +47,7 @@
 
 #include "json_mini.h"
 #include "rime_api.h"
+#include "../ime/deployment.h"
 
 #include <windows.h>
 
@@ -72,6 +73,9 @@ struct Options {
   std::string cases_path;     // PLAN-071 T-01 shared candidate cases
   bool keep_user_dir = false;
   bool user_dir_from_temp = true;  // default user dir is probe-provided
+  // PLAN-003 review F5/F13: replay only the shared cases (skip the built-in
+  // behavioural suite) on a profile another process prepared and compiled.
+  bool cases_only = false;
 };
 
 // ---------------------------------------------------------------- utilities
@@ -211,6 +215,25 @@ int CopyAutoIMEResources(const std::string& dir, const std::string& user_dir,
     return -1;
   }
   return copied + 3;
+}
+
+// Writes `text` only when the file does not already hold exactly it.
+bool WriteTextIfChanged(const std::string& path, const std::string& text) {
+  std::string existing;
+  FILE* in = std::fopen(path.c_str(), "rb");
+  if (in) {
+    char buffer[4096];
+    size_t n = 0;
+    while ((n = std::fread(buffer, 1, sizeof(buffer), in)) > 0)
+      existing.append(buffer, n);
+    std::fclose(in);
+  }
+  if (existing == text) return true;
+  FILE* out = std::fopen(path.c_str(), "wb");
+  if (!out) return false;
+  const bool ok = std::fwrite(text.data(), 1, text.size(), out) == text.size();
+  std::fclose(out);
+  return ok;
 }
 
 // ------------------------------------------------------------------ tracing
@@ -724,7 +747,7 @@ int PrintUsageError(const char* msg) {
   std::printf("ERROR bad usage: %s\n", msg);
   std::printf("usage: rime_probe.exe [--rime-dll PATH] [--shared-data-dir DIR]"
               " [--user-data-dir DIR] [--schema SCHEMA_ID]"
-              " [--resources-dir DIR] [--cases FILE] [--keep]\n");
+              " [--resources-dir DIR] [--cases FILE] [--cases-only] [--keep]\n");
   return 2;
 }
 
@@ -778,6 +801,8 @@ int main(int argc, char** argv) {
       const char* v = value();
       if (!v) return PrintUsageError("--cases needs a value");
       opt.cases_path = v;
+    } else if (arg == "--cases-only") {
+      opt.cases_only = true;
     } else if (arg == "--keep") {
       opt.keep_user_dir = true;
     } else {
@@ -864,25 +889,24 @@ int main(int argc, char** argv) {
         opt.user_dir_from_temp ? " (fresh, empty)" : "");
 
   // Pin the schema list to the requested schema via a user-level patch.
+  // Same bytes as the engine's own pin (RimeEngine::WriteDefaultCustomYaml)
+  // and, like it, only written when they differ: rewriting an identical file
+  // gives it a new time, which librime's build info takes as "every schema
+  // changed" and makes even a non-full maintenance rebuild every prism.
   {
-    const std::string custom = JoinPath(opt.user_data_dir,
-                                        "default.custom.yaml");
-    FILE* f = std::fopen(custom.c_str(), "wb");
-    if (!f) {
-      std::printf("ERROR cannot write %s\n", custom.c_str());
+    std::string wanted =
+        "# AutoIME (PLAN-070): pinned schema list with Luna fallback\n"
+        "patch:\n"
+        "  schema_list:\n"
+        "    - schema: " + opt.schema + "\n";
+    if (opt.schema != "luna_pinyin_simp")
+      wanted += "    - schema: luna_pinyin_simp\n";
+    if (!WriteTextIfChanged(JoinPath(opt.user_data_dir, "default.custom.yaml"),
+                            wanted)) {
+      std::printf("ERROR cannot write %s\n",
+                  JoinPath(opt.user_data_dir, "default.custom.yaml").c_str());
       return 4;
     }
-    std::fprintf(f,
-                 "# AutoIME probe: pin schema list (PLAN-069 T-01 / PLAN-070 "
-                 "T-03)\n"
-                 "patch:\n"
-                 "  schema_list:\n"
-                 "    - schema: %s\n",
-                 opt.schema.c_str());
-    if (opt.schema != "luna_pinyin_simp") {
-      std::fprintf(f, "    - schema: luna_pinyin_simp\n");
-    }
-    std::fclose(f);
   }
   if (!opt.resources_dir.empty()) {
     std::string copy_error;
@@ -930,13 +954,38 @@ int main(int argc, char** argv) {
   rime.api->set_notification_handler(ProbeNotificationHandler, nullptr);
   TRACE("setup(shared=%s user=%s)", opt.shared_data_dir.c_str(),
         opt.user_data_dir.c_str());
+  LARGE_INTEGER init_start{}, init_end{}, deploy_start{}, deploy_end{}, deploy_freq{};
+  QueryPerformanceCounter(&init_start);
   rime.api->setup(&traits);
-  LARGE_INTEGER deploy_start{}, deploy_end{}, deploy_freq{};
   QueryPerformanceCounter(&deploy_start);
   TRACE("initialize");
   rime.api->initialize(&traits);
-  TRACE("start_maintenance(full_check=True)");
-  rime.api->start_maintenance(True);
+  QueryPerformanceCounter(&init_end);
+  QueryPerformanceFrequency(&deploy_freq);
+  TRACE("initialized (setup+initialize_ms=%lld)",
+        deploy_freq.QuadPart
+            ? (init_end.QuadPart - init_start.QuadPart) * 1000 /
+                  deploy_freq.QuadPart
+            : 0);
+  // With --cases-only the profile was prepared and compiled by the engine.
+  // When the build stamp the engine left after its validated maintenance
+  // matches every input (resources, tables, user sources, shared data, build
+  // listing, librime), the compiled output is exactly what that maintenance
+  // produced, so no maintenance runs here: this process only loads it and
+  // replays the corpus. It can fail on stale output, never pass on a rebuild
+  // of its own. A stale or missing stamp keeps the full maintenance.
+  {
+    const char* rime_ver =
+        RIME_PROVIDED(rime.api, get_version) ? rime.api->get_version() : nullptr;
+    const bool stamped = opt.cases_only &&
+                         deployment::BuildStampMatches(
+                             opt.user_data_dir, opt.shared_data_dir,
+                             rime_ver ? rime_ver : "");
+    TRACE("start_maintenance(%s)",
+          stamped ? "skipped: build stamp matched, loading the engine's build"
+                  : "full_check=True");
+    if (!stamped) rime.api->start_maintenance(True);
+  }
   if (rime.api->is_maintenance_mode()) {
     TRACE("maintenance running, joining thread");
     rime.api->join_maintenance_thread();
@@ -959,6 +1008,11 @@ int main(int argc, char** argv) {
     rime.api->finalize();
     return 4;
   }
+  // The profile remembers its last selected schema in user.yaml (a previous
+  // run may have ended on the Luna fallback). The probe replays against the
+  // schema it was asked for, exactly as the IME's own validation selects it.
+  if (RIME_PROVIDED(rime.api, select_schema))
+    rime.api->select_schema(session, opt.schema.c_str());
   std::string schema_id, schema_name;
   if (!rime.GetStatusSchema(session, &schema_id, &schema_name) ||
       schema_id != opt.schema) {
@@ -993,7 +1047,7 @@ int main(int argc, char** argv) {
     }
   }
 
-
+  if (!opt.cases_only) {
   // t1: nihao -> "ni hao" -> select #1 -> exactly one commit "你好"
   {
     TestResult r{"t1_first_commit", false, ""};
@@ -1696,6 +1750,7 @@ int main(int argc, char** argv) {
       results.push_back(r);
     }
   }
+  }  // end of the built-in behavioural suite (skipped by --cases-only)
 
   // ---------------------------------------------------------------- summary
   rime.api->destroy_session(session);

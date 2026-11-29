@@ -11,6 +11,7 @@
 // payload-free diagnostics contract.
 //
 // Exit code 0 = all cases pass, 5 = at least one case failed.
+// Optional subset: `autoime_fixture.exe case_a case_b` (default: all cases).
 #include "../candidate_layout.h"
 #include "../candidate_window.h"
 #include "../diag.h"
@@ -21,6 +22,8 @@
 #include "../../engine/personal_lexicon.h"
 #include "../../engine/personal_reading.h"
 #include "../../engine/personal_service.h"
+#include "../../engine/engine_dialogs.h"
+#include "../../engine/engine_ui.h"
 
 #include <windows.h>
 
@@ -29,7 +32,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 #include <string>
+#include <thread>
 #include <vector>
 
 // The engine adapter calls ImeLog for structural diagnostics (the DLL owns the
@@ -77,6 +82,8 @@ struct FakeTarget final : IKeyTarget {
   int cancels = 0;
   int last_keysym = -1;
   int last_mask = -1;
+  // PLAN-004 F6: whether the last ProcessKey was answered by a ready engine.
+  bool answered = true;
 
   bool Composing() override { return composing; }
   bool AsciiMode() override { return ascii; }
@@ -90,6 +97,7 @@ struct FakeTarget final : IKeyTarget {
     last_mask = mask;
     return accept;
   }
+  bool EngineAnsweredLastKey() override { return answered; }
   void ToggleMode() override {
     ++toggles;
     ascii = !ascii;
@@ -570,6 +578,266 @@ void RemoveTree(const std::string& dir) {
   RemoveDirectoryA(dir.c_str());
 }
 
+// ---- UTF-8 path helpers (PLAN-003 review F1 / F5) --------------------------
+// The "A" entry points above assume an ASCII temp path. The personal lexicon
+// cases also run under a directory with Chinese characters and share one
+// compiled profile, so they go through UTF-16 with explicit UTF-8 conversion,
+// the same boundary the engine uses.
+std::wstring U8ToWide(const std::string& s) {
+  if (s.empty()) return std::wstring();
+  const int n = MultiByteToWideChar(CP_UTF8, 0, s.c_str(),
+                                    static_cast<int>(s.size()), nullptr, 0);
+  std::wstring out(static_cast<size_t>(n > 0 ? n : 0), L'\0');
+  if (n > 0)
+    MultiByteToWideChar(CP_UTF8, 0, s.c_str(), static_cast<int>(s.size()),
+                        &out[0], n);
+  return out;
+}
+
+std::string WideToU8(const std::wstring& s) {
+  if (s.empty()) return std::string();
+  const int n = WideCharToMultiByte(CP_UTF8, 0, s.c_str(),
+                                    static_cast<int>(s.size()), nullptr, 0,
+                                    nullptr, nullptr);
+  std::string out(static_cast<size_t>(n > 0 ? n : 0), '\0');
+  if (n > 0)
+    WideCharToMultiByte(CP_UTF8, 0, s.c_str(), static_cast<int>(s.size()),
+                        &out[0], n, nullptr, nullptr);
+  return out;
+}
+
+std::string TempDirUtf8() {
+  wchar_t buf[MAX_PATH + 1]{};
+  GetTempPathW(MAX_PATH, buf);
+  return WideToU8(buf);
+}
+
+bool ExistsUtf8(const std::string& path) {
+  return GetFileAttributesW(U8ToWide(path).c_str()) != INVALID_FILE_ATTRIBUTES;
+}
+
+std::string ReadFileUtf8(const std::string& path) {
+  HANDLE h = CreateFileW(U8ToWide(path).c_str(), GENERIC_READ,
+                         FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                         OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (h == INVALID_HANDLE_VALUE) return std::string();
+  std::string out;
+  char buffer[8192];
+  DWORD n = 0;
+  while (ReadFile(h, buffer, sizeof(buffer), &n, nullptr) && n > 0)
+    out.append(buffer, n);
+  CloseHandle(h);
+  return out;
+}
+
+// Replaces a small text file (settings fixtures).
+void WriteTextFile(const std::string& path, const std::string& text) {
+  HANDLE h = CreateFileW(U8ToWide(path).c_str(), GENERIC_WRITE, 0, nullptr,
+                         CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (h == INVALID_HANDLE_VALUE) return;
+  DWORD n = 0;
+  WriteFile(h, text.data(), static_cast<DWORD>(text.size()), &n, nullptr);
+  CloseHandle(h);
+}
+
+void RemoveTreeUtf8(const std::string& dir) {
+  WIN32_FIND_DATAW fd{};
+  HANDLE find = FindFirstFileW(U8ToWide(dir + "\\*").c_str(), &fd);
+  if (find != INVALID_HANDLE_VALUE) {
+    do {
+      const std::wstring name(fd.cFileName);
+      if (name == L"." || name == L"..") continue;
+      const std::string full = dir + "\\" + WideToU8(name);
+      if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+        RemoveTreeUtf8(full);
+      else
+        DeleteFileW(U8ToWide(full).c_str());
+    } while (FindNextFileW(find, &fd));
+    FindClose(find);
+  }
+  RemoveDirectoryW(U8ToWide(dir).c_str());
+}
+
+void CopyTreeUtf8(const std::string& from, const std::string& to) {
+  CreateDirectoryW(U8ToWide(to).c_str(), nullptr);
+  WIN32_FIND_DATAW fd{};
+  HANDLE find = FindFirstFileW(U8ToWide(from + "\\*").c_str(), &fd);
+  if (find == INVALID_HANDLE_VALUE) return;
+  do {
+    const std::wstring name(fd.cFileName);
+    if (name == L"." || name == L"..") continue;
+    const std::string src = from + "\\" + WideToU8(name);
+    const std::string dst = to + "\\" + WideToU8(name);
+    if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+      CopyTreeUtf8(src, dst);
+    else
+      CopyFileW(U8ToWide(src).c_str(), U8ToWide(dst).c_str(), FALSE);
+  } while (FindNextFileW(find, &fd));
+  FindClose(find);
+}
+
+std::string ResourcesDirUtf8() {
+  const char* env = std::getenv("AUTOIME_RESOURCES_DIR");
+  return (env && *env) ? std::string(env)
+                       : ExeDir() + "\\..\\..\\..\\shared\\resources";
+}
+
+std::string EngineExePathUtf8() {
+  wchar_t buf[MAX_PATH]{};
+  const DWORD n = GetModuleFileNameW(nullptr, buf, MAX_PATH);
+  std::wstring path(buf, n);
+  const size_t slash = path.find_last_of(L"\\/");
+  return WideToU8(path.substr(0, slash)) + "\\autoime_engine.exe";
+}
+
+// Splits captured output into its JSON lines (the engine logs to stderr too).
+std::vector<std::string> JsonLines(const std::string& out) {
+  std::vector<std::string> json;
+  size_t pos = 0;
+  while (pos <= out.size()) {
+    const size_t nl = out.find('\n', pos);
+    std::string line =
+        out.substr(pos, nl == std::string::npos ? std::string::npos : nl - pos);
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    if (!line.empty() && line[0] == '{') json.push_back(line);
+    if (nl == std::string::npos) break;
+    pos = nl + 1;
+  }
+  return json;
+}
+
+// ---- one compiled profile per fixture run (P003-F5) ------------------------
+//
+// A cold profile costs one full dictionary compile (3-6 s). The engine cases
+// share a compiled base instead: the first caller compiles it, every later
+// caller copies it into a private directory (CopyFile keeps the modification
+// times, so the maintenance finds each dictionary current and has nothing to
+// rebuild). A case's own time then shows what its transactions cost.
+std::string g_profile_base;
+
+bool EnsureProfileBase() {
+  if (!g_profile_base.empty()) return true;
+  const std::string base =
+      TempDirUtf8() + "autoime-fixture-base-" +
+      std::to_string(GetCurrentProcessId());
+  RemoveTreeUtf8(base);
+  RimeEngine engine;
+  engine.SetPaths(ResourcesDirUtf8(), base);
+  std::string error;
+  const bool ok = engine.EnsureReady(&error);
+  engine.Shutdown();
+  if (!ok) {
+    std::printf("FAIL profile base: engine unavailable: %s\n", error.c_str());
+    RemoveTreeUtf8(base);
+    return false;
+  }
+  g_profile_base = base;
+  return true;
+}
+
+std::string CloneCompiledProfile(const char* tag) {
+  const std::string dir = TempDirUtf8() + "autoime-fixture-" + tag + "-" +
+                          std::to_string(GetCurrentProcessId());
+  RemoveTreeUtf8(dir);
+  if (EnsureProfileBase()) CopyTreeUtf8(g_profile_base, dir);
+  return dir;
+}
+
+void ReleaseProfileBase() {
+  if (!g_profile_base.empty()) RemoveTreeUtf8(g_profile_base);
+}
+
+// True when the shipped personal-lexicon resources are available; prints the
+// named preparation error otherwise.
+bool RequirePersonalResources(const char* case_name) {
+  if (FileExistsA(ResourcesDirUtf8() + "\\autoime_personal.schema.yaml")) return true;
+  std::printf("FAIL %s: resources missing at %s\n", case_name,
+              ResourcesDirUtf8().c_str());
+  CHECK(false);
+  return false;
+}
+
+// Runs autoime_engine.exe with UTF-8 arguments and returns its merged
+// stdout/stderr. Used by the headless cases (P003-F3 / F11).
+std::string RunEngineExe(const std::vector<std::string>& args, int* exit_code) {
+  const std::string exe = EngineExePathUtf8();
+  std::wstring command = L"\"" + U8ToWide(exe) + L"\"";
+  for (const std::string& arg : args) command += L" \"" + U8ToWide(arg) + L"\"";
+  std::vector<wchar_t> mutable_command(command.begin(), command.end());
+  mutable_command.push_back(L'\0');
+  SECURITY_ATTRIBUTES sa{};
+  sa.nLength = sizeof(sa);
+  sa.bInheritHandle = TRUE;
+  HANDLE read_end = nullptr;
+  HANDLE write_end = nullptr;
+  CreatePipe(&read_end, &write_end, &sa, 0);
+  STARTUPINFOW si{};
+  si.cb = sizeof(si);
+  si.dwFlags = STARTF_USESTDHANDLES;
+  si.hStdOutput = write_end;
+  si.hStdError = write_end;
+  PROCESS_INFORMATION pi{};
+  std::string out;
+  const BOOL started = CreateProcessW(
+      U8ToWide(exe).c_str(), mutable_command.data(), nullptr, nullptr, TRUE,
+      CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi);
+  CloseHandle(write_end);
+  if (started) {
+    char buffer[4096];
+    DWORD n = 0;
+    while (ReadFile(read_end, buffer, sizeof(buffer), &n, nullptr) && n > 0)
+      out.append(buffer, n);
+    WaitForSingleObject(pi.hProcess, 60000);
+    DWORD code = STILL_ACTIVE;
+    GetExitCodeProcess(pi.hProcess, &code);
+    if (exit_code) *exit_code = static_cast<int>(code);
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+  } else {
+    if (exit_code) *exit_code = -1;
+  }
+  CloseHandle(read_end);
+  return out;
+}
+
+// The last JSON line an engine invocation printed.
+std::string LastJson(const std::string& out) {
+  std::string json;
+  size_t pos = 0;
+  while (pos <= out.size()) {
+    const size_t nl = out.find('\n', pos);
+    std::string line =
+        out.substr(pos, nl == std::string::npos ? std::string::npos : nl - pos);
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    if (!line.empty() && line[0] == '{') json = line;
+    if (nl == std::string::npos) break;
+    pos = nl + 1;
+  }
+  return json;
+}
+
+bool Has(const std::string& json, const char* needle) {
+  return json.find(needle) != std::string::npos;
+}
+
+// True once nobody holds the per-profile owner mutex of `user_dir` any more.
+bool WaitProfileReleased(const std::string& user_dir, DWORD timeout_ms) {
+  std::string instance;
+  if (!autoime::ProfileInstanceForUserDir(user_dir, &instance, nullptr))
+    return false;
+  std::wstring name;
+  if (!autoime::UserMutexName(instance, &name, nullptr)) return false;
+  const ULONGLONG deadline = GetTickCount64() + timeout_ms;
+  for (;;) {
+    HANDLE mutex = CreateMutexW(nullptr, FALSE, name.c_str());
+    const bool held = mutex && GetLastError() == ERROR_ALREADY_EXISTS;
+    if (mutex) CloseHandle(mutex);
+    if (!held) return true;
+    if (GetTickCount64() >= deadline) return false;
+    Sleep(50);
+  }
+}
+
 void CaseShiftSymbolsRealEngine() {
   const char* env = std::getenv("AUTOIME_RESOURCES_DIR");
   const std::string resources =
@@ -581,11 +849,9 @@ void CaseShiftSymbolsRealEngine() {
     CHECK(false);
     return;
   }
-  char temp[MAX_PATH]{};
-  GetTempPathA(MAX_PATH, temp);
-  const std::string user = std::string(temp) + "autoime-fixture-engine-" +
-                           std::to_string(GetCurrentProcessId());
-  RemoveTree(user);
+  // First caller of the shared compiled profile (P003-F5): this case pays the
+  // one dictionary compile of the fixture run, the later engine cases copy it.
+  const std::string user = CloneCompiledProfile("engine");
   RimeEngine engine;
   engine.SetPaths(resources, user);
   std::string error;
@@ -645,7 +911,7 @@ void CaseShiftSymbolsRealEngine() {
   }
   engine.DestroySession(session);
   engine.Shutdown();
-  RemoveTree(user);
+  RemoveTreeUtf8(user);
 }
 
 // PLAN-078 T-06: the horizontal candidate bar lays one page out from measured
@@ -1271,22 +1537,109 @@ void CaseUserSettingsStore() {
   CHECK(!legacy.full_width);
   CHECK(!legacy.ascii_punct);
   CHECK(legacy.generation == 7);
-  // 4. The TSF-side cache follows the file.
+  // 4. The TSF-side cache follows the file through the stamp-based refresh
+  //    production relies on (PLAN-004 review F3/F9): a Get() whose stamp query
+  //    sees a new file time re-reads at once, and the periodic read covers a
+  //    file that lands on the same timestamp tick.
+  const std::string tmp_path = path + ".tmp";
+  {
+    // The cache keys on the file's timestamp, which advances in coarse ticks:
+    // wait until the clock is 20 ms past the file's time so the save below
+    // can only land on a later stamp.
+    const ULONGLONG deadline = GetTickCount64() + 3000;
+    while (GetTickCount64() < deadline) {
+      FILETIME now{};
+      GetSystemTimeAsFileTime(&now);
+      const uint64_t now_stamp =
+          (static_cast<uint64_t>(now.dwHighDateTime) << 32) |
+          now.dwLowDateTime;
+      if (now_stamp > autoime::FileStamp(path) + 200000ULL) break;  // 20 ms
+      Sleep(20);
+    }
+  }
   autoime::UserSettingsCache cache(path);
-  CHECK(!cache.Get().programmer_mode == false);  // programmer_mode=1
-  Sleep(20);
+  CHECK(cache.Get().programmer_mode);  // programmer_mode=1 from the file
+  CHECK(cache.Get().generation == 7);
   autoime::UserSettings next;
   CHECK(autoime::LoadUserSettings(path, &next, &error));
   next.programmer_mode = false;
   next.traditional = true;
   CHECK(autoime::SaveUserSettings(path, &next, &error));
-  // The cache re-reads when the timestamp changes; force the cell that skips
-  // the one-second throttle by waiting for the throttled window in tests is not
-  // needed because Invalidate() is what the owner calls after it saves.
-  cache.Invalidate();
+  CHECK(next.generation == 8);
+  // No Invalidate(), no waiting: the changed file is read at the next Get().
   CHECK(!cache.Get().programmer_mode);
   CHECK(cache.Get().traditional);
+  CHECK(cache.Get().generation == 8);
+
+  // 5. P004-F8: `version=` is read. A file of another format version is
+  //    refused whole (the caller keeps its previous state); a file without the
+  //    line is an older profile of the same format.
+  {
+    autoime::UserSettings kept;
+    kept.traditional = false;
+    CHECK(autoime::LoadUserSettings(path, &kept, &error));
+    CHECK(kept.traditional);
+    WriteTextFile(path, "version=2\ntraditional=0\n");
+    CHECK(!autoime::LoadUserSettings(path, &kept, &error));
+    CHECK(!error.empty());
+    CHECK(kept.traditional);  // untouched by the refused file
+    WriteTextFile(path, "traditional=1\n");
+    CHECK(autoime::LoadUserSettings(path, &kept, &error));
+    CHECK(kept.traditional);
+    CHECK(kept.generation == 0);
+    WriteTextFile(path, "version=abc\ntraditional=1\n");
+    CHECK(autoime::LoadUserSettings(path, &kept, &error));
+    CHECK(kept.traditional);
+  }
+
+  // 6. P004-F8: a read that fails after the first chunk is a failure. The file
+  //    is 10 KB of comments with traditional=1 at the end and its tail locked
+  //    by another handle: the first two 4 KB chunks read, the third fails.
+  {
+    std::string big;
+    while (big.size() < 9500) big += "# filler line for the settings reader\n";
+    big += "traditional=1\n";
+    WriteTextFile(path, big);
+    HANDLE locker = CreateFileA(path.c_str(), GENERIC_READ | GENERIC_WRITE,
+                                FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                                OPEN_EXISTING, 0, nullptr);
+    CHECK(locker != INVALID_HANDLE_VALUE);
+    // The third 4 KB chunk starts at 8192: lock exactly that range.
+    const BOOL locked = LockFile(locker, 8192, 0, 4096, 0);
+    CHECK(locked);
+    autoime::UserSettings partial;
+    partial.traditional = false;
+    error.clear();
+    const bool loaded = autoime::LoadUserSettings(path, &partial, &error);
+    if (locker != INVALID_HANDLE_VALUE) {
+      UnlockFile(locker, 8192, 0, 4096, 0);
+      CloseHandle(locker);
+    }
+    CHECK(!loaded);
+    CHECK(!error.empty());
+    CHECK(!partial.traditional);
+  }
+
+  // 7. P004-F8: a failed replace leaves no settings.ini.tmp behind. The
+  //    destination is open without FILE_SHARE_DELETE, so MoveFileEx refuses.
+  {
+    autoime::UserSettings save;
+    save.traditional = true;
+    const std::string before = ReadFileUtf8(path);
+    HANDLE holder = CreateFileW(U8ToWide(path).c_str(), GENERIC_READ,
+                                FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0,
+                                nullptr);
+    CHECK(holder != INVALID_HANDLE_VALUE);
+    error.clear();
+    const bool saved = autoime::SaveUserSettings(path, &save, &error);
+    CHECK(!saved);
+    CHECK(save.generation == 0);  // unchanged on failure
+    if (holder != INVALID_HANDLE_VALUE) CloseHandle(holder);
+    CHECK(!ExistsUtf8(tmp_path));
+    CHECK(ReadFileUtf8(path) == before);
+  }
   DeleteFileA(path.c_str());
+  DeleteFileA(tmp_path.c_str());
 }
 
 // Programmer mode is a routing preference: idle Chinese input leaves the listed
@@ -1328,17 +1681,28 @@ void CaseProgrammerModePunctuation() {
     CHECK(down.eat == c.eaten);
     router.OnKeyUp(key, router.generation());
   }
-  // A decimal point after a digit still belongs to the host, and an active
-  // composition still consumes the punctuation whatever the preference says.
-  target.programmer = false;
+  // A decimal point after a digit belongs to the host even with the programmer
+  // preset on: the caret rule is evaluated first, and the preset would not
+  // take the unshifted period anyway (PLAN-004 review F3: both preferences are
+  // on in this cell). The shifted forms show the two different exits.
+  target.programmer = true;
   target.after_digit = true;
   KeyEvent period;
   period.vk = VK_OEM_PERIOD;
-  CHECK(!router.OnTestKeyDown(period, router.generation()).eat);
+  RouteDecision decision = router.OnTestKeyDown(period, router.generation());
+  CHECK(!decision.eat);
+  CHECK(decision.reason == RouteReason::kPassDecimalPoint);
   router.OnKeyUp(period, router.generation());
+  KeyEvent gt;
+  gt.vk = VK_OEM_PERIOD;
+  gt.mods.shift = true;  // `>` after a digit: a programmer literal, not a decimal
+  decision = router.OnTestKeyDown(gt, router.generation());
+  CHECK(!decision.eat);
+  CHECK(decision.reason == RouteReason::kPassProgrammerLiteral);
+  router.OnKeyUp(gt, router.generation());
   target.after_digit = false;
+  // A composition still consumes the punctuation whatever the preference says.
   target.composing = true;
-  target.programmer = true;
   KeyEvent slash;
   slash.vk = VK_OEM_2;
   CHECK(router.OnTestKeyDown(slash, router.generation()).eat);
@@ -1350,8 +1714,11 @@ void CaseProgrammerModePunctuation() {
   router.OnKeyUp(slash, router.generation());
 }
 
-// A declined engine operation must not swallow the key: with English punctuation
-// configured librime declines the idle punctuation and the host inserts it.
+// A declined engine operation must not swallow the key: when librime declines
+// a punctuation key the host inserts it, idle (PLAN-004) and over a composition
+// (review F1: `nihao` + `;` committed 你好 and dropped the `;`). A key the
+// engine never answered is a different case: it is not handed back (F6), or a
+// lost owner would type ASCII `,` `;` `/` into a Chinese-punctuation document.
 void CaseEngineDeclinedPunctuationPasses() {
   FakeTarget target;
   KeyRouter router;
@@ -1374,33 +1741,419 @@ void CaseEngineDeclinedPunctuationPasses() {
   target.accept = false;
   CHECK(router.OnKeyDown(letter, router.generation()).eat);
   router.OnKeyUp(letter, router.generation());
+
+  // F1: the same punctuation key over a composition.
+  struct PunctKey {
+    WPARAM vk;
+    bool shift;
+    const char* label;
+  };
+  const PunctKey kKeys[] = {
+      {VK_OEM_1, false, "semicolon"},   {VK_OEM_COMMA, false, "comma"},
+      {VK_OEM_PERIOD, false, "period"}, {VK_OEM_2, false, "slash"},
+      {VK_OEM_MINUS, false, "hyphen"},  {VK_OEM_PLUS, true, "plus"},
+      {'1', true, "shift_1"},           {'9', true, "shift_9"},
+  };
+  for (const PunctKey& c : kKeys) {
+    target.composing = true;
+    target.accept = false;
+    KeyEvent k;
+    k.vk = c.vk;
+    k.mods.shift = c.shift;
+    const RouteDecision promise = router.OnTestKeyDown(k, router.generation());
+    const RouteDecision actual = router.OnKeyDown(k, router.generation());
+    CHECK(promise.eat && promise.reason == RouteReason::kEatComposingKey);
+    CHECK(!actual.eat);
+    CHECK(actual.reason == RouteReason::kPassEngineDeclined);
+    router.OnKeyUp(k, router.generation());
+  }
+  // Other composing keys keep the eaten contract when declined: Return,
+  // Backspace and Escape handed to the host would edit the document under a
+  // pre-edit the IME still owns.
+  const WPARAM kComposingOnly[] = {VK_RETURN, VK_BACK, VK_ESCAPE, VK_SPACE};
+  for (WPARAM vk : kComposingOnly) {
+    target.composing = true;
+    target.accept = false;
+    KeyEvent k;
+    k.vk = vk;
+    CHECK(router.OnTestKeyDown(k, router.generation()).eat);
+    CHECK(router.OnKeyDown(k, router.generation()).eat);
+    router.OnKeyUp(k, router.generation());
+  }
+
+  // F6: not consumed because nobody answered - the key is not handed back.
+  target.composing = false;
+  target.accept = false;
+  target.answered = false;
+  RouteDecision unanswered = router.OnTestKeyDown(key, router.generation());
+  unanswered = router.OnKeyDown(key, router.generation());
+  CHECK(unanswered.eat);
+  CHECK(unanswered.reason == RouteReason::kEatPunctuation);
+  router.OnKeyUp(key, router.generation());
+  target.composing = true;
+  KeyEvent comma;
+  comma.vk = VK_OEM_COMMA;
+  CHECK(router.OnTestKeyDown(comma, router.generation()).eat);
+  unanswered = router.OnKeyDown(comma, router.generation());
+  CHECK(unanswered.eat);
+  CHECK(unanswered.reason == RouteReason::kEatComposingKey);
+  router.OnKeyUp(comma, router.generation());
+}
+
+// ---- PLAN-004 review F1/F5: punctuation with a real engine ------------------
+
+// The production KeyRouter driving a real librime session. `document` is what
+// the host document receives: every text the engine committed plus, for each
+// key the router handed back, the character the host itself inserts.
+class EngineTarget final : public IKeyTarget {
+ public:
+  EngineTarget(RimeEngine* engine, uintptr_t session)
+      : engine_(engine), session_(session) {}
+  bool ascii = false;
+  bool programmer = false;
+  bool answered = true;
+  bool composing = false;
+  std::string document;
+
+  bool Composing() override { return composing; }
+  bool AsciiMode() override { return ascii; }
+  bool EngineReady() override { return true; }
+  bool Sensitive() override { return false; }
+  bool CaretFollowsDigit() override { return false; }
+  bool ProgrammerMode() override { return programmer; }
+  bool ProcessKey(int keysym, int mask) override {
+    const bool consumed = engine_->ProcessKey(session_, keysym, mask);
+    answered = engine_->ready();
+    return consumed;
+  }
+  bool EngineAnsweredLastKey() override { return answered; }
+  void ToggleMode() override {}
+  void CancelComposition() override {}
+  void Reset() {
+    engine_->ClearComposition(session_);
+    Collect();
+    document.clear();
+  }
+  // One physical key through the router, the way CTextService replays it.
+  void Press(KeyRouter* router, WPARAM vk, bool shift) {
+    const KeyEvent key = Make(vk, shift);
+    const RouteDecision down = router->OnKeyDown(key, router->generation());
+    router->OnKeyUp(key, router->generation());
+    if (!down.eat && down.keysym >= 0x20 && down.keysym < 0x7f)
+      document += static_cast<char>(down.keysym);  // inserted by the host
+    Collect();
+    last_ = down;
+  }
+
+ private:
+  void Collect() {
+    for (;;) {
+      bool has = false;
+      const std::string text = engine_->TakeCommit(session_, &has);
+      if (!has) break;
+      document += text;
+    }
+    RimeEngine::Snapshot snapshot;
+    composing = engine_->GetContext(session_, &snapshot) &&
+                (snapshot.is_composing || !snapshot.candidates.empty());
+  }
+  RimeEngine* engine_;
+  uintptr_t session_;
+  RouteDecision last_;
+
+ public:
+  const RouteDecision& last() const { return last_; }
+};
+
+// What the document must hold after the key, per settings and state. This is
+// the truth table of librime 1.13.1 with this schema plus the F1/F5 contract:
+//  - Chinese punctuation: the schema's half_shape / full_shape mapping.
+//  - English punctuation, half width: the character the user typed. librime
+//    declines the key there; the engine adapter commits it (F1).
+//  - English punctuation, full width: librime keeps the key and commits the
+//    full-width form of the typed character (F5: width still applies).
+struct MatrixKey {
+  WPARAM vk;
+  bool shift;
+  const char* label;
+  char ascii;
+};
+
+std::string MatrixExpect(bool ascii_punct, bool full_width, bool composing,
+                         const MatrixKey& k) {
+  std::string text;
+  const bool wide = full_width;
+  switch (k.ascii) {
+    case ';': text = ascii_punct ? (wide ? "；" : ";") : "；"; break;
+    case ',': text = ascii_punct ? (wide ? "，" : ",") : "，"; break;
+    case '.': text = ascii_punct ? (wide ? "．" : ".") : "。"; break;
+    case '/':
+      // Idle with Chinese punctuation the symbol candidates open instead.
+      if (!ascii_punct && !composing) return "";
+      text = ascii_punct ? "/" : "、";
+      if (wide) text = "／";
+      break;
+    case '-': text = wide ? "－" : "-"; break;
+    case '+': text = wide ? "＋" : "+"; break;
+  }
+  if (composing) {
+    // `.` and `-` are page keys while a composition has a menu.
+    if (k.ascii == '.' || k.ascii == '-') return "";
+    // `nihao` + `/` with Chinese punctuation keeps composing (你好、 with
+    // the symbol candidates) instead of committing.
+    if (k.ascii == '/' && !ascii_punct) return "";
+    return "你好" + text;
+  }
+  return text;
+}
+
+// F1 (the coordinator's reproduction): with English punctuation, `nihao;`
+// must put `你好;` in the document. Before the fix the engine consumed the key,
+// committed 你好 and dropped the `;`. F5: with English punctuation and full
+// width `+` is still `＋`. The whole matrix runs the production router over a
+// real session, so a dropped or doubled character fails its cell.
+void CaseEnglishPunctuationRealEngine() {
+  if (!RequirePersonalResources("english_punctuation_real_engine")) return;
+  // The text rule itself (no engine needed).
+  std::string text;
+  CHECK(EnglishPunctuationText('+', 0, &text) && text == "+");
+  CHECK(EnglishPunctuationText(';', 0, &text) && text == ";");
+  CHECK(EnglishPunctuationText('?', 1, &text) && text == "?");
+  CHECK(EnglishPunctuationText(0x7e, 0, &text) && text == "~");
+  CHECK(!EnglishPunctuationText('a', 0, &text));
+  CHECK(!EnglishPunctuationText('Z', 1, &text));
+  CHECK(!EnglishPunctuationText('9', 0, &text));
+  CHECK(!EnglishPunctuationText('+', 4, &text));  // Ctrl
+  CHECK(!EnglishPunctuationText(0xff08, 0, &text));
+  CHECK(!EnglishPunctuationText(' ', 0, &text));
+
+  const std::string user = CloneCompiledProfile("engine-punct");
+  RimeEngine engine;
+  engine.SetPaths(ResourcesDirUtf8(), user);
+  std::string error;
+  if (!engine.EnsureReady(&error)) {
+    std::printf("FAIL english_punctuation_real_engine: engine unavailable: %s\n",
+                error.c_str());
+    CHECK(false);
+    RemoveTreeUtf8(user);
+    return;
+  }
+  const uintptr_t session = engine.CreateSession();
+  CHECK(session != 0);
+  EngineTarget target(&engine, session);
+  KeyRouter router;
+  router.SetTarget(&target);
+  router.OnFocus(1, true);
+  const MatrixKey kKeys[] = {
+      {VK_OEM_1, false, ";", ';'},        {VK_OEM_COMMA, false, ",", ','},
+      {VK_OEM_PERIOD, false, ".", '.'},   {VK_OEM_2, false, "/", '/'},
+      {VK_OEM_MINUS, false, "-", '-'},    {VK_OEM_PLUS, true, "Shift+=", '+'},
+  };
+  auto apply = [&](bool ascii_mode, bool ascii_punct, bool full_width) {
+    target.Reset();
+    // F10 with a real engine: every option call reports what the engine took.
+    CHECK(engine.SetOption(session, "ascii_mode", ascii_mode));
+    CHECK(engine.SetOption(session, "simplification", true));
+    CHECK(engine.SetOption(session, "full_shape", full_width));
+    CHECK(engine.SetOption(session, "ascii_punct", ascii_punct));
+    bool value = false;
+    CHECK(engine.GetOption(session, "ascii_punct", &value) && value == ascii_punct);
+    CHECK(engine.GetOption(session, "full_shape", &value) && value == full_width);
+  };
+  int cells = 0;
+  int mismatches = 0;
+  for (int ascii_mode = 0; ascii_mode < 2; ++ascii_mode)
+    for (int programmer = 0; programmer < 2; ++programmer)
+      for (int ascii_punct = 0; ascii_punct < 2; ++ascii_punct)
+        for (int full_width = 0; full_width < 2; ++full_width)
+          for (int composing = 0; composing < (ascii_mode ? 1 : 2); ++composing)
+            for (const MatrixKey& k : kKeys) {
+              apply(ascii_mode != 0, ascii_punct != 0, full_width != 0);
+              target.ascii = ascii_mode != 0;
+              target.programmer = programmer != 0;
+              if (composing) {
+                for (const char* p = "nihao"; *p; ++p)
+                  target.Press(&router, static_cast<WPARAM>(std::toupper(*p)), false);
+                if (target.document != "" || !target.composing)
+                  CHECK(false);  // the letters compose and commit nothing
+              }
+              target.Press(&router, k.vk, k.shift);
+              std::string expected = MatrixExpect(ascii_punct != 0,
+                                                  full_width != 0, composing != 0, k);
+              if (ascii_mode) expected = std::string(1, k.ascii);
+              // Programmer preset: idle Chinese hands `/` and `-` to the host.
+              if (programmer && !composing && (k.ascii == '/' || k.ascii == '-'))
+                expected = std::string(1, k.ascii);
+              ++cells;
+              if (target.document != expected) {
+                ++mismatches;
+                std::printf(
+                    "MATRIX MISMATCH ascii_mode=%d programmer=%d ascii_punct=%d "
+                    "full_width=%d composing=%d key=%s document=%s expected=%s "
+                    "eat=%d reason=%d\n",
+                    ascii_mode, programmer, ascii_punct, full_width, composing,
+                    k.label, target.document.c_str(), expected.c_str(),
+                    target.last().eat ? 1 : 0,
+                    static_cast<int>(target.last().reason));
+              }
+            }
+  CHECK(cells == 144);
+  CHECK(mismatches == 0);
+  std::printf("ENGINE punct_matrix cells=%d\n", cells);
+
+  // F5, the whole symbol row: what each key produces idle and after a
+  // composition, under the four width/punctuation settings, frozen from the
+  // real engine. In the English-punctuation columns every key that is not a
+  // page or delimiter key must put its character into the document exactly
+  // once - never dropped (F1), never doubled - and full width gives the
+  // full-width form (F5).
+  const MatrixKey kAll[] = {
+      {VK_OEM_1, false, ";", ';'},         {VK_OEM_1, true, ":", ':'},
+      {VK_OEM_COMMA, false, ",", ','},     {VK_OEM_COMMA, true, "<", '<'},
+      {VK_OEM_PERIOD, false, ".", '.'},    {VK_OEM_PERIOD, true, ">", '>'},
+      {VK_OEM_2, false, "/", '/'},         {VK_OEM_2, true, "?", '?'},
+      {VK_OEM_MINUS, false, "-", '-'},     {VK_OEM_MINUS, true, "_", '_'},
+      {VK_OEM_PLUS, false, "=", '='},      {VK_OEM_PLUS, true, "+", '+'},
+      {VK_OEM_3, false, "`", '`'},         {VK_OEM_3, true, "~", '~'},
+      {VK_OEM_4, false, "[", '['},         {VK_OEM_4, true, "{", '{'},
+      {VK_OEM_5, false, "\\", '\\'},       {VK_OEM_5, true, "|", '|'},
+      {VK_OEM_6, false, "]", ']'},         {VK_OEM_6, true, "}", '}'},
+      {VK_OEM_7, false, "'", '\''},        {VK_OEM_7, true, "\"", '"'},
+      {'1', true, "!", '!'},               {'2', true, "@", '@'},
+      {'3', true, "#", '#'},               {'4', true, "$", '$'},
+      {'5', true, "%", '%'},               {'6', true, "^", '^'},
+      {'7', true, "&", '&'},               {'8', true, "*", '*'},
+      {'9', true, "(", '('},               {'0', true, ")", ')'},
+  };
+  // The Chinese-punctuation column of the truth table (librime 1.13.1 with
+  // this schema): "" = a symbol candidate list opens, nothing is committed.
+  struct CnTruth {
+    char ascii;
+    const char* idle_half;
+    const char* composing_half;
+    const char* idle_full;
+    const char* composing_full;
+  };
+  const CnTruth kCn[] = {
+      {';', "；", "你好；", "；", "你好；"},
+      {':', "：", "你好：", "：", "你好："},
+      {',', "，", "你好，", "，", "你好，"},
+      {'<', "", "", "", ""},
+      {'.', "。", "", "。", ""},
+      {'>', "", "", "", ""},
+      {'/', "", "", "", ""},
+      {'?', "？", "你好？", "？", "你好？"},
+      {'-', "-", "", "－", ""},
+      {'_', "——", "你好——", "——", "你好——"},
+      {'=', "", "", "", ""},
+      {'+', "+", "你好+", "＋", "你好＋"},
+      {'`', "", "", "", ""},
+      {'~', "", "", "～", "你好～"},
+      {'[', "", "", "", ""},
+      {'{', "", "", "", ""},
+      {'\\', "", "", "", ""},
+      {'|', "", "", "", ""},
+      {']', "", "", "", ""},
+      {'}', "", "", "", ""},
+      {'\'', "‘", "", "‘", ""},
+      {'"', "“", "你好”", "“", "你好”"},
+      {'!', "！", "你好！", "！", "你好！"},
+      {'@', "", "", "", ""},
+      {'#', "", "", "", ""},
+      {'$', "", "", "", ""},
+      {'%', "", "", "", ""},
+      {'^', "……", "你好……", "……", "你好……"},
+      {'&', "&", "你好&", "＆", "你好＆"},
+      {'*', "", "", "", ""},
+      {'(', "（", "你好（", "（", "你好（"},
+      {')', "）", "你好）", "）", "你好）"},
+  };
+  auto full_width_of = [](char c) {
+    // U+FF01..U+FF5E for 0x21..0x7E, three UTF-8 bytes.
+    const uint32_t cp = 0xFEE0u + static_cast<unsigned char>(c);
+    std::string out(1, static_cast<char>(0xE0 | (cp >> 12)));
+    out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+    out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+    return out;
+  };
+  // Page keys while a composition has a menu, and the keys librime takes into
+  // the input instead of committing it: the delimiters and `@`.
+  auto page_or_delimiter = [](char c) {
+    return c == '.' || c == '-' || c == '=' || c == '`' || c == '\'' ||
+           c == '@';
+  };
+  const char* kSettingNames[] = {"cn_hw", "cn_fw", "en_hw", "en_fw"};
+  int truth_cells = 0;
+  int truth_mismatches = 0;
+  for (int setting = 0; setting < 4; ++setting) {
+    const bool ascii_punct = setting >= 2;
+    const bool full_width = (setting % 2) == 1;
+    for (int composing = 0; composing < 2; ++composing)
+      for (const MatrixKey& k : kAll) {
+        apply(false, ascii_punct, full_width);
+        target.ascii = false;
+        target.programmer = false;
+        if (composing)
+          for (const char* p = "nihao"; *p; ++p)
+            target.Press(&router, static_cast<WPARAM>(std::toupper(*p)), false);
+        target.Press(&router, k.vk, k.shift);
+        // `` ` `` opens symbol candidates in every setting (nothing commits).
+        const bool backtick = k.ascii == '`';
+        // Page keys while a composition has a menu, and the delimiters.
+        const bool paging = composing && page_or_delimiter(k.ascii);
+        std::string expected;
+        if (ascii_punct) {
+          const std::string typed =
+              full_width ? full_width_of(k.ascii) : std::string(1, k.ascii);
+          expected = (backtick || paging) ? "" : (composing ? "你好" : "") + typed;
+        } else {
+          for (const CnTruth& t : kCn) {
+            if (t.ascii != k.ascii) continue;
+            expected = full_width ? (composing ? t.composing_full : t.idle_full)
+                                  : (composing ? t.composing_half : t.idle_half);
+          }
+        }
+        ++truth_cells;
+        if (target.document != expected) {
+          ++truth_mismatches;
+          std::printf("TRUTH MISMATCH %s comp=%d key=%s document=%s expected=%s\n",
+                      kSettingNames[setting], composing, k.label,
+                      target.document.c_str(), expected.c_str());
+        }
+        // Every key went through the engine (no host insertion needed) ...
+        CHECK(target.last().eat);
+        if (ascii_punct && !backtick && !paging) {
+          // ... and the English-punctuation key is in the document once.
+          const std::string typed =
+              full_width ? full_width_of(k.ascii) : std::string(1, k.ascii);
+          size_t count = 0;
+          for (size_t at = target.document.find(typed); at != std::string::npos;
+               at = target.document.find(typed, at + typed.size()))
+            ++count;
+          CHECK(count == 1);
+        }
+      }
+  }
+  CHECK(truth_cells == 256);
+  CHECK(truth_mismatches == 0);
+  std::printf("ENGINE punct_truth cells=%d\n", truth_cells);
+  engine.DestroySession(session);
+  engine.Shutdown();
+  RemoveTreeUtf8(user);
 }
 
 // A failed save must leave the previous table (and its recall) intact.
 void CasePersonalTransactionRollback() {
-  const char* env = std::getenv("AUTOIME_RESOURCES_DIR");
-  const std::string resources =
-      (env && *env) ? std::string(env)
-                    : ExeDir() + "\\..\\..\\..\\shared\\resources";
-  if (!FileExistsA(resources + "\\autoime_personal.schema.yaml")) {
-    std::printf("FAIL personal_transaction_rollback: resources missing at %s\n",
-                resources.c_str());
-    CHECK(false);
-    return;
-  }
-  char temp[MAX_PATH]{};
-  GetTempPathA(MAX_PATH, temp);
-  const std::string user = std::string(temp) + "autoime-fixture-rollback-" +
-                           std::to_string(GetCurrentProcessId());
-  RemoveTree(user);
+  if (!RequirePersonalResources("personal_transaction_rollback")) return;
+  const std::string user = CloneCompiledProfile("rollback");
   RimeEngine engine;
-  engine.SetPaths(resources, user);
+  engine.SetPaths(ResourcesDirUtf8(), user);
   std::string error;
   if (!engine.EnsureReady(&error)) {
     std::printf("FAIL personal_transaction_rollback: engine unavailable: %s\n",
                 error.c_str());
     CHECK(false);
-    RemoveTree(user);
+    RemoveTreeUtf8(user);
     return;
   }
   bool already = false;
@@ -1408,46 +2161,144 @@ void CasePersonalTransactionRollback() {
   CHECK(autoime::PersonalAdd(engine, "奥司他韦", "ao si ta wei", &already,
                              &detail));
   const std::string table = user + "\\autoime_personal.dict.yaml";
-  std::string before;
-  {
-    FILE* f = std::fopen(table.c_str(), "rb");
-    CHECK(f != nullptr);
-    if (f) {
-      char buffer[4096];
-      const size_t n = std::fread(buffer, 1, sizeof(buffer), f);
-      before.assign(buffer, n);
-      std::fclose(f);
-    }
-  }
-  // A save that cannot write the table must fail without touching it, and the
-  // previous record must stay usable (V-05 failure path).
-  SetFileAttributesA(table.c_str(), FILE_ATTRIBUTE_READONLY);
+  const std::string before = ReadFileUtf8(table);
+  CHECK(!before.empty());
+  // (1) A read-only table: Commit fails at the replace, nothing is written and
+  // no temporary file survives the failure (V-05 failure path, P003-F8).
+  SetFileAttributesW(U8ToWide(table).c_str(), FILE_ATTRIBUTE_READONLY);
   CHECK(!autoime::PersonalAdd(engine, "新词", "xin ci", &already, &detail));
-  CHECK(!detail.empty());
-  SetFileAttributesA(table.c_str(), FILE_ATTRIBUTE_NORMAL);
-  std::string after;
+  CHECK(detail.find("无法写入个人词库文件") != std::string::npos);
+  SetFileAttributesW(U8ToWide(table).c_str(), FILE_ATTRIBUTE_NORMAL);
+  CHECK(ReadFileUtf8(table) == before);
+  CHECK(!ExistsUtf8(table + ".tmp"));
+  CHECK(!ExistsUtf8(table + ".restore"));
+  // (2) P003-F2: the table exists but cannot be read. Another process holds it
+  // without share-read (while still allowing the replace), which used to be
+  // taken as "never saved": the next commit then overwrote every record with
+  // a table holding only the new word. The transaction must abort instead.
+  HANDLE lock = CreateFileW(U8ToWide(table).c_str(), GENERIC_READ,
+                            FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0,
+                            nullptr);
+  CHECK(lock != INVALID_HANDLE_VALUE);
+  std::string locked_detail;
+  CHECK(!autoime::PersonalAdd(engine, "锁词", "suo ci", &already, &locked_detail));
+  CHECK(locked_detail.find("无法读取现有个人词库") != std::string::npos);
+  int removed = 99;
+  CHECK(!autoime::PersonalDelete(engine, "奥司他韦", "", &removed,
+                                 &locked_detail));
+  CHECK(removed == 0);
+  CHECK(locked_detail.find("无法读取现有个人词库") != std::string::npos);
+  if (lock != INVALID_HANDLE_VALUE) CloseHandle(lock);
+  CHECK(ReadFileUtf8(table) == before);
   {
-    FILE* f = std::fopen(table.c_str(), "rb");
-    CHECK(f != nullptr);
-    if (f) {
-      char buffer[4096];
-      const size_t n = std::fread(buffer, 1, sizeof(buffer), f);
-      after.assign(buffer, n);
-      std::fclose(f);
-    }
+    autoime::PersonalLexicon lexicon;
+    CHECK(lexicon.Load(user, &error));
+    CHECK(lexicon.entries().size() == 1);
+    CHECK(lexicon.entries()[0].text == "奥司他韦");
   }
-  CHECK(before == after);
-  // The previous record is still recalled after the failed attempt.
+  CHECK(!ExistsUtf8(table + ".tmp"));
+  CHECK(!ExistsUtf8(table + ".restore"));
+  // The previous record is still recalled after the failed attempts.
   {
     autoime::RecallProbe probe(engine);
     CHECK(probe.Rank("aositawei", L"奥司他韦") > 0);
+    CHECK(probe.Rank("suoci", L"锁词") == 0);
   }
   engine.Shutdown();
-  for (int i = 0; i < 20; ++i) {
-    RemoveTree(user);
-    if (GetFileAttributesA(user.c_str()) == INVALID_FILE_ATTRIBUTES) break;
-    Sleep(100);
+  RemoveTreeUtf8(user);
+}
+
+// P003-F6 / P003-F1: a save whose table was written and deployed but whose
+// recall could not be verified must restore the exact previous bytes. The
+// read-only case above never reaches that branch (Commit fails first), so the
+// verification failure is forced through AUTOIME_PERSONAL_TEST_FAIL_VERIFY,
+// and the profile lives under a Chinese directory name, where the restore used
+// to widen the path byte by byte and write somewhere else.
+void CasePersonalTransactionRestore() {
+  if (!RequirePersonalResources("personal_transaction_restore")) return;
+  const std::wstring wide_dir =
+      U8ToWide(TempDirUtf8()) + L"autoime-fixture-\x6062\x590D-" +
+      std::to_wstring(GetCurrentProcessId());
+  const std::string user = WideToU8(wide_dir);
+  RemoveTreeUtf8(user);
+  if (EnsureProfileBase()) CopyTreeUtf8(g_profile_base, user);
+  RimeEngine engine;
+  engine.SetPaths(ResourcesDirUtf8(), user);
+  std::string error;
+  if (!engine.EnsureReady(&error)) {
+    std::printf("FAIL personal_transaction_restore: engine unavailable: %s\n",
+                error.c_str());
+    CHECK(false);
+    RemoveTreeUtf8(user);
+    return;
   }
+  bool already = false;
+  std::string detail;
+  CHECK(autoime::PersonalAdd(engine, "奥司他韦", "ao si ta wei", &already,
+                             &detail));
+  const std::string table = user + "\\autoime_personal.dict.yaml";
+  const std::string before = ReadFileUtf8(table);
+  CHECK(!before.empty());
+  // The word of the forced failure must not be recalled by the built-in
+  // dictionaries, otherwise "not recalled" below would prove nothing.
+  const wchar_t* kNewWord = L"\x56de\x831a\x7532";  // 回滚甲
+  const char* kNewText = "\xe5\x9b\x9e\xe6\xbb\x9a\xe7\x94\xb2";
+  const char* kNewKeys = "huigunjia";
+  {
+    autoime::RecallProbe probe(engine);
+    CHECK(probe.Rank(kNewKeys, kNewWord) == 0);
+  }
+  SetEnvironmentVariableW(L"AUTOIME_PERSONAL_TEST_FAIL_VERIFY", L"1");
+  const bool ok =
+      autoime::PersonalAdd(engine, kNewText, "hui gun jia", &already, &detail);
+  SetEnvironmentVariableW(L"AUTOIME_PERSONAL_TEST_FAIL_VERIFY", nullptr);
+  CHECK(!ok);
+  CHECK(!already);
+  // The user is told about the rollback, and only that: the restore and the
+  // second redeploy themselves succeeded.
+  CHECK(detail.find("已回滚到上一版本") != std::string::npos);
+  CHECK(detail.find("恢复个人词库失败") == std::string::npos);
+  CHECK(detail.find("重新部署失败") == std::string::npos);
+  std::printf("PERSONAL rollback detail=%s\n", detail.c_str());
+  // Exact bytes restored (P003-F1: under a non-ASCII profile path).
+  CHECK(ReadFileUtf8(table) == before);
+  CHECK(!ExistsUtf8(table + ".tmp"));
+  CHECK(!ExistsUtf8(table + ".restore"));
+  // Old record recalled, new record not, in the engine that served the save.
+  {
+    autoime::RecallProbe probe(engine);
+    CHECK(probe.Rank("aositawei", L"奥司他韦") > 0);
+    CHECK(probe.Rank("astw", L"奥司他韦") > 0);
+    CHECK(probe.Rank(kNewKeys, kNewWord) == 0);
+  }
+  {
+    autoime::PersonalLexicon lexicon;
+    CHECK(lexicon.Load(user, &error));
+    CHECK(lexicon.entries().size() == 1);
+  }
+  // The rolled-back record was the very first one (no table existed before
+  // the save): the rollback removes it again instead of leaving a table
+  // behind, and nothing of it stays recalled.
+  engine.Shutdown();
+  CHECK(engine.Redeploy(&error));  // a running engine whose table then vanishes
+  CHECK(DeleteFileW(U8ToWide(table).c_str()));
+  SetEnvironmentVariableW(L"AUTOIME_PERSONAL_TEST_FAIL_VERIFY", L"1");
+  const bool first_ok = autoime::PersonalAdd(engine, kNewText, "hui gun jia",
+                                             &already, &detail);
+  SetEnvironmentVariableW(L"AUTOIME_PERSONAL_TEST_FAIL_VERIFY", nullptr);
+  CHECK(!first_ok);
+  CHECK(detail.find("已回滚到上一版本") != std::string::npos);
+  CHECK(detail.find("恢复个人词库失败") == std::string::npos);
+  CHECK(!ExistsUtf8(table));
+  {
+    // The table that "never existed" has no record: neither the forced one
+    // nor the word the earlier steps of this case saved is recalled.
+    autoime::RecallProbe probe(engine);
+    CHECK(probe.Rank(kNewKeys, kNewWord) == 0);
+    CHECK(probe.Rank("aositawei", L"奥司他韦") == 0);
+  }
+  engine.Shutdown();
+  RemoveTreeUtf8(user);
 }
 
 void CasePersonalReadingSource() {
@@ -1492,6 +2343,37 @@ void CasePersonalReadingSource() {
                                                         &message));
   CHECK(!autoime::PinyinReadingSource::NormalizeReading("b c d", &normalized,
                                                         &message));
+  // P003-F9: whole-word readings come from the index built at load. A listed
+  // word keeps both recorded readings; an unlisted one has none.
+  word.clear();
+  // 不了 is listed twice in the shipped table (bu le, bu liao); 长大 is not a
+  // whole-word entry at all and resolves per character only.
+  CHECK(source.Candidates("不了", &word, &per_char, &error));
+  CHECK(word.size() == 2);
+  CHECK(std::find(word.begin(), word.end(), "bu le") != word.end());
+  CHECK(std::find(word.begin(), word.end(), "bu liao") != word.end());
+  word.clear();
+  CHECK(source.Candidates("长大", &word, &per_char, &error));
+  CHECK(word.empty());
+  word.clear();
+  CHECK(source.Candidates("奥司他韦", &word, &per_char, &error));
+  CHECK(word.empty());
+  // A single-character row is a whole-word match too (as before the index).
+  word.clear();
+  CHECK(source.Candidates("行", &word, &per_char, &error));
+  CHECK(word.size() == per_char[0].size());
+  for (size_t i = 0; i < word.size() && i < per_char[0].size(); ++i)
+    CHECK(word[i] == per_char[0][i]);
+  // P003-F11: paste whitespace is trimmed before validation; inner text is kept.
+  CHECK(autoime::PinyinReadingSource::TrimText(
+            " \t\r\n\xe5\xa5\xa5\xe5\x8f\xb8\xe4\xbb\x96\xe9\x9f\xa6\xc2\xa0\r\n") ==
+        "奥司他韦");
+  CHECK(autoime::PinyinReadingSource::TrimText("\xe3\x80\x80\x20") == "");
+  CHECK(autoime::PinyinReadingSource::TrimText(
+            " \xef\xbb\xbf\xe5\xa5\xa5\xe5\x8f\xb8 ") == "奥司");
+  CHECK(!autoime::PinyinReadingSource::ValidateText("奥司他韦\r\n", &message));
+  CHECK(autoime::PinyinReadingSource::ValidateText(
+      autoime::PinyinReadingSource::TrimText("奥司他韦\r\n"), &message));
 }
 
 void CasePersonalLexiconFile() {
@@ -1523,6 +2405,27 @@ void CasePersonalLexiconFile() {
   CHECK(!lexicon.Add("auto", "ao", &already, &error));
   CHECK(!lexicon.Add("奥司他韦", "ao-sita", &already, &error));
   CHECK(lexicon.Commit(&error));
+  const std::string table = dir + "\\autoime_personal.dict.yaml";
+  // P003-F8: a replace that fails leaves no .tmp behind. A directory in place
+  // of the file makes the replace fail after the temporary file was written.
+  CHECK(DeleteFileA(table.c_str()));
+  CHECK(CreateDirectoryA(table.c_str(), nullptr));
+  CHECK(!lexicon.Commit(&error));
+  CHECK(!error.empty());
+  CHECK(!FileExistsA((table + ".tmp").c_str()));
+  CHECK(RemoveDirectoryA(table.c_str()));
+  // P003-F2: an unreadable table is an error, not "never existed". While it
+  // is locked the caller must not be told the profile is empty.
+  CHECK(lexicon.Commit(&error));  // the two records again, on disk
+  autoime::PersonalLexicon locked;
+  HANDLE lock = CreateFileA(table.c_str(), GENERIC_READ, FILE_SHARE_DELETE,
+                            nullptr, OPEN_EXISTING, 0, nullptr);
+  CHECK(lock != INVALID_HANDLE_VALUE);
+  CHECK(!locked.Load(dir, &error));
+  CHECK(error.find("无法读取现有个人词库") != std::string::npos);
+  CHECK(!locked.existed());
+  CHECK(locked.entries().empty());
+  if (lock != INVALID_HANDLE_VALUE) CloseHandle(lock);
   // Re-load from disk and remove one record only.
   autoime::PersonalLexicon reloaded;
   CHECK(reloaded.Load(dir, &error));
@@ -1544,40 +2447,30 @@ void CasePersonalLexiconFile() {
   RemoveTree(dir);
 }
 
-// The production transaction: write, redeploy, verify the three spellings, then
-// remove the record and confirm it is gone.
+// The production transaction: write, redeploy, verify the three spellings,
+// then remove the record and confirm it is gone.
 void CasePersonalTransactionEngine() {
-  const char* env = std::getenv("AUTOIME_RESOURCES_DIR");
-  const std::string resources =
-      (env && *env) ? std::string(env)
-                    : ExeDir() + "\\..\\..\\..\\shared\\resources";
-  if (!FileExistsA(resources + "\\autoime_personal.schema.yaml")) {
-    std::printf("FAIL personal_transaction_engine: resources missing at %s\n",
-                resources.c_str());
-    CHECK(false);
-    return;
-  }
-  char temp[MAX_PATH]{};
-  GetTempPathA(MAX_PATH, temp);
-  const std::string user = std::string(temp) + "autoime-fixture-personal-" +
-                           std::to_string(GetCurrentProcessId());
-  RemoveTree(user);
+  if (!RequirePersonalResources("personal_transaction_engine")) return;
+  const std::string user = CloneCompiledProfile("personal");
   RimeEngine engine;
-  engine.SetPaths(resources, user);
+  engine.SetPaths(ResourcesDirUtf8(), user);
   std::string error;
   if (!engine.EnsureReady(&error)) {
     std::printf("FAIL personal_transaction_engine: engine unavailable: %s\n",
                 error.c_str());
     CHECK(false);
-    RemoveTree(user);
+    RemoveTreeUtf8(user);
     return;
   }
   bool already = false;
   std::string detail;
-  CHECK(autoime::PersonalAdd(engine, "奥司他韦", "ao si ta wei", &already,
+  // P003-F10: an unnormalised reading (as typed on the command line with
+  // --code) is stored normalised and verified with the normalised keys.
+  CHECK(autoime::PersonalAdd(engine, "奥司他韦", "AO SI TA WEI", &already,
                              &detail));
   CHECK(!already);
   CHECK(detail.find("aositawei") != std::string::npos);
+  CHECK(detail.find("AOSITAWEI") == std::string::npos);
   // All three spellings recall the stored record (V-03).
   const char* const spellings[] = {"aositawei", "astw", "asitw"};
   {
@@ -1588,6 +2481,9 @@ void CasePersonalTransactionEngine() {
       std::printf("PERSONAL spelling=%s rank=%d\n", keys, rank);
       CHECK(rank > 0);
     }
+    // What the pre-fix verification replayed: Shift held on every letter.
+    std::printf("PERSONAL f10 shifted_rank=%d\n",
+                probe.Rank("AOSITAWEI", L"奥司他韦"));
     // The record is one row with the standard syllables (V-03).
     autoime::PersonalLexicon lexicon;
     CHECK(lexicon.Load(user, &error));
@@ -1595,10 +2491,42 @@ void CasePersonalTransactionEngine() {
     CHECK(lexicon.entries()[0].text == "奥司他韦");
     CHECK(lexicon.entries()[0].reading == "ao si ta wei");
   }
-  // Idempotent save (V-05).
-  CHECK(autoime::PersonalAdd(engine, "奥司他韦", "ao si ta wei", &already,
+  // Idempotent save (V-05); the whitespace a paste adds is not part of the word
+  // (P003-F11), so this is the same record.
+  CHECK(autoime::PersonalAdd(engine, "\r\n奥司他韦 \t", "ao si ta wei", &already,
                              &detail));
   CHECK(already);
+  // P003-F7: two records where one word is a prefix of the other. Deleting
+  // one must leave the other untouched.
+  {
+    // A probe session does not survive a redeploy: make a new one per step.
+    bool builtin_aosi = false;
+    {
+      autoime::RecallProbe probe(engine);
+      builtin_aosi = probe.Rank("aosi", L"奥司") > 0;
+    }
+    CHECK(autoime::PersonalAdd(engine, "奥司", "ao si", &already, &detail));
+    CHECK(!already);
+    {
+      autoime::RecallProbe probe(engine);
+      CHECK(probe.Rank("aosi", L"奥司") > 0);
+    }
+    int removed = 0;
+    CHECK(autoime::PersonalDelete(engine, "奥司", "", &removed, &detail));
+    CHECK(removed == 1);
+    {
+      autoime::RecallProbe probe(engine);
+      // The deleted record is gone from the table and (unless the built-in
+      // dictionaries list it) from the candidates.
+      CHECK((probe.Rank("aosi", L"奥司") > 0) == builtin_aosi);
+      // The longer word survived all three spellings.
+      for (const char* keys : spellings) CHECK(probe.Rank(keys, L"奥司他韦") > 0);
+    }
+    autoime::PersonalLexicon lexicon;
+    CHECK(lexicon.Load(user, &error));
+    CHECK(lexicon.entries().size() == 1);
+    CHECK(lexicon.entries()[0].text == "奥司他韦");
+  }
   // Delete removes only the named record.
   int removed = 0;
   CHECK(autoime::PersonalDelete(engine, "奥司他韦", "", &removed, &detail));
@@ -1608,13 +2536,1151 @@ void CasePersonalTransactionEngine() {
     for (const char* keys : spellings) CHECK(probe.Rank(keys, L"奥司他韦") == 0);
   }
   engine.Shutdown();
-  for (int i = 0; i < 20; ++i) {
-    RemoveTree(user);
-    if (GetFileAttributesA(user.c_str()) == INVALID_FILE_ATTRIBUTES) break;
-    Sleep(100);
+  RemoveTreeUtf8(user);
+}
+
+// P003-F3 (part 1) / P003-F12 / P003-F11: the headless command line with no
+// owner. The tool owns the profile and writes it itself; a list never starts
+// librime; an unreadable table is an error, never an empty list; without a UI
+// thread the open-window request is answered "not done".
+void CasePersonalHeadlessLocal() {
+  if (!RequirePersonalResources("personal_headless_local")) return;
+  if (!ExistsUtf8(EngineExePathUtf8())) {
+    std::printf("FAIL personal_headless_local: %s missing (run build.cmd)\n",
+                EngineExePathUtf8().c_str());
+    CHECK(false);
+    return;
+  }
+  const std::string user = CloneCompiledProfile("headless-local");
+  const std::string table = user + "\\autoime_personal.dict.yaml";
+  auto run = [&](std::vector<std::string> args) {
+    const std::vector<std::string> common = {
+        "--user-data-dir", user, "--resources-dir", ResourcesDirUtf8()};
+    args.insert(args.begin(), common.begin(), common.end());
+    int code = -1;
+    const ULONGLONG started = GetTickCount64();
+    const std::string out = RunEngineExe(args, &code);
+    std::printf("PERSONAL headless op=%s exit=%d ms=%llu json=%s\n",
+                args[4].c_str(), code,
+                static_cast<unsigned long long>(GetTickCount64() - started),
+                LastJson(out).c_str());
+    return std::pair<int, std::string>(code, LastJson(out));
+  };
+  // No UI thread in this process: the request cannot be served and the
+  // answer must say so (P003-F12).
+  CHECK(!autoime::RequestUi(autoime::UiKind::kQuickAdd));
+
+  // The tool is the single writer. The word arrives the way a paste can
+  // deliver it (P003-F11).
+  {
+    const auto r = run({"--personal-add", "\r\n奥司他韦 \t"});
+    CHECK(r.first == 0);
+    CHECK(Has(r.second, "\"ok\":true"));
+    CHECK(Has(r.second, "\"via\":\"local\""));
+    CHECK(Has(r.second, "\"reading\":\"ao si ta wei\""));
+    CHECK(Has(r.second, "\"text\":\"奥司他韦\""));
+    autoime::PersonalLexicon lexicon;
+    std::string error;
+    CHECK(lexicon.Load(user, &error));
+    CHECK(lexicon.entries().size() == 1);
+    CHECK(lexicon.entries()[0].text == "奥司他韦");
+    CHECK(!ExistsUtf8(table + ".tmp"));
+    CHECK(!ExistsUtf8(table + ".restore"));
+  }
+  {
+    const auto r = run({"--personal-list"});
+    CHECK(r.first == 0);
+    CHECK(Has(r.second, "\"count\":1"));
+    CHECK(Has(r.second, "\"via\":\"local\""));
+  }
+  // An unreadable table is reported as an error, never as an empty list
+  // (P003-F12). While the table is locked the tool must not say "no records".
+  {
+    HANDLE lock = CreateFileW(U8ToWide(table).c_str(), GENERIC_READ,
+                              FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0,
+                              nullptr);
+    CHECK(lock != INVALID_HANDLE_VALUE);
+    const auto r = run({"--personal-list"});
+    CHECK(r.first != 0);
+    CHECK(Has(r.second, "\"ok\":false"));
+    CHECK(Has(r.second, "无法读取"));
+    const auto w = run({"--personal-add", "新词"});
+    CHECK(w.first != 0);
+    CHECK(Has(w.second, "\"ok\":false"));
+    CHECK(Has(w.second, "无法读取现有个人词库"));
+    if (lock != INVALID_HANDLE_VALUE) CloseHandle(lock);
+    autoime::PersonalLexicon lexicon;
+    std::string error;
+    CHECK(lexicon.Load(user, &error));
+    CHECK(lexicon.entries().size() == 1);  // nothing was overwritten
+  }
+
+  // `--batch` (P003-F5): several operations, one process, one profile. The
+  // engine starts lazily, so a save given with --code as the very first
+  // operation runs before librime was ever started in that process: the
+  // transaction must then still address the profile on the command line (it
+  // used to fall back to a relative path, i.e. the working directory).
+  {
+    const std::string batch_profile = CloneCompiledProfile("headless-batch");
+    std::string batch_error;
+    const std::string batch_file = batch_profile + ".batch.txt";
+    const char* kTab = "\t";
+    const std::string lines = std::string("--personal-list\n") +
+        "--personal-add" + kTab + "奥司他韦" + kTab + "--code" + kTab + "ao si ta wei\n" +
+        "--personal-add" + kTab + "奥司他韦" + kTab + "--code" + kTab + "ao si ta wei\n" +
+        "--personal-recall" + kTab + "奥司他韦\n" +
+        "--personal-delete" + kTab + "奥司他韦" + kTab + "--code" + kTab + "ao si ta wei\n" +
+        "--personal-recall" + kTab + "奥司他韦\n";
+    FILE* f = std::fopen(batch_file.c_str(), "wb");
+    CHECK(f != nullptr);
+    if (f) {
+      std::fwrite(lines.data(), 1, lines.size(), f);
+      std::fclose(f);
+    }
+    int code = -1;
+    const std::string out = RunEngineExe(
+        {"--batch", batch_file, "--user-data-dir", batch_profile,
+         "--resources-dir", ResourcesDirUtf8()},
+        &code);
+    const std::vector<std::string> json = JsonLines(out);
+    for (const std::string& line : json)
+      std::printf("PERSONAL batch json=%s\n", line.c_str());
+    DeleteFileW(U8ToWide(batch_file).c_str());
+    CHECK(code == 0);  // every operation succeeded
+    CHECK(json.size() == 6);
+    if (json.size() == 6) {
+      CHECK(Has(json[0], "\"count\":0"));
+      CHECK(Has(json[1], "\"ok\":true"));
+      CHECK(Has(json[1], "\"already\":false"));
+      CHECK(Has(json[1], "\"via\":\"local\""));
+      CHECK(Has(json[2], "\"already\":true"));
+      CHECK(Has(json[3], "\"full\":1"));
+      CHECK(Has(json[3], "\"abbrev\":1"));
+      CHECK(Has(json[3], "\"mixed\":1"));
+      CHECK(Has(json[3], "\"keys\":{\"full\":\"aositawei\",\"abbrev\":\"astw\",\"mixed\":\"asitw\"}"));
+      CHECK(Has(json[4], "\"removed\":1"));
+      CHECK(Has(json[5], "\"full\":0"));
+      CHECK(Has(json[5], "\"abbrev\":0"));
+      CHECK(Has(json[5], "\"mixed\":0"));
+    }
+    // The record went to the profile, never to a relative path.
+    {
+      wchar_t cwd[MAX_PATH]{};
+      GetCurrentDirectoryW(MAX_PATH, cwd);
+      CHECK(!ExistsUtf8(WideToU8(cwd) + "\\autoime_personal.dict.yaml"));
+      CHECK(!ExistsUtf8(ExeDir() + "\\autoime_personal.dict.yaml"));
+      autoime::PersonalLexicon lexicon;
+      CHECK(lexicon.Load(batch_profile, &batch_error));
+      CHECK(lexicon.entries().empty());
+    }
+    RemoveTreeUtf8(batch_profile);
+  }
+  RemoveTreeUtf8(user);
+}
+
+// P003-F3 (part 2): an owner serves the very profile the command line is
+// aimed at. Every write is forwarded to it over IPC (one writer, no lost
+// records), the owner's live tables follow, and once the owner is gone the
+// tool owns the profile again.
+void CasePersonalHeadlessOwner() {
+  if (!RequirePersonalResources("personal_headless_owner")) return;
+  if (!ExistsUtf8(EngineExePathUtf8())) {
+    std::printf("FAIL personal_headless_owner: %s missing (run build.cmd)\n",
+                EngineExePathUtf8().c_str());
+    CHECK(false);
+    return;
+  }
+  const std::string user = CloneCompiledProfile("headless-owner");
+  const std::string table = user + "\\autoime_personal.dict.yaml";
+  auto run = [&](std::vector<std::string> args) {
+    const std::vector<std::string> common = {
+        "--user-data-dir", user, "--resources-dir", ResourcesDirUtf8()};
+    args.insert(args.begin(), common.begin(), common.end());
+    int code = -1;
+    const ULONGLONG started = GetTickCount64();
+    const std::string out = RunEngineExe(args, &code);
+    std::printf("PERSONAL headless op=%s exit=%d ms=%llu json=%s\n",
+                args[4].c_str(), code,
+                static_cast<unsigned long long>(GetTickCount64() - started),
+                LastJson(out).c_str());
+    return std::pair<int, std::string>(code, LastJson(out));
+  };
+  RimeEngine owner;
+  owner.SetModuleDir(ExeDir());
+  owner.SetRemote(true);
+  owner.SetPaths(ResourcesDirUtf8(), user);
+  std::string error;
+  if (!owner.EnsureReady(&error)) {
+    std::printf("FAIL personal_headless_owner: owner unavailable: %s\n",
+                error.c_str());
+    CHECK(false);
+    owner.ShutdownOwner(&error);
+    RemoveTreeUtf8(user);
+    return;
+  }
+  std::string instance;
+  CHECK(autoime::ProfileInstanceForUserDir(user, &instance, nullptr));
+  // The IPC contract the forwarded calls use (P003-F12): a table the owner
+  // cannot read is an error, not an empty list.
+  {
+    autoime::EngineClient client;
+    std::wstring pipe;
+    CHECK(autoime::UserPipeName(instance, &pipe, &error));
+    CHECK(client.Connect(&error, 5000, pipe));
+    CHECK(client.Hello(&error));
+    std::vector<autoime::EngineClient::PersonalRecord> records;
+    CHECK(client.PersonalList(&records, &error));
+    CHECK(records.empty());
+    // Pre-seed one record through the owner itself (kPersonalAdd).
+    bool already = false;
+    std::string detail;
+    CHECK(client.PersonalAdd("奥司他韦", "ao si ta wei", &already, &detail, &error));
+    CHECK(!already);
+    CHECK(client.PersonalList(&records, &error));
+    CHECK(records.size() == 1);
+    HANDLE lock = CreateFileW(U8ToWide(table).c_str(), GENERIC_READ,
+                              FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0,
+                              nullptr);
+    CHECK(lock != INVALID_HANDLE_VALUE);
+    error.clear();
+    records.clear();
+    CHECK(!client.PersonalList(&records, &error));
+    CHECK(error.find("无法读取") != std::string::npos);
+    if (lock != INVALID_HANDLE_VALUE) CloseHandle(lock);
+  }
+  {
+    // Reading resolution runs on the owner as well (it needs a session).
+    const auto reading = run({"--reading", "长大"});
+    CHECK(reading.first == 0);
+    CHECK(Has(reading.second, "\"via\":\"owner\""));
+    CHECK(Has(reading.second, "\"needs_confirmation\":true"));
+    const auto add = run({"--personal-add", "新词"});
+    CHECK(add.first == 0);
+    CHECK(Has(add.second, "\"ok\":true"));
+    CHECK(Has(add.second, "\"via\":\"owner\""));
+    const auto again = run({"--personal-add", "新词"});
+    CHECK(again.first == 0);
+    CHECK(Has(again.second, "\"via\":\"owner\""));
+    CHECK(Has(again.second, "\"already\":true"));
+    const auto remove = run({"--personal-delete", "奥司他韦"});
+    CHECK(remove.first == 0);
+    CHECK(Has(remove.second, "\"via\":\"owner\""));
+    CHECK(Has(remove.second, "\"removed\":1"));
+    const auto list = run({"--personal-list"});
+    CHECK(list.first == 0);
+    CHECK(Has(list.second, "\"count\":1"));
+    CHECK(Has(list.second, "\"text\":\"新词\""));
+  }
+  // The owner's engine applied every forwarded write: its live tables recall
+  // the forwarded record and no longer recall the deleted one.
+  {
+    const uintptr_t session = owner.CreateSession();
+    CHECK(session != 0);
+    auto first_page_has = [&](const wchar_t* keys, const wchar_t* word) {
+      owner.ClearComposition(session);
+      for (const wchar_t* p = keys; *p; ++p)
+        owner.ProcessKey(session, static_cast<int>(*p), 0);
+      RimeEngine::Snapshot snapshot;
+      const bool ok = owner.GetContext(session, &snapshot);
+      bool found = false;
+      for (const std::wstring& candidate : snapshot.candidates)
+        found = found || candidate == word;
+      owner.ClearComposition(session);
+      return ok && found;
+    };
+    CHECK(first_page_has(L"xinci", L"新词"));
+    CHECK(!first_page_has(L"aositawei", L"奥司他韦"));
+    owner.DestroySession(session);
+  }
+
+  // The owner is gone: nobody holds the profile any more and the tool owns it
+  // again (a session-owning operation now runs in this process, not forwarded).
+  owner.ShutdownOwner(&error);
+  owner.Shutdown();
+  CHECK(WaitProfileReleased(user, 15000));
+  {
+    const auto reading = run({"--reading", "奥司他韦"});
+    CHECK(reading.first == 0);
+    CHECK(Has(reading.second, "\"via\":\"local\""));
+    CHECK(Has(reading.second, "\"reading\":\"ao si ta wei\""));
+    const auto list = run({"--personal-list"});
+    CHECK(list.first == 0);
+    CHECK(Has(list.second, "\"count\":1"));
+    autoime::PersonalLexicon lexicon;
+    CHECK(lexicon.Load(user, &error));
+    CHECK(lexicon.entries().size() == 1);
+    CHECK(lexicon.entries()[0].text == "新词");
+  }
+  RemoveTreeUtf8(user);
+}
+
+// ---- PLAN-004 review F2/F3/F7/F10: settings through the owner's pipe -------
+
+// An environment override for one case; restores the previous value.
+class EnvOverride {
+ public:
+  EnvOverride(const char* name, const std::string& value) : name_(name) {
+    wchar_t buffer[32768]{};
+    const DWORD n =
+        GetEnvironmentVariableW(U8ToWide(name).c_str(), buffer, 32768);
+    had_ = n > 0 && n < 32768;
+    if (had_) previous_ = WideToU8(std::wstring(buffer, n));
+    Set(value);
+  }
+  ~EnvOverride() {
+    _putenv_s(name_.c_str(), had_ ? previous_.c_str() : "");
+  }
+  void Set(const std::string& value) {
+    _putenv_s(name_.c_str(), value.c_str());
+  }
+
+ private:
+  std::string name_;
+  std::string previous_;
+  bool had_ = false;
+};
+
+// Integer that follows `needle` in a JSON line (-1 when absent).
+long long JsonInt(const std::string& json, const char* needle) {
+  const size_t at = json.find(needle);
+  if (at == std::string::npos) return -1;
+  return std::atoll(json.c_str() + at + std::strlen(needle));
+}
+
+// Waits until the clock is 20 ms past the file's timestamp, so a file written
+// afterwards cannot land on the same coarse timestamp tick (the owner and the
+// TSF cache key their re-read on that stamp).
+void WaitForLaterStamp(const std::string& path) {
+  const ULONGLONG deadline = GetTickCount64() + 3000;
+  while (GetTickCount64() < deadline) {
+    FILETIME now{};
+    GetSystemTimeAsFileTime(&now);
+    const uint64_t now_stamp =
+        (static_cast<uint64_t>(now.dwHighDateTime) << 32) |
+        now.dwLowDateTime;
+    if (now_stamp > autoime::FileStamp(path) + 200000ULL) return;
+    Sleep(20);
   }
 }
 
+// Two windows (two sessions on one owner), one of them mid-composition, plus
+// the owner's settings pipe: a save through kSettingsSet, an out-of-band write
+// of the file, the command line through the serving owner, and what the option
+// calls really answer.
+void CaseSettingsOwnerPipe() {
+  if (!RequirePersonalResources("settings_owner_pipe")) return;
+  if (!ExistsUtf8(EngineExePathUtf8())) {
+    std::printf("FAIL settings_owner_pipe: %s missing (run build.cmd)\n",
+                EngineExePathUtf8().c_str());
+    CHECK(false);
+    return;
+  }
+  const std::string root = TempDirUtf8() + "autoime-fixture-settings-" +
+                           std::to_string(GetCurrentProcessId());
+  RemoveTreeUtf8(root);
+  CreateDirectoryW(U8ToWide(root).c_str(), nullptr);
+  const std::string settings_path = root + "\\settings.ini";
+  // The owner this case starts inherits both: its settings file and the host
+  // log are isolated, never the real user profile's.
+  EnvOverride settings_env("AUTOIME_SETTINGS_FILE", settings_path);
+  EnvOverride log_env("AUTOIME_HOST_LOG", root + "\\host.log");
+  const std::string user = CloneCompiledProfile("settings-owner");
+  RimeEngine owner;
+  owner.SetModuleDir(ExeDir());
+  owner.SetRemote(true);
+  owner.SetPaths(ResourcesDirUtf8(), user);
+  std::string error;
+  if (!owner.EnsureReady(&error)) {
+    std::printf("FAIL settings_owner_pipe: owner unavailable: %s\n",
+                error.c_str());
+    CHECK(false);
+    owner.ShutdownOwner(&error);
+    RemoveTreeUtf8(user);
+    RemoveTreeUtf8(root);
+    return;
+  }
+  std::string instance;
+  CHECK(autoime::ProfileInstanceForUserDir(user, &instance, nullptr));
+  autoime::EngineClient a, b;  // "window A" and "window B"
+  std::wstring pipe;
+  CHECK(autoime::UserPipeName(instance, &pipe, &error));
+  CHECK(a.Connect(&error, 5000, pipe) && a.Hello(&error));
+  CHECK(b.Connect(&error, 5000, pipe) && b.Hello(&error));
+  uint64_t sa = 0, sb = 0;
+  CHECK(a.CreateSession(&sa, &error) && sa != 0);
+  CHECK(b.CreateSession(&sb, &error) && sb != 0);
+  auto press = [](autoime::EngineClient& c, uint64_t s, int keysym) {
+    bool consumed = false;
+    std::string error;
+    const bool ok = c.Key(s, keysym, 0, &consumed, &error);
+    CHECK(ok);
+    return ok && consumed;
+  };
+  auto type = [&](autoime::EngineClient& c, uint64_t s, const char* letters) {
+    for (const char* p = letters; *p; ++p) press(c, s, static_cast<unsigned char>(*p));
+  };
+  auto composing = [&](autoime::EngineClient& c, uint64_t s) {
+    autoime::RemoteSnapshot snapshot;
+    CHECK(c.Context(s, &snapshot, &error));
+    return snapshot.is_composing;
+  };
+  auto commit_first = [&](autoime::EngineClient& c, uint64_t s) {
+    bool selected = false;
+    CHECK(c.Select(s, 0, &selected, &error));
+    std::string text;
+    bool has = false;
+    CHECK(c.Commit(s, &text, &has, &error));
+    return has ? text : std::string();
+  };
+  // The owner knows a session on the connection that created it: session A
+  // is asked through client A, session B through client B.
+  auto settings_of = [&](autoime::EngineClient& c, uint64_t session) {
+    autoime::EngineClient::SettingsSnapshot snapshot;
+    CHECK(c.SettingsGet(&snapshot, &error, session));
+    return snapshot;
+  };
+  auto settings = [&](uint64_t session) {
+    return settings_of(session == sb ? b : a, session);
+  };
+
+  // 1. A new profile: the documented defaults, nothing pending.
+  autoime::EngineClient::SettingsSnapshot current = settings(0);
+  CHECK(!current.traditional && !current.full_width && !current.ascii_punct &&
+        !current.programmer_mode);
+  CHECK(current.generation == 0);
+  CHECK(current.pending_sessions == 0);
+  const autoime::EngineClient::SettingsSnapshot effective_a = settings(sa);
+  CHECK(effective_a.effective_known);
+  CHECK(!effective_a.effective_traditional && !effective_a.effective_full_width &&
+        !effective_a.effective_ascii_punct);
+
+  // 2. F3: window B composes, window A is idle; a save through the owner pipe
+  //    (what the settings page does) reports one session pending.
+  type(b, sb, "hanzi");
+  CHECK(composing(b, sb));
+  current.traditional = true;
+  std::string detail;
+  uint32_t generation = 0;
+  uint32_t pending = 99;
+  CHECK(a.SettingsSet(current, &detail, &generation, &error, &pending));
+  CHECK(generation == 1);
+  CHECK(pending == 1);
+  // The composition that was open finishes under its starting configuration.
+  CHECK(commit_first(b, sb) == "汉字");
+  // The idle session already runs the saved values.
+  type(a, sa, "hanzi");
+  CHECK(commit_first(a, sa) == "漢字");
+  const autoime::EngineClient::SettingsSnapshot applied_a = settings(sa);
+  CHECK(applied_a.effective_traditional);
+  CHECK(applied_a.applied_generation == generation);
+  // The next round of the formerly composing window reads the new values.
+  type(b, sb, "hanzi");
+  CHECK(commit_first(b, sb) == "漢字");
+  CHECK(settings(0).pending_sessions == 0);
+
+  // 3. F3: saving does not switch any window's Chinese/English state, and an
+  //    idle session uses the saved punctuation at once.
+  bool applied = false;
+  CHECK(a.SetOption(sa, "ascii_mode", true, &applied, &error) && applied);
+  current = settings(0);
+  current.ascii_punct = true;
+  CHECK(a.SettingsSet(current, &detail, &generation, &error));
+  CHECK(generation == 2);
+  bool ascii = false;
+  bool disabled = false;
+  CHECK(a.Status(sa, &ascii, &disabled, &error));
+  CHECK(ascii);  // window A was switched to English by its user, and stays so
+  CHECK(b.Status(sb, &ascii, &disabled, &error));
+  CHECK(!ascii);  // window B stays Chinese
+  CHECK(press(b, sb, ';'));  // the engine commits the English `;` itself (F1)
+  {
+    std::string text;
+    bool has = false;
+    CHECK(b.Commit(sb, &text, &has, &error));
+    CHECK(has && text == ";");
+  }
+  CHECK(a.SetOption(sa, "ascii_mode", false, &applied, &error) && applied);
+
+  // 4. F2: a write made behind the owner's back (command line of an older
+  //    build, a restored backup) converges at the next key. The restored file
+  //    carries an older generation number, which must not move the owner's
+  //    generation backwards.
+  WaitForLaterStamp(settings_path);
+  WriteTextFile(settings_path,
+                "version=1\ntraditional=0\nfull_width=0\nascii_punct=0\n"
+                "programmer_mode=0\ngeneration=1\n");
+  CHECK(press(b, sb, ';'));  // the next key on the session applies the file
+  {
+    std::string text;
+    bool has = false;
+    CHECK(b.Commit(sb, &text, &has, &error));
+    CHECK(has && text == "；");  // Chinese punctuation is back
+  }
+  current = settings(0);
+  CHECK(!current.ascii_punct);
+  CHECK(!current.traditional);
+  CHECK(current.generation == 3);  // max(file 1, memory 2) + 1
+  // A hand edit that leaves the generation number alone is still a change.
+  WaitForLaterStamp(settings_path);
+  WriteTextFile(settings_path, "version=1\ntraditional=1\nfull_width=1\n"
+                               "ascii_punct=0\nprogrammer_mode=1\n"
+                               "generation=" +
+                                   std::to_string(current.generation) + "\n");
+  type(a, sa, "hanzi");
+  CHECK(commit_first(a, sa) == "漢字");
+  current = settings(0);
+  CHECK(current.traditional && current.full_width && current.programmer_mode);
+  CHECK(current.generation == 4);
+
+  // 5. F10: the option call answers what the engine did; the settings read
+  //    returns the values the session's engine really reports.
+  CHECK(a.SetOption(0x7fffffff, "full_shape", false, &applied, &error));
+  CHECK(!applied);  // no such session
+  CHECK(a.SetOption(sa, "full_shape", false, &applied, &error) && applied);
+  CHECK(a.SetOption(sa, "full_shape", true, &applied, &error) && applied);
+  const autoime::EngineClient::SettingsSnapshot effective = settings(sa);
+  CHECK(effective.effective_known);
+  CHECK(effective.effective_traditional && effective.effective_full_width);
+  CHECK(!effective.effective_ascii_punct);
+  CHECK(!settings(0).effective_known);  // no session named
+  CHECK(!settings(0x7fffffff).effective_known);
+  CHECK(settings_of(a, sb).effective_known == false);  // not A's session
+  CHECK(b.SetOption(sb, "simplification", false, &applied, &error) && applied);
+  CHECK(settings(sb).effective_traditional);
+
+  // 6. F2: the command line writes through the serving owner, so nobody
+  //    writes the file behind its back.
+  auto run = [&](std::vector<std::string> args) {
+    const std::vector<std::string> common = {
+        "--user-data-dir", user, "--resources-dir", ResourcesDirUtf8()};
+    args.insert(args.begin(), common.begin(), common.end());
+    int code = -1;
+    const ULONGLONG started = GetTickCount64();
+    const std::string out = RunEngineExe(args, &code);
+    std::printf("SETTINGS headless op=%s exit=%d ms=%llu json=%s\n",
+                args[4].c_str(), code,
+                static_cast<unsigned long long>(GetTickCount64() - started),
+                LastJson(out).c_str());
+    return std::pair<int, std::string>(code, LastJson(out));
+  };
+  const long long before_cli = settings(0).generation;
+  const auto got = run({"--settings-get"});
+  CHECK(got.first == 0);
+  CHECK(Has(got.second, "\"via\":\"owner\""));
+  CHECK(JsonInt(got.second, "\"generation\":") == before_cli);
+  const auto set = run({"--settings-set", "traditional=0,programmer_mode=0"});
+  CHECK(set.first == 0);
+  CHECK(Has(set.second, "\"via\":\"owner\""));
+  CHECK(JsonInt(set.second, "\"generation\":") == before_cli + 1);
+  CHECK(!settings(0).traditional);
+  CHECK(!settings(0).programmer_mode);
+  CHECK(settings(0).full_width);  // the keys the line did not name are kept
+  const std::string body = ReadFileUtf8(settings_path);
+  CHECK(Has(body, "traditional=0"));
+  CHECK(Has(body, "programmer_mode=0"));
+  CHECK(Has(body, "full_width=1"));
+  // A failed save is reported and leaves the file alone (read-only file).
+  DWORD attributes = GetFileAttributesW(U8ToWide(settings_path).c_str());
+  CHECK(attributes != INVALID_FILE_ATTRIBUTES);
+  SetFileAttributesW(U8ToWide(settings_path).c_str(),
+                     attributes | FILE_ATTRIBUTE_READONLY);
+  const std::string before_failure = ReadFileUtf8(settings_path);
+  const auto failed = run({"--settings-set", "traditional=1"});
+  SetFileAttributesW(U8ToWide(settings_path).c_str(), attributes);
+  CHECK(failed.first != 0);
+  CHECK(Has(failed.second, "\"ok\":false"));
+  CHECK(ReadFileUtf8(settings_path) == before_failure);
+  CHECK(!ExistsUtf8(settings_path + ".tmp"));
+  CHECK(settings(0).generation == before_cli + 1);  // unchanged by the failure
+  type(a, sa, "hanzi");
+  CHECK(commit_first(a, sa) == "汉字");  // input keeps working
+
+  // 7. The owner is gone: the tool owns the profile again and reads the file.
+  a.DestroySession(sa, &error);
+  b.DestroySession(sb, &error);
+  owner.ShutdownOwner(&error);
+  owner.Shutdown();
+  CHECK(WaitProfileReleased(user, 15000));
+  {
+    const auto local = run({"--settings-get"});
+    CHECK(local.first == 0);
+    CHECK(Has(local.second, "\"via\":\"local\""));
+    CHECK(JsonInt(local.second, "\"generation\":") == before_cli + 1);
+  }
+  RemoveTreeUtf8(user);
+  RemoveTreeUtf8(root);
+}
+
+// P004-F7: an owner started by the DLL runs hidden; a startup failure that
+// only reached stderr was invisible. It is recorded in the host log the DLL
+// writes (redirected here), next to the machine-readable status line.
+void CaseOwnerStartFailureLogged() {
+  if (!ExistsUtf8(EngineExePathUtf8())) {
+    std::printf("FAIL owner_start_failure_logged: %s missing (run build.cmd)\n",
+                EngineExePathUtf8().c_str());
+    CHECK(false);
+    return;
+  }
+  const std::string root = TempDirUtf8() + "autoime-fixture-startfail-" +
+                           std::to_string(GetCurrentProcessId());
+  RemoveTreeUtf8(root);
+  CreateDirectoryW(U8ToWide(root).c_str(), nullptr);
+  EnvOverride log_env("AUTOIME_HOST_LOG", root + "\\host.log");
+  // No loadable rime.dll: the owner cannot start its engine.
+  EnvOverride dll_env("AUTOIME_RIME_DLL", root + "\\missing-rime.dll");
+  int code = -1;
+  const std::string out = RunEngineExe(
+      {"--serve", "--instance", "fixture-startfail-" +
+                                    std::to_string(GetCurrentProcessId()),
+       "--resources-dir", ResourcesDirUtf8(),
+       "--user-data-dir", root + "\\profile", "--idle-exit-ms", "1000"},
+      &code);
+  std::printf("SETTINGS start-failure exit=%d json=%s\n", code,
+              LastJson(out).c_str());
+  CHECK(code == 4);
+  CHECK(Has(LastJson(out), "\"ready\":false"));
+  const std::string log = ReadFileUtf8(root + "\\host.log");
+  CHECK(log.find("owner start failed") != std::string::npos);
+  CHECK(log.find("[engine-owner]") != std::string::npos);
+  RemoveTreeUtf8(root);
+}
+
+// P003-F5 (second round): the build stamp. A start whose inputs are all what
+// the last successful maintenance saw must not pay the full maintenance
+// again; every kind of changed input must still rebuild - an edited table,
+// a missing build output, a missing stamp (part 1), new shared data and an
+// upgraded resource set (part 2) - and the engine must work afterwards.
+void RunBuildStampCase(int part) {
+  const char* tag = part == 1 ? "stamp" : "stamp-upgrade";
+  const char* case_name = part == 1 ? "personal_build_stamp"
+                                    : "personal_build_stamp_upgrade";
+  if (!RequirePersonalResources(case_name)) return;
+  const std::string user = CloneCompiledProfile(tag);
+  const std::wstring shared_env = L"AUTOIME_RIME_SHARED_DATA_DIR";
+  wchar_t shared_original[1024]{};
+  const DWORD shared_len =
+      GetEnvironmentVariableW(shared_env.c_str(), shared_original, 1024);
+  if (shared_len == 0 || shared_len >= 1024) {
+    std::printf("FAIL %s: AUTOIME_RIME_SHARED_DATA_DIR not set\n", case_name);
+    CHECK(false);
+    RemoveTreeUtf8(user);
+    return;
+  }
+  const std::string shared = WideToU8(shared_original);
+  const RimeEngine::MaintenanceLevel kFull = RimeEngine::kMaintenanceFull;
+  const RimeEngine::MaintenanceLevel kNonFull = RimeEngine::kMaintenanceNonFull;
+  const wchar_t* kRecord = L"\x56de\x6eda\x7532";  // 回滚甲
+  const char* kRecordUtf8 = "\xe5\x9b\x9e\xe6\xbb\x9a\xe7\x94\xb2\thui gun jia\t100\n";
+  auto start = [&](const std::string& resources, const char* label) {
+    RimeEngine* engine = new RimeEngine();
+    engine->SetPaths(resources, user);
+    std::string error;
+    const bool ready = engine->EnsureReady(&error);
+    if (!ready) std::printf("FAIL %s: %s: %s\n", case_name, label, error.c_str());
+    CHECK(ready);
+    std::printf("PERSONAL stamp step=%s maintenance=%d\n", label,
+                engine->LastMaintenance());
+    return engine;
+  };
+  auto stop = [&](RimeEngine* engine) {
+    engine->Shutdown();
+    delete engine;
+  };
+  auto rank_of = [&](RimeEngine& engine, const char* keys) {
+    autoime::RecallProbe probe(engine);
+    return probe.Rank(keys, kRecord);
+  };
+  // The general dictionary answers at all (nihao -> 你好).
+  auto greets = [&](RimeEngine& engine) {
+    autoime::RecallProbe probe(engine);
+    return probe.Rank("nihao", L"\x4f60\x597d") > 0;
+  };
+  auto append = [&](const std::string& path, const char* extra) {
+    CHECK(!ReadFileUtf8(path).empty());
+    FILE* f = _wfopen(U8ToWide(path).c_str(), L"ab");
+    CHECK(f != nullptr);
+    if (f) {
+      std::fputs(extra, f);
+      std::fclose(f);
+    }
+  };
+  const std::string table = user + "\\autoime_personal.dict.yaml";
+  const std::string stamp = user + "\\build\\.autoime-build-stamp";
+
+  if (part == 1) {
+    // 1. Nothing changed since the base was compiled and stamped (the clone
+    // keeps every file time): non-full, and the engine works.
+    {
+      RimeEngine* engine = start(ResourcesDirUtf8(), "unchanged");
+      CHECK(engine->LastMaintenance() == kNonFull);
+      CHECK(greets(*engine));
+      CHECK(rank_of(*engine, "huigunjia") == 0);
+      stop(engine);
+    }
+    // 2. The table was edited outside the owner: full, and the record is
+    // recalled - the edit is not masked by the stamp. The base table back in
+    // place is a change too; then it settles.
+    {
+      append(table, kRecordUtf8);
+      RimeEngine* engine = start(ResourcesDirUtf8(), "table-edited");
+      CHECK(engine->LastMaintenance() == kFull);
+      CHECK(rank_of(*engine, "huigunjia") > 0);
+      stop(engine);
+      CopyFileW(U8ToWide(g_profile_base + "\\autoime_personal.dict.yaml").c_str(),
+                U8ToWide(table).c_str(), FALSE);
+      RimeEngine* settled = start(ResourcesDirUtf8(), "table-restored");
+      CHECK(settled->LastMaintenance() == kFull);
+      CHECK(rank_of(*settled, "huigunjia") == 0);
+      stop(settled);
+    }
+    // 3. A build output vanished while the sources stayed the same: full
+    // (the build listing differs), and the output is back.
+    {
+      const std::string output = user + "\\build\\autoime_personal.prism.bin";
+      CHECK(DeleteFileW(U8ToWide(output).c_str()));
+      RimeEngine* engine = start(ResourcesDirUtf8(), "output-missing");
+      CHECK(engine->LastMaintenance() == kFull);
+      CHECK(ExistsUtf8(output));
+      CHECK(greets(*engine));
+      stop(engine);
+    }
+    // 4. No stamp at all (first start after upgrading to this build): full,
+    // and the stamp is written for the next start.
+    {
+      CHECK(DeleteFileW(U8ToWide(stamp).c_str()));
+      RimeEngine* engine = start(ResourcesDirUtf8(), "stamp-missing");
+      CHECK(engine->LastMaintenance() == kFull);
+      CHECK(ExistsUtf8(stamp));
+      stop(engine);
+      RimeEngine* again = start(ResourcesDirUtf8(), "stamp-rewritten");
+      CHECK(again->LastMaintenance() == kNonFull);
+      CHECK(greets(*again));
+      stop(again);
+    }
+  } else {
+    // 1. A shared-data file changed (a new librime payload): full, still
+    // usable; back on the real payload it is a change again, then it settles.
+    {
+      const std::string shared_copy = TempDirUtf8() + "autoime-fixture-shared-" +
+                                      std::to_string(GetCurrentProcessId());
+      CopyTreeUtf8(shared, shared_copy);
+      append(shared_copy + "\\symbols.yaml",
+             "# autoime fixture: changed shared data\n");
+      SetEnvironmentVariableW(shared_env.c_str(), U8ToWide(shared_copy).c_str());
+      RimeEngine* engine = start(ResourcesDirUtf8(), "shared-changed");
+      CHECK(engine->LastMaintenance() == kFull);
+      CHECK(greets(*engine));
+      stop(engine);
+      SetEnvironmentVariableW(shared_env.c_str(), shared_original);
+      RimeEngine* settled = start(ResourcesDirUtf8(), "shared-restored");
+      CHECK(settled->LastMaintenance() == kFull);
+      CHECK(greets(*settled));
+      stop(settled);
+      RemoveTreeUtf8(shared_copy);
+    }
+    // 2. The resource set changed (an upgraded install): full, and the new
+    // resource content is compiled in - a term that only the new set carries.
+    {
+      const std::string resources_copy = TempDirUtf8() +
+                                         "autoime-fixture-resources-" +
+                                         std::to_string(GetCurrentProcessId());
+      CopyTreeUtf8(ResourcesDirUtf8(), resources_copy);
+      append(resources_copy + "\\autoime_terms.dict.yaml", kRecordUtf8);
+      RimeEngine* engine = start(resources_copy, "resources-changed");
+      CHECK(engine->LastMaintenance() == kFull);
+      CHECK(rank_of(*engine, "huigunjia") > 0);
+      stop(engine);
+      RemoveTreeUtf8(resources_copy);
+    }
+  }
+  RemoveTreeUtf8(user);
+}
+
+void CasePersonalBuildStamp() { RunBuildStampCase(1); }
+void CasePersonalBuildStampUpgrade() { RunBuildStampCase(2); }
+
+// ---- quick-add window (P003-F4 / P003-F11) ---------------------------------
+//
+// The window is created on the calling thread, which must pump messages. The
+// host callbacks block on a gate, so the case can observe the window while the
+// transaction is still running.
+
+constexpr int kQuickAddSaveId = 110;
+constexpr int kQuickAddEditId = 101;
+constexpr int kQuickAddListId = 103;
+constexpr int kQuickAddStatusId = 104;
+
+struct QuickAddProbe {
+  HANDLE gate = nullptr;     // the worker waits here until the case opens it
+  HANDLE entered = nullptr;  // set when the worker entered a host callback
+  bool block = true;
+  int options = 1;
+  bool resolve_ok = true;
+  bool add_result = true;
+  int resolves = 0;
+  int adds = 0;
+  std::string resolve_text;
+  std::string add_text;
+  std::string add_reading;
+};
+
+std::wstring WindowText(HWND window) {
+  wchar_t buffer[512] = {};
+  GetWindowTextW(window, buffer, 512);
+  return buffer;
+}
+
+// Pumps until `pred` holds or the deadline passes.
+bool PumpUntil(const std::function<bool()>& pred, DWORD timeout_ms) {
+  const ULONGLONG deadline = GetTickCount64() + timeout_ms;
+  MSG msg{};
+  for (;;) {
+    while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+      TranslateMessage(&msg);
+      DispatchMessageW(&msg);
+    }
+    if (pred()) return true;
+    if (GetTickCount64() >= deadline) return false;
+    Sleep(5);
+  }
+}
+
+void CaseQuickAddWindowSave() {
+  HWND owner_window = CreateWindowExW(0, L"STATIC", L"", 0, 0, 0, 0, 0,
+                                      HWND_MESSAGE, nullptr,
+                                      GetModuleHandleW(nullptr), nullptr);
+  CHECK(owner_window != nullptr);
+  QuickAddProbe probe;
+  probe.gate = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+  probe.entered = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+  autoime::UiHost host;
+  host.resolve = [&probe](const std::string& text) {
+    ++probe.resolves;
+    probe.resolve_text = text;
+    SetEvent(probe.entered);
+    if (probe.block) WaitForSingleObject(probe.gate, 10000);
+    autoime::ReadingResult result;
+    result.ok = probe.resolve_ok;
+    result.error = "读音来源里没有「" + text + "」";
+    if (probe.options == 1) {
+      result.options.push_back(
+          autoime::ReadingOption{"ao si ta wei", "验证召回：第 1 位候选"});
+    } else {
+      result.options.push_back(
+          autoime::ReadingOption{"chang da", "验证召回：第 1 位候选"});
+      result.options.push_back(
+          autoime::ReadingOption{"zhang da", "验证召回：第 2 位候选"});
+    }
+    return result;
+  };
+  host.add_personal = [&probe](const std::string& text,
+                               const std::string& reading, bool* already,
+                               std::string* detail) {
+    ++probe.adds;
+    probe.add_text = text;
+    probe.add_reading = reading;
+    SetEvent(probe.entered);
+    if (probe.block) WaitForSingleObject(probe.gate, 10000);
+    *already = false;
+    *detail = probe.add_result ? "已核验召回（全拼 aositawei 第 1 位）"
+                               : "写入后未召回该词，已回滚到上一版本";
+    return probe.add_result;
+  };
+  host.load_settings = [](autoime::UserSettings*, std::string*) { return false; };
+  host.save_settings = [](autoime::UserSettings*, std::string*) { return false; };
+  host.version = "fixture";
+  auto arm = [&](bool block) {
+    ResetEvent(probe.gate);
+    ResetEvent(probe.entered);
+    probe.block = block;
+  };
+  // The quick-add window of THIS process (never the installed IME's).
+  auto find_dialog = [&]() {
+    const HWND found = FindWindowW(L"AutoInputQuickAddWindow", nullptr);
+    if (!found) return static_cast<HWND>(nullptr);
+    DWORD pid = 0;
+    GetWindowThreadProcessId(found, &pid);
+    return pid == GetCurrentProcessId() ? found : static_cast<HWND>(nullptr);
+  };
+  autoime::ShowQuickAddDialog(owner_window, host);
+  PumpUntil([&] { return find_dialog() != nullptr; }, 2000);
+  HWND window = find_dialog();
+  CHECK(window != nullptr);
+  if (!window) {
+    autoime::CloseDialogs();
+    DestroyWindow(owner_window);
+    return;
+  }
+  HWND edit = GetDlgItem(window, kQuickAddEditId);
+  HWND list = GetDlgItem(window, kQuickAddListId);
+  HWND status = GetDlgItem(window, kQuickAddStatusId);
+  HWND save = GetDlgItem(window, kQuickAddSaveId);
+  CHECK(edit && list && status && save);
+
+  // 1. P003-F4: WM_COMMAND returns at once, the pending state is painted
+  // before the transaction starts, and the UI thread stays free.
+  // P003-F11: the pasted line break and tab are not part of the word.
+  arm(true);
+  SetWindowTextW(edit, L"\r\n奥司他韦\t ");
+  const ULONGLONG sent = GetTickCount64();
+  SendMessageW(window, WM_COMMAND, kQuickAddSaveId, 0);
+  const ULONGLONG returned = GetTickCount64() - sent;
+  std::printf("PERSONAL quickadd wm_command_returned_ms=%llu\n",
+              static_cast<unsigned long long>(returned));
+  CHECK(returned < 250);
+  // The edit shows exactly the word that is being validated.
+  CHECK(WindowText(edit) == L"奥司他韦");
+  // The worker is inside resolve (held on the gate); nothing was written yet.
+  CHECK(WaitForSingleObject(probe.entered, 2000) == WAIT_OBJECT_0);
+  CHECK(probe.adds == 0);
+  CHECK(probe.resolve_text == "奥司他韦");
+  CHECK(WindowText(status) == L"正在保存…");
+  CHECK(!IsWindowEnabled(save));
+  CHECK(!IsWindowEnabled(edit));
+  RECT pending{};
+  CHECK(!GetUpdateRect(status, &pending, FALSE));  // painted, not merely queued
+  // The UI thread still serves messages while the save is running.
+  const ULONGLONG ping = GetTickCount64();
+  SendMessageW(window, WM_NULL, 0, 0);
+  CHECK(GetTickCount64() - ping < 100);
+  // A second click while pending starts nothing.
+  SendMessageW(window, WM_COMMAND, kQuickAddSaveId, 0);
+  CHECK(probe.resolves == 1);
+  SetEvent(probe.gate);
+  CHECK(PumpUntil(
+      [&] { return WindowText(status).rfind(L"已加入个人词库", 0) == 0; },
+      10000));
+  CHECK(WindowText(status) ==
+        L"已加入个人词库并核验召回：奥司他韦 / ao si ta wei（已核验召回（全拼 "
+        L"aositawei 第 1 位））");
+  CHECK(WindowText(edit).empty());
+  CHECK(IsWindowEnabled(save));
+  CHECK(IsWindowEnabled(edit));
+  CHECK(probe.resolves == 1);
+  CHECK(probe.adds == 1);
+  CHECK(probe.add_text == "奥司他韦");
+  CHECK(probe.add_reading == "ao si ta wei");
+
+  // 2. Ambiguity: the reading is asked; the second click stores the chosen
+  // one; a failed second step keeps the draft and the chosen reading.
+  probe.options = 2;
+  probe.add_result = false;
+  arm(false);
+  SetWindowTextW(edit, L"长大");
+  SendMessageW(window, WM_COMMAND, kQuickAddSaveId, 0);
+  CHECK(PumpUntil([&] { return IsWindowVisible(list); }, 10000));
+  CHECK(SendMessageW(list, LB_GETCOUNT, 0, 0) == 2);
+  CHECK(WindowText(status) == L"已列出可能的读音，确认后即保存");
+  const int adds_before = probe.adds;
+  arm(true);  // a slow save for the chosen reading
+  SendMessageW(window, WM_COMMAND, kQuickAddSaveId, 0);
+  CHECK(WaitForSingleObject(probe.entered, 2000) == WAIT_OBJECT_0);
+  // Pending too: the list stays visible, nothing is resolved again.
+  CHECK(probe.resolves == 2);
+  CHECK(WindowText(status) == L"正在保存…");
+  CHECK(IsWindowVisible(list));
+  SetEvent(probe.gate);
+  CHECK(PumpUntil([&] { return WindowText(status).rfind(L"保存失败", 0) == 0; },
+                  10000));
+  CHECK(WindowText(status) ==
+        L"保存失败：写入后未召回该词，已回滚到上一版本（草稿已保留）");
+  CHECK(probe.adds == adds_before + 1);
+  CHECK(probe.add_text == "长大");
+  CHECK(probe.add_reading == "chang da");
+  // Failure keeps the draft and the offered readings ...
+  CHECK(WindowText(edit) == L"长大");
+  CHECK(IsWindowVisible(list));
+  CHECK(SendMessageW(list, LB_GETCOUNT, 0, 0) == 2);
+  // ... and a retry stores the chosen reading without asking again.
+  probe.add_result = true;
+  arm(false);
+  SendMessageW(window, WM_COMMAND, kQuickAddSaveId, 0);
+  CHECK(PumpUntil(
+      [&] { return WindowText(status).rfind(L"已加入个人词库", 0) == 0; },
+      10000));
+  CHECK(probe.adds == adds_before + 2);
+  CHECK(probe.add_reading == "chang da");
+  CHECK(probe.resolves == 2);
+  CHECK(WindowText(edit).empty());
+  CHECK(!IsWindowVisible(list));
+
+  // 3. Whitespace only is an empty word; an unresolved word keeps the draft.
+  probe.options = 1;
+  arm(false);
+  SetWindowTextW(edit, L"\r\n\t ");
+  SendMessageW(window, WM_COMMAND, kQuickAddSaveId, 0);
+  CHECK(WindowText(status) == L"请先输入或粘贴词条");
+  CHECK(probe.resolves == 2);
+  probe.resolve_ok = false;
+  SetWindowTextW(edit, L" 奥司他韦\r\n");
+  SendMessageW(window, WM_COMMAND, kQuickAddSaveId, 0);
+  CHECK(PumpUntil([&] { return WindowText(status).rfind(L"无法判定读音", 0) == 0; },
+                  10000));
+  CHECK(WindowText(status) == L"无法判定读音：读音来源里没有「奥司他韦」");
+  CHECK(WindowText(edit) == L"奥司他韦");
+  CHECK(probe.resolve_text == "奥司他韦");
+  probe.resolve_ok = true;
+
+  // 4. Closing while a save is running waits for it; the callback finishes
+  // and the window is gone afterwards.
+  arm(true);
+  SetWindowTextW(edit, L"奥司他韦");
+  SendMessageW(window, WM_COMMAND, kQuickAddSaveId, 0);
+  CHECK(WaitForSingleObject(probe.entered, 2000) == WAIT_OBJECT_0);
+  {
+    // Open the gate from a helper while this thread closes the window.
+    std::thread opener([&probe] {
+      Sleep(300);
+      SetEvent(probe.gate);
+    });
+    const ULONGLONG closing = GetTickCount64();
+    DestroyWindow(window);
+    const ULONGLONG closed_after = GetTickCount64() - closing;
+    opener.join();
+    std::printf("PERSONAL quickadd close_waited_ms=%llu\n",
+                static_cast<unsigned long long>(closed_after));
+    CHECK(closed_after >= 250);
+  }
+  CHECK(!IsWindow(window));
+  // A new window is independent of the closed one.
+  arm(false);
+  probe.resolve_ok = true;
+  autoime::ShowQuickAddDialog(owner_window, host);
+  CHECK(PumpUntil([&] { return find_dialog() != nullptr; }, 2000));
+  CHECK(find_dialog() != nullptr);
+  autoime::CloseDialogs();
+  DestroyWindow(owner_window);
+  CloseHandle(probe.gate);
+  CloseHandle(probe.entered);
+}
+
+// P004-F7: the settings page. A failed read shows the reason and keeps 保存
+// disabled, so a later click cannot write the defaults over good values; the
+// next open retries the read. After a save the status line tells a save every
+// session already runs from one that some sessions still wait for.
+void CaseSettingsWindowLoadError() {
+  HWND owner_window = CreateWindowExW(0, L"STATIC", L"", 0, 0, 0, 0, 0,
+                                      HWND_MESSAGE, nullptr,
+                                      GetModuleHandleW(nullptr), nullptr);
+  CHECK(owner_window != nullptr);
+  struct Probe {
+    bool load_ok = false;
+    std::string load_error = "settings file unreadable";
+    autoime::UserSettings current;
+    bool save_ok = true;
+    int saves = 0;
+    int pending_queries = 0;
+    uint32_t pending = 0;
+    autoime::UserSettings saved;
+  } probe;
+  probe.current.generation = 5;
+  autoime::UiHost host;
+  host.load_settings = [&probe](autoime::UserSettings* out, std::string* detail) {
+    if (!probe.load_ok) {
+      *detail = probe.load_error;
+      return false;
+    }
+    *out = probe.current;
+    return true;
+  };
+  host.save_settings = [&probe](autoime::UserSettings* next, std::string* detail) {
+    ++probe.saves;
+    probe.saved = *next;
+    if (!probe.save_ok) {
+      *detail = "cannot write settings file";
+      return false;
+    }
+    return true;
+  };
+  host.pending_settings_sessions = [&probe]() -> uint32_t {
+    ++probe.pending_queries;
+    return probe.pending;
+  };
+  host.version = "fixture";
+  // The settings window of THIS process (never the installed IME's).
+  auto find_dialog = [&]() {
+    const HWND found = FindWindowW(L"AutoInputSettingsWindow", nullptr);
+    if (!found) return static_cast<HWND>(nullptr);
+    DWORD pid = 0;
+    GetWindowThreadProcessId(found, &pid);
+    return pid == GetCurrentProcessId() ? found : static_cast<HWND>(nullptr);
+  };
+  constexpr int kTraditional = 201, kFullShape = 203, kEnPunct = 205;
+  constexpr int kStatus = 207, kSave = 220;
+
+  // 1. The read fails: the reason is visible and nothing can be saved.
+  autoime::ShowSettingsDialog(owner_window, host);
+  HWND window = find_dialog();
+  CHECK(window != nullptr);
+  if (!window) {
+    DestroyWindow(owner_window);
+    return;
+  }
+  HWND save = GetDlgItem(window, kSave);
+  HWND status = GetDlgItem(window, kStatus);
+  HWND traditional = GetDlgItem(window, kTraditional);
+  HWND full_shape = GetDlgItem(window, kFullShape);
+  CHECK(save && status && traditional && full_shape);
+  CHECK(WindowText(status).rfind(L"读取设置失败：settings file unreadable", 0) == 0);
+  CHECK(!IsWindowEnabled(save));
+  CHECK(!IsWindowEnabled(traditional));
+  SendMessageW(window, WM_COMMAND, kSave, 0);
+  CHECK(probe.saves == 0);  // the click does not write anything
+
+  // 2. The next open retries the read; a good read shows the saved values and
+  //    enables 保存.
+  probe.load_ok = true;
+  probe.current.traditional = true;
+  probe.current.full_width = true;
+  probe.current.ascii_punct = true;
+  probe.current.programmer_mode = true;
+  autoime::ShowSettingsDialog(owner_window, host);
+  CHECK(IsWindowEnabled(save));
+  CHECK(IsWindowEnabled(traditional));
+  CHECK(SendMessageW(traditional, BM_GETCHECK, 0, 0) == BST_CHECKED);
+  CHECK(SendMessageW(full_shape, BM_GETCHECK, 0, 0) == BST_CHECKED);
+  CHECK(SendMessageW(GetDlgItem(window, kEnPunct), BM_GETCHECK, 0, 0) ==
+        BST_CHECKED);
+  CHECK(WindowText(status).empty());
+
+  // 3. A save some sessions still wait for is distinguished from one that is
+  //    applied everywhere.
+  probe.pending = 1;
+  SendMessageW(window, WM_COMMAND, kSave, 0);
+  CHECK(probe.saves == 1);
+  CHECK(probe.saved.traditional && probe.saved.full_width &&
+        probe.saved.ascii_punct && probe.saved.programmer_mode);
+  CHECK(probe.saved.generation == 5);
+  CHECK(probe.pending_queries == 1);
+  CHECK(WindowText(status) ==
+        L"已保存。1 个窗口正在编辑组合，将在其下一次输入生效；其余窗口已生效。"
+        L"正在编辑的组合按原设置完成。");
+  probe.pending = 0;
+  SendMessageW(window, WM_COMMAND, kSave, 0);
+  CHECK(probe.saves == 2);
+  CHECK(WindowText(status) == L"已保存，并已应用到所有窗口。");
+
+  // 4. A failed save keeps the last valid settings and says so; the pending
+  //    count is not asked for a save that did not happen.
+  const int queries_before = probe.pending_queries;
+  probe.save_ok = false;
+  SendMessageW(window, WM_COMMAND, kSave, 0);
+  CHECK(probe.saves == 3);
+  CHECK(WindowText(status) ==
+        L"保存失败：cannot write settings file（保留上一次有效设置）");
+  CHECK(probe.pending_queries == queries_before);
+
+  // 5. A host that cannot report pending sessions keeps the generic line.
+  probe.save_ok = true;
+  host.pending_settings_sessions = nullptr;
+  SendMessageW(window, WM_COMMAND, kSave, 0);
+  CHECK(probe.saves == 4);
+  CHECK(WindowText(status) ==
+        L"已保存。已打开窗口的下一次输入生效；正在编辑的组合按原设置完成。");
+
+  autoime::CloseDialogs();
+  DestroyWindow(owner_window);
+}
 
 struct CaseEntry {
   const char* name;
@@ -1664,10 +3730,30 @@ int main() {
       {"personal_lexicon_file", CasePersonalLexiconFile},
       {"personal_transaction_engine", CasePersonalTransactionEngine},
       {"engine_declined_punctuation", CaseEngineDeclinedPunctuationPasses},
+      {"english_punctuation_real_engine", CaseEnglishPunctuationRealEngine},
+      {"settings_window_load_error", CaseSettingsWindowLoadError},
       {"personal_transaction_rollback", CasePersonalTransactionRollback},
+      {"personal_transaction_restore", CasePersonalTransactionRestore},
+      {"personal_headless_local", CasePersonalHeadlessLocal},
+      {"personal_headless_owner", CasePersonalHeadlessOwner},
+      {"settings_owner_pipe", CaseSettingsOwnerPipe},
+      {"owner_start_failure_logged", CaseOwnerStartFailureLogged},
+      {"personal_build_stamp", CasePersonalBuildStamp},
+      {"personal_build_stamp_upgrade", CasePersonalBuildStampUpgrade},
+      {"quickadd_window_save", CaseQuickAddWindowSave},
   };
+  // Optional subset: `autoime_fixture.exe case_a case_b` (default: all).
+  int argc = 0;
+  LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
   long long total_us = 0;
   for (const CaseEntry& entry : cases) {
+    bool selected = argc <= 1;
+    for (int i = 1; i < argc && !selected; ++i) {
+      std::string name;
+      for (const wchar_t* p = argv[i]; *p; ++p) name += static_cast<char>(*p);
+      selected = name == entry.name;
+    }
+    if (!selected) continue;
     const int before = g_failures;
     const long long start = NowUs();
     entry.run();
@@ -1677,6 +3763,7 @@ int main() {
                 elapsed / 1000.0, g_failures - before);
   }
 
+  ReleaseProfileBase();
   std::printf("SUMMARY {\"fixture\": \"key_router\", \"cases\": %zu, "
               "\"checks\": %d, \"failures\": %d, \"total_ms\": %.3f}\n",
               sizeof(cases) / sizeof(cases[0]), g_checks, g_failures,

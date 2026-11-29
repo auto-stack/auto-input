@@ -47,11 +47,15 @@ add_executable(autoime_fixture
   ../engine/personal_lexicon.cpp
   ../engine/personal_reading.cpp
   ../engine/personal_service.cpp
+  # PLAN-003 review F4/F12: the quick-add window and the UI-thread request are
+  # driven by the fixture (quickadd_window_save, personal_headless_owner).
+  ../engine/engine_dialogs.cpp
+  ../engine/engine_ui.cpp
 )
 target_compile_features(autoime_fixture PRIVATE cxx_std_17)
 target_compile_definitions(autoime_fixture PRIVATE _CRT_SECURE_NO_WARNINGS
                                                 UNICODE _UNICODE)
-target_link_libraries(autoime_fixture PRIVATE advapi32 user32)
+target_link_libraries(autoime_fixture PRIVATE advapi32 user32 shell32)
 
 # PLAN-070 T-04 deployment CLI: synchronous deploy + schema validation with
 # rollback/fallback, first-deploy timing and key-to-candidate latency.

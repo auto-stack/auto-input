@@ -63,11 +63,16 @@ enum class Op : uint16_t {
   // request.
   kOpenUi,           // client: {i32 kind}; server: {i32 ok}
                      // kind: 1 = 添加到个人词库, 2 = 输入设置
+                     // ok=0: the owner has no UI thread/window to show it
   kPersonalAdd,      // client: {str text, str reading}
                      // server: {i32 ok, i32 already, str detail}
   kPersonalDelete,   // client: {str text, str reading}  (reading may be empty)
                      // server: {i32 ok, i32 removed, str detail}
-  kPersonalList,     // client: {}; server: {u32 count, {str text, str reading}*}
+  // P003-F12: the owner loads the table and reports a load error instead of
+  // answering an empty list.
+  kPersonalList,     // client: {}
+                     // server: {i32 ok, u32 count, {str text, str reading}*}
+                     //     or: {i32 ok=0, str error}
   kSettingsGet,      // client: {}
                      // server: {i32 ok, i32 traditional, i32 full_width,
                      //          i32 ascii_punct, i32 programmer_mode,

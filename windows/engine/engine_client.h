@@ -84,8 +84,10 @@ class EngineClient {
   bool Context(uint64_t session, RemoteSnapshot* snapshot, std::string* error);
   bool Status(uint64_t session, bool* ascii_mode, bool* disabled,
               std::string* error);
+  // P004-F10: `applied` is the owner's answer for whether the engine now
+  // reports `value`; false for an unknown session or option.
   bool SetOption(uint64_t session, const std::string& name, bool value,
-                 std::string* error);
+                 bool* applied, std::string* error);
   bool Select(uint64_t session, int page_index, bool* selected,
               std::string* error);
   bool Commit(uint64_t session, std::string* text_utf8, bool* has_commit,
@@ -131,10 +133,26 @@ class EngineClient {
     bool ascii_punct = false;
     bool programmer_mode = false;
     uint32_t generation = 0;
+    // P004-F3/F7: sessions the owner knows that do not run the generation
+    // above yet (busy with a composition that started under other values).
+    uint32_t pending_sessions = 0;
+    // P004-F10: values read back from the engine session named in the request
+    // (`effective_known` is false for session 0 or an unknown session).
+    bool effective_known = false;
+    bool effective_traditional = false;
+    bool effective_full_width = false;
+    bool effective_ascii_punct = false;
+    uint32_t applied_generation = 0;
   };
-  bool SettingsGet(SettingsSnapshot* out, std::string* error);
+  // `session` = 0: the owner's settings only. With a session id the reply also
+  // carries what that session's engine actually reports.
+  bool SettingsGet(SettingsSnapshot* out, std::string* error,
+                   uint64_t session = 0);
+  // `pending_sessions` (F7) receives how many live sessions still wait for the
+  // saved generation (busy with a composition started under other values).
   bool SettingsSet(const SettingsSnapshot& in, std::string* detail,
-                   uint32_t* generation, std::string* error);
+                   uint32_t* generation, std::string* error,
+                   uint32_t* pending_sessions = nullptr);
 
  private:
   bool Transact(ipc::Op op, uint64_t session, const std::string& payload,

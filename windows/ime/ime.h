@@ -112,6 +112,7 @@ class CTextService final : public ITfTextInputProcessor,
   bool ProgrammerMode() override;
   bool EngineReady() override;
   bool ProcessKey(int keysym, int rime_modifiers) override;
+  bool EngineAnsweredLastKey() override;
   void ToggleMode() override;
   void CancelComposition() override;
 
@@ -170,9 +171,12 @@ class CTextService final : public ITfTextInputProcessor,
   std::wstring composition_text_;
   CompositionOrigin origin_;
   CandidateWindow candidate_wnd_;
-  // PLAN-004: cached per-user preferences, re-read only when the file changes.
+  // PLAN-004: cached per-user preferences; Get() re-reads the file when its
+  // timestamp changed or once per second (F9: a key does pay a stamp query).
   autoime::UserSettingsCache settings_;
-  bool settings_loaded_ = false;
+  // PLAN-004 F6: set by ProcessKey - true only when the engine was ready and
+  // answered the last key; read by the router before handing a key back.
+  bool key_answered_ = false;
   CLangBarItem* lang_bar_ = nullptr;
 
   KeyRouter router_;

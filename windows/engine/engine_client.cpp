@@ -369,12 +369,22 @@ bool EngineClient::Status(uint64_t session, bool* ascii_mode, bool* disabled,
 }
 
 bool EngineClient::SetOption(uint64_t session, const std::string& name,
-                             bool value, std::string* error) {
+                             bool value, bool* applied, std::string* error) {
   ipc::Writer out;
   out.Str(name);
   out.I32(value ? 1 : 0);
   std::string reply;
-  return Transact(ipc::Op::kSetOption, session, out.data(), &reply, error);
+  if (!Transact(ipc::Op::kSetOption, session, out.data(), &reply, error))
+    return false;
+  ipc::Reader in(reply.data(), reply.size());
+  int32_t ok = 0;
+  if (!in.I32(&ok)) {
+    *error = "malformed set-option reply";
+    return false;
+  }
+  // P004-F10: the owner answers with the engine's own result.
+  if (applied) *applied = ok != 0;
+  return true;
 }
 
 bool EngineClient::Select(uint64_t session, int page_index, bool* selected,
@@ -550,7 +560,18 @@ bool EngineClient::PersonalList(std::vector<PersonalRecord>* out,
   ipc::Reader in(reply.data(), reply.size());
   int32_t ok = 0;
   uint32_t count = 0;
-  if (!in.I32(&ok) || !in.U32(&count)) {
+  if (!in.I32(&ok)) {
+    if (error) *error = "malformed personal-list reply";
+    return false;
+  }
+  if (ok == 0) {
+    // P003-F12: the owner could not load the table; the reason follows.
+    std::string reason;
+    if (!in.Str(&reason)) reason = "personal lexicon could not be loaded";
+    if (error) *error = reason;
+    return false;
+  }
+  if (!in.U32(&count)) {
     if (error) *error = "malformed personal-list reply";
     return false;
   }
@@ -567,9 +588,10 @@ bool EngineClient::PersonalList(std::vector<PersonalRecord>* out,
   return ok != 0;
 }
 
-bool EngineClient::SettingsGet(SettingsSnapshot* out, std::string* error) {
+bool EngineClient::SettingsGet(SettingsSnapshot* out, std::string* error,
+                               uint64_t session) {
   std::string reply;
-  if (!Transact(ipc::Op::kSettingsGet, 0, std::string(), &reply, error))
+  if (!Transact(ipc::Op::kSettingsGet, session, std::string(), &reply, error))
     return false;
   ipc::Reader in(reply.data(), reply.size());
   int32_t ok = 0;
@@ -580,18 +602,35 @@ bool EngineClient::SettingsGet(SettingsSnapshot* out, std::string* error) {
     if (error) *error = "malformed settings reply";
     return false;
   }
+  // Appended by the PLAN-004 repair (F3/F7/F10); an owner of the previous
+  // build ends the reply after `generation`.
+  uint32_t pending_sessions = 0;
+  int32_t known = 0, effective_traditional = 0, effective_full_width = 0,
+          effective_ascii_punct = 0;
+  uint32_t applied_generation = 0;
+  const bool extended =
+      in.U32(&pending_sessions) && in.I32(&known) &&
+      in.I32(&effective_traditional) && in.I32(&effective_full_width) &&
+      in.I32(&effective_ascii_punct) && in.U32(&applied_generation);
   if (out) {
     out->traditional = traditional != 0;
     out->full_width = full_width != 0;
     out->ascii_punct = ascii_punct != 0;
     out->programmer_mode = programmer != 0;
     out->generation = generation;
+    out->pending_sessions = pending_sessions;
+    out->effective_known = extended && known != 0;
+    out->effective_traditional = effective_traditional != 0;
+    out->effective_full_width = effective_full_width != 0;
+    out->effective_ascii_punct = effective_ascii_punct != 0;
+    out->applied_generation = applied_generation;
   }
   return ok != 0;
 }
 
 bool EngineClient::SettingsSet(const SettingsSnapshot& in, std::string* detail,
-                               uint32_t* generation, std::string* error) {
+                               uint32_t* generation, std::string* error,
+                               uint32_t* pending_sessions) {
   ipc::Writer out;
   out.I32(in.traditional ? 1 : 0);
   out.I32(in.full_width ? 1 : 0);
@@ -600,15 +639,19 @@ bool EngineClient::SettingsSet(const SettingsSnapshot& in, std::string* detail,
   std::string reply;
   if (!Transact(ipc::Op::kSettingsSet, 0, out.data(), &reply, error))
     return false;
-  ipc::Reader in_reply(reply.data(), reply.size());
   int32_t ok = 0;
   uint32_t generation_value = 0;
-  if (!in_reply.I32(&ok) || !in_reply.Str(detail) ||
-      !in_reply.U32(&generation_value)) {
+  ipc::Reader parse(reply.data(), reply.size());
+  if (!parse.I32(&ok) || !parse.Str(detail) || !parse.U32(&generation_value)) {
     if (error) *error = "malformed settings-set reply";
     return false;
   }
+  // Appended by the PLAN-004 repair (F7); absent from a previous owner.
+  uint32_t reported_pending = 0;
+  const uint32_t pending_value =
+      parse.U32(&reported_pending) ? reported_pending : 0;
   if (generation) *generation = generation_value;
+  if (pending_sessions) *pending_sessions = pending_value;
   return ok != 0;
 }
 

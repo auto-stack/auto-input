@@ -74,8 +74,19 @@ class RimeEngine {
   bool ConfirmCommit(uintptr_t session);
   bool ForgetCommit(uintptr_t session, const std::string& text_utf8);
   // PLAN-003/PLAN-004: ask the owner to open one of its windows (1 = 添加到个人
-  // 词库, 2 = 输入设置). False when no owner is connected.
+  // 词库, 2 = 输入设置). False when no owner is connected or the owner has no
+  // UI thread to show it (P003-F12).
   bool OpenUi(int kind);
+  // PLAN-003 review F3: adopt an owner connection the caller made. The engine
+  // works in remote mode against it (sessions, keys, reading probes) and never
+  // starts another owner; `client` must have completed Hello.
+  void AttachClient(std::unique_ptr<autoime::EngineClient> client);
+
+  // Maintenance level of the last start (PLAN-003 review F5; fixture
+  // evidence): 0 none, 1 non-full (the build stamp matched every input),
+  // 2 full (something differed or was missing, or validation failed).
+  enum MaintenanceLevel { kMaintenanceNone = 0, kMaintenanceNonFull = 1, kMaintenanceFull = 2 };
+  int LastMaintenance() const;
   // Explicit overrides (headless deploy tool / tests).
   void SetPaths(const std::string& resources_dir,
                 const std::string& user_data_dir) {
@@ -103,7 +114,13 @@ class RimeEngine {
 
 
   const std::string& dll_path() const { return dll_path_; }
-  const std::string& user_data_dir() const { return user_data_dir_; }
+  // Directory this engine uses. Before the first EnsureReady it is the
+  // explicit override (headless tools start librime lazily; a transaction on
+  // a not-yet-started engine must still address the right profile, never a
+  // relative path - PLAN-003 review F5).
+  std::string user_data_dir() const {
+    return user_data_dir_.empty() ? user_override_ : user_data_dir_;
+  }
   const std::string& resources_dir() const { return resources_dir_; }
   const std::string& shared_data_dir() const { return shared_data_dir_; }
   const std::string& schema() const { return schema_; }
@@ -112,13 +129,22 @@ class RimeEngine {
   void DestroySession(uintptr_t session);
 
   // Sends one key with its modifier mask; returns true when Rime consumed it.
+  // With English punctuation configured, a punctuation key Rime declines is
+  // committed by the adapter instead (PLAN-004 F1/F5, see
+  // EnglishPunctuationText), so the caller never has to insert it.
   bool ProcessKey(uintptr_t session, int keysym, int modifiers);
   // Reads the composition context; false when the engine call fails.
   bool GetContext(uintptr_t session, Snapshot* out);
   // Reports schema mode flags (ascii/disabled). False when unavailable.
   bool GetStatus(uintptr_t session, bool* ascii_mode, bool* disabled);
-  // Runtime option switch (e.g. "ascii_mode"); no-op when the API is old.
-  void SetOption(uintptr_t session, const char* option, bool value);
+  // Runtime option switch (e.g. "ascii_mode"). Returns whether the engine now
+  // reports the requested value (P004-F10): false when the session is gone,
+  // the connection failed or the engine kept the previous value.
+  bool SetOption(uintptr_t session, const char* option, bool value);
+  // Reads an option back from the engine (the effective value, P004-F10).
+  // False when it cannot be read; owner-side only for now (the wire protocol
+  // carries the three output options through kSettingsGet).
+  bool GetOption(uintptr_t session, const char* option, bool* value);
   // Returns the pending commit text ("" when none) and consumes it.
   std::string TakeCommit(uintptr_t session, bool* has_commit,
                          bool* is_literal = nullptr);
@@ -140,10 +166,14 @@ class RimeEngine {
   bool StartLiteralComposition(uintptr_t session, int keysym);
   bool ProcessLiteralKey(uintptr_t session, LiteralComposition& literal,
                          int keysym);
+  // Commits the text of a punctuation key that librime declined under
+  // `ascii_punct` (PLAN-004 F1/F5). True when the key was such a key.
+  bool SupplyEnglishPunctuation(uintptr_t session, int keysym, int modifiers);
 
   bool LoadDll(std::string* error);
   void WriteDefaultCustomYaml() const;
-  bool InitializeAndMaintain(bool full_check);
+  bool InitializeAndMaintain(int maintenance);
+  std::string RimeVersion() const;
   bool ValidateSchema(const std::string& expected, std::string* actual);
   void FinalizeEngine();
   void CommitResources();
@@ -164,9 +194,13 @@ class RimeEngine {
   std::atomic<bool> started_{false};
   std::atomic<bool> finished_{false};
   std::thread worker_;
+  std::atomic<int> last_maintenance_{0};
 
   RimeApi* api_ = nullptr;
   std::unordered_map<uintptr_t, LiteralComposition> literal_compositions_;
+  // Text the adapter committed itself for a session (English punctuation),
+  // merged with the librime commit of the same key; served before librime's.
+  std::unordered_map<uintptr_t, std::string> adapter_commits_;
   HMODULE module_ = nullptr;
   std::string dll_path_;
   std::string shared_data_dir_;

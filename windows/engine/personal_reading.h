@@ -60,6 +60,10 @@ class PinyinReadingSource {
 
   // True when every code unit is a CJK ideograph this source can look up.
   static bool ValidateText(const std::string& text_utf8, std::string* error);
+  // P003-F11: removes leading/trailing whitespace, including the line breaks a
+  // paste can carry and the ideographic space. Applied to a word before it is
+  // validated, resolved or stored.
+  static std::string TrimText(const std::string& text_utf8);
   // Lowercases and collapses whitespace; rejects anything but a-z and spaces.
   static bool NormalizeReading(const std::string& in, std::string* out,
                                std::string* error);
@@ -83,7 +87,8 @@ class PinyinReadingSource {
   std::string path_;
   std::string sha256_prefix_;
   uint64_t bytes_ = 0;
-  std::string body_;  // whole dictionary text, for exact word lookup
+  // Exact-word index built once at load (P003-F9): text -> rows in file order.
+  std::unordered_map<std::string, std::vector<Entry>> words_;
   std::unordered_map<std::string, std::vector<Entry>> chars_;
 };
 

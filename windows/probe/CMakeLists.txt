@@ -1,7 +1,9 @@
 cmake_minimum_required(VERSION 3.20)
 project(autoime_windows_probe CXX)
 
-add_executable(rime_probe rime_probe.cpp)
+# PLAN-003 review F5: --cases-only reads the engine's build stamp
+# (deployment.cpp) to skip a redundant full maintenance.
+add_executable(rime_probe rime_probe.cpp ../ime/deployment.cpp ../ime/diag.cpp)
 target_compile_features(rime_probe PRIVATE cxx_std_17)
 target_compile_definitions(rime_probe PRIVATE _CRT_SECURE_NO_WARNINGS)
 target_link_libraries(rime_probe PRIVATE advapi32 version)

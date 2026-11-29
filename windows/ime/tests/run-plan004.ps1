@@ -127,17 +127,43 @@ $halfAgain = Type-Keys "vk:OEM_PLUS:shift"
 Check ($halfAgain.committed -eq "+") "switching width back restores '+'"
 
 Write-Output ""
-Write-Host "[plan004] V-02 标点: engine declines, host inserts the ASCII form"
+Write-Host "[plan004] V-02 标点: the engine commits the English form itself"
 $cn = Type-Keys "vk:OEM_1"
 Check ($cn.committed -eq "；") "中文标点 commits '；'"
 Set-Settings "ascii_punct=1" | Out-Null
 $en = Type-Keys "vk:OEM_1"
 Check ($null -ne $en -and $en.ok) "英文标点 run succeeds"
-Check ([int]$en.operations -eq 0 -and [int]$en.declined -ge 1) "engine declines the key (host inserts ';')"
-Check ($en.committed -eq "") "no Chinese punctuation is committed"
+Check ([int]$en.operations -eq 1 -and [int]$en.declined -eq 0) "the engine consumes the key (nothing is left for the host to insert)"
+Check ($en.committed -eq ";") "英文标点 commits ';'"
+# P004-F1 (the review's reproduction): the punctuation used to be dropped.
+$afterComposition = Type-Keys "nihao vk:OEM_1"
+Check ($afterComposition.committed -eq "你好;") "英文标点: nihao + ';' commits '你好;' (the ';' is not lost)"
+# P004-F5: width and punctuation are independent settings. In full width
+# librime keeps the key and commits the full-width form of the typed character
+# ('+' -> '＋', '.' -> '．'); only the style (．, not 。) follows the setting.
+Set-Settings "full_width=1" | Out-Null
+$fullEnPlus = Type-Keys "vk:OEM_PLUS:shift"
+Check ($fullEnPlus.committed -eq "＋") "英文标点 + 全角: Shift+= commits '＋' (width still applies)"
+$fullEnPeriod = Type-Keys "vk:OEM_PERIOD"
+Check ($fullEnPeriod.committed -eq "．") "英文标点 + 全角: '.' is the English form in full width '．'"
+Set-Settings "full_width=0" | Out-Null
 Set-Settings "ascii_punct=0" | Out-Null
 $cnAgain = Type-Keys "vk:OEM_1"
 Check ($cnAgain.committed -eq "；") "switching punctuation back restores '；'"
+$cnComposing = Type-Keys "nihao vk:OEM_1"
+Check ($cnComposing.committed -eq "你好；") "中文标点: nihao + ';' commits '你好；'"
+
+Write-Output ""
+Write-Host "[plan004] V-04 command line and file format (P004-F8)"
+$cli = Set-Settings "traditional=0"
+Check ($null -ne $cli -and $cli.ok -and $cli.via -eq "local") "without a serving owner the command line writes the file itself"
+@("version=2", "traditional=1") -join "`n" |
+  Set-Content -Path $settingsFile -Encoding ASCII -NoNewline
+$refused = Invoke-Engine -Arguments @("--settings-get")
+Check ($null -ne $refused -and -not $refused.ok) "a file of an unknown format version is refused, not guessed at"
+# Back to a valid file the next section can save over.
+@("version=1", "traditional=0", "full_width=0", "ascii_punct=0", "programmer_mode=0", "generation=9") -join "`n" |
+  Set-Content -Path $settingsFile -Encoding ASCII -NoNewline
 
 Write-Output ""
 Write-Host "[plan004] V-01/V-04 persistence across processes"

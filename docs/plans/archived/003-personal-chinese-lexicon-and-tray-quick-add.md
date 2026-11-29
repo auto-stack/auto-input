@@ -6,7 +6,7 @@ author: [Codex]
 created_at: 2026-11-27
 updated_at: 2026-11-30
 plan_revision: 1
-current_step: 5
+current_step: 6
 total_steps: 6
 supersedes_spec_components: []
 new_spec_components: [docs/specs/autoime/personal-chinese-lexicon.md]
@@ -126,7 +126,7 @@ T-01 用真实候选与个人档案对照，防止将术语词表副本的试验
   - owner_stage=work。依赖 T-02、T-03。检查实际安装版身份，按 V-01、V-03、V-04 从托盘保存并对照三种拼写与重开。AC-01/03/04。
 - [x] T-05 固定交付证据与规范增量
   - owner_stage=work。依赖 T-01–04。记录隔离回放、候选、安装及进程身份，提交实现结果与 SD-01 草案。AC-01–05。
-- [ ] T-06 独立复核快速收词
+- [x] T-06 独立复核快速收词
   - owner_stage=review。依赖 T-05。在同一 clone 复核冻结提交、个人记录、真实候选、重开和规范增量。AC-06。
 
 ## 9. 复审记录
@@ -378,6 +378,8 @@ T-01 固定已验证的离线读音来源、歧义判据、词条支持边界和
 3. 明确暂不安装：T-04 与 AC-01 记入[债务台账](../DEBTS.md#autoime-desktop-entry-acceptance)，本计划不归档。
 
 出包同时需要决定安装器版本是否从 0.3.4 提升（版本资源、包名与身份记录随之改变）。
+
+stage: review | review_scope: final | reviewer_identity: 独立只读复审子上下文（未运行构建/测试）| plan_id: PLAN-003 | plan_revision: 1 | outcome: pass | reviewed_commit: b3d6574 | acceptance_results: AC-01–AC-05 pass（安装版 0.3.8；AC-01 首次保存反馈以 0.3.5 安装版首存与 0.3.8 的 run-plan003 为证据）、AC-06 pass（本轮）| pending_closeout_gates: 无 | next: merge
 
 stage: merge | plan_id: PLAN-003 | plan_revision: 1 | outcome: pass | delivery_commit: b3d6574（代码与规范）+ 3060ef2（复审答复）| canonical: docs/specs/autoime/personal-chinese-lexicon.md、input-preferences.md、pinyin-quality.md、windows-daily-use.md | archive_path: docs/plans/archived/003-personal-chinese-lexicon-and-tray-quick-add.md | cleanup: plan-artifacts/plan-003-auto-input 与 plan-004-auto-input 已删除，登记表已更新
 

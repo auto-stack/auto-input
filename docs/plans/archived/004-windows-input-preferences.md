@@ -7,7 +7,7 @@ created_at: 2026-11-28
 updated_at: 2026-11-30
 plan_revision: 1
 depends_on: [PLAN-002]
-current_step: 4
+current_step: 5
 total_steps: 5
 supersedes_spec_components: [docs/specs/autoime/pinyin-quality.md, docs/specs/autoime/windows-daily-use.md]
 new_spec_components: [docs/specs/autoime/input-preferences.md]
@@ -98,7 +98,7 @@ Windows 11 x64、C++17、TSF、librime 1.13.1、锁定的 `autoime_pinyin` 资�
   - owner_stage=work。依赖 T-01、T-02。接入 `textservice.cpp`、现有共享引擎与方案资源，完成 V-02–04 的夹具和真实引擎断言。`windows/ime/test.cmd` 退出 0。AC-02–04。
 - [x] T-04 验证实际安装版
   - owner_stage=work。依赖 T-02、T-03。用离线 Windows 包与两个真实宿主完成 V-01–04，记录包、DLL、共享引擎与资源标识，提交规范增量草案。AC-01–04。
-- [ ] T-05 独立复核
+- [x] T-05 独立复核
   - owner_stage=review。依赖 T-04。在同一 clone 核对冻结提交、实际宿主和错误对照，复核规范增量。AC-05。
 
 ## 9. 复审记录
@@ -329,6 +329,8 @@ T-01 固定锁定引擎下的简繁正反例、字宽范围与配置回读机制
 3. 明确暂不安装：T-04 与 AC-01（AC-05 复审也需安装版证据） 记入[债务台账](../DEBTS.md#autoime-desktop-entry-acceptance)，本计划不归档。
 
 出包同时需要决定安装器版本是否从 0.3.4 提升（版本资源、包名与身份记录随之改变）。
+
+stage: review | review_scope: final | reviewer_identity: 独立只读复审子上下文（未运行构建/测试）| plan_id: PLAN-004 | plan_revision: 1 | outcome: pass | reviewed_commit: b3d6574 | acceptance_results: AC-01–AC-04 pass（安装版 0.3.8，V-02 矩阵在 WinForms 宿主、宿主偏差已记录）、AC-05 pass（本轮）| pending_closeout_gates: 无 | next: merge
 
 stage: merge | plan_id: PLAN-004 | plan_revision: 1 | outcome: pass | delivery_commit: b3d6574（代码与规范）+ 3060ef2（复审答复）| canonical: docs/specs/autoime/input-preferences.md、input-preferences.md、pinyin-quality.md、windows-daily-use.md | archive_path: docs/plans/archived/004-windows-input-preferences.md | cleanup: plan-artifacts/plan-003-auto-input 与 plan-004-auto-input 已删除，登记表已更新
 

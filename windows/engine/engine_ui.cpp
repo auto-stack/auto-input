@@ -13,6 +13,7 @@
 #include <thread>
 
 #include "engine_dialogs.h"
+#include "../ime/diag.h"
 
 namespace autoime {
 namespace {
@@ -63,12 +64,18 @@ std::wstring Utf8ToWide(const std::string& text) {
 // One balloon per profile: the marker sits next to settings.ini.
 void ShowFirstRunHint(HWND window, NOTIFYICONDATAW* data) {
   (void)window;
-  const std::string settings = DefaultSettingsPath();
-  const size_t slash = settings.find_last_of("\/");
+  // Forward slashes only: the Win32 file APIs accept them, and the sequence
+  // avoids an escaped separator in a string literal (which once collapsed to
+  // a lone '/', so a backslash path never found its directory).
+  std::string settings = DefaultSettingsPath();
+  for (char& c : settings) {
+    if (c == '\\') c = '/';
+  }
+  const size_t slash = settings.find_last_of('/');
   if (slash == std::string::npos) return;
   const std::string dir = settings.substr(0, slash);
   CreateDirectoryW(Utf8ToWide(dir).c_str(), nullptr);
-  const std::string marker = dir + "\.tray-hint-shown";
+  const std::string marker = dir + "/.tray-hint-shown";
   if (GetFileAttributesW(Utf8ToWide(marker).c_str()) !=
       INVALID_FILE_ATTRIBUTES)
     return;
@@ -80,7 +87,8 @@ void ShowFirstRunHint(HWND window, NOTIFYICONDATAW* data) {
             L"其他系统托盘图标」把它固定到可见区域。",
             _TRUNCATE);
   data->uTimeout = 10000;
-  Shell_NotifyIconW(NIM_MODIFY, data);
+  const BOOL shown = Shell_NotifyIconW(NIM_MODIFY, data);
+  diag::Event("tray", shown ? "hint_shown" : "hint_quiet");
   data->uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
   HANDLE handle = CreateFileW(Utf8ToWide(marker).c_str(), GENERIC_WRITE, 0,
                               nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL,
@@ -183,7 +191,11 @@ void UiThreadMain(std::string module_dir) {
   data.uCallbackMessage = kTrayCallback;
   data.hIcon = g_icon;
   wcsncpy_s(data.szTip, L"AutoInput 输入法", _TRUNCATE);
-  if (Shell_NotifyIconW(NIM_ADD, &data)) ShowFirstRunHint(window, &data);
+  if (Shell_NotifyIconW(NIM_ADD, &data)) {
+    ShowFirstRunHint(window, &data);
+  } else {
+    diag::Failure("tray_add", static_cast<long>(GetLastError()));
+  }
   g_window.store(window);
   g_running.store(true);
   if (g_ready_event) SetEvent(g_ready_event);

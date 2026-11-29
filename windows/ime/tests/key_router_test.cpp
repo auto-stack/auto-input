@@ -3370,6 +3370,40 @@ bool PumpUntil(const std::function<bool()>& pred, DWORD timeout_ms) {
   }
 }
 
+// The tray entry is the only desktop entry on hosts whose language bar refuses
+// AddItem, and Windows keeps it in the overflow. A first run must say where it
+// is, exactly once (final-review/user feedback, 2026-11-30).
+void CaseTrayFirstRunHint() {
+  const std::string dir = TempDirUtf8() + "autoime-fixture-tray-" +
+                          std::to_string(GetCurrentProcessId());
+  CreateDirectoryW(U8ToWide(dir).c_str(), nullptr);
+  const std::string settings = dir + "/settings.ini";
+  const std::string marker = dir + "/.tray-hint-shown";
+  DeleteFileW(U8ToWide(marker).c_str());
+  EnvOverride settings_env("AUTOIME_SETTINGS_FILE", settings);
+  diag::Init(dir + "/diag.log");
+  autoime::UiHost host;
+  host.version = "fixture";
+  auto start_and_wait = [&](bool expect_marker) {
+    const bool running = autoime::StartUiThread(ExeDir(), host, [] {});
+    CHECK(running);
+    for (int i = 0; i < 60 && ExistsUtf8(marker) != expect_marker; ++i)
+      Sleep(50);
+    autoime::StopUiThread();
+  };
+  // First start: the marker is created, i.e. the hint was shown once.
+  start_and_wait(true);
+  CHECK(ExistsUtf8(marker));
+  // A later start reads the marker and stays quiet: it is neither rewritten
+  // nor removed (a sentinel survives, the file time does not move).
+  WriteTextFile(marker, "sentinel");
+  const uint64_t before = autoime::FileStamp(marker);
+  start_and_wait(true);
+  CHECK(ReadFileUtf8(marker) == "sentinel");
+  CHECK(autoime::FileStamp(marker) == before);
+  RemoveDirectoryW(U8ToWide(dir).c_str());
+}
+
 void CaseQuickAddWindowSave() {
   HWND owner_window = CreateWindowExW(0, L"STATIC", L"", 0, 0, 0, 0, 0,
                                       HWND_MESSAGE, nullptr,
@@ -3812,6 +3846,7 @@ int main() {
       {"owner_start_failure_logged", CaseOwnerStartFailureLogged},
       {"personal_build_stamp", CasePersonalBuildStamp},
       {"personal_build_stamp_upgrade", CasePersonalBuildStampUpgrade},
+      {"tray_first_run_hint", CaseTrayFirstRunHint},
       {"quickadd_window_save", CaseQuickAddWindowSave},
   };
   // Optional subset: `autoime_fixture.exe case_a case_b` (default: all).

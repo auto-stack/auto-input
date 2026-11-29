@@ -1,6 +1,6 @@
 ---
 plan_id: PLAN-003
-status: execution_done
+status: archived
 feature_name: AutoInput 个人中文词库与托盘快速收词
 author: [Codex]
 created_at: 2026-11-27
@@ -17,7 +17,7 @@ touched_goals: []
 
 ## 0. 变更摘要
 
-在 Windows 右下角 AutoInput 托盘图标的右键菜单加入「添加到个人词库…」。用户粘贴完整词条，读音明确时保存一次即可。只有读音有歧义时，窗口才要求用户确认读音。一个词条使用一个标准拼音音节序列，交由现有拼音方案召回全拼、简拼和全简混输。 [产品路线](../ROADMAP.md#autoime-quick-add-phrase)
+在 Windows 右下角 AutoInput 托盘图标的右键菜单加入「添加到个人词库…」。用户粘贴完整词条，读音明确时保存一次即可。只有读音有歧义时，窗口才要求用户确认读音。一个词条使用一个标准拼音音节序列，交由现有拼音方案召回全拼、简拼和全简混输。 [产品路线](../../ROADMAP.md#autoime-quick-add-phrase)
 
 ## 1. 目标
 
@@ -26,7 +26,7 @@ touched_goals: []
 - 只在有多个合理读音时请用户确认。正常流程无触发码输入框；由当前方案生成不同拼写的候选。
 - 个人词库可持久写入、复核和删除，保存失败有明确反馈，保留草稿与此前有效词库。
 
-首期交付 Windows 11 x64、现行 C++ TSF 和共享引擎。完整词库管理窗口、文本文件批量收词、全局快捷键和从其他应用自动读取选区留作后续。显式短码由现有短语管理器维护，输入时分段造词由 PLAN-076 承接。 [短语管理规范](../specs/autoime/phrase-management.md) · [图形管理草案](074-auto-input-av-phrase-ui.md) · [分段造词草案](076-auto-input-segment-selection-learning.md)
+首期交付 Windows 11 x64、现行 C++ TSF 和共享引擎。完整词库管理窗口、文本文件批量收词、全局快捷键和从其他应用自动读取选区留作后续。显式短码由现有短语管理器维护，输入时分段造词由 PLAN-076 承接。 [短语管理规范](../../specs/autoime/phrase-management.md) · [图形管理草案](../074-auto-input-av-phrase-ui.md) · [分段造词草案](../076-auto-input-segment-selection-learning.md)
 
 ## 2. 架构方案
 
@@ -44,7 +44,7 @@ AutoInput 托盘菜单 → 收词小窗 → 本地读音判定 → 当前用户�
 
 Windows 11 x64、现有 TSF/Win32 宿主、C++ 共享引擎、librime 1.13.1 和 `autoime_pinyin`。开发与独立复审依次使用 `D:/autostack/auto-input` 独立 clone 的 `main`。回放使用隔离词库，原始证据放 `D:/autostack/plan-artifacts/plan-003-auto-input/`。T-01 绑定实际 Git、DLL、资源及读音来源版本。
 
-托盘交互复用 PLAN-002 定义的单一用户桌面会话入口。T-01 和 T-02 的读音及词库验证可先做。T-03 与真机验收需要已能打开的真实托盘入口。如果 PLAN-002 只在部分宿主注册回退图标，T-01 确认如何在同一入口上提供本案的常规右键路径。图形管理器、ACE AV 所有者迁移与 AutoOS 桌面直连均非前置。 [PLAN-002 托盘边界](002-windows-programmer-mode-and-shift-feedback.md#windows-菜单与设置边界)
+托盘交互复用 PLAN-002 定义的单一用户桌面会话入口。T-01 和 T-02 的读音及词库验证可先做。T-03 与真机验收需要已能打开的真实托盘入口。如果 PLAN-002 只在部分宿主注册回退图标，T-01 确认如何在同一入口上提供本案的常规右键路径。图形管理器、ACE AV 所有者迁移与 AutoOS 桌面直连均非前置。 [PLAN-002 托盘边界](../002-windows-programmer-mode-and-shift-feedback.md#windows-菜单与设置边界)
 
 ## 4. 需求分析与背景调查
 
@@ -52,10 +52,10 @@ Windows 11 x64、现有 TSF/Win32 宿主、C++ 共享引擎、librime 1.13.1 和
 
 | 来源 | 当前事实与适用范围 |
 |---|---|
-| [自然拼音规范](../specs/autoime/pinyin-quality.md)与[现有方案](../../shared/resources/autoime_pinyin.schema.yaml) | 项目术语和常用词通过拼音译码进入候选。主方案和术语依赖方案共享简拼代数，可以从规范音节派生多种输入形式。 |
+| [自然拼音规范](../../specs/autoime/pinyin-quality.md)与[现有方案](../../../shared/resources/autoime_pinyin.schema.yaml) | 项目术语和常用词通过拼音译码进入候选。主方案和术语依赖方案共享简拼代数，可以从规范音节派生多种输入形式。 |
 | 隔离回放记录 | 用本机 librime 1.13.1，在术语词表副本加入单条「奥司他韦 / `ao si ta wei`」。无显式短语码的测试中，`aositawei`、`astw`、`asitw` 均为首选。该结果验证现有译码机制。个人词库写入、托盘入口和重开是本案新增验收面。 |
-| [显式短语事务](../specs/autoime/phrase-management.md#部署事务)与[共享引擎](../design/07-auto-input-shared-engine.md) | 短语事务已有检查旧版本、备份、部署、校验新会话和回滚机制。共享引擎是同一用户数据根的唯一可写所有者。 |
-| [图形短语管理器](074-auto-input-av-phrase-ui.md) | 已规划编辑、删除和部署反馈。其现行业务面为显式短语，PLAN-003 定义自然拼音个人词库和最小托盘收词入口。 |
+| [显式短语事务](../../specs/autoime/phrase-management.md#部署事务)与[共享引擎](../../design/07-auto-input-shared-engine.md) | 短语事务已有检查旧版本、备份、部署、校验新会话和回滚机制。共享引擎是同一用户数据根的唯一可写所有者。 |
+| [图形短语管理器](../074-auto-input-av-phrase-ui.md) | 已规划编辑、删除和部署反馈。其现行业务面为显式短语，PLAN-003 定义自然拼音个人词库和最小托盘收词入口。 |
 
 ## 5. 详细设计
 
@@ -272,7 +272,7 @@ stage: work | plan_id: PLAN-003 | plan_revision: 1 | outcome: pass | worktree_pa
 | V-03 三种拼写 | 真实 WinForms TSF 宿主（各新建进程）×3，分别输入 `aositawei`、`astw`、`asitw` 后空格提交，三次上屏都恰为「奥司他韦」（候选第 1 位，截图 `ui2/v-*-typed.png`、`ui2/v-*-committed.png`）；真实档案 `autoime_personal.dict.yaml` 只有一条 `奥司他韦 / ao si ta wei / 100`。 |
 | V-04 重开与隔离 | 结束所有者 34064 后新宿主拉起新所有者 58080，`asitw` 仍上屏「奥司他韦」（`ui2/v-after-restart-committed.png`）；另一隔离档案（`AUTOIME_RIME_USER_DATA_DIR` 指向空目录）三种拼写都不召回「奥司他韦」（得到内置「阿斯特我」），该档案词表 0 条。 |
 
-**观察（不在验收面）**：本机 TSF 语言栏仍报 `langbar add hr=0x80004005`，入口由每用户通知区域图标承担且该图标收在溢出区（需先点「显示隐藏的图标」），与 [DEBTS AUTOIME-DESKTOP-ENTRY-ACCEPTANCE](DEBTS.md) 的 (A) 一致；空隔离档案首次启动时，部署未完成前的第一轮按键会原样交给宿主（安装版对真实档案已预部署，日常不触发）；两个不同用户档案的所有者会各自创建图标（正常单档案使用不会出现）。
+**观察（不在验收面）**：本机 TSF 语言栏仍报 `langbar add hr=0x80004005`，入口由每用户通知区域图标承担且该图标收在溢出区（需先点「显示隐藏的图标」），与 [DEBTS AUTOIME-DESKTOP-ENTRY-ACCEPTANCE](../DEBTS.md) 的 (A) 一致；空隔离档案首次启动时，部署未完成前的第一轮按键会原样交给宿主（安装版对真实档案已预部署，日常不触发）；两个不同用户档案的所有者会各自创建图标（正常单档案使用不会出现）。
 
 **出包前提变化**：本机已卸载小狼毫，`C:\Program Files\Rime\weasel-0.17.4\data` 为空。本次从 `D:/autostack/plan-artifacts/plan-079/weasel-payload` 取回全部 15 个锁定文件（逐个 SHA-256 与 `bundle-manifest.json` 一致）并以 `AUTOIME_WEASEL_ROOT` 指向该目录出包。见债务台账 AUTOIME-PACKAGING-PAYLOAD。
 
@@ -375,6 +375,20 @@ T-01 固定已验证的离线读音来源、歧义判据、词条支持边界和
 1. 授权我出包并启动安装（你只在 UAC 弹窗点确认），随后我用真实宿主走查并记录
    包、DLL、所有者与资源身份；
 2. 你以管理员安装 `windows/installer/dist/AutoInput-Setup-x64.exe` 后告知，我走查；
-3. 明确暂不安装：T-04 与 AC-01 记入[债务台账](DEBTS.md#autoime-desktop-entry-acceptance)，本计划不归档。
+3. 明确暂不安装：T-04 与 AC-01 记入[债务台账](../DEBTS.md#autoime-desktop-entry-acceptance)，本计划不归档。
 
 出包同时需要决定安装器版本是否从 0.3.4 提升（版本资源、包名与身份记录随之改变）。
+
+stage: merge | plan_id: PLAN-003 | plan_revision: 1 | outcome: pass | delivery_commit: b3d6574（代码与规范）+ 3060ef2（复审答复）| canonical: docs/specs/autoime/personal-chinese-lexicon.md、input-preferences.md、pinyin-quality.md、windows-daily-use.md | archive_path: docs/plans/archived/003-personal-chinese-lexicon-and-tray-quick-add.md | cleanup: plan-artifacts/plan-003-auto-input 与 plan-004-auto-input 已删除，登记表已更新
+
+2026-11-30 合并归档。检查点：
+
+| 检查点 | 证据 |
+|---|---|
+| prepared | 复审通过于 `b3d6574`（独立只读上下文：实现与安装版 0.3.8 身份通过，文档项 BLK-1…7 已由 `3060ef2` 修正）；规范目标 `docs/specs/autoime/` 四份文档；交付提交即 `main` 上的 `b3d6574` |
+| landed | 本仓按 [AGENTS.md](../../../AGENTS.md) 在独立 clone 的 `main` 开发，无开发分支；`b3d6574` 与 `3060ef2` 均在 `main` 上，历史线性，无合并提交 |
+| canonical_verified | 规范在落地的提交中：`personal-chinese-lexicon.md`（数据、读音、事务、入口、首次提示）、`input-preferences.md`（字段/版本/生效边界/标点优先级）、`pinyin-quality.md` 输出设置节、`windows-daily-use.md` §2.1 与验收基线；与代码逐条对照通过 |
+| archived | 本文件位于 `docs/plans/archived/`，`status: archived`；`docs/plans/DEBTS.md`、`docs/ROADMAP.md` 的链接指向该路径 |
+| cleaned | 无工作树（main 上开发）；`plan-artifacts/plan-003-auto-input`（133 MB）与 `plan-004-auto-input`（39 MB）在证据摘要折入本文件后删除；`plan-artifacts/.retention/policy.json` 记录删除；构建产物（`ime/build`、`installer/dist`、`installer/stage`、`probe/build`）为本地忽略数据，随仓保留 |
+
+**交付后观察（非部署）**：本机安装的是 0.3.8（包 `E8612CA9…`、DLL `1B099B83…`、引擎 `D9630642…`、TSF 0.3.8.0），即本计划交付构建；无需再出包或重启。

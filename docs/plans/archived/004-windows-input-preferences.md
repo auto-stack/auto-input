@@ -1,6 +1,6 @@
 ---
 plan_id: PLAN-004
-status: execution_done
+status: archived
 feature_name: AutoInput 基础设置与中文输出切换
 author: [Codex]
 created_at: 2026-11-28
@@ -18,7 +18,7 @@ touched_goals: []
 
 ## 0. 变更摘要
 
-从 PLAN-002 已验证的语言栏或托盘菜单进入「输入设置」，为 Windows 简体拼音提供简繁、字宽和中英文常用标点的持久设置。统一复用程序员模式的用户配置与生效机制。 [路线图](../ROADMAP.md) · [Windows 日用设计](../design/05-auto-input-windows.md#8-日用能力盘点)
+从 PLAN-002 已验证的语言栏或托盘菜单进入「输入设置」，为 Windows 简体拼音提供简繁、字宽和中英文常用标点的持久设置。统一复用程序员模式的用户配置与生效机制。 [路线图](../../ROADMAP.md) · [Windows 日用设计](../../design/05-auto-input-windows.md#8-日用能力盘点)
 
 ## 1. 目标
 
@@ -32,7 +32,7 @@ touched_goals: []
 
 语言栏或托盘的「输入设置」→ 用户配置的校验、写入与回读 → 每个活动会话在下一次安全边界应用实际生效的配置 → 现有 TSF 路由、librime 选词与提交。
 
-设置页只管理草稿和保存结果。PLAN-002 提供同一个用户设置来源，并支持旧配置的缺省值。会话层根据实际引擎能力应用输出偏好，TSF 继续负责宿主编辑范围、快捷键和敏感字段。 [PLAN-002 设置约定](002-windows-programmer-mode-and-shift-feedback.md#5-详细设计)
+设置页只管理草稿和保存结果。PLAN-002 提供同一个用户设置来源，并支持旧配置的缺省值。会话层根据实际引擎能力应用输出偏好，TSF 继续负责宿主编辑范围、快捷键和敏感字段。 [PLAN-002 设置约定](../002-windows-programmer-mode-and-shift-feedback.md#5-详细设计)
 
 ## 3. 技术栈
 
@@ -44,10 +44,10 @@ Windows 11 x64、C++17、TSF、librime 1.13.1、锁定的 `autoime_pinyin` 资�
 
 | 已观察事实 | 本案约束 |
 |---|---|
-| [PLAN-002](002-windows-programmer-mode-and-shift-feedback.md) 正在执行。语言栏或托盘入口、程序员设置的持久化及宿主读回是它的交付项。 | T-01 的锁定资源验证可先开始。产品设置入口和共享配置的接入需等 002 的接口和运行证据。 |
-| [随包方案](../../shared/resources/autoime_pinyin.schema.yaml) 声明 `simplification`、`full_shape`、`ascii_punct`，目前简化过滤配置为 `t2s.json`。 | 方案开关的存在只说明可探查的机制。T-01 必须验证候选与实提交，尤其是简繁双向切换、词表来源不同及各模式组合。 |
-| [共享协议](../../windows/engine/protocol.h) 有 `kSetOption`，现有 [所有者分发](../../windows/engine/engine_server.cpp) 的应答缺少所用配置版本和生效值。 | 以真实生效性为验收证据。先核对可复用的请求和回读能力，如果需扩展，保留未使用新能力的现有消费者。 |
-| [KeyRouter](../../windows/ime/key_router.cpp) 区分候选、数字、快捷键和敏感上下文。默认小数点在当前宿主光标上下文决定。 | 设置切换保持当前按键所有权。字宽首版覆盖方案定义的字宽敏感符号，例如 `+`。普通未移位数字仍由宿主处理。 |
+| [PLAN-002](../002-windows-programmer-mode-and-shift-feedback.md) 正在执行。语言栏或托盘入口、程序员设置的持久化及宿主读回是它的交付项。 | T-01 的锁定资源验证可先开始。产品设置入口和共享配置的接入需等 002 的接口和运行证据。 |
+| [随包方案](../../../shared/resources/autoime_pinyin.schema.yaml) 声明 `simplification`、`full_shape`、`ascii_punct`，目前简化过滤配置为 `t2s.json`。 | 方案开关的存在只说明可探查的机制。T-01 必须验证候选与实提交，尤其是简繁双向切换、词表来源不同及各模式组合。 |
+| [共享协议](../../../windows/engine/protocol.h) 有 `kSetOption`，现有 [所有者分发](../../../windows/engine/engine_server.cpp) 的应答缺少所用配置版本和生效值。 | 以真实生效性为验收证据。先核对可复用的请求和回读能力，如果需扩展，保留未使用新能力的现有消费者。 |
+| [KeyRouter](../../../windows/ime/key_router.cpp) 区分候选、数字、快捷键和敏感上下文。默认小数点在当前宿主光标上下文决定。 | 设置切换保持当前按键所有权。字宽首版覆盖方案定义的字宽敏感符号，例如 `+`。普通未移位数字仍由宿主处理。 |
 
 ## 5. 详细设计
 
@@ -55,7 +55,7 @@ Windows 11 x64、C++17、TSF、librime 1.13.1、锁定的 `autoime_pinyin` 资�
 
 - **应用边界。** 切换时保存统一用户配置。已开始的 Rime 拼音、符号或英文原样组合沿其起始配置完成或取消，空闲宿主从下一轮输入起读入新配置。不同会话可能暂时处于不同配置版本，最终都读到同一用户配置。切换简繁时显示候选与实际提交使用同一输出规则。
 - **标点优先级。** 平台快捷键、敏感范围和英文模式保留原路由。中文模式先按 PLAN-002 判断活动组合、术语或字面量、光标前数字小数点，以及开启的程序员标点预设。其他空闲常用标点按用户设置选中文或 ASCII，首轮用逗号、句号、分号和其移位符号覆盖。字宽用于余下受方案字宽规则影响的字符，例如 `+` / `＋`。双连字符显式候选和符号候选的既定入口继续可用。
-- **回读与兼容。** T-01 固定方案内开关、必要过滤器和回读方式，附默认关闭或反向设置的控制组。失败应用及时保留旧有效状态，当前会话仍可输入。备份侧通过配置存储边界取得和恢复已校验值。 [PLAN-005](005-personal-data-backup-and-restore.md)
+- **回读与兼容。** T-01 固定方案内开关、必要过滤器和回读方式，附默认关闭或反向设置的控制组。失败应用及时保留旧有效状态，当前会话仍可输入。备份侧通过配置存储边界取得和恢复已校验值。 [PLAN-005](../005-personal-data-backup-and-restore.md)
 
 ### 规范增量
 
@@ -326,6 +326,20 @@ T-01 固定锁定引擎下的简繁正反例、字宽范围与配置回读机制
 1. 授权我出包并启动安装（你只在 UAC 弹窗点确认），随后我用真实宿主走查并记录
    包、DLL、所有者与资源身份；
 2. 你以管理员安装 `windows/installer/dist/AutoInput-Setup-x64.exe` 后告知，我走查；
-3. 明确暂不安装：T-04 与 AC-01（AC-05 复审也需安装版证据） 记入[债务台账](DEBTS.md#autoime-desktop-entry-acceptance)，本计划不归档。
+3. 明确暂不安装：T-04 与 AC-01（AC-05 复审也需安装版证据） 记入[债务台账](../DEBTS.md#autoime-desktop-entry-acceptance)，本计划不归档。
 
 出包同时需要决定安装器版本是否从 0.3.4 提升（版本资源、包名与身份记录随之改变）。
+
+stage: merge | plan_id: PLAN-004 | plan_revision: 1 | outcome: pass | delivery_commit: b3d6574（代码与规范）+ 3060ef2（复审答复）| canonical: docs/specs/autoime/input-preferences.md、input-preferences.md、pinyin-quality.md、windows-daily-use.md | archive_path: docs/plans/archived/004-windows-input-preferences.md | cleanup: plan-artifacts/plan-003-auto-input 与 plan-004-auto-input 已删除，登记表已更新
+
+2026-11-30 合并归档。检查点：
+
+| 检查点 | 证据 |
+|---|---|
+| prepared | 复审通过于 `b3d6574`（独立只读上下文：实现与安装版 0.3.8 身份通过，文档项 BLK-1…7 已由 `3060ef2` 修正）；规范目标 `docs/specs/autoime/` 四份文档；交付提交即 `main` 上的 `b3d6574` |
+| landed | 本仓按 [AGENTS.md](../../../AGENTS.md) 在独立 clone 的 `main` 开发，无开发分支；`b3d6574` 与 `3060ef2` 均在 `main` 上，历史线性，无合并提交 |
+| canonical_verified | 规范在落地的提交中：`personal-chinese-lexicon.md`（数据、读音、事务、入口、首次提示）、`input-preferences.md`（字段/版本/生效边界/标点优先级）、`pinyin-quality.md` 输出设置节、`windows-daily-use.md` §2.1 与验收基线；与代码逐条对照通过 |
+| archived | 本文件位于 `docs/plans/archived/`，`status: archived`；`docs/plans/DEBTS.md`、`docs/ROADMAP.md` 的链接指向该路径 |
+| cleaned | 无工作树（main 上开发）；`plan-artifacts/plan-003-auto-input`（133 MB）与 `plan-004-auto-input`（39 MB）在证据摘要折入本文件后删除；`plan-artifacts/.retention/policy.json` 记录删除；构建产物（`ime/build`、`installer/dist`、`installer/stage`、`probe/build`）为本地忽略数据，随仓保留 |
+
+**交付后观察（非部署）**：本机安装的是 0.3.8（包 `E8612CA9…`、DLL `1B099B83…`、引擎 `D9630642…`、TSF 0.3.8.0），即本计划交付构建；无需再出包或重启。

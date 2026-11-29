@@ -48,6 +48,46 @@ std::wstring IconPath(const std::string& module_dir) {
   return dir + L"\\autoime.ico";
 }
 
+std::wstring Utf8ToWide(const std::string& text) {
+  if (text.empty()) return std::wstring();
+  const int n = MultiByteToWideChar(CP_UTF8, 0, text.data(),
+                                    static_cast<int>(text.size()), nullptr, 0);
+  std::wstring wide(static_cast<size_t>(n), wchar_t());
+  MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()),
+                      &wide[0], n);
+  return wide;
+}
+
+// Windows 11 keeps the icon of a new application in the tray overflow and no
+// application can pin itself there, so a first run says where the entry went.
+// One balloon per profile: the marker sits next to settings.ini.
+void ShowFirstRunHint(HWND window, NOTIFYICONDATAW* data) {
+  (void)window;
+  const std::string settings = DefaultSettingsPath();
+  const size_t slash = settings.find_last_of("\/");
+  if (slash == std::string::npos) return;
+  const std::string dir = settings.substr(0, slash);
+  CreateDirectoryW(Utf8ToWide(dir).c_str(), nullptr);
+  const std::string marker = dir + "\.tray-hint-shown";
+  if (GetFileAttributesW(Utf8ToWide(marker).c_str()) !=
+      INVALID_FILE_ATTRIBUTES)
+    return;
+  data->uFlags = NIF_INFO;
+  data->dwInfoFlags = NIIF_INFO;
+  wcsncpy_s(data->szInfoTitle, L"AutoInput 输入法已就绪", _TRUNCATE);
+  wcsncpy_s(data->szInfo,
+            L"图标在任务栏右侧的 ︿ 中。可在「设置 > 个性化 > 任务栏 > "
+            L"其他系统托盘图标」把它固定到可见区域。",
+            _TRUNCATE);
+  data->uTimeout = 10000;
+  Shell_NotifyIconW(NIM_MODIFY, data);
+  data->uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
+  HANDLE handle = CreateFileW(Utf8ToWide(marker).c_str(), GENERIC_WRITE, 0,
+                              nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL,
+                              nullptr);
+  if (handle != INVALID_HANDLE_VALUE) CloseHandle(handle);
+}
+
 HICON LoadBrandIcon(const std::string& module_dir) {
   HICON icon = nullptr;
   const std::wstring path = IconPath(module_dir);
@@ -143,7 +183,7 @@ void UiThreadMain(std::string module_dir) {
   data.uCallbackMessage = kTrayCallback;
   data.hIcon = g_icon;
   wcsncpy_s(data.szTip, L"AutoInput 输入法", _TRUNCATE);
-  Shell_NotifyIconW(NIM_ADD, &data);
+  if (Shell_NotifyIconW(NIM_ADD, &data)) ShowFirstRunHint(window, &data);
   g_window.store(window);
   g_running.store(true);
   if (g_ready_event) SetEvent(g_ready_event);

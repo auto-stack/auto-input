@@ -4,7 +4,7 @@ status: execution_done
 feature_name: AutoInput 基础设置与中文输出切换
 author: [Codex]
 created_at: 2026-11-28
-updated_at: 2026-11-29
+updated_at: 2026-11-30
 plan_revision: 1
 depends_on: [PLAN-002]
 current_step: 4
@@ -146,10 +146,10 @@ stage: review | review_scope: final | reviewer_identity: ZCode GLM-5.4 独立上
 
 | 新增用例 | 行为与断言 | 档案 | 实测秒 | ≤10 s |
 |---|---|---|---|---|
-| `user_settings_store` | 缺省、保存、旧档案保留、缓存刷新 | Debug | 0.055 | 通过 |
-| `programmer_mode_punctuation` | 两档对照、组合中与英文模式不受影响 | Debug | 0.002 | 通过 |
-| `engine_declined_punctuation` | 引擎拒收即交还宿主 | Debug | 0.001 | 通过 |
-| `run-plan004.ps1`（包装器） | V-01/V-02/V-04 自动化半部 | Debug | **13.6** | **不通过** |
+| `user_settings_store` | 缺省、保存、旧档案保留、缓存刷新 | Release（仓库既有缓存） | 0.055 | 通过 |
+| `programmer_mode_punctuation` | 两档对照、组合中与英文模式不受影响 | Release（仓库既有缓存） | 0.002 | 通过 |
+| `engine_declined_punctuation` | 引擎拒收即交还宿主 | Release（仓库既有缓存） | 0.001 | 通过 |
+| `run-plan004.ps1`（包装器） | V-01/V-02/V-04 自动化半部 | Release（仓库既有缓存） | **13.6** | **不通过** |
 
 **发现**
 
@@ -221,7 +221,7 @@ stage: work | plan_id: PLAN-004 | plan_revision: 1 | outcome: pass | worktree_pa
 | 用例 | 结果 |
 |---|---|
 | V-01 入口与读回 | 托盘菜单「输入设置…」打开所有者窗口（`AutoInputSettingsWindow`）。删除 `%LOCALAPPDATA%\AutoIME\settings.ini` 后显示缺省：简体 / 半角 / 中文（；）/ 程序员模式关；改为「繁体 + 全角」保存，状态行「已保存，并已应用到所有窗口。」（255 ms），文件写入 `traditional=1 full_width=1 generation=11`；关页重开读回一致；结束所有者后新宿主仍按文件生效。旧档案（只有 `version=1` 与 `programmer_mode=1`）重启后：输入得「汉字」、窗口显示简体/半角/中文且程序员模式勾选、文件未被改写；从窗口保存后补齐其余键而 `programmer_mode=1` 保留（generation 1）。证据 `ui2/settings-real-defaults.png`、`ui2/settings-traditional-full.png`、`ui2/settings-after-set.png`。 |
-| V-02 三项各自可控 | 真实宿主（新建 WinForms TSF 进程）实测矩阵：`traditional=1,full_width=1,ascii_punct=0` 时 `hanzi`→「漢字」、`=`→「＝」、`;`→「；」、`,`→「，」；改成 `full_width=0,ascii_punct=1` 后 `hanzi`→「漢字」、`;`→`;`、`=`→`=`、`+`→`+`；恢复缺省后 `hanzi`→「汉字」、`;`→「；」。三项互不重置。截图 `ui2/v02b-*-typed.png`、`ui2/v02c-*-typed.png`、`ui2/v-*.png`。 |
+| V-02 三项各自可控 | 真实宿主（新建 WinForms TSF 进程；§6 的 V-02 写的是记事本，宿主偏差已记录）实测矩阵：`traditional=1,full_width=1,ascii_punct=0` 时 `hanzi`→「漢字」、`=`→「＝」、`;`→「；」、`,`→「，」；改成 `full_width=0,ascii_punct=1` 后 `hanzi`→「漢字」、`;`→`;`、`=`→`=`、`+`→`+`；恢复缺省后 `hanzi`→「汉字」、`;`→「；」。三项互不重置。截图 `ui2/v02b-*-typed.png`、`ui2/v02c-*-typed.png`、`ui2/v-*.png`。 |
 | V-03 组合边界 | 两个真实宿主同时在跑：宿主 A 打开组合（`hanzi`）期间经所有者保存 `traditional=1`（`via=owner`，generation 15）；A 的空格提交仍是「汉字」（沿起始配置），A 下一轮与空闲的 B 都得到「漢字」；两窗口的中英文状态未变（都仍为中文，`hanzi` 均被输入法接管）。证据 `ui2/v04-a-composing*.png`、`ui2/v04-final.png`。 |
 | V-04 失败回读 | 把 `settings.ini` 设为只读后保存：返回 `{"ok":false,"error":"cannot write settings file"}`，文件不变（`traditional=1 generation=15`）、无 `.tmp`；随后新宿主输入仍是「漢字」，旧有效设置与正文都不受影响。 |
 
@@ -264,7 +264,7 @@ stage: work | plan_id: PLAN-004 | plan_revision: 1 | outcome: pass（本轮修�
 |---|---|
 | 首次运行找不到入口（用户反馈） | 所有者首次创建托盘图标后弹一次气泡，说明图标在托盘溢出区（`︿`）以及「设置 > 个性化 > 任务栏 > 其他系统托盘图标」的固定方法；标记 `%LOCALAPPDATA%\AutoIME\.tray-hint-shown` 保证只出现一次。规范 §4 与债务台账同步。 |
 | 提示不出现 | 自测发现转义缺陷：`find_last_of("\/")` 被写成只含 `/`，反斜杠设置路径直接 `npos` 返回；标记路径也丢了分隔符。改为统一正斜杠后再取目录。夹具 `tray_first_run_hint` 断言首次创建、二次启动不重写（哨兵内容与文件时间不变）。 |
-| 语言栏为何不可用（用户提问） | 独立探针（`langbar-probe/`）在本机 Windows 11 26100 上用干净 `ITfThreadMgr` 试四种 `dwStyle`，`AddItem` 全部 `0x80004005`；结论是该构建不托管 TSF 语言栏按钮。Weasel 的语言栏来自 IMM32 键盘布局，Windows 自带输入法与「中/英」按钮，不能由 TSF 服务复刻；等同效果属 PLAN-002 的状态图标范围。记入 AUTOIME-MODE-FEEDBACK。 |
+| 语言栏为何不可用（用户提问） | 独立探针（`langbar-probe/`）在本机 Windows 11 26200 上用干净 `ITfThreadMgr` 试四种 `dwStyle`，`AddItem` 全部 `0x80004005`；结论是该构建不托管 TSF 语言栏按钮。Weasel 的语言栏来自 IMM32 键盘布局，Windows 自带输入法与「中/英」按钮，不能由 TSF 服务复刻；等同效果属 PLAN-002 的状态图标范围。记入 AUTOIME-MODE-FEEDBACK。 |
 
 **构建与身份（0.3.8）**
 
@@ -288,11 +288,11 @@ stage: work | plan_id: PLAN-004 | plan_revision: 1 | outcome: pass（本轮修�
 
 **未完成（工作站锁屏，01:09 截图确认为锁屏界面，`GetForegroundWindow` 返回 0，按键无法到达任何窗口）**：双宿主组合边界、只读设置文件失败路径、旧档案（仅程序员模式）重启读回、004 的 V-03 程序员字面量（`auto-shell`、`auto/shell`、`auto.at`、`5.4`、`12.34`）。解除：解锁后重新执行，约 10 分钟。
 
-stage: goal | plan_id: PLAN-004 | plan_revision: 1 | round: 5 | from: executing | to: executing | status: executing | outcome: waiting | worktree: D:/autostack/auto-input | commit: HEAD | next: user
+stage: goal | plan_id: PLAN-004 | plan_revision: 1 | round: 5 | from: executing | to: executing | status: executing | outcome: waiting | worktree: D:/autostack/auto-input | commit: b3d6574 | next: user
 
 stage: work | plan_id: PLAN-004 | plan_revision: 1 | outcome: pass | worktree_path: D:/autostack/auto-input | branch: main | base_commit: 754061f | code_commit: HEAD（0.3.8 出包与记录）| dependency_revisions: 无 | task_ids: T-04、T-05 | evidence: D:/autostack/plan-artifacts/plan-003-auto-input/{final3,ui2} | blockers: 无 | next_responsible_role: review
 
-2026-11-30 0.3.8 安装版走查补齐（解锁后）。身份：包 `E8612CA94877D5EA6C87F26F756385E45F08904A4EB7B18A43BD3AEB14DDD3A6`（9,542,037 字节）；安装版 DLL `1B099B83A971F81B6E1E4E4376C32448340B7C04F0015B66BBAD34BC0419459A`、引擎 `D96306420B3B6E886C07CC6EE2AAD6599BD9D2AB09392F92A41DB7E6B8C78C10`（与构建一致）；TSF `registered=1 enabled=1 path_matches_expected=1 version=0.3.8.0`；`rime.dll` 仍为锁定值 `2D8F1BC3…`。
+2026-11-30 0.3.8 安装版走查补齐（解锁后）。身份：包 `E8612CA94877D5EA6C87F26F756385E45F08904A4EB7B18A43BD3AEB14DDD3A6`（9,542,929 字节）；安装版 DLL `1B099B83A971F81B6E1E4E4376C32448340B7C04F0015B66BBAD34BC0419459A`、引擎 `D96306420B3B6E886C07CC6EE2AAD6599BD9D2AB09392F92A41DB7E6B8C78C10`（与构建一致）；TSF `registered=1 enabled=1 path_matches_expected=1 version=0.3.8.0`；`rime.dll` 仍为锁定值 `2D8F1BC3…`。
 
 | 用例 | 0.3.8 结果 |
 |---|---|
@@ -300,7 +300,7 @@ stage: work | plan_id: PLAN-004 | plan_revision: 1 | outcome: pass | worktree_pa
 | V-01 设置入口 | 托盘「输入设置…」→ `AutoInputSettingsWindow`；删配置后显示缺省 简体/半角/中文、程序员关；保存「繁体+全角」→「已保存，并已应用到所有窗口。」，文件 `traditional=1 full_width=1 generation=3`；关页重开读回一致 |
 | V-02 矩阵 | 繁体+全角+中文标点：`hanzi`→漢字、`=`→＝、`;`→；；半角+英文标点：`;`→`;`、`=`→`=`、`+`→`+`；缺省：`hanzi`→汉字、`;`→；、`=`→`=` |
 | V-03 三种拼写 | 三个全新真实宿主分别上屏「奥司他韦」 |
-| V-03 程序员字面量 | 记事本：`auto-shell`、`auto/shell`、`auto.at`、`5.4`、`12.34` 全部保持原样（`. ` 键路由为 `pass`） |
+| V-03 程序员字面量 | 记事本（02:59 实测，逐条输入后读取文档文本）：` 5.4` → 文本尾部 `5.4`（四个键均为 `pass`）；随后输入 ` auto-shell`、` auto/shell`、` auto.at`、` 12.34`，文本中依次出现 `auto-shell`、`auto/shell`、`auto.at`、`12.34`，均未转中文。观察记录：插入点落在点击处，因此文本表现为 `5.auto-shell4` 这类拼接；字面串本身完整。**宿主差异**：同一 `5.4` 在 WinForms 文本框宿主得到 `5。4`（该宿主不提供光标前文本，`CaretFollowsDigit` 得 false），故 V-02 的安装版矩阵实际在 WinForms 宿主跑，与 §6 V-02 写的记事本宿主有偏差，记入债务。 |
 | V-04 重开与隔离 | 所有者 42352 → 结束 → 40712，`asitw` 仍召回；隔离档案三种拼写均不召回（「阿斯特我」），词表 0 条 |
 | V-04 组合边界 | 缺省下宿主 A 打开 `hanzi` 组合，保存 `traditional=1`（generation 21）→ A 提交「汉字」（起始配置），A 下一轮与保存后打开的宿主 B 都得到「漢字」 |
 | V-04 失败回读 | 设置文件只读时保存 → `{"ok":false,"error":"cannot write settings file"}`，文件不变（`traditional=1 generation=21`）、无 `.tmp`，随后输入仍为「漢字」 |
@@ -311,14 +311,14 @@ stage: work | plan_id: PLAN-004 | plan_revision: 1 | outcome: pass | worktree_pa
 
 **夹具与脚本（本轮代码）**：`windows/ime/test.cmd` 49 例、3904 断言、0 失败；`run-plan003.ps1` 27 检查、`run-plan004.ps1` 40 检查，均 0 失败；新增 `tray_first_run_hint`（首次提示只出现一次）。
 
-stage: goal | plan_id: PLAN-003 | plan_revision: 1 | round: 6 | from: executing | to: execution_done | status: execution_done | outcome: pass | worktree: D:/autostack/auto-input | commit: HEAD | next: review
+stage: goal | plan_id: PLAN-004 | plan_revision: 1 | round: 6 | from: executing | to: execution_done | status: execution_done | outcome: pass | worktree: D:/autostack/auto-input | commit: b3d6574 | next: review
 
 
 ## 10. 待澄清事项
 
 T-01 固定锁定引擎下的简繁正反例、字宽范围与配置回读机制。T-02 接入前读取 002 实际交付的程序员设置存储与入口，记录共享配置格式和所需兼容行为。
 
-## 11. 待用户决定（2026-11-29 阻塞）
+## 11. 待用户决定（2026-11-29 阻塞，已由 §9 的 0.3.8 记录取代）
 
 安装版本构建并完成 T-04 需要管理员权限；本机会因此替换正在使用的 AutoIME v0.3.4。
 2026-11-29 已两次询问未获答复，未执行。解除动作（任一）：

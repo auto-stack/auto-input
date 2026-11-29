@@ -59,7 +59,7 @@ AutoInput Windows x64 在「日用」阶段的用户可见行为基线：候选�
   生效边界与标点优先级见 [input-preferences.md](input-preferences.md)。旧档案缺字段
   取缺省，已有键保留。
 - 升级保留两者与学习库；卸载默认保留，`--purge` 才删除。二者都进入备份范围
-  （[PLAN-005](../plans/005-personal-data-backup-and-restore.md)）。
+  （[PLAN-005](../../plans/005-personal-data-backup-and-restore.md)）。
 
 ## 3. 版本交接与部署
 - 客户端与所有者用协议版本握手；不匹配的客户端拒绝接入，不做部分兼容。

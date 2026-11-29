@@ -14,7 +14,7 @@ Windows 单击 Shift 切换中英文的反馈。2026-11-27 用户反馈，状态
 
 - **当前表现**　模式已切换，任务栏通知区域只看到 AutoInput 标识，缺少独立的「中 / 英」状态图标。切换时也没有类似 Caps Lock 的短时提示。源码中的语言栏按钮会按模式返回不同提示文字，`GetIcon` 始终复制同一个图标。 [语言栏实现](../../windows/ime/lang_bar_item.cpp)
 - **补充实测**　2026-11-27 用户反馈右下角仍无 AutoInput 图标。本机 TSF 主机日志反复记录 `ITfLangBarItemMgr::AddItem` 返回 `0x80004005`。当前实现依赖 Windows 语言栏，尚无独立通知区域图标。T-01 的验收须明确区分任务栏输入指示器、Win+Space 中的 AutoInput 项和通知区域独立图标。
-- **语言栏不可用（2026-11-30 实测）**　独立探针（`D:/autostack/plan-artifacts/plan-003-auto-input/langbar-probe/`）在本机 Windows 11 26100 上用干净的 `ITfThreadMgr` 试了 `BTN_BUTTON`、`BTN_BUTTON|SHOWNINTRAY`、`BTN_MENU|SHOWNINTRAY`、`BUTTON|MENU|SHOWNINTRAY` 四种 `dwStyle`，`AddItem` 全部返回 `0x80004005`；线程管理器与 `ITfLangBarItemMgr` 本身都取得成功。结论：该构建不再托管 TSF 语言栏按钮，不是本项目的样式或注册缺陷。Weasel 之所以占语言栏，是因为它是 IMM32 键盘布局，输入法与「中/英」按钮由 Windows 画；TSF 服务无法复刻。对本项目而言，等同效果只能靠自带状态图标（即本条目期望的「中/英」独立图标），属 PLAN-002 范围。
+- **语言栏不可用（2026-11-30 实测）**　独立探针（`D:/autostack/plan-artifacts/plan-003-auto-input/langbar-probe/`）在本机 Windows 11 26200 上用干净的 `ITfThreadMgr` 试了 `BTN_BUTTON`、`BTN_BUTTON|SHOWNINTRAY`、`BTN_MENU|SHOWNINTRAY`、`BUTTON|MENU|SHOWNINTRAY` 四种 `dwStyle`，`AddItem` 全部返回 `0x80004005`；线程管理器与 `ITfLangBarItemMgr` 本身都取得成功。结论：该构建不再托管 TSF 语言栏按钮，不是本项目的样式或注册缺陷。Weasel 之所以占语言栏，是因为它是 IMM32 键盘布局，输入法与「中/英」按钮由 Windows 画；TSF 服务无法复刻。对本项目而言，等同效果只能靠自带状态图标（即本条目期望的「中/英」独立图标），属 PLAN-002 范围。
 - **期望行为**　保留 AutoInput 品牌图标，在 Windows 通知区域单独显示当前「中 / 英」状态。单击 Shift 成功切换后短时显示新模式，提示不抢编辑焦点。
 - **验收**　用实际安装版在两个 Windows 文本窗口分别验证「中 → 英」和「英 → 中」。状态图标及短提示与目标窗口的实际输入行为一致，切换焦点后显示当前目标的模式。`Shift` 与其他键组成快捷键或输入符号时不误切，也不弹提示。 [现有 Shift 切换与按键约定](../design/05-auto-input-windows.md)
 
@@ -56,8 +56,8 @@ Windows 单击 Shift 切换中英文的反馈。2026-11-27 用户反馈，状态
 安装版桌面入口与个人数据的真机验收。2026-11-29 由 [PLAN-003](archived/003-personal-chinese-lexicon-and-tray-quick-add.md)
 与 [PLAN-004](archived/004-windows-input-preferences.md) 的 NOT_RUN 项登记；**2026-11-29 已在安装版上完成并关闭**。
 
-- **当前证据**　词库、事务、读音判定、设置存取与两条窗口链都有自动化证据（夹具 48 例/3889 断言、`run-plan003.ps1` 27 检查、`run-plan004.ps1` 40 检查、语料 61/61 与 13/13），窗口交互由真实窗口驱动记录。这两份计划里「在**实际安装版**里从语言栏下拉菜单或通知区域图标打开」的项在会话内未执行：需要 UAC 安装本构建并在桌面会话手工操作，用户选择不在此会话安装。
+- **当前证据**　词库、事务、读音判定、设置存取与两条窗口链都有自动化证据（夹具 49 例/3904 断言、`run-plan003.ps1` 27 检查、`run-plan004.ps1` 40 检查、语料 61/61 与 13/13），窗口交互由真实窗口驱动记录。这两份计划里「在**实际安装版**里从语言栏下拉菜单或通知区域图标打开」的项在会话内未执行：需要 UAC 安装本构建并在桌面会话手工操作，用户选择不在此会话安装。
 - **待验面**　(A) Windows 11 现有宿主是否呈现 TSF 下拉菜单（`ITfLangBarItemMgr::AddItem` 在部分宿主仍返回 `0x80004005`，[见 AUTOIME-MODE-FEEDBACK](#autoime-mode-feedback)），不呈现时由每用户通知区域图标兜底，并说明图标被收进溢出区时的查找方式。(B) 从两个真实宿主分别收词一次，三种拼写在另一窗口上屏，重开所有者后仍可召回。(C) 设置页改动在两个已打开宿主的下一次输入生效，正在编辑的组合按原设置完成。(D) 记录包、DLL、所有者与资源身份。
 - **关闭证据（2026-11-29）**　安装包 `447E7ADD…0123`（0.3.5.0）、DLL `063887EB…`、引擎 `494133DA…`、`rime.dll` `2D8F1BC3…`、TSF `registered=1 enabled=1`。(A) 本机语言栏仍报 `hr=0x80004005`，由通知区域图标承担，图标在溢出区时需先点「显示隐藏的图标」；(B) 托盘收词一次后三种拼写在两个真实宿主上屏，结束并重开所有者后仍召回，另一档案为 0 条；(C) 双宿主下组合中保存，活动组合沿旧配置完成、下一轮与空闲宿主读新值，保存不改变中英文状态；(D) 身份即上面四项哈希与版本。
-- **残留（2026-11-30 用户反馈）**　图标落在托盘溢出区，普通用户找不到入口。已加首次运行气泡提示（0.3.7）并写入 [输入法规范 §4](../specs/autoime/personal-chinese-lexicon.md#4-入口)；根治仍取决于语言栏项（`AddItem` 返回 `0x80004005`）或用户手动固定。
+- **残留（2026-11-30 用户反馈）**　图标落在托盘溢出区，普通用户找不到入口。已加首次运行气泡提示（0.3.8 修复路径后生效）并写入 [输入法规范 §4](../specs/autoime/personal-chinese-lexicon.md#4-入口)；根治仍取决于语言栏项（`AddItem` 返回 `0x80004005`）或用户手动固定。
 - **关闭条件**　已完成；后续升级若改动入口或身份记录方式，按本节重新走查。

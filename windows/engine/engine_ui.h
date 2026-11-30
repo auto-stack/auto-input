@@ -55,10 +55,10 @@ struct UiHost {
 
 enum class UiKind { kQuickAdd = 1, kSettings = 2 };
 
-// Starts the notification-area icon and its message loop on a worker thread.
-// `on_quit` runs when the user chooses 退出 in the tray menu.
+// Starts the settings/quick-add message loop. The compatibility tray icon is
+// opt-in. Its 退出 command calls on_quit.
 bool StartUiThread(const std::string& module_dir, const UiHost& host,
-                   std::function<void()> on_quit);
+                   std::function<void()> on_quit, bool show_tray = false);
 // Posts a request to open a window on the UI thread (safe from any thread).
 // False when there is no UI thread/window to serve it (P003-F12: the caller
 // must not report success then).

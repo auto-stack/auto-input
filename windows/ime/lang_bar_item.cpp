@@ -1,158 +1,187 @@
-// AutoIME - language bar item implementation (PLAN-078 acceptance follow-up).
+// AutoInput native TSF mode item (PLAN-006).
 #include "lang_bar_item.h"
 
-#include <atomic>
-#include <new>
+#include <olectl.h>
 
 #include "diag.h"
 #include "ime.h"
 
 namespace {
-// Stable per-service item identity (AutoIME language bar item).
-const GUID kLangBarItemGuid = {
-    0x6f1d2c84, 0x9a3b, 0x4c57, {0x8e, 0x21, 0x3f, 0x5a, 0x7c, 0x11, 0x9d, 0x42}};
-// Menu command ids delivered back through OnMenuSelect.
-constexpr UINT kMenuToggleMode = 1;
-constexpr UINT kMenuQuickAdd = 2;
-constexpr UINT kMenuSettings = 3;
+
+// GUID_LBI_INPUTMODE, the slot Windows uses for the current IME's mode icon.
+constexpr GUID kInputModeItem = {
+    0x2c77a81e, 0x41cc, 0x4178, {0xa3, 0xa7, 0x5f, 0x8a, 0x98, 0x75, 0x68, 0xe6}};
+constexpr DWORD kSinkCookie = 1;
+
+struct MenuItem {
+  UINT id;
+  const wchar_t* label;
+};
+constexpr MenuItem kCommands[] = {
+    {1, L"输入设置…"},
+    {2, L"添加到个人词库…"},
+};
+
 }  // namespace
 
-CLangBarItem::CLangBarItem(CTextService* service, HICON icon)
-    : service_(service), icon_(icon) {
-  guid_ = kLangBarItemGuid;
+CLangBarItem::CLangBarItem(CTextService* service) : service_(service) {
+  AutoIMEAddRefObject();
 }
 
-STDMETHODIMP CLangBarItem::QueryInterface(REFIID riid, void** ppv) {
-  if (!ppv) return E_INVALIDARG;
-  *ppv = nullptr;
-  if (IsEqualIID(riid, IID_IUnknown) ||
-      IsEqualIID(riid, IID_ITfLangBarItem)) {
-    *ppv = static_cast<ITfLangBarItem*>(this);
-  } else if (IsEqualIID(riid, IID_ITfLangBarItemButton)) {
-    *ppv = static_cast<ITfLangBarItemButton*>(this);
-  } else {
+CLangBarItem::~CLangBarItem() {
+  if (sink_) sink_->Release();
+  AutoIMEReleaseObject();
+}
+
+STDMETHODIMP CLangBarItem::QueryInterface(REFIID iid, void** out) {
+  if (!out) return E_INVALIDARG;
+  *out = nullptr;
+  if (iid == IID_IUnknown || iid == IID_ITfLangBarItemButton)
+    *out = static_cast<ITfLangBarItemButton*>(this);
+  else if (iid == IID_ITfLangBarItem)
+    *out = static_cast<ITfLangBarItem*>(this);
+  else if (iid == IID_ITfSource)
+    *out = static_cast<ITfSource*>(this);
+  else
     return E_NOINTERFACE;
-  }
   AddRef();
   return S_OK;
 }
 
 STDMETHODIMP_(ULONG) CLangBarItem::AddRef() {
-  return static_cast<ULONG>(InterlockedIncrement(&refs_));
+  return InterlockedIncrement(&refs_);
 }
 
 STDMETHODIMP_(ULONG) CLangBarItem::Release() {
   const LONG refs = InterlockedDecrement(&refs_);
-  if (refs == 0) {
-    if (icon_) DestroyIcon(icon_);
-    delete this;
+  if (!refs) delete this;
+  return refs;
+}
+
+STDMETHODIMP CLangBarItem::AdviseSink(REFIID iid, IUnknown* sink,
+                                     DWORD* cookie) {
+  if (!sink || !cookie) return E_INVALIDARG;
+  if (iid != IID_ITfLangBarItemSink) return CONNECT_E_CANNOTCONNECT;
+  if (sink_) return CONNECT_E_ADVISELIMIT;
+  const HRESULT hr = sink->QueryInterface(IID_PPV_ARGS(&sink_));
+  if (SUCCEEDED(hr)) {
+    *cookie = kSinkCookie;
+    ImeLog("langbar sink advised");
   }
-  return static_cast<ULONG>(refs);
+  return hr;
+}
+
+STDMETHODIMP CLangBarItem::UnadviseSink(DWORD cookie) {
+  if (cookie != kSinkCookie || !sink_) return CONNECT_E_NOCONNECTION;
+  auto* sink = sink_;
+  sink_ = nullptr;
+  sink->Release();
+  return S_OK;
+}
+
+void CLangBarItem::Notify(DWORD flags) {
+  if (!sink_ || !flags) return;
+  auto* sink = sink_;
+  sink->AddRef();
+  sink->OnUpdate(flags);
+  sink->Release();
+}
+
+void CLangBarItem::Update(bool ascii, bool enabled) {
+  DWORD flags = 0;
+  if (ascii_ != ascii) flags |= TF_LBI_ICON | TF_LBI_TEXT | TF_LBI_TOOLTIP;
+  if (enabled_ != enabled) flags |= TF_LBI_STATUS | TF_LBI_TOOLTIP;
+  ascii_ = ascii;
+  enabled_ = enabled;
+  Notify(flags);
 }
 
 STDMETHODIMP CLangBarItem::GetInfo(TF_LANGBARITEMINFO* info) {
   if (!info) return E_INVALIDARG;
-  static std::atomic<bool> logged{false};
-  if (!logged.exchange(true)) ImeLog("langbar GetInfo called");
-  *info = TF_LANGBARITEMINFO{};
+  *info = {};
   info->clsidService = CLSID_AutoIMETextService;
-  info->guidItem = guid_;
-  info->dwStyle = style_;
-  info->ulSort = 0;
-  wcscpy_s(info->szDescription, L"AutoInput");
+  info->guidItem = kInputModeItem;
+  info->dwStyle = TF_LBI_STYLE_BTN_BUTTON | TF_LBI_STYLE_BTN_MENU |
+                  TF_LBI_STYLE_SHOWNINTRAY | TF_LBI_STYLE_HIDDENSTATUSCONTROL;
+  info->ulSort = 1;
+  wcscpy_s(info->szDescription, L"AutoInput 输入模式");
   return S_OK;
 }
 
 STDMETHODIMP CLangBarItem::GetStatus(DWORD* status) {
   if (!status) return E_INVALIDARG;
-  *status = 0;
-  if (service_ && service_->LangBarAsciiMode()) *status |= TF_LBI_STATUS_BTN_TOGGLED;
+  *status = visible_ ? 0 : TF_LBI_STATUS_HIDDEN;
+  if (!enabled_) *status |= TF_LBI_STATUS_DISABLED;
   return S_OK;
 }
 
 STDMETHODIMP CLangBarItem::Show(BOOL show) {
-  (void)show;
+  const bool visible = show != FALSE;
+  if (visible_ != visible) {
+    visible_ = visible;
+    Notify(TF_LBI_STATUS);
+  }
   return S_OK;
 }
 
 STDMETHODIMP CLangBarItem::GetTooltipString(BSTR* text) {
   if (!text) return E_INVALIDARG;
-  *text = SysAllocString(service_ && service_->LangBarAsciiMode() ? L"AutoInput - English"
-                                                           : L"AutoInput - 中文");
+  *text = SysAllocString(ascii_ ? L"AutoInput - 英文" : L"AutoInput - 中文");
   return *text ? S_OK : E_OUTOFMEMORY;
 }
 
-STDMETHODIMP CLangBarItem::OnClick(TfLBIClick click, POINT pt,
-                                   const RECT* area) {
-  (void)pt;
-  (void)area;
-  diag::Event("langbar", "click");
-  if (service_ && click == TF_LBI_CLK_LEFT) service_->OnLangBarToggleMode();
+STDMETHODIMP CLangBarItem::OnClick(TfLBIClick click, POINT point, const RECT*) {
+  if (!service_ || !enabled_) return S_OK;
+  if (click == TF_LBI_CLK_LEFT) {
+    ImeLog("langbar left click");
+    service_->OnLangBarToggleMode();
+  } else if (click == TF_LBI_CLK_RIGHT) {
+    ImeLog("langbar right click");
+    HMENU menu = CreatePopupMenu();
+    if (!menu) return E_OUTOFMEMORY;
+    for (const auto& item : kCommands)
+      AppendMenuW(menu, MF_STRING, item.id, item.label);
+    const UINT chosen = service_->ShowLangBarMenu(point, menu);
+    DestroyMenu(menu);
+    if (chosen) OnMenuSelect(chosen);
+  }
   return S_OK;
 }
 
 STDMETHODIMP CLangBarItem::InitMenu(ITfMenu* menu) {
   if (!menu) return E_INVALIDARG;
-  // PLAN-003 T-03 / PLAN-004 T-02: the language bar carries the same desktop
-  // entries as the notification-area icon. The windows live in the engine owner
-  // process, so this item only forwards the request.
-  struct Item {
-    UINT id;
-    const wchar_t* text;
-    DWORD flags;
-  };
-  const bool ascii = service_ && service_->LangBarAsciiMode();
-  const Item items[] = {
-      {kMenuToggleMode, ascii ? L"切换到中文" : L"切换到英文", 0},
-      {0, nullptr, TF_LBMENUF_SEPARATOR},
-      {kMenuQuickAdd, L"添加到个人词库…", 0},
-      {kMenuSettings, L"输入设置…", 0},
-  };
-  for (const Item& item : items) {
-    if (item.flags & TF_LBMENUF_SEPARATOR) {
-      menu->AddMenuItem(0, TF_LBMENUF_SEPARATOR, nullptr, 0, nullptr, 0,
-                        nullptr);
-      continue;
-    }
-    menu->AddMenuItem(item.id, item.flags, nullptr, 0, item.text,
-                      static_cast<ULONG>(wcslen(item.text)), nullptr);
+  for (const auto& item : kCommands) {
+    const HRESULT hr = menu->AddMenuItem(
+        item.id, 0, nullptr, 0, item.label,
+        static_cast<ULONG>(wcslen(item.label)), nullptr);
+    if (FAILED(hr)) return hr;
   }
   return S_OK;
 }
 
 STDMETHODIMP CLangBarItem::OnMenuSelect(UINT id) {
   if (!service_) return S_OK;
-  switch (id) {
-    case kMenuToggleMode:
-      service_->OnLangBarToggleMode();
-      break;
-    case kMenuQuickAdd:
-      diag::Event("menu", "quick_add");
-      if (!service_->OpenQuickAdd())
-        ImeLog("quick-add entry unavailable (no engine owner)");
-      break;
-    case kMenuSettings:
-      diag::Event("menu", "settings");
-      if (!service_->OpenSettings())
-        ImeLog("settings entry unavailable (no engine owner)");
-      break;
-    default:
-      break;
+  if (id == kCommands[0].id) {
+    diag::Event("menu", "settings");
+    return service_->OpenSettings() ? S_OK : E_FAIL;
   }
-  return S_OK;
+  if (id == kCommands[1].id) {
+    diag::Event("menu", "quick_add");
+    return service_->OpenQuickAdd() ? S_OK : E_FAIL;
+  }
+  return E_INVALIDARG;
 }
 
 STDMETHODIMP CLangBarItem::GetIcon(HICON* icon) {
   if (!icon) return E_INVALIDARG;
-  static std::atomic<bool> logged{false};
-  if (!logged.exchange(true)) ImeLog("langbar GetIcon called");
-  // The caller owns (and destroys) the returned icon.
-  *icon = icon_ ? CopyIcon(icon_) : nullptr;
-  return S_OK;
+  const int size = GetSystemMetrics(SM_CXSMICON);
+  *icon = static_cast<HICON>(LoadImageW(g_hInst, MAKEINTRESOURCEW(ascii_ ? 3 : 2),
+                                        IMAGE_ICON, size, size, LR_DEFAULTCOLOR));
+  return *icon ? S_OK : E_FAIL;
 }
 
 STDMETHODIMP CLangBarItem::GetText(BSTR* text) {
   if (!text) return E_INVALIDARG;
-  *text = SysAllocString(L"AutoInput");
+  *text = SysAllocString(ascii_ ? L"英" : L"中");
   return *text ? S_OK : E_OUTOFMEMORY;
 }

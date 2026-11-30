@@ -43,8 +43,7 @@ Get-ChildItem $base | Where-Object {
 # the machine-wide registration.
 $tip = "HKCU:\Software\Microsoft\CTF\TIP\$cls\LanguageProfile\0x00000804\$prof"
 New-Item -Path $tip -Force | Out-Null
-$icon = Join-Path $PSScriptRoot 'autoime.ico'
-if (-not (Test-Path $icon)) { $icon = Join-Path $PSScriptRoot 'autoime_ime.dll' }
+$icon = Join-Path $PSScriptRoot 'autoime_ime.dll'
 Set-ItemProperty -Path $tip -Name Description -Value 'AutoInput'
 Set-ItemProperty -Path $tip -Name IconFile -Value $icon
 Set-ItemProperty -Path $tip -Name IconIndex -Type DWord -Value 0

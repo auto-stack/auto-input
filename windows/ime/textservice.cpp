@@ -13,12 +13,16 @@
 #include "ime.h"
 
 #include <inputscope.h>
+#include <wrl/client.h>
 
 #include <functional>
+#include <memory>
 #include <new>
 
 #include "diag.h"
 #include "edit_model.h"
+
+using Microsoft::WRL::ComPtr;
 
 namespace {
 
@@ -96,6 +100,45 @@ bool ReadRangeText(TfEditCookie ec, ITfRange* range, std::wstring* out) {
   }
 }
 
+// Classic Edit controls (including WinForms TextBox) can expose a TSF
+// composition buffer with no surrounding text. Query only the focused local
+// control in that case, and never read from a password or another window.
+bool ClassicEditCaretFollowsDigit() {
+  const HWND edit = GetFocus();
+  const HWND foreground = GetForegroundWindow();
+  if (!edit || !foreground || GetAncestor(edit, GA_ROOT) != foreground ||
+      GetWindowThreadProcessId(edit, nullptr) != GetCurrentThreadId())
+    return false;
+  constexpr wchar_t kFormsEdit[] = L"WindowsForms10.EDIT.";
+  wchar_t name[128]{};
+  if (!GetClassNameW(edit, name, ARRAYSIZE(name)) ||
+      (_wcsicmp(name, L"Edit") != 0 &&
+       _wcsnicmp(name, kFormsEdit, ARRAYSIZE(kFormsEdit) - 1) != 0))
+    return false;
+  if ((GetWindowLongPtrW(edit, GWL_STYLE) & ES_PASSWORD) ||
+      SendMessageW(edit, EM_GETPASSWORDCHAR, 0, 0))
+    return false;
+
+  DWORD start = 0;
+  DWORD end = 0;
+  SendMessageW(edit, EM_GETSEL, reinterpret_cast<WPARAM>(&start),
+               reinterpret_cast<LPARAM>(&end));
+  if (start == 0 || start != end) return false;
+  const LRESULT line = SendMessageW(edit, EM_LINEFROMCHAR, start - 1, 0);
+  if (line < 0) return false;
+  const LRESULT first = SendMessageW(edit, EM_LINEINDEX, line, 0);
+  if (first < 0 || static_cast<DWORD>(first) >= start) return false;
+  const DWORD count = start - static_cast<DWORD>(first);
+  if (count > MAXWORD) return false;
+  std::unique_ptr<wchar_t[]> prefix(new (std::nothrow) wchar_t[count]);
+  if (!prefix) return false;
+  prefix[0] = static_cast<wchar_t>(count);  // EM_GETLINE's buffer capacity.
+  const LRESULT copied = SendMessageW(edit, EM_GETLINE, line,
+                                      reinterpret_cast<LPARAM>(prefix.get()));
+  return copied == count && prefix[count - 1] >= L'0' &&
+         prefix[count - 1] <= L'9';
+}
+
 }  // namespace
 
 STDMETHODIMP CTextService::QueryInterface(REFIID riid, void** ppv) {
@@ -108,6 +151,8 @@ STDMETHODIMP CTextService::QueryInterface(REFIID riid, void** ppv) {
     *ppv = static_cast<ITfKeyEventSink*>(this);
   } else if (IsEqualIID(riid, IID_ITfCompositionSink)) {
     *ppv = static_cast<ITfCompositionSink*>(this);
+  } else if (IsEqualIID(riid, IID_ITfThreadMgrEventSink)) {
+    *ppv = static_cast<ITfThreadMgrEventSink*>(this);
   } else {
     return E_NOINTERFACE;
   }
@@ -170,7 +215,8 @@ bool CTextService::EnsureEngine() {
     rime_session_ = engine_.CreateSession();
     if (rime_session_) {
       bool disabled = false;
-      engine_.GetStatus(rime_session_, &ascii_mode_, &disabled);
+      if (engine_.GetStatus(rime_session_, &ascii_mode_, &disabled))
+        RefreshLangBar();
       engine_composing_ = false;
       ImeLog("rime session=%zu ascii=%d", rime_session_, ascii_mode_ ? 1 : 0);
     }
@@ -210,35 +256,23 @@ STDMETHODIMP CTextService::Activate(ITfThreadMgr* ptim, TfClientId tid) {
     ITfContext* ctx = active_ctx_ ? active_ctx_ : current_ctx_;
     if (ctx) RefreshCandidateWindow(ctx);
   });
-  // PLAN-078 follow-up: register a language bar item so the taskbar input
-  // indicator shows the AutoIME icon instead of the language label.
+  // Windows loads the brand from the profile. This item occupies its native
+  // input-mode slot and is registered per activation, including reactivation.
   {
     ITfLangBarItemMgr* mgr = nullptr;
     const HRESULT hr_qi = thread_mgr_->QueryInterface(
         IID_ITfLangBarItemMgr, reinterpret_cast<void**>(&mgr));
     if (SUCCEEDED(hr_qi) && mgr) {
-      HICON icon = static_cast<HICON>(LoadImageW(
-          g_hInst, MAKEINTRESOURCEW(1), IMAGE_ICON, 16, 16, LR_DEFAULTCOLOR));
-      auto* item = new (std::nothrow) CLangBarItem(this, icon);
-      HRESULT hr_add = E_OUTOFMEMORY;
+      auto* item = new (std::nothrow) CLangBarItem(this);
       if (item) {
-        // Best effort: Windows 11 builds that no longer host the classic
-        // language bar answer ITfLangBarItemMgr::AddItem with E_FAIL. Try once
-        // per process (GetInfo is called by the manager first), log the result
-        // and carry on - the input indicator then shows the language label.
-        static bool attempted = false;
-        if (!attempted) {
-          attempted = true;
-          hr_add = mgr->AddItem(item);
-          ImeLog("langbar add hr=0x%08lx", static_cast<unsigned long>(hr_add));
-        }
-        if (SUCCEEDED(hr_add)) {
+        const HRESULT hr_add = mgr->AddItem(item);
+        ImeLog("langbar add hr=0x%08lx", static_cast<unsigned long>(hr_add));
+        if (hr_add == S_OK) {
           lang_bar_ = item;
+          item->Show(TRUE);
         } else {
           item->Release();
         }
-      } else if (icon) {
-        DestroyIcon(icon);
       }
       mgr->Release();
     } else {
@@ -246,6 +280,8 @@ STDMETHODIMP CTextService::Activate(ITfThreadMgr* ptim, TfClientId tid) {
              static_cast<unsigned long>(hr_qi));
     }
   }
+  AdviseThreadFocus();
+  RefreshLangBar();
   char detail[64];
   _snprintf_s(detail, sizeof(detail), _TRUNCATE, "tid=%u advise=%d",
               static_cast<unsigned>(tid),
@@ -263,6 +299,7 @@ STDMETHODIMP CTextService::Deactivate() {
   candidate_wnd_.Hide();
   candidate_wnd_.SetSelectHandler(nullptr);
   candidate_wnd_.SetRefreshHandler(nullptr);
+  UnadviseThreadFocus();
   if (lang_bar_) {
     ITfLangBarItemMgr* mgr = nullptr;
     if (thread_mgr_ &&
@@ -272,6 +309,7 @@ STDMETHODIMP CTextService::Deactivate() {
       mgr->RemoveItem(lang_bar_);
       mgr->Release();
     }
+    lang_bar_->Detach();
     lang_bar_->Release();
     lang_bar_ = nullptr;
   }
@@ -386,6 +424,83 @@ bool CTextService::IsSensitiveContext(ITfContext* pic) {
   return sensitive;
 }
 
+void CTextService::AdviseThreadFocus() {
+  ComPtr<ITfSource> source;
+  if (SUCCEEDED(thread_mgr_->QueryInterface(IID_PPV_ARGS(source.GetAddressOf())))) {
+    source->AdviseSink(IID_ITfThreadMgrEventSink,
+                       static_cast<ITfThreadMgrEventSink*>(this),
+                       &thread_focus_cookie_);
+  }
+}
+
+void CTextService::UnadviseThreadFocus() {
+  if (thread_focus_cookie_ == TF_INVALID_COOKIE) return;
+  ComPtr<ITfSource> source;
+  if (SUCCEEDED(thread_mgr_->QueryInterface(IID_PPV_ARGS(source.GetAddressOf()))))
+    source->UnadviseSink(thread_focus_cookie_);
+  thread_focus_cookie_ = TF_INVALID_COOKIE;
+}
+
+ITfContext* CTextService::FocusedContext() const {
+  ComPtr<ITfDocumentMgr> document;
+  ITfContext* context = nullptr;
+  if (thread_mgr_ && SUCCEEDED(thread_mgr_->GetFocus(document.GetAddressOf())) &&
+      document)
+    document->GetTop(&context);
+  return context;  // caller owns a reference
+}
+
+void CTextService::RefreshLangBar() {
+  if (!lang_bar_) return;
+  ComPtr<ITfContext> context;
+  context.Attach(FocusedContext());
+  PublishLangBar(context && !IsSensitiveContext(context.Get()));
+}
+
+void CTextService::PublishLangBar(bool enabled) {
+  if (!lang_bar_) return;
+  if (enabled) {
+    ComPtr<ITfCompartmentMgr> manager;
+    ComPtr<ITfCompartment> mode;
+    if (SUCCEEDED(thread_mgr_->QueryInterface(
+            IID_PPV_ARGS(manager.GetAddressOf()))) &&
+        SUCCEEDED(manager->GetCompartment(
+            GUID_COMPARTMENT_KEYBOARD_INPUTMODE_CONVERSION,
+            mode.GetAddressOf()))) {
+      VARIANT flags;
+      VariantInit(&flags);
+      if (SUCCEEDED(mode->GetValue(&flags)) &&
+          (flags.vt == VT_EMPTY || flags.vt == VT_I4)) {
+        const LONG prior = flags.vt == VT_I4 ? flags.lVal : 0;
+        const LONG next = ascii_mode_ ? prior & ~TF_CONVERSIONMODE_NATIVE
+                                      : prior | TF_CONVERSIONMODE_NATIVE;
+        if (flags.vt == VT_EMPTY || prior != next) {
+          flags.vt = VT_I4;
+          flags.lVal = next;
+          mode->SetValue(client_id_, &flags);
+        }
+      }
+      VariantClear(&flags);
+    }
+  }
+  if (lang_bar_) lang_bar_->Update(ascii_mode_, enabled);
+}
+
+STDMETHODIMP CTextService::OnSetFocus(ITfDocumentMgr*, ITfDocumentMgr*) {
+  RefreshLangBar();
+  return S_OK;
+}
+
+STDMETHODIMP CTextService::OnPushContext(ITfContext*) {
+  RefreshLangBar();
+  return S_OK;
+}
+
+STDMETHODIMP CTextService::OnPopContext(ITfContext*) {
+  RefreshLangBar();
+  return S_OK;
+}
+
 KeyEvent CTextService::MakeKeyEvent(WPARAM wParam, LPARAM lParam) const {
   KeyEvent key;
   key.vk = wParam;
@@ -433,15 +548,22 @@ bool CTextService::CaretFollowsDigit() {
     LONG moved = 0;
     ULONG length = 0;
     wchar_t before = 0;
-    if (SUCCEEDED(range->IsEmpty(ec, &empty)) && empty &&
+    const HRESULT selection_empty = range->IsEmpty(ec, &empty);
+    if (SUCCEEDED(selection_empty) && !empty) {
+      range->Release();
+      return S_OK;
+    }
+    if (SUCCEEDED(selection_empty) &&
         SUCCEEDED(range->ShiftStart(ec, -1, &moved, nullptr)) && moved == -1 &&
         SUCCEEDED(range->GetText(ec, 0, &before, 1, &length)) && length == 1) {
       follows_digit = before >= L'0' && before <= L'9';
+      range->Release();
+      return S_OK;
     }
     range->Release();
-    return S_OK;
+    return S_FALSE;
   });
-  return hr == S_OK && follows_digit;
+  return hr == S_OK ? follows_digit : ClassicEditCaretFollowsDigit();
 }
 
 bool CTextService::ProcessKey(int keysym, int rime_modifiers) {
@@ -491,15 +613,61 @@ bool CTextService::ProcessKey(int keysym, int rime_modifiers) {
   return consumed;
 }
 
-void CTextService::ToggleMode() { OnLangBarToggleMode(); }
+void CTextService::ToggleMode() { SwitchMode(current_ctx_); }
 
 bool CTextService::EngineAnsweredLastKey() { return key_answered_; }
 
 void CTextService::OnLangBarToggleMode() {
-  if (!EnsureEngine()) return;
-  ascii_mode_ = !ascii_mode_;
-  engine_.SetOption(rime_session_, "ascii_mode", ascii_mode_);
+  ComPtr<ITfContext> context;
+  context.Attach(FocusedContext());
+  SwitchMode(context.Get());
+}
+
+void CTextService::SwitchMode(ITfContext* context) {
+  if (!context || IsSensitiveContext(context) || !EnsureEngine()) return;
+  const uint64_t generation = generation_;
+  const uintptr_t session = rime_session_;
+  bool ascii = false;
+  bool disabled = false;
+  if (!engine_.GetStatus(session, &ascii, &disabled) || disabled) return;
+  if (engine_composing_ || composition_) CancelComposition();
+  const bool next = !ascii;
+  if (!engine_.SetOption(session, "ascii_mode", next) ||
+      !engine_.GetStatus(session, &ascii, &disabled) || disabled ||
+      ascii != next || generation_ != generation || rime_session_ != session)
+    return;
+  ascii_mode_ = ascii;
+  PublishLangBar(true);
+  ImeLog("langbar mode confirmed ascii=%d", ascii_mode_ ? 1 : 0);
   diag::Event("mode", ascii_mode_ ? "ascii" : "chinese");
+}
+
+UINT CTextService::ShowLangBarMenu(POINT point, HMENU menu) {
+  // The modal menu pumps messages. Keep this service alive if TSF deactivates
+  // it while the menu is open.
+  ComPtr<CTextService> lifetime(this);
+  ComPtr<ITfContext> context;
+  context.Attach(FocusedContext());
+  if (!context || IsSensitiveContext(context.Get())) return 0;
+  ComPtr<ITfContextView> view;
+  HWND owner = nullptr;
+  if (SUCCEEDED(context->GetActiveView(view.GetAddressOf())) && view)
+    view->GetWnd(&owner);
+  if (!owner) owner = GetFocus();
+  if (!owner || !IsWindow(owner)) return 0;
+  const HWND before = GetFocus();
+  const uint64_t generation = generation_;
+  // Host the popup on the active input view. Activating the separate engine
+  // window here would replace the editor's context with a non-text window.
+  const UINT picked = TrackPopupMenuEx(
+      menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON,
+      point.x, point.y, owner, nullptr);
+  ComPtr<ITfContext> current;
+  current.Attach(FocusedContext());
+  const bool same = generation_ == generation && context.Get() == current.Get();
+  ImeLog("langbar menu closed context_kept=%d keyboard_focus_kept=%d",
+         same, GetFocus() == before);
+  return same ? picked : 0;
 }
 
 void CTextService::CancelComposition() {
@@ -945,6 +1113,7 @@ STDMETHODIMP CTextService::OnSetFocus(BOOL fForeground) {
     router_.OnFocus(generation_, false);
   } else {
     router_.OnFocus(generation_, true);
+    RefreshLangBar();
   }
   return S_OK;
 }

@@ -65,6 +65,7 @@ class CClassFactory final : public IClassFactory {
 class CTextService final : public ITfTextInputProcessor,
                            public ITfKeyEventSink,
                            public ITfCompositionSink,
+                           public ITfThreadMgrEventSink,
                            private IKeyTarget {
  public:
   CTextService() : ref_(1) { AutoIMEAddRefObject(); }
@@ -102,6 +103,13 @@ class CTextService final : public ITfTextInputProcessor,
   STDMETHODIMP OnCompositionTerminated(TfEditCookie ecWrite,
                                        ITfComposition* pComposition) override;
 
+  STDMETHODIMP OnInitDocumentMgr(ITfDocumentMgr*) override { return S_OK; }
+  STDMETHODIMP OnUninitDocumentMgr(ITfDocumentMgr*) override { return S_OK; }
+  STDMETHODIMP OnSetFocus(ITfDocumentMgr* focus,
+                           ITfDocumentMgr* previous) override;
+  STDMETHODIMP OnPushContext(ITfContext*) override;
+  STDMETHODIMP OnPopContext(ITfContext*) override;
+
  private:
   // IKeyTarget: the router owns the callback de-duplication policy; these
   // hooks expose the engine/composition state and apply one key exactly once.
@@ -138,12 +146,18 @@ class CTextService final : public ITfTextInputProcessor,
   // PLAN-078 follow-up: language bar item (taskbar icon) support.
  public:
   void OnLangBarToggleMode();
-  bool LangBarAsciiMode() const { return ascii_mode_; }
+  UINT ShowLangBarMenu(POINT point, HMENU menu);
   // PLAN-003/PLAN-004: the language bar menu forwards the desktop entries to
   // the engine owner, which hosts the windows (it also owns the tables).
   bool OpenQuickAdd();
   bool OpenSettings();
  private:
+  void AdviseThreadFocus();
+  void UnadviseThreadFocus();
+  ITfContext* FocusedContext() const;
+  void RefreshLangBar();
+  void PublishLangBar(bool enabled);
+  void SwitchMode(ITfContext* context);
   void RefreshCandidateWindow(ITfContext* pic);
   void SelectCandidate(int page_index, uint64_t version);
   // PLAN-078 follow-up: digit selection straight from the visible page.
@@ -178,6 +192,7 @@ class CTextService final : public ITfTextInputProcessor,
   // answered the last key; read by the router before handing a key back.
   bool key_answered_ = false;
   CLangBarItem* lang_bar_ = nullptr;
+  DWORD thread_focus_cookie_ = TF_INVALID_COOKIE;
 
   KeyRouter router_;
   uint64_t generation_ = 1;

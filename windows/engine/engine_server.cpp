@@ -2765,7 +2765,7 @@ int main(int argc, char** argv) {
           std::fflush(stdout);
           std::fflush(stderr);
           ExitProcess(0);
-        })) {
+        }, EnvText("AUTOIME_LEGACY_TRAY") == "1")) {
       std::fprintf(stderr, "[engine] desktop entry unavailable\n");
     }
   }

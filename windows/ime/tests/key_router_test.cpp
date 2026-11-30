@@ -3387,7 +3387,7 @@ void CaseTrayFirstRunHint() {
   autoime::UiHost host;
   host.version = "fixture";
   auto start_and_wait = [&](bool expect_marker) {
-    const bool running = autoime::StartUiThread(ExeDir(), host, [] {});
+    const bool running = autoime::StartUiThread(ExeDir(), host, [] {}, true);
     CHECK(running);
     for (int i = 0; i < 60 && ExistsUtf8(marker) != expect_marker; ++i)
       Sleep(50);

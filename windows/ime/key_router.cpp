@@ -331,7 +331,7 @@ void KeyRouter::OnKeyUp(const KeyEvent& key, uint64_t generation) {
   const bool click = shift_down_ && !shift_used_ && generation == generation_;
   shift_down_ = false;
   shift_used_ = false;
-  if (!click || !target_) return;
+  if (!click || !target_ || target_->Sensitive()) return;
   // An explicit mode switch cancels the live composition first.
   if (target_->Composing()) target_->CancelComposition();
   target_->ToggleMode();

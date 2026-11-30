@@ -169,7 +169,7 @@ LRESULT CALLBACK TrayWndProc(HWND window, UINT message, WPARAM wparam,
   }
 }
 
-void UiThreadMain(std::string module_dir) {
+void UiThreadMain(std::string module_dir, bool show_tray) {
   WNDCLASSEXW wc{};
   wc.cbSize = sizeof(wc);
   wc.lpfnWndProc = TrayWndProc;
@@ -182,19 +182,23 @@ void UiThreadMain(std::string module_dir) {
     if (g_ready_event) SetEvent(g_ready_event);
     return;
   }
-  g_icon = LoadBrandIcon(module_dir);
   NOTIFYICONDATAW data{};
-  data.cbSize = sizeof(data);
-  data.hWnd = window;
-  data.uID = kTrayIconId;
-  data.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
-  data.uCallbackMessage = kTrayCallback;
-  data.hIcon = g_icon;
-  wcsncpy_s(data.szTip, L"AutoInput 输入法", _TRUNCATE);
-  if (Shell_NotifyIconW(NIM_ADD, &data)) {
-    ShowFirstRunHint(window, &data);
-  } else {
-    diag::Failure("tray_add", static_cast<long>(GetLastError()));
+  bool tray_added = false;
+  if (show_tray) {
+    g_icon = LoadBrandIcon(module_dir);
+    data.cbSize = sizeof(data);
+    data.hWnd = window;
+    data.uID = kTrayIconId;
+    data.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
+    data.uCallbackMessage = kTrayCallback;
+    data.hIcon = g_icon;
+    wcsncpy_s(data.szTip, L"AutoInput 输入法", _TRUNCATE);
+    tray_added = Shell_NotifyIconW(NIM_ADD, &data) != FALSE;
+    if (tray_added) {
+      ShowFirstRunHint(window, &data);
+    } else {
+      diag::Failure("tray_add", static_cast<long>(GetLastError()));
+    }
   }
   g_window.store(window);
   g_running.store(true);
@@ -206,8 +210,7 @@ void UiThreadMain(std::string module_dir) {
     DispatchMessageW(&msg);
   }
   CloseDialogs();
-  data.uFlags = 0;
-  Shell_NotifyIconW(NIM_DELETE, &data);
+  if (tray_added) Shell_NotifyIconW(NIM_DELETE, &data);
   if (g_icon) {
     DestroyIcon(g_icon);
     g_icon = nullptr;
@@ -221,12 +224,12 @@ void UiThreadMain(std::string module_dir) {
 }  // namespace
 
 bool StartUiThread(const std::string& module_dir, const UiHost& host,
-                   std::function<void()> on_quit) {
+                   std::function<void()> on_quit, bool show_tray) {
   if (g_running.load()) return true;
   g_host = host;
   g_on_quit = std::move(on_quit);
   g_ready_event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-  g_thread = std::thread(UiThreadMain, module_dir);
+  g_thread = std::thread(UiThreadMain, module_dir, show_tray);
   if (g_ready_event) {
     WaitForSingleObject(g_ready_event, 5000);
     CloseHandle(g_ready_event);

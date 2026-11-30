@@ -14,11 +14,11 @@
 
 class CTextService;
 
-class CLangBarItem final : public ITfLangBarItemButton {
+class CLangBarItem final : public ITfLangBarItemButton, public ITfSource {
  public:
-  CLangBarItem(CTextService* service, HICON icon);
-  // Retry hook for the language-bar registration experiment.
-  void set_style(DWORD style) { style_ = style; }
+  explicit CLangBarItem(CTextService* service);
+  void Update(bool ascii, bool enabled);
+  void Detach() { service_ = nullptr; }
 
   // IUnknown
   STDMETHODIMP STDMETHODCALLTYPE QueryInterface(REFIID riid, void** ppv) override;
@@ -39,17 +39,20 @@ class CLangBarItem final : public ITfLangBarItemButton {
   STDMETHODIMP STDMETHODCALLTYPE GetIcon(HICON* icon) override;
   STDMETHODIMP STDMETHODCALLTYPE GetText(BSTR* text) override;
 
+  STDMETHODIMP STDMETHODCALLTYPE AdviseSink(REFIID iid, IUnknown* sink,
+                                             DWORD* cookie) override;
+  STDMETHODIMP STDMETHODCALLTYPE UnadviseSink(DWORD cookie) override;
+
  private:
-  ~CLangBarItem() = default;
+  ~CLangBarItem();
+  void Notify(DWORD flags);
 
   LONG refs_ = 1;
-  CTextService* service_ = nullptr;  // borrowed; the service outlives the item
-  HICON icon_ = nullptr;
-  // PLAN-003/PLAN-004: TF_LBI_STYLE_BTN_BUTTON | TF_LBI_STYLE_BTN_MENU. The
-  // menu style adds the drop-down arrow that carries the shared entries; a
-  // plain left click still toggles Chinese/English.
-  DWORD style_ = 0x00010000 | 0x00000002;
-  GUID guid_ = {};
+  CTextService* service_ = nullptr;
+  ITfLangBarItemSink* sink_ = nullptr;
+  bool ascii_ = false;
+  bool enabled_ = true;
+  bool visible_ = true;
 };
 
 #endif  // AUTOIME_LANG_BAR_ITEM_H_

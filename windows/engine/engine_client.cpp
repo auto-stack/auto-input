@@ -546,6 +546,10 @@ bool EngineClient::Deploy(const std::string& resources_dir,
 }
 
 bool EngineClient::OpenUi(int kind, std::string* error) {
+  // Only a chosen dialog command hands foreground permission to the owner.
+  // Opening or dismissing the TSF menu does not use this request.
+  ULONG owner = 0;
+  if (GetNamedPipeServerProcessId(pipe_, &owner)) AllowSetForegroundWindow(owner);
   ipc::Writer out;
   out.I32(kind);
   std::string reply;

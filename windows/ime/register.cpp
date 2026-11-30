@@ -54,19 +54,6 @@ void DeleteKeyTree(HKEY root, const char* subkey) {
   RegDeleteTreeA(root, subkey);
 }
 
-// Prefer the shipped .ico next to the DLL for the language profile icon; a
-// plain icon file avoids relying on icon-resource indexing inside the DLL.
-std::string IconPathFor(const std::string& dll_path) {
-  const size_t slash = dll_path.find_last_of("\\/");
-  if (slash != std::string::npos) {
-    const std::string candidate = dll_path.substr(0, slash + 1) + "autoime.ico";
-    if (GetFileAttributesA(candidate.c_str()) != INVALID_FILE_ATTRIBUTES) {
-      return candidate;
-    }
-  }
-  return dll_path;
-}
-
 std::string GetSelfPath() {
   char path[MAX_PATH]{};
   GetModuleFileNameA(g_hInst, path, MAX_PATH);
@@ -114,7 +101,9 @@ HRESULT WriteTipRegistration(const std::string& dll_path) {
   RegSetValueExA(key, "Description", 0, REG_SZ,
                  reinterpret_cast<const BYTE*>(description),
                  static_cast<DWORD>(strlen(description)) + 1);
-  const std::string icon_path = IconPathFor(dll_path);
+  // The system indicator loads the first icon group in the TIP module.
+  // autoime.rc keeps the brand as resource 1, before the two mode icons.
+  const std::string& icon_path = dll_path;
   RegSetValueExA(key, "IconFile", 0, REG_SZ,
                  reinterpret_cast<const BYTE*>(icon_path.c_str()),
                  static_cast<DWORD>(icon_path.size()) + 1);

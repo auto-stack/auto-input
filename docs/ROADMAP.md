@@ -12,7 +12,7 @@
 | 完善输入内纠错 | [PLAN-076](plans/076-auto-input-segment-selection-learning.md) 草案 | 逐段选字、回到后缀候选、整词一次上屏和学习。忘记指定词与读音的个人学习时，保留系统词和其他读音。 |
 | 让个人短语可图形维护 | [PLAN-074](plans/074-auto-input-av-phrase-ui.md) 草案 | 复用已交付 CLI 的业务与部署事务，从 Windows 开始菜单打开可搜索、编辑和导入导出的短语管理器。个人中文词库与英文术语界面后续沿各自的数据接口接入。 |
 | 下一批 · 基础设置 | [PLAN-004](plans/archived/004-windows-input-preferences.md) 已归档 | 简繁、字宽与标点可独立调整并持久化，跨进程生效；程序员模式与 `5.4` 通过回归。安装版 0.3.8 已走查（设置窗读回、双宿主边界、只读失败、旧档案保留）。 |
-| 下一批 · 备份与恢复 | [PLAN-005](plans/005-personal-data-backup-and-restore.md) 执行中 | 单文件 `.aipb` 已接入管理器与设置页：配置、同码短语、个人英文术语、自然拼音个人词与学习可整档恢复，旧档快照、确认绑定和失败回滚已通过 91 项隔离检查。0.3.9 离线包已构建；安装版 V-05 待授权走查。 |
+| 下一批 · 备份与恢复 | [PLAN-005](plans/005-personal-data-backup-and-restore.md) 执行中 | 单文件 `.aipb` 已接入管理器与设置页：配置、同码短语、个人英文术语、自然拼音个人词与学习可整档恢复，旧档快照、确认绑定和失败回滚已通过 127 项隔离检查。0.3.9 离线包已构建；安装版 V-05 待授权走查。 |
 | 并行推进核心与宿主 | [PLAN-001](plans/001-windows-ace-av-librime-probe.md) 与 [AutoOS PLAN-080](../../auto-os/docs/plans/080-windows-desktop-autoinput-direct.md) 草案 | PLAN-001 验证 Windows x64 下 ACE AV 通过薄 C API 调用真实 librime。AutoOS 先用现有 C++ 共享引擎打通桌面直连。两路各自验收，之后再计划替换 Windows 所有者。 |
 
 版本验证缺口和共享所有者权限问题沿[债务台账](plans/DEBTS.md)跟踪。宿主回归与 002 的交付同跑，跨版本仍可复现且需要单独修复的故障再立项。

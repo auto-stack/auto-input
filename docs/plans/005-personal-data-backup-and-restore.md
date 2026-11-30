@@ -98,6 +98,10 @@ Windows 11 x64、C++ 共享引擎、librime 1.13.1、Auto 与 ACE AV 的 `autoim
 | AC-05 | work | V-05 证明实际安装版入口可达、权限合适，TSV 和部署回归通过。 |
 | AC-06 | review | 独立在冻结提交复核 V-01–05、实际所有者和事务失败证据、兼容边界与 SD-01–03。 |
 
+2026-11-30 状态：AC-01–AC-04 已由 `manager/tests/profile-backup.ps1` 与真实窗口/
+引擎证据覆盖；AC-05 的包与设置入口已交付，安装版 V-05 待授权；AC-06 已经两轮
+独立只读复核，残余项在 `9da81d9` 修复后待最终确认。
+
 ## 8. 执行步骤
 
 实现前在可用任务面板登记任务 ID。首个依赖就绪任务为 T-01。早期隔离验证可先做，T-05 等待 004 的配置和入口合同。
@@ -121,7 +125,7 @@ stage: new | repository: auto-input | plan_id: PLAN-005 | plan_revision: 1 | out
 
 计划草案已核查相关版本、所有者和资料来源。格式探针、端到端恢复和实机操作待执行。
 
-stage: work | repository: auto-input | plan_id: PLAN-005 | plan_revision: 1 | outcome: pass（T-01–T-04；T-05 部分）| worktree_path: D:/autostack/auto-input | branch: main | base_commit: 6980c93 | code_commit: 23799a5 | dependency_revisions: 无 | task_ids: T-01、T-02、T-03、T-04（T-05 部分）| evidence: D:/autostack/plan-artifacts/plan-005-auto-input/ | blockers: 安装版 V-05 需要管理员安装 0.3.9；2026-11-30 已询问，未获答复 | next_responsible_role: review T-05/T-06
+stage: work | repository: auto-input | plan_id: PLAN-005 | plan_revision: 1 | outcome: pass（T-01–T-04；T-05 部分）| worktree_path: D:/autostack/auto-input | branch: main | base_commit: 6980c93 | code_commit: 9da81d9（含两轮复审修复；实现首提交 23799a5）| dependency_revisions: 无 | task_ids: T-01、T-02、T-03、T-04（T-05 部分）| evidence: D:/autostack/plan-artifacts/plan-005-auto-input/ | blockers: 安装版 V-05 需要管理员安装 0.3.9；2026-11-30 已询问，未获答复 | next_responsible_role: review T-05/T-06
 
 2026-11-30 执行 T-01–T-04，交付设置窗口入口、0.3.9 离线包和规范增量；安装版 V-05 待授权。
 
@@ -130,10 +134,18 @@ stage: work | repository: auto-input | plan_id: PLAN-005 | plan_revision: 1 | ou
 | T-01 学习快照 | 真实 librime 在隔离档案训练「妳好」（`sd`/`nihao` 非首选，召回名次 2），优雅结束引擎后复制 `autoime_user.userdb` 到新档案并部署，名次为 1（与源一致）。因此快照机制固定为“所有者停止/档案锁内复制 LevelDB”，而不是运行中拷贝。探针还发现一次性 `--type` 进程从不 finalize librime，学习未落盘；已修 `RunHeadless`/`RunBatch` 收尾并成为 V-01 的区分性证据。容器固定为 `AIPROF01` 头 + 清单 + 逐成员 SHA-256 + 整体 SHA-256；上限 256 MiB / 单文件 64 MiB / 4096 成员 / 路径 200 字节。 |
 | T-02 导出与预览 | `windows/engine/profile_backup.cpp` 实现五层白名单、路径语法、重复/未知成员、清单一致性、逐成员与整体摘要校验；`profile preview` 只读输出层记录数。管理器新增 `profile backup|preview|restore`，经 `autoime_engine.exe --profile-*` 执行。 |
 | T-03 事务恢复 | 恢复先完整校验，再停止服务中的所有者并取得每档案互斥量；写旧档快照（默认 `<target>.pre-restore-<UTC>.aipb`）、在暂存档案用真实引擎部署并核验短语/术语/个人词条召回，随后按日志交换目录并发布设置。暂存、发布或发布后核验失败均回滚；发布中断由下一次操作按日志收敛。设置窗口增加「备份个人数据…」「预览备份…」「恢复备份…」，由所有者先结束 librime 再重启，活动会话全部失效。 |
-| T-04 并发与失败 | `manager/tests/profile-backup.ps1` 91 检查 0 失败：V-01 分层恢复与学习跨进程、V-02 坏摘要/截断/未知版本/路径穿越/重复/未知成员/未知清单字段、V-03 所有者退出、并发恢复（0+7）、暂存/发布/核验失败回滚与发布中断恢复、V-04 确认绑定/旧档快照/重复恢复、旧 `phrases`/`terms` export 回归。现有 `windows/ime/test.cmd` 49 例 3904 断言 0 失败；`manager/scripts/test.ps1` 34/34；`run-plan004.ps1` 40/40。 |
-| T-05 设置与离线包 | 设置窗口已有三项按钮；0.3.9 包已构建：包 `81FE1DE842DFF0E5339C5996642700CE0B1639519B58D3414DCC74DDCE0334DD`（9,382,065 字节）、DLL `A07E43C4…F55F0C`、引擎 `D3D95109…835D9F`、`rime.dll` `2D8F1BC3…9C45B`、管理器 `32448C3A…9B859CCD`、TSF 版本 0.3.9.0。`run-t07.ps1` 的包内容、payload、部署与候选检查通过；三项“安装版文件与包一致”因本机仍是 0.3.8 而失败。实际安装需要 UAC，2026-11-30 询问未获答复，未执行。 |
+| T-04 并发与失败 | `manager/tests/profile-backup.ps1` 127 检查 0 失败：V-01 分层恢复与学习跨进程（基线名次 >1）、V-02 坏摘要/截断/未知版本/路径穿越/重复/未知成员/未知清单字段且目标逐字节不变、V-03 所有者退出、活动组合忙（7）、并发恢复（0+7）、暂存/发布/核验失败回滚、发布中断、发布后交换中断、回滚中断恢复、设置窗口回调路径与第二写者拒绝、V-04 确认串绑定（含同层不同目标）、旧档快照、重复恢复层计数一致、旧 `phrases`/`terms` export 回归。现有 `windows/ime/test.cmd` 49 例 3909 断言 0 失败；`manager/scripts/test.ps1` 34/34；`run-plan003.ps1` 27/27；`run-plan004.ps1` 40/40；`run-t04.ps1` 32/32。 |
+| T-05 设置与离线包 | 设置窗口三项按钮已由真实窗口枚举确认，保存/关闭保持在客户区；0.3.9 包：包 `CDBC1F90DA0BCAFEE9AC1CD7E55D92B3520BC8942E84BEF71825A6AED4192BDB`（9,387,657 字节）、DLL `1D690993…6CA888`、引擎 `B4EFBDE2…D72D0D`、部署工具 `B2F86857…52209`、`rime.dll` `2D8F1BC3…9C45B`、管理器 `32448C3A…9B859CCD`、TSF 版本 0.3.9.0。`run-t07.ps1` 27 项中 24 项通过；三项“安装版文件与包一致”因本机仍是 0.3.8 失败。实际安装需要 UAC，2026-11-30 询问未获答复，未执行。 |
 
 stage: goal | plan_id: PLAN-005 | plan_revision: 1 | round: 1 | from: drafting | to: executing | status: executing | outcome: pass（自动化）/ waiting（安装版）| worktree: D:/autostack/auto-input | commit: 23799a5 | next: user（安装授权）
+
+stage: review | review_scope: final | reviewer_identity: 独立只读子上下文（未参与实现）| plan_id: PLAN-005 | plan_revision: 1 | outcome: needs_fix | reviewed_commit: 23799a5 | findings: P1-1 设置窗高度截断保存/关闭（回归）、P1-2 提交内缺发布后交换崩溃恢复、P2-1 恢复后设置窗陈旧、P2-2 确认未绑定目标且存在 TOCTOU、P2-3 回滚失败仍删日志、P2-4 日志路径未校验、P2-5 版本身份不一致、P2-6 设置窗所有者路径无自动化、P3 若干 | next: work
+
+2026-11-30 第一轮独立复审。复审用真实窗口测量确认设置窗客户区仍为 292 而保存/关闭在 300..328（P1-1），并指出提交 23799a5 的发布后交换崩溃恢复会把旧设置写回新档案（P1-2）。修复提交 b93b132：高度 342 + 夹具断言、`target_is_new`/`PublishSettingsFromTarget`、确认串（档案摘要 + 规范目标 + 稳定层）、回滚保留日志、日志路径校验、版本头、所有者回调测试、活动组合忙、备份目标/快照守卫、NTFS 别名、读回复核。设置窗恢复后重新读回控件。
+
+stage: review | review_scope: final | reviewer_identity: 同一独立只读子上下文 | plan_id: PLAN-005 | plan_revision: 1 | outcome: needs_fix（残余）| reviewed_commit: b93b132 | findings: N1 回滚中恢复删旧档、N2 日志路径拼写敏感、N3 状态写失败未检查、N4 确认摘要读取学习库、N5 所有者路径先绑定后收敛、N6 所有者测试绕过单写者、N7 测试区分性、N8 文档 | next: work
+
+2026-11-30 第二轮独立复审：P1/P2 原项均关闭；新发现 N1–N8。修复提交 9da81d9：先处理 rolling_back/rolled_back、检查状态写、规范化日志路径、稳定层摘要不读学习库、所有者先收敛再绑定、拒绝第二写者、补充回滚中断/同层跨目标/学习文件哈希/所有者忙用例、文档补 `--user-data-dir`。
 
 ## 10. 待澄清事项
 

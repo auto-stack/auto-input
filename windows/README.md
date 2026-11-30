@@ -86,7 +86,7 @@ pwsh -NoProfile -File ..\manager\scripts\test.ps1
 pwsh -NoProfile -File ..\manager\tests\profile-backup.ps1
                                   :: 个人档案备份/预览/恢复（PLAN-005：分层导出、
                                   :: 学习跨进程保留、确认绑定、坏档拒收、所有者
-                                  :: 协调、失败回滚与中断恢复，91 检查）
+                                  :: 协调、失败回滚与中断恢复，127 检查）
 pwsh -NoProfile -File ..\manager\tests\txn.ps1 -Exe ime\build\autoime_deploy.exe -Resources ..\shared\resources -ManagerExe ..\manager\bin\autoime-config.exe -Probe probe\build\rime_probe.exe -BaselineCases ..\shared\tests\cases.json
                                   :: 短语事务集成套件（18 例：冲突/忙/崩溃恢复/校验/probe）
 probe\build\rime_shared_probe.exe --engine ime\build\autoime_engine.exe ^

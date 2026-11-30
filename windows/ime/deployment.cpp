@@ -243,7 +243,10 @@ bool RestorePhrase(const std::string& user_dir, bool had_previous,
     *detail = "cannot discard the failed phrase build";
     return false;
   }
-  if (recovery.reload && !recovery.reload(detail)) return false;
+  if (recovery.reload && !recovery.reload(detail)) {
+    if (recovery.stop) recovery.stop();
+    return false;
+  }
   if (!DeleteIfPresent(Join(user_dir, kTxnJournal))) {
     *detail = "cannot clear the phrase recovery journal";
     return false;

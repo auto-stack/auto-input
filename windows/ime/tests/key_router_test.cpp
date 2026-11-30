@@ -683,13 +683,15 @@ void CasePhraseRollbackRetainsRecovery() {
   HANDLE in_use = INVALID_HANDLE_VALUE;
   int stopped = 0;
   int reloaded = 0;
+  bool can_reload = false;
   const deployment::PhraseRecoveryHooks hooks{
       [&] { ++stopped; },
-      [&](std::string*) {
+      [&](std::string* detail) {
         ++reloaded;
         CHECK(ReadFileUtf8(target) == original);
         CHECK(ExistsUtf8(journal));
-        return true;
+        if (!can_reload) *detail = "engine reload failed";
+        return can_reload;
       }};
   const auto rejected = deployment::ApplyPhraseFile(
       request,
@@ -710,8 +712,15 @@ void CasePhraseRollbackRetainsRecovery() {
 
   std::string detail;
   CHECK(deployment::RecoverPendingPhrase(user, &detail, hooks) ==
+        deployment::PhraseRecovery::kBlocked);
+  CHECK(stopped == 3 && reloaded == 1 && detail == "engine reload failed");
+  CHECK(ReadFileUtf8(target) == original);
+  CHECK(ReadFileUtf8(backup) == original && ExistsUtf8(journal));
+
+  can_reload = true;
+  CHECK(deployment::RecoverPendingPhrase(user, &detail, hooks) ==
         deployment::PhraseRecovery::kRestored);
-  CHECK(stopped == 2 && reloaded == 1);
+  CHECK(stopped == 4 && reloaded == 2);
   CHECK(ReadFileUtf8(target) == original);
   CHECK(!ExistsUtf8(backup) && !ExistsUtf8(journal));
   RemoveTreeUtf8(user);

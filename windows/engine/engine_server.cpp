@@ -569,6 +569,7 @@ bool OwnerPersonalDelete(const std::string& text, const std::string& reading,
 
 deployment::PhraseResult ApplyOwnerPhrases(const std::string& request_path);
 void StopOwnerPhraseEngine();
+bool RestartOwnerEngine(std::string* detail);
 
 void HandleConnection(HANDLE pipe) {
   g_clients.fetch_add(1);
@@ -950,24 +951,6 @@ void HandleConnection(HANDLE pipe) {
         std::string resources, user_dir;
         bool ok = in.Str(&resources) && in.Str(&user_dir);
         std::string deploy_error;
-        if (ok && !user_dir.empty() && !SamePath(g_engine.user_data_dir(), user_dir)) {
-          deploy_error = "owner serves a different user data dir";
-          ok = false;
-        }
-        if (ok) {
-          std::lock_guard<std::mutex> lock(g_engine_mutex);
-          const auto recovered = deployment::RecoverPendingPhrase(
-              g_engine.user_data_dir(), &deploy_error, {StopOwnerPhraseEngine, {}});
-          ok = recovered != deployment::PhraseRecovery::kBlocked;
-          if (ok) {
-            deploy_error.clear();
-            if (!resources.empty()) g_engine.SetPaths(resources, g_engine.user_data_dir());
-            ok = g_engine.Redeploy(&deploy_error);
-            SyncSessionEpoch();
-          }
-        }
-        // PLAN-078 review N-04: copy the deploy result under the engine lock;
-        // another connection may be inside Redeploy while this reply is built.
         bool fallback = false;
         bool disabled = false;
         std::string schema;
@@ -975,6 +958,25 @@ void HandleConnection(HANDLE pipe) {
         std::string detail;
         {
           std::lock_guard<std::mutex> lock(g_engine_mutex);
+          if (ok && !user_dir.empty() &&
+              !SamePath(g_engine.user_data_dir(), user_dir)) {
+            deploy_error = "owner serves a different user data dir";
+            ok = false;
+          }
+          if (ok) {
+            if (!resources.empty())
+              g_engine.SetPaths(resources, g_engine.user_data_dir());
+            const auto recovered = deployment::RecoverPendingPhrase(
+                g_engine.user_data_dir(), &deploy_error,
+                {StopOwnerPhraseEngine, RestartOwnerEngine});
+            if (recovered == deployment::PhraseRecovery::kNone) {
+              ok = g_engine.Redeploy(&deploy_error);
+              SyncSessionEpoch();
+            } else {
+              ok = recovered == deployment::PhraseRecovery::kRestored;
+              if (ok) deploy_error.clear();
+            }
+          }
           fallback = g_engine.fallback();
           disabled = g_engine.disabled();
           schema = g_engine.schema();

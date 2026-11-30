@@ -1506,11 +1506,12 @@ void CaseUserSettingsStore() {
   CHECK(!settings.traditional);
   CHECK(!settings.full_width);
   CHECK(!settings.ascii_punct);
-  CHECK(!settings.programmer_mode);
+  CHECK(settings.programmer_mode);
   CHECK(settings.generation == 0);
   // 2. Saving persists and bumps the generation.
   settings.traditional = true;
   settings.ascii_punct = true;
+  settings.programmer_mode = false;
   CHECK(autoime::SaveUserSettings(path, &settings, &error));
   CHECK(settings.generation == 1);
   autoime::UserSettings reloaded;
@@ -1587,6 +1588,7 @@ void CaseUserSettingsStore() {
     CHECK(autoime::LoadUserSettings(path, &kept, &error));
     CHECK(kept.traditional);
     CHECK(kept.generation == 0);
+    CHECK(kept.programmer_mode);
     // A version line that is present but not this format's number is a
     // corrupt file, not a value with a default (final review, finding 8).
     WriteTextFile(path, "version=abc\ntraditional=1\n");
@@ -2968,7 +2970,7 @@ void CaseSettingsOwnerPipe() {
   // 1. A new profile: the documented defaults, nothing pending.
   autoime::EngineClient::SettingsSnapshot current = settings(0);
   CHECK(!current.traditional && !current.full_width && !current.ascii_punct &&
-        !current.programmer_mode);
+        current.programmer_mode);
   CHECK(current.generation == 0);
   CHECK(current.pending_sessions == 0);
   const autoime::EngineClient::SettingsSnapshot effective_a = settings(sa);

@@ -37,9 +37,9 @@ struct UserSettings {
   bool full_width = false;
   // 中文标点 / 英文标点 (rime option `ascii_punct`).
   bool ascii_punct = false;
-  // PLAN-002 programmer preset: ASCII punctuation for idle Chinese input.
+  // Programmer preset: ASCII punctuation for idle Chinese input.
   // Read by the TSF host only (a routing preference, not a rime option).
-  bool programmer_mode = false;
+  bool programmer_mode = true;
   // Bumped on every successful save; 0 means "never saved".
   uint32_t generation = 0;
 };

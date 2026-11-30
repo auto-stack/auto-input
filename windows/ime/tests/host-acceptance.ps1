@@ -211,6 +211,7 @@ $termsSeed = @(
 Set-Content -Path (Join-Path $SCRIPT:USER_DIR 'autoime_user_terms.dict.yaml') -Value $termsSeed -Encoding UTF8 -NoNewline
 $env:AUTOIME_RIME_USER_DATA_DIR = $SCRIPT:USER_DIR
 $env:AUTOIME_RESOURCES_DIR = $resources
+$env:AUTOIME_SETTINGS_FILE = Join-Path $SCRIPT:USER_DIR 'settings.ini'
 Write-Host "[host] isolated user data dir: $SCRIPT:USER_DIR"
 
 # ------------------------------------------- 1. WinForms TSF client (real TSF)
@@ -330,7 +331,7 @@ function Run-SelfHostedChecks {
     @{ vk = 0xBA; shift = $false; expect = '；'; name = 'self-host ; -> ；' },
     @{ vk = 0xBA; expect = '：'; name = 'self-host Shift+; -> ：' },
     @{ vk = 0xBB; expect = '+'; name = 'self-host Shift+= -> +' },
-    @{ vk = 0xBF; expect = '？'; name = 'self-host Shift+/ -> ？' },
+    @{ vk = 0xBF; expect = '?'; name = 'self-host Shift+/ -> ? with default programmer mode' },
     @{ vk = 0x31; expect = '！'; name = 'self-host Shift+1 -> ！' }
   )
   foreach ($s in $symbols) {
@@ -544,6 +545,7 @@ if ($KeepUserDir) {
 } else {
   Remove-Item Env:AUTOIME_RIME_USER_DATA_DIR -ErrorAction SilentlyContinue
   Remove-Item Env:AUTOIME_RESOURCES_DIR -ErrorAction SilentlyContinue
+  Remove-Item Env:AUTOIME_SETTINGS_FILE -ErrorAction SilentlyContinue
   Remove-Item -Recurse -Force $SCRIPT:USER_DIR -ErrorAction SilentlyContinue
 }
 if ($script:failures -gt 0) { exit 1 }

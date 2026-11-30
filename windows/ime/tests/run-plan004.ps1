@@ -81,17 +81,22 @@ Check ($null -ne $defaults -and $defaults.ok) "settings file is readable"
 Check (-not $defaults.traditional) "default 简体"
 Check (-not $defaults.full_width) "default 半角"
 Check (-not $defaults.ascii_punct) "default 中文标点"
-Check (-not $defaults.programmer_mode) "programmer preset off by default"
+Check ($defaults.programmer_mode -eq 1) "programmer preset on by default"
+Check (-not (Test-Path -LiteralPath $settingsFile)) "reading defaults does not create a settings file"
 
 Write-Output ""
 Write-Host "[plan004] V-01 an older profile keeps what it carries"
-@("version=1", "programmer_mode=1", "generation=4") -join "`n" |
+@("version=1", "programmer_mode=0", "generation=4") -join "`n" |
   Set-Content -Path $settingsFile -Encoding ASCII -NoNewline
 $legacy = Invoke-Engine -Arguments @("--settings-get")
 Check ($null -ne $legacy -and $legacy.ok) "old profile is still readable"
-Check ($legacy.programmer_mode) "existing programmer setting preserved"
+Check ($legacy.programmer_mode -eq 0) "explicitly disabled programmer mode is preserved"
 Check (-not $legacy.traditional -and -not $legacy.full_width -and -not $legacy.ascii_punct) "missing keys take their defaults"
 Check ($legacy.generation -eq 4) "generation preserved"
+@("version=1", "traditional=1") -join "`n" |
+  Set-Content -Path $settingsFile -Encoding ASCII -NoNewline
+$partial = Invoke-Engine -Arguments @("--settings-get")
+Check ($partial.ok -and $partial.traditional -eq 1 -and $partial.programmer_mode -eq 1) "old profile missing programmer_mode uses the new default"
 Set-Settings "programmer_mode=0" | Out-Null
 
 Write-Output ""

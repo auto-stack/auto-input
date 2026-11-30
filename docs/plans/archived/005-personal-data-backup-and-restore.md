@@ -7,7 +7,7 @@ created_at: 2026-11-28
 updated_at: 2026-11-30
 plan_revision: 1
 depends_on: [PLAN-004]
-current_step: 5
+current_step: 6
 total_steps: 6
 supersedes_spec_components: [docs/specs/autoime/phrase-management.md, docs/specs/autoime/windows-daily-use.md]
 new_spec_components: [docs/specs/autoime/profile-backup.md]
@@ -176,7 +176,7 @@ stage: merge | repository: auto-input | plan_id: PLAN-005 | plan_revision: 1 | o
 | prepared | 两轮独立复审通过（代码/规范；残余 R1–R7 已处理或接受）；安装版 0.3.9 `run-t07` 27/27；设置窗口备份→预览→恢复通过 |
 | landed | 本仓按 [AGENTS.md](../../../AGENTS.md) 在 `main` 开发，无开发分支；实现与修复提交均在 `main`，历史线性 |
 | canonical_verified | `profile-backup.md`（格式/层/确认串/事务/退出码）、`phrase-management.md` 备份入口、`windows-daily-use.md` §2.2，与代码逐条对照 |
-| archived | 本文件位于 `docs/plans/archived/`，`status: archived`、`current_step: 5`；ROADMAP/DEBTS/规范链接指向该路径 |
+| archived | 本文件位于 `docs/plans/archived/`，`status: archived`、`current_step: 6`；ROADMAP/DEBTS/规范链接指向该路径 |
 | cleaned | 除本文件与债务台账外的 plan-005 证据在摘要折入后删除；构建产物与安装包为本地忽略数据 |
 
 

@@ -20,6 +20,7 @@
 #include <shellapi.h>
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -496,6 +497,23 @@ int RunHarness(const Options& o) {
              "connected=" + std::string(connected ? "1" : "0") +
                  ", startup_ms=" + Number(startup_ms));
   if (!connected) return 5;
+
+  // In a desktop session TSF can hold connections from many background hosts.
+  // Keep them open while also checking that the original host can still talk.
+  {
+    std::array<autoime::EngineClient, 20> background_clients;
+    size_t opened = 0;
+    for (auto& host : background_clients) {
+      if (!host.Connect(&error, 2000, pipe_name) || !host.Hello(&error)) break;
+      ++opened;
+    }
+    const bool original_alive = client.Hello(&error);
+    report.Add("many_connected_hosts_keep_owner_alive",
+               opened == background_clients.size() && original_alive,
+               "background=" + std::to_string(opened) + "/" +
+                   std::to_string(background_clients.size()) +
+                   ", original_alive=" + (original_alive ? "true" : "false"));
+  }
 
   uint64_t session = 0;
   CHECK(client.CreateSession(&session, &error));

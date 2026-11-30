@@ -15,6 +15,7 @@
 #include <inputscope.h>
 #include <wrl/client.h>
 
+#include <cwchar>
 #include <functional>
 #include <iterator>
 #include <memory>
@@ -28,6 +29,18 @@ using Microsoft::WRL::ComPtr;
 namespace {
 
 constexpr wchar_t kModeHintClass[] = L"AutoInputModeHint";
+
+bool IsPhraseManagerHost() {
+  static const bool is_phrase_manager = [] {
+    wchar_t path[MAX_PATH];
+    const DWORD length = GetModuleFileNameW(nullptr, path, MAX_PATH);
+    if (length == 0 || length >= MAX_PATH) return false;
+    const wchar_t* filename = std::wcsrchr(path, L'\\');
+    return _wcsicmp(filename ? filename + 1 : path,
+                    L"autoime-phrase-manager.exe") == 0;
+  }();
+  return is_phrase_manager;
+}
 
 LRESULT CALLBACK ModeHintProc(HWND window, UINT message, WPARAM wparam,
                               LPARAM lparam) {
@@ -706,7 +719,7 @@ bool CTextService::ProcessKey(int keysym, int rime_modifiers) {
   // candidate carrying that label. Some compositions (explicit uppercase table
   // codes such as `SQ`) make librime append the digit to the code, so `1`
   // became `SQ1` instead of committing the single candidate.
-  if (TrySelectByDigit(keysym)) return true;
+  if (TrySelectCandidateByKey(keysym, rime_modifiers)) return true;
   LARGE_INTEGER start{}, end{}, freq{};
   QueryPerformanceCounter(&start);
   const bool consumed =
@@ -1078,16 +1091,21 @@ void CTextService::SelectCandidate(int page_index, uint64_t version) {
   ApplySelectedCandidate(page_index);
 }
 
-// PLAN-078 follow-up: digit selection reads the page the user is looking at and
-// selects by its position, independent of how the engine treats the digit key.
-bool CTextService::TrySelectByDigit(int keysym) {
-  if (!rime_session_) return false;
+// A digit selects by its position on the visible candidate page. The phrase
+// manager also uses unmodified Enter to confirm the highlighted candidate.
+bool CTextService::TrySelectCandidateByKey(int keysym, int rime_modifiers) {
+  const bool confirm = keysym == 0xff0d && rime_modifiers == 0 &&
+                       IsPhraseManagerHost();
+  if (!rime_session_ || (!confirm && (keysym < '1' || keysym > '9')))
+    return false;
   RimeEngine::Snapshot snap;
   if (!engine_.GetContext(rime_session_, &snap) || snap.candidates.empty()) {
     return false;
   }
-  const int index = CandidateDigitIndex(keysym, snap.candidates.size());
-  if (index < 0) return false;
+  const int index = confirm ? snap.highlighted
+                            : CandidateDigitIndex(keysym, snap.candidates.size());
+  if (index < 0 || static_cast<size_t>(index) >= snap.candidates.size())
+    return false;
   candidate_version_ = snap.version;
   candidate_count_ = snap.candidates.size();
   ApplySelectedCandidate(index);

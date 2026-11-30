@@ -2871,13 +2871,24 @@ int main(int argc, char** argv) {
           pipe_name.c_str(), PIPE_ACCESS_DUPLEX,
           PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_WAIT |
               PIPE_REJECT_REMOTE_CLIENTS,
-          16, static_cast<DWORD>(ipc::kMaxPayload),
+          PIPE_UNLIMITED_INSTANCES, static_cast<DWORD>(ipc::kMaxPayload),
           static_cast<DWORD>(ipc::kMaxPayload), 0,
           pipe_sd ? &pipe_sa : nullptr);
       if (pipe == INVALID_HANDLE_VALUE) {
+        const DWORD pipe_error = GetLastError();
+        // TSF keeps connections open in background hosts. If all instances
+        // are in use, keep their sessions alive and wait for a free slot.
+        if (pipe_error == ERROR_PIPE_BUSY) {
+          Sleep(25);
+          continue;
+        }
         std::fprintf(stderr, "ERROR CreateNamedPipe failed (GetLastError=%lu)\n",
-                     GetLastError());
-        return 2;
+                     pipe_error);
+        g_stop.store(true);
+        autoime::StopUiThread();
+        std::lock_guard<std::mutex> lock(g_engine_mutex);
+        g_engine.Shutdown();
+        ExitProcess(2);
       }
       if (first) {
         std::printf("{\"engine\":\"%s\",\"listening\":true,\"pipe\":\"%ls\"}\n",

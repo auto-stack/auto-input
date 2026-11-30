@@ -174,8 +174,8 @@ class CTextService final : public ITfTextInputProcessor,
   void SelectChoice(int index);
   wchar_t CharacterBeforeCaret() const;
   void SelectCandidate(int page_index, uint64_t version);
-  // PLAN-078 follow-up: digit selection straight from the visible page.
-  bool TrySelectByDigit(int keysym);
+  // Confirm a candidate directly from the current page.
+  bool TrySelectCandidateByKey(int keysym, int rime_modifiers);
   void ApplySelectedCandidate(int page_index);
   KeyEvent MakeKeyEvent(WPARAM wParam, LPARAM lParam) const;
 

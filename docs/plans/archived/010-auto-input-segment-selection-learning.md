@@ -8,7 +8,7 @@ created_at: 2026-11-25
 updated_at: 2026-11-30
 plan_revision: 1
 depends_on: [PLAN-071]
-current_step: 7
+current_step: 8
 total_steps: 8
 supersedes_spec_components: []
 new_spec_components: [docs/specs/autoime/segment-selection-learning.md]
@@ -196,7 +196,7 @@ T-01 合成对照使用「事得」`shi de`，记录零个人贡献、首次自�
 
   owner_stage=review，依赖 T-06。同树复核真实提交/学习路径和取消反例、SD-01、各项可复现证据与每例时长。AC-06。
 
-- [ ] T-08 合入与归档
+- [x] T-08 合入与归档
 
   owner_stage=merge，依赖 T-07。冻结后验证受影响模块联合范围，交付规范/源码/包，归档并按工作树和证据规约清理。AC-07。
 
@@ -327,11 +327,19 @@ stage: merge | plan_id: PLAN-010 | plan_revision: r1 | checkpoint: canonical_ver
 
 主检出回放 `invalid-spelling` 1/1，准备 9.244 s、用例 0.155 s，连同已注册 DLL 版本与安装包核验共 12.086 s，退出 0。日志 SHA256 `2B7290AAB495D972C179063F27CC4073AA119080EED1E08C7A1FE67FDF7409EC`。当前合同见[分段选词与整词学习规范](../../specs/autoime/segment-selection-learning.md)。
 
+stage: merge | plan_id: PLAN-010 | plan_revision: r1 | checkpoint: archived | path: docs/plans/archived/010-auto-input-segment-selection-learning.md | archive_commit: 8959562ce7096979e2fa821b61572712ede0e399 | completion_kind: delivered | evidence: 归档前 7/8，四条相对链接、六处入口链接和规范哈希通过；只剩清理
+
+stage: merge | plan_id: PLAN-010 | plan_revision: r1 | checkpoint: cleaned | worktree_group: D:/autostack/.wt/input-010 removed | branch: codex/plan-010-dev removed | guarded: AutoInput、AutoLang、AutoUI、AutoWeb、AutoDown、证据目录均通过 reparse 检查 | evidence_scope: plan-010-auto-input deleted after fold; registry deleted-at-merge | holds: none
+
+stage: merge | plan_id: PLAN-010 | plan_revision: r1 | outcome: pass | delivery_commit: 28079815b9d9996f6e5d8d9eb18a58a9a8b56217 | canonical: docs/specs/autoime/segment-selection-learning.md | archive: docs/plans/archived/010-auto-input-segment-selection-learning.md | release: AutoInput-PLAN-010-Setup-x64.exe, version 0.3.15, SHA256 BE43E5E4F583E1B8622BB89BE999C36114D4611A951D8006AE5A1CD46724E682 | tasks: 8/8 | acceptance: AC-01–07 pass | next: done
+
+stage: goal | plan_id: PLAN-010 | plan_revision: r1 | round: 11 | from: merge | to: done | status: archived | outcome: pass | worktree: removed | commit: 2807981 | next: done
+
 ## 10. 待澄清事项
 
 交互方向和计划拆分已经授权。T-01 已确定原生学习与宿主确认的衔接路线，T-02–T-06 按原验收实施。
 
-2026-11-30 两项等待均已解除。句点翻页补修已单独提交并归档到 PLAN-002。本机升级获用户同意，复审发现的 F-01 已修复并安装新版候选，记事本及 Edge 的隔离宿主验收通过。冻结回归已通过，交付合入 `main`；归档后只剩临时工作树和证据清理。
+2026-11-30 两项等待均已解除。句点翻页补修已单独提交并归档到 PLAN-002。本机升级获用户同意，复审发现的 F-01 已修复，记事本及 Edge 的隔离宿主验收通过。冻结回归通过，交付已合入 `main`，归档及临时工作树与证据清理已完成。
 
 T-06 构建使用版本 `0.3.15`。PLAN-009 原包的 CLI 身份与当前源码相符，桌面管理器的已嵌入视图与当前工作树哈希不同，因此按发布配置重建桌面管理器。临时只读依赖检出位于 `D:/autostack/.wt/input-010/`，使用 AutoLang `444d8917`、AutoUI `b436658a`、AutoWeb `5d974063`、AutoDown `456c86ac`。离线 Cargo 元数据解析及构建通过，构建工作目录 `D:/autostack/plan-artifacts/plan-010-auto-input/manager-ui-release-build/`。
 

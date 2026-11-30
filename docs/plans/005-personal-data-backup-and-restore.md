@@ -167,3 +167,6 @@ stage: review | review_scope: final | reviewer_identity: 同一独立只读子�
 - **2026-11-30 安装尝试**　已用 `Start-Process -Verb RunAs` 启动上述安装包；UAC 返回
   `The operation was canceled by the user`，安装版引擎仍为 0.3.8（`D9630642…`）。
   本会话无法在无交互批准的情况下完成安装；V-05 需用户手动批准 UAC 或自行安装。
+  复测：当前会话账户 `VISUS\zhaop` 不在 Administrators 组，UAC 需要管理员凭据；
+  2026-11-30 第二次 `Start-Process -Verb RunAs` 仍返回同一取消结果，安装版引擎保持
+  0.3.8。安装必须由管理员账户完成。

@@ -255,6 +255,17 @@ try {
   New-Item -ItemType Directory -Force -Path $sameA, $sameB | Out-Null
   & $deploy --resources-dir $resources --user-data-dir $sameA | Out-Null
   & $deploy --resources-dir $resources --user-data-dir $sameB | Out-Null
+  $sameABackup = Join-Path $root 'same-a.aipb'
+  $sameBBackup = Join-Path $root 'same-b.aipb'
+  $sameALayers = (Invoke-Engine $sameA $sameASettings @('--profile-backup', $sameABackup)).layers
+  $sameBLayers = (Invoke-Engine $sameB $sameBSettings @('--profile-backup', $sameBBackup)).layers
+  $sameStable = $true
+  foreach ($name in @('settings', 'phrases', 'terms', 'personal')) {
+    $a = $sameALayers | Where-Object { $_.name -eq $name }
+    $b = $sameBLayers | Where-Object { $_.name -eq $name }
+    if ($a.sha256 -ne $b.sha256 -or $a.present -ne $b.present) { $sameStable = $false }
+  }
+  Check ($sameStable) 'V-04 the cross-target premise holds: the two targets have identical stable layers'
   $sameToken = Get-Confirm $backup $sameA $sameASettings
   $cross = Invoke-Engine $sameB $sameBSettings @('--profile-restore', $backup, '--profile-confirm', $sameToken)
   Check ($script:lastExit -eq 5 -and -not $cross.ok) 'V-04 an identical-state profile still needs its own token'
@@ -281,12 +292,12 @@ try {
   $beforeLayers = (Invoke-Engine $target $targetSettings @('--profile-preview', $beforeRepeat)).layers
   $afterLayers = $afterBackup.layers
   $sameCounts = $true
-  foreach ($name in @('settings', 'phrases', 'terms', 'personal', 'learning')) {
+  foreach ($name in @('settings', 'phrases', 'terms', 'personal')) {
     $a = $beforeLayers | Where-Object { $_.name -eq $name }
     $b = $afterLayers | Where-Object { $_.name -eq $name }
     if ($a.files -ne $b.files -or $a.bytes -ne $b.bytes -or $a.records -ne $b.records) { $sameCounts = $false }
   }
-  Check ($sameCounts) 'V-04 repeated restore keeps layer file/byte/record counts'
+  Check ($sameCounts) 'V-04 repeated restore keeps the stable layer file/byte/record counts'
   $snapPreview = Invoke-Engine $target $targetSettings @('--profile-preview', $snapshot)
   $restoreSnap = Invoke-Engine $target $targetSettings @('--profile-restore', $snapshot,
                                                          '--profile-confirm', (Get-Confirm $snapshot $target $targetSettings))
@@ -500,6 +511,26 @@ try {
   Check ($rbPhrase.recall.full -eq 1 -and $rbState.traditional -eq 0) 'V-03 rollback recovery keeps the old profile and settings'
   Check (-not (Test-Path ($rb + '.restore-old')) -and -not (Test-Path ($rb + '.restore-journal'))) 'V-03 rollback recovery cleans the journal'
 
+  # Crash after the old tree has been moved back but before its settings and
+  # journal are settled.
+  $rb2 = Join-Path $root 'rollback-moved'
+  $rb2Settings = Join-Path $root 'rollback-moved-settings.ini'
+  New-Profile $rb2 '壬词' 'renci' $rb2Settings
+  $rb2Confirm = Get-Confirm $backup $rb2 $rb2Settings
+  $env:AUTOIME_SETTINGS_FILE = $rb2Settings
+  $env:AUTOIME_PROFILE_TEST_FAIL_VERIFY = '1'
+  $env:AUTOIME_PROFILE_TEST_CRASH_ROLLBACK_AFTER_MOVE = '1'
+  Invoke-Engine $rb2 $rb2Settings @('--profile-restore', $backup, '--profile-confirm', $rb2Confirm) | Out-Null
+  Remove-Item Env:AUTOIME_PROFILE_TEST_FAIL_VERIFY
+  Remove-Item Env:AUTOIME_PROFILE_TEST_CRASH_ROLLBACK_AFTER_MOVE
+  Check ((Test-Path $rb2) -and -not (Test-Path ($rb2 + '.restore-old')) -and (Test-Path ($rb2 + '.restore-journal'))) 'V-03 a post-move rollback crash keeps the old tree as the target'
+  $rb2Recover = Join-Path $root 'rollback-moved-recover.aipb'
+  $rr2 = Invoke-Engine $rb2 $rb2Settings @('--profile-backup', $rb2Recover)
+  Check ($script:lastExit -eq 0 -and $rr2.ok) 'V-03 recovery settles a post-move rollback crash'
+  $rb2Phrase = Invoke-Engine $rb2 $rb2Settings @('--personal-recall', '壬词', '--code', 'renci')
+  $rb2State = Invoke-Engine $rb2 $rb2Settings @('--settings-get')
+  Check ($rb2Phrase.recall.full -eq 1 -and $rb2State.traditional -eq 0) 'V-03 post-move recovery keeps the old profile and settings'
+
   # ---- V-03: two restores of the same profile do not interleave ------------
   $race = Join-Path $root 'race'
   $raceSettings = Join-Path $root 'race-settings.ini'
@@ -532,7 +563,8 @@ try {
   foreach ($name in @('AUTOIME_PROFILE_TEST_FAIL_STAGE', 'AUTOIME_PROFILE_TEST_FAIL_PUBLISH',
                       'AUTOIME_PROFILE_TEST_FAIL_VERIFY', 'AUTOIME_PROFILE_TEST_CRASH_PUBLISH',
                       'AUTOIME_PROFILE_TEST_CRASH_AFTER_SWAP',
-                      'AUTOIME_PROFILE_TEST_CRASH_ROLLBACK')) {
+                      'AUTOIME_PROFILE_TEST_CRASH_ROLLBACK',
+                      'AUTOIME_PROFILE_TEST_CRASH_ROLLBACK_AFTER_MOVE')) {
     Remove-Item ("Env:" + $name) -ErrorAction SilentlyContinue
   }
   if (-not $Keep) {

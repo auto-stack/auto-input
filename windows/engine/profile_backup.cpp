@@ -1319,34 +1319,48 @@ bool RecoverProfileJournal(const std::string& user_dir,
                       journal.state == "published" ||
                       journal.state == "committed");
   const bool rollback_state =
-      journal.state == "rolling_back" || journal.state == "rolled_back";
+      journal.state == "rolling_back" || journal.state == "rollback_moved" ||
+      journal.state == "rolled_back";
   if (rollback_state) {
     // A rollback was interrupted. The target may be the failed new profile
     // (crash before the moves), already the old profile (crash after the move
     // but before `rolled_back`), or missing (crash mid-swap). Never delete
     // the old tree here: it is the profile we must keep.
+    bool restored_old = false;
     if (!have_target && have_old) {
       if (!MoveDir(journal.old, user_dir)) {
         if (detail) *detail = "cannot restore the old profile";
         return false;
       }
+      restored_old = true;
     } else if (have_target && have_old) {
       if (!RemoveTree(user_dir) || !MoveDir(journal.old, user_dir)) {
         if (detail) *detail = "cannot remove the failed profile";
         return false;
       }
+      restored_old = true;
+    } else if (have_target && !have_old) {
+      // The target is already the old profile only when the move completed
+      // before the crash; with `rolling_back` it may still be the failed new
+      // one (its old tree vanished). Do not mix old settings into a new tree.
+      restored_old = journal.state == "rolled_back" ||
+                     journal.state == "rollback_moved";
     }
     if (!journal.staging.empty()) RemoveTree(journal.staging);
     if (!IsDir(user_dir)) {
       if (detail) *detail = "rollback left no profile";
       return false;
     }
-    if (journal.settings_existed) {
-      std::string bytes;
-      const std::string backup = OldSettingsPath(user_dir);
-      if (Exists(backup) && ReadWhole(backup, 1u << 20, &bytes, nullptr) &&
-          !paths.settings_file.empty()) {
-        if (!WriteWhole(paths.settings_file, bytes, detail)) return false;
+    if (restored_old) {
+      if (journal.settings_existed) {
+        std::string bytes;
+        const std::string backup = OldSettingsPath(user_dir);
+        if (Exists(backup) && ReadWhole(backup, 1u << 20, &bytes, nullptr) &&
+            !paths.settings_file.empty()) {
+          if (!WriteWhole(paths.settings_file, bytes, detail)) return false;
+        }
+      } else {
+        DeleteFileW(Wide(paths.settings_file).c_str());
       }
     }
     DeleteJournalFiles(user_dir);
@@ -1424,6 +1438,16 @@ bool RollbackProfileRestore(const std::string& user_dir,
   }
   if (IsDir(journal.old)) {
     if (!MoveDir(journal.old, user_dir)) ok = false;
+  }
+  if (ok) {
+    journal.state = "rollback_moved";
+    WriteJournal(user_dir, journal, nullptr);
+    wchar_t move_seam[8] = {};
+    if (GetEnvironmentVariableW(
+            L"AUTOIME_PROFILE_TEST_CRASH_ROLLBACK_AFTER_MOVE", move_seam, 8) ==
+            1 &&
+        move_seam[0] == L'1')
+      ExitProcess(0);
   }
   if (!RestoreSettingsFromBackup(user_dir, paths, journal.settings_existed,
                                  detail))

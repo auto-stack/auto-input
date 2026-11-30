@@ -1,13 +1,13 @@
 ---
 plan_id: PLAN-005
-status: drafting
+status: executing
 feature_name: AutoInput 个人数据离线备份与恢复
 author: [Codex]
 created_at: 2026-11-28
-updated_at: 2026-11-28
+updated_at: 2026-11-30
 plan_revision: 1
 depends_on: [PLAN-004]
-current_step: 0
+current_step: 4
 total_steps: 6
 supersedes_spec_components: [docs/specs/autoime/phrase-management.md, docs/specs/autoime/windows-daily-use.md]
 new_spec_components: [docs/specs/autoime/profile-backup.md]
@@ -102,15 +102,15 @@ Windows 11 x64、C++ 共享引擎、librime 1.13.1、Auto 与 ACE AV 的 `autoim
 
 实现前在可用任务面板登记任务 ID。首个依赖就绪任务为 T-01。早期隔离验证可先做，T-05 等待 004 的配置和入口合同。
 
-- [ ] T-01 验证学习快照及协调边界
+- [x] T-01 验证学习快照及协调边界
   - owner_stage=work。在隔离档案用真实 librime 将已有学习迁到新档案，记录所选快照机制、维护和释放证明、备份容器及资源上限、并发退出条件。以 V-01 的学习控制和 V-03 的所有者控制收口。AC-01、AC-03。
-- [ ] T-02 实现导出与只读预览
+- [x] T-02 实现导出与只读预览
   - owner_stage=work。依赖 T-01。沿 `manager/src/main.at` 及部署工具的业务入口，新增档案导出、预览的验证与结构化结果。V-01、V-02，AC-01、AC-02。
-- [ ] T-03 实现事务恢复
+- [x] T-03 实现事务恢复
   - owner_stage=work。依赖 T-01、T-02。复用 `windows/ime/deployment.cpp` 与共享所有者协调，交付分层恢复、新档部署、确认绑定和旧档回滚，扩展隔离备份回放。V-01、V-04，AC-01、AC-04。
-- [ ] T-04 验证并发和失败重开
+- [x] T-04 验证并发和失败重开
   - owner_stage=work。依赖 T-03。沿 `windows/probe/shared_probe.cpp` 和部署套件补并发、坏档及中断反例，通过 V-02–04 和现有 TSV 与部署回归。AC-02–04。
-- [ ] T-05 接入设置并验收离线包
+- [ ] T-05 接入设置并验收离线包（部分：设置入口、0.3.9 包与规范已交付；安装版 V-05 待授权）
   - owner_stage=work。依赖 T-02–04 和 004。接入实际设置入口和输入配置层，按目标发行能力验证 003。完成 V-01、V-05、实体包身份核对和规范增量草案。AC-01、AC-05。
 - [ ] T-06 独立复核
   - owner_stage=review。依赖 T-05。复核冻结提交、恢复失败的直接证据、兼容报告及 SD-01–03。AC-06。
@@ -121,6 +121,24 @@ stage: new | repository: auto-input | plan_id: PLAN-005 | plan_revision: 1 | out
 
 计划草案已核查相关版本、所有者和资料来源。格式探针、端到端恢复和实机操作待执行。
 
+stage: work | repository: auto-input | plan_id: PLAN-005 | plan_revision: 1 | outcome: pass（T-01–T-04；T-05 部分）| worktree_path: D:/autostack/auto-input | branch: main | base_commit: 6980c93 | code_commit: 23799a5 | dependency_revisions: 无 | task_ids: T-01、T-02、T-03、T-04（T-05 部分）| evidence: D:/autostack/plan-artifacts/plan-005-auto-input/ | blockers: 安装版 V-05 需要管理员安装 0.3.9；2026-11-30 已询问，未获答复 | next_responsible_role: review T-05/T-06
+
+2026-11-30 执行 T-01–T-04，交付设置窗口入口、0.3.9 离线包和规范增量；安装版 V-05 待授权。
+
+| 任务 | 交付与证据 |
+|---|---|
+| T-01 学习快照 | 真实 librime 在隔离档案训练「妳好」（`sd`/`nihao` 非首选，召回名次 2），优雅结束引擎后复制 `autoime_user.userdb` 到新档案并部署，名次为 1（与源一致）。因此快照机制固定为“所有者停止/档案锁内复制 LevelDB”，而不是运行中拷贝。探针还发现一次性 `--type` 进程从不 finalize librime，学习未落盘；已修 `RunHeadless`/`RunBatch` 收尾并成为 V-01 的区分性证据。容器固定为 `AIPROF01` 头 + 清单 + 逐成员 SHA-256 + 整体 SHA-256；上限 256 MiB / 单文件 64 MiB / 4096 成员 / 路径 200 字节。 |
+| T-02 导出与预览 | `windows/engine/profile_backup.cpp` 实现五层白名单、路径语法、重复/未知成员、清单一致性、逐成员与整体摘要校验；`profile preview` 只读输出层记录数。管理器新增 `profile backup|preview|restore`，经 `autoime_engine.exe --profile-*` 执行。 |
+| T-03 事务恢复 | 恢复先完整校验，再停止服务中的所有者并取得每档案互斥量；写旧档快照（默认 `<target>.pre-restore-<UTC>.aipb`）、在暂存档案用真实引擎部署并核验短语/术语/个人词条召回，随后按日志交换目录并发布设置。暂存、发布或发布后核验失败均回滚；发布中断由下一次操作按日志收敛。设置窗口增加「备份个人数据…」「预览备份…」「恢复备份…」，由所有者先结束 librime 再重启，活动会话全部失效。 |
+| T-04 并发与失败 | `manager/tests/profile-backup.ps1` 91 检查 0 失败：V-01 分层恢复与学习跨进程、V-02 坏摘要/截断/未知版本/路径穿越/重复/未知成员/未知清单字段、V-03 所有者退出、并发恢复（0+7）、暂存/发布/核验失败回滚与发布中断恢复、V-04 确认绑定/旧档快照/重复恢复、旧 `phrases`/`terms` export 回归。现有 `windows/ime/test.cmd` 49 例 3904 断言 0 失败；`manager/scripts/test.ps1` 34/34；`run-plan004.ps1` 40/40。 |
+| T-05 设置与离线包 | 设置窗口已有三项按钮；0.3.9 包已构建：包 `81FE1DE842DFF0E5339C5996642700CE0B1639519B58D3414DCC74DDCE0334DD`（9,382,065 字节）、DLL `A07E43C4…F55F0C`、引擎 `D3D95109…835D9F`、`rime.dll` `2D8F1BC3…9C45B`、管理器 `32448C3A…9B859CCD`、TSF 版本 0.3.9.0。`run-t07.ps1` 的包内容、payload、部署与候选检查通过；三项“安装版文件与包一致”因本机仍是 0.3.8 而失败。实际安装需要 UAC，2026-11-30 询问未获答复，未执行。 |
+
+stage: goal | plan_id: PLAN-005 | plan_revision: 1 | round: 1 | from: drafting | to: executing | status: executing | outcome: pass（自动化）/ waiting（安装版）| worktree: D:/autostack/auto-input | commit: 23799a5 | next: user（安装授权）
+
 ## 10. 待澄清事项
 
-T-01 固定 librime 快照能力和准确的学习保留证据，记录容器限额及退出与恢复条件。T-05 实施前确认 004 设置字段与 003 实际交付范围。旧档案缺自然拼音词层时按缺省处理。带该层的档案须由支持该类型的版本恢复。
+- T-01 已固定：停止所有者/档案锁内复制 `autoime_user.userdb`；容器限额与错误分级见
+  [profile-backup.md](../specs/autoime/profile-backup.md)。
+- 004 设置字段与 003 自然拼音词层已按交付版本接入；旧档案缺个人中文词层时按缺省
+  处理，带该层的档案由 0.3.9 及更新版本恢复。
+- 安装版 V-05 仍待用户授权管理员安装 0.3.9；这是当前唯一未完成的验收门。

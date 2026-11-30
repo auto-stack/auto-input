@@ -15,6 +15,7 @@
 #include <sddl.h>
 
 #include <atomic>
+#include <memory>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
@@ -39,6 +40,7 @@
 #include "personal_lexicon.h"
 #include "personal_reading.h"
 #include "personal_service.h"
+#include "profile_backup.h"
 
 // The protocol lives in autoime::ipc; the server code reads better with the
 // short alias.
@@ -82,6 +84,13 @@ struct Options {
   // preferences applied. Tokens are single letters/digits or `vk:NAME[:shift]`.
   std::string type_keys;
   bool commit_first = false;
+  // PLAN-005 T-01: select one candidate by its current-page index before
+  // committing, so a harness can train a non-first candidate and observe the
+  // learned rank. -1 keeps the historical first/`--commit-first` behavior.
+  int select_index = -1;
+  // PLAN-005 T-01: select by candidate text when training must keep hitting
+  // the same word even after the first confirmation reorders the page.
+  std::string select_text;
   // PLAN-003 review F5/F13: `--recall <text>` reports the rank of a personal
   // record through its full, abbreviated and mixed spelling (the production
   // verifier), so a harness can observe recall in the same process as a save.
@@ -91,6 +100,13 @@ struct Options {
   // started lazily, so a line whose outcome needs no redeploy (idempotent save,
   // refused write) costs no dictionary session.
   std::string batch_file;
+  // PLAN-005 profile backup/preview/restore. Restore is transactional and
+  // takes the same per-profile single-writer lock as every other owner op.
+  std::string profile_backup_file;
+  std::string profile_preview_file;
+  std::string profile_restore_file;
+  std::string profile_confirm;   // digest a preview binding approved
+  std::string profile_snapshot;  // explicit pre-restore snapshot path
 };
 
 RimeEngine g_engine;
@@ -153,6 +169,19 @@ std::string JsonEscape(const std::string& in) {
 }
 
 // Case-insensitive path identity for "is this the user dir I own?".
+bool ExistsFile(const std::string& path) {
+  const DWORD attrs = GetFileAttributesW(Utf8ToWide(path).c_str());
+  return attrs != INVALID_FILE_ATTRIBUTES && !(attrs & FILE_ATTRIBUTE_DIRECTORY);
+}
+
+std::string EnvText(const char* name) {
+  wchar_t buffer[32768];
+  const DWORD n = GetEnvironmentVariableW(Utf8ToWide(name).c_str(), buffer,
+                                          static_cast<DWORD>(32768));
+  if (n == 0 || n >= 32768) return std::string();
+  return WideToUtf8(std::wstring(buffer, n));
+}
+
 bool SamePath(const std::string& a, const std::string& b) {
   std::string left = a;
   std::string right = b;
@@ -1093,6 +1122,16 @@ bool ParseArgs(int argc, char** argv, Options* options, std::string* error) {
       options->personal_list = true;
     } else if (arg == "--personal-recall") {
       if (!value(&options->personal_recall_text)) return false;
+    } else if (arg == "--profile-backup") {
+      if (!value(&options->profile_backup_file)) return false;
+    } else if (arg == "--profile-preview") {
+      if (!value(&options->profile_preview_file)) return false;
+    } else if (arg == "--profile-restore") {
+      if (!value(&options->profile_restore_file)) return false;
+    } else if (arg == "--profile-confirm") {
+      if (!value(&options->profile_confirm)) return false;
+    } else if (arg == "--profile-snapshot") {
+      if (!value(&options->profile_snapshot)) return false;
     } else if (arg == "--batch") {
       if (!value(&options->batch_file)) return false;
     } else if (arg == "--settings-get") {
@@ -1109,6 +1148,11 @@ bool ParseArgs(int argc, char** argv, Options* options, std::string* error) {
       if (!value(&options->type_keys)) return false;
     } else if (arg == "--commit-first") {
       options->commit_first = true;
+    } else if (arg == "--select-index") {
+      if (!value(&text)) return false;
+      options->select_index = std::atoi(text.c_str());
+    } else if (arg == "--select-text") {
+      if (!value(&options->select_text)) return false;
     } else {
       *error = "unknown argument: " + arg;
       return false;
@@ -1279,7 +1323,10 @@ bool IsHeadlessOperation(const Options& options) {
          !options.personal_recall_text.empty() ||
          !options.batch_file.empty() ||
          options.settings_get || !options.settings_set.empty() ||
-         !options.open_ui.empty() || !options.type_keys.empty();
+         !options.open_ui.empty() || !options.type_keys.empty() ||
+         !options.profile_backup_file.empty() ||
+         !options.profile_preview_file.empty() ||
+         !options.profile_restore_file.empty();
 }
 
 // P003-F3: who owns a user data dir. The owner (`--serve`) and every headless
@@ -1324,6 +1371,482 @@ ProfileOwnership ClaimProfile(const std::string& user_dir) {
   return result;
 }
 
+// ---------------------------------------------------------------------------
+// PLAN-005 profile backup / preview / restore
+// ---------------------------------------------------------------------------
+
+autoime::ProfilePaths ProfilePathsFor(const std::string& user_dir) {
+  autoime::ProfilePaths paths;
+  paths.user_dir = user_dir;
+  paths.settings_file = autoime::DefaultSettingsPath();
+  return paths;
+}
+
+void PrintProfileSummary(const char* operation, const std::string& file,
+                         const autoime::ProfileSummary& summary,
+                         const std::string& snapshot, bool rolled_back,
+                         const std::string& detail) {
+  std::printf("{\"ok\":%s,\"operation\":\"%s\",\"file\":\"%s\","
+              "\"digest\":\"%s\",\"format\":\"%s\",\"version\":%u,"
+              "\"created\":\"%s\",\"source_engine\":\"%s\","
+              "\"source_schema\":\"%s\",\"total_files\":%u,"
+              "\"total_bytes\":%llu,\"snapshot\":\"%s\","
+              "\"rolled_back\":%s,\"layers\":[",
+              detail.empty() ? "true" : "false", operation,
+              JsonEscape(file).c_str(), summary.digest.c_str(),
+              summary.format.c_str(), summary.version,
+              JsonEscape(summary.created_at).c_str(),
+              JsonEscape(summary.source_engine).c_str(),
+              JsonEscape(summary.source_schema).c_str(), summary.total_files,
+              static_cast<unsigned long long>(summary.total_bytes),
+              JsonEscape(snapshot).c_str(), rolled_back ? "true" : "false");
+  for (size_t i = 0; i < summary.layers.size(); ++i) {
+    const autoime::ProfileLayerInfo& layer = summary.layers[i];
+    std::printf("%s{\"name\":\"%s\",\"present\":%s,\"files\":%u,"
+                "\"bytes\":%llu,\"records\":%u,\"sha256\":\"%s\"}",
+                i ? "," : "", layer.name.c_str(),
+                layer.present ? "true" : "false", layer.files,
+                static_cast<unsigned long long>(layer.bytes), layer.records,
+                layer.sha256.c_str());
+  }
+  std::printf("],\"error\":\"%s\"}\n", JsonEscape(detail).c_str());
+  std::fflush(stdout);
+}
+
+int RunProfilePreview(const std::string& file) {
+  if (!ExistsFile(file)) {
+    std::printf("{\"ok\":false,\"operation\":\"preview\",\"error\":"
+                "\"backup file not found\"}\n");
+    return 4;
+  }
+  autoime::ProfileSummary summary;
+  std::string detail;
+  if (!autoime::ReadProfileBackup(file, "", &summary, &detail)) {
+    std::printf("{\"ok\":false,\"operation\":\"preview\",\"error\":\"%s\"}\n",
+                JsonEscape(detail).c_str());
+    return 3;
+  }
+  PrintProfileSummary("preview", file, summary, "", false, "");
+  return 0;
+}
+
+struct ProfileWriteLock {
+  HANDLE mutex = nullptr;
+  ~ProfileWriteLock() {
+    if (mutex) CloseHandle(mutex);
+  }
+};
+
+// Stops a serving owner (its sessions are invalidated) and then takes the
+// per-profile mutex, so the restore/export sees no live dictionary writer.
+bool AcquireProfileForWrite(const std::string& user_dir,
+                            const ProfileOwnership& already,
+                            ProfileWriteLock* lock, std::string* detail) {
+  if (already.mutex) {
+    lock->mutex = already.mutex;  // the caller's claim is the same handle
+    return true;
+  }
+  ProfileOwnership ownership = ClaimProfile(user_dir);
+  if (ownership.mutex) {
+    lock->mutex = ownership.mutex;
+    return true;
+  }
+  if (!ownership.known) {
+    *detail = "cannot create the per-profile mutex";
+    return false;
+  }
+  if (!ownership.owner_serving) {
+    *detail = "the profile is busy";
+    return false;
+  }
+  std::string instance;
+  std::wstring pipe_name;
+  std::string error;
+  if (!autoime::ProfileInstanceForUserDir(user_dir, &instance, &error) ||
+      !autoime::UserPipeName(instance, &pipe_name, &error)) {
+    *detail = error.empty() ? "cannot resolve the owner pipe" : error;
+    return false;
+  }
+  autoime::EngineClient client;
+  if (!client.Connect(&error, 2000, pipe_name) || !client.Hello(&error) ||
+      !SamePath(client.user_data_dir(), user_dir)) {
+    *detail = "the serving owner is unreachable";
+    return false;
+  }
+  if (!client.Shutdown(&error)) {
+    *detail = "the serving owner did not accept shutdown";
+    return false;
+  }
+  for (int attempt = 0; attempt < 100; ++attempt) {
+    Sleep(100);
+    ProfileOwnership retry = ClaimProfile(user_dir);
+    if (retry.mutex) {
+      lock->mutex = retry.mutex;
+      return true;
+    }
+  }
+  *detail = "the serving owner did not release the profile";
+  return false;
+}
+
+int RunProfileBackup(const Options& options, const ProfileOwnership& already) {
+  ProfileWriteLock lock;
+  std::string detail;
+  if (!AcquireProfileForWrite(options.user_data_dir, already, &lock, &detail)) {
+    std::printf("{\"ok\":false,\"operation\":\"backup\",\"error\":\"%s\"}\n",
+                JsonEscape(detail).c_str());
+    return 7;
+  }
+  const autoime::ProfilePaths paths = ProfilePathsFor(options.user_data_dir);
+  if (!autoime::RecoverProfileJournal(options.user_data_dir, paths, &detail)) {
+    std::printf("{\"ok\":false,\"operation\":\"backup\",\"error\":\"%s\"}\n",
+                JsonEscape(detail).c_str());
+    return 6;
+  }
+  autoime::ProfileSummary summary;
+  if (!autoime::WriteProfileBackup(paths, options.profile_backup_file, &summary,
+                                   &detail)) {
+    std::printf("{\"ok\":false,\"operation\":\"backup\",\"error\":\"%s\"}\n",
+                JsonEscape(detail).c_str());
+    return 4;
+  }
+  PrintProfileSummary("backup", options.profile_backup_file, summary, "", false,
+                      "");
+  return 0;
+}
+
+bool ProfileTestFlag(const wchar_t* name) {
+  wchar_t value[4] = {};
+  return GetEnvironmentVariableW(name, value, 4) == 1 && value[0] == L'1';
+}
+
+bool ValidateRestoredProfile(RimeEngine* engine, const std::string& user_dir,
+                             const std::string& settings_file,
+                             bool settings_present, std::string* detail) {
+  if (settings_present) {
+    autoime::UserSettings settings;
+    std::string error;
+    if (!autoime::LoadUserSettings(settings_file, &settings, &error)) {
+      *detail = "restored settings are invalid: " + error;
+      return false;
+    }
+  }
+  std::vector<autoime::ProfileProbe> probes;
+  if (!autoime::CollectProfileProbes(user_dir, &probes, detail)) return false;
+  autoime::RecallProbe probe(*engine);
+  if (!probe.ok()) {
+    *detail = "recall probe session unavailable";
+    return false;
+  }
+  for (const autoime::ProfileProbe& item : probes) {
+    if (probe.Rank(item.code, Utf8ToWide(item.text)) == 0) {
+      const char* kind = item.kind == autoime::ProfileProbe::kPhrase
+                             ? "phrase"
+                             : (item.kind == autoime::ProfileProbe::kTerm
+                                    ? "term"
+                                    : "personal");
+      *detail = std::string("restored ") + kind + " was not recalled";
+      return false;
+    }
+  }
+  return true;
+}
+
+bool StartValidationEngine(const Options& options, const std::string& user_dir,
+                           std::unique_ptr<RimeEngine>* engine,
+                           std::string* detail) {
+  auto instance = std::make_unique<RimeEngine>();
+  instance->SetModuleDir(g_module_dir);
+  instance->SetPaths(options.resources_dir, user_dir);
+  std::string error;
+  if (!instance->EnsureReady(&error)) {
+    *detail = error.empty() ? "engine not ready" : error;
+    return false;
+  }
+  if (instance->fallback() || instance->disabled() || !instance->ready()) {
+    *detail = "engine is not in the primary ready state";
+    instance->Shutdown();
+    return false;
+  }
+  *engine = std::move(instance);
+  return true;
+}
+
+int RunProfileRestore(const Options& options,
+                      const ProfileOwnership& already) {
+  const std::string file = options.profile_restore_file;
+  if (!ExistsFile(file)) {
+    std::printf("{\"ok\":false,\"operation\":\"restore\",\"error\":"
+                "\"backup file not found\"}\n");
+    return 4;
+  }
+  autoime::ProfileSummary summary;
+  std::string detail;
+  if (!autoime::ReadProfileBackup(file, "", &summary, &detail)) {
+    std::printf("{\"ok\":false,\"operation\":\"restore\",\"error\":\"%s\"}\n",
+                JsonEscape(detail).c_str());
+    return 3;
+  }
+  ProfileWriteLock lock;
+  if (!AcquireProfileForWrite(options.user_data_dir, already, &lock, &detail)) {
+    std::printf("{\"ok\":false,\"operation\":\"restore\",\"error\":\"%s\"}\n",
+                JsonEscape(detail).c_str());
+    return 7;
+  }
+  const autoime::ProfilePaths paths = ProfilePathsFor(options.user_data_dir);
+  if (autoime::ProfilePathWithin(options.user_data_dir, file)) {
+    std::printf("{\"ok\":false,\"operation\":\"restore\",\"error\":"
+                "\"backup file must be outside the profile\"}\n");
+    return 4;
+  }
+  if (!autoime::RecoverProfileJournal(options.user_data_dir, paths, &detail)) {
+    std::printf("{\"ok\":false,\"operation\":\"restore\",\"error\":\"%s\"}\n",
+                JsonEscape(detail).c_str());
+    return 6;
+  }
+  const bool has_data = autoime::ProfileHasData(paths);
+  if ((has_data || !options.profile_confirm.empty()) &&
+      options.profile_confirm != summary.digest) {
+    std::printf("{\"ok\":false,\"operation\":\"restore\",\"digest\":\"%s\","
+                "\"error\":\"confirmation does not match the backup\"}\n",
+                summary.digest.c_str());
+    return 5;
+  }
+  std::string snapshot = options.profile_snapshot;
+  if (snapshot.empty()) snapshot = autoime::DefaultProfileSnapshotPath(
+      options.user_data_dir);
+  if (autoime::ProfilePathWithin(options.user_data_dir, snapshot)) {
+    std::printf("{\"ok\":false,\"operation\":\"restore\",\"error\":"
+                "\"snapshot file must be outside the profile\"}\n");
+    return 4;
+  }
+  autoime::ProfileSummary snapshot_summary;
+  if (has_data &&
+      !autoime::SnapshotProfileBeforeRestore(paths, snapshot, &snapshot_summary,
+                                             &detail)) {
+    std::printf("{\"ok\":false,\"operation\":\"restore\",\"error\":\"%s\"}\n",
+                JsonEscape(detail).c_str());
+    return 4;
+  }
+  const std::string staging = options.user_data_dir + ".restore-staging-" +
+                              std::to_string(GetCurrentProcessId()) + "-" +
+                              std::to_string(GetTickCount64());
+  deployment::RemoveTree(staging);
+  if (!autoime::ReadProfileBackup(file, staging, &summary, &detail)) {
+    deployment::RemoveTree(staging);
+    std::printf("{\"ok\":false,\"operation\":\"restore\",\"error\":\"%s\"}\n",
+                JsonEscape(detail).c_str());
+    return 3;
+  }
+  if (ProfileTestFlag(L"AUTOIME_PROFILE_TEST_FAIL_STAGE")) {
+    deployment::RemoveTree(staging);
+    std::printf("{\"ok\":false,\"operation\":\"restore\",\"rolled_back\":false,"
+                "\"error\":\"injected staging validation failure\"}\n");
+    return 6;
+  }
+  bool present = false;
+  std::string settings_bytes;
+  if (!autoime::ReadRestoredSettings(staging, &present, &settings_bytes,
+                                     &detail)) {
+    deployment::RemoveTree(staging);
+    std::printf("{\"ok\":false,\"operation\":\"restore\",\"error\":\"%s\"}\n",
+                JsonEscape(detail).c_str());
+    return 3;
+  }
+  std::unique_ptr<RimeEngine> validation;
+  if (!StartValidationEngine(options, staging, &validation, &detail)) {
+    deployment::RemoveTree(staging);
+    std::printf("{\"ok\":false,\"operation\":\"restore\",\"error\":\"%s\"}\n",
+                JsonEscape(detail).c_str());
+    return 6;
+  }
+  const std::string staging_settings = staging + "\\settings.ini";
+  const bool validated = ValidateRestoredProfile(
+      validation.get(), staging, staging_settings, present, &detail);
+  validation->Shutdown();
+  if (!validated) {
+    deployment::RemoveTree(staging);
+    std::printf("{\"ok\":false,\"operation\":\"restore\",\"error\":\"%s\"}\n",
+                JsonEscape(detail).c_str());
+    return 6;
+  }
+  bool rolled_back = false;
+  if (!autoime::PublishProfileRestore(options.user_data_dir, staging, paths,
+                                     snapshot, &rolled_back, &detail)) {
+    deployment::RemoveTree(staging);
+    std::printf("{\"ok\":false,\"operation\":\"restore\",\"snapshot\":\"%s\","
+                "\"rolled_back\":%s,\"error\":\"%s\"}\n",
+                JsonEscape(snapshot).c_str(), rolled_back ? "true" : "false",
+                JsonEscape(detail).c_str());
+    return 6;
+  }
+  std::unique_ptr<RimeEngine> published;
+  bool post_ok = !ProfileTestFlag(L"AUTOIME_PROFILE_TEST_FAIL_VERIFY");
+  if (!post_ok) detail = "injected post-publish verification failure";
+  if (post_ok) {
+    post_ok = StartValidationEngine(options, options.user_data_dir, &published,
+                                    &detail) &&
+              ValidateRestoredProfile(published.get(), options.user_data_dir,
+                                      paths.settings_file, true, &detail);
+  }
+  if (published) published->Shutdown();
+  if (!post_ok) {
+    const bool restored = autoime::RollbackProfileRestore(
+        options.user_data_dir, paths, &detail);
+    std::printf("{\"ok\":false,\"operation\":\"restore\",\"snapshot\":\"%s\","
+                "\"rolled_back\":%s,\"error\":\"%s\"}\n",
+                JsonEscape(snapshot).c_str(), restored ? "true" : "false",
+                JsonEscape(detail).c_str());
+    return 6;
+  }
+  if (!autoime::CommitProfileRestore(options.user_data_dir, &detail)) {
+    std::printf("{\"ok\":false,\"operation\":\"restore\",\"snapshot\":\"%s\","
+                "\"rolled_back\":false,\"error\":\"%s\"}\n",
+                JsonEscape(snapshot).c_str(), JsonEscape(detail).c_str());
+    return 6;
+  }
+  PrintProfileSummary("restore", file, summary, has_data ? snapshot : "", false,
+                      "");
+  return 0;
+}
+
+// The settings window runs inside the owner. These callbacks stop librime
+// (releasing LevelDB), do the file work, and bring the owner back on the new
+// profile. Every live session is invalidated, as after a redeploy.
+bool RestartOwnerEngine(std::string* detail) {
+  g_session_settings.clear();
+  g_live_sessions.clear();
+  std::string error;
+  if (!g_engine.Redeploy(&error)) {
+    if (detail) *detail = error.empty() ? "engine restart failed" : error;
+    return false;
+  }
+  if (!g_engine.ready() || g_engine.fallback() || g_engine.disabled()) {
+    if (detail) *detail = "engine is not in the primary ready state";
+    return false;
+  }
+  return true;
+}
+
+bool OwnerProfileBackup(const std::string& file, std::string* detail) {
+  std::lock_guard<std::mutex> lock(g_engine_mutex);
+  const autoime::ProfilePaths paths = ProfilePathsFor(g_engine.user_data_dir());
+  if (!autoime::RecoverProfileJournal(paths.user_dir, paths, detail))
+    return false;
+  g_engine.Shutdown();
+  autoime::ProfileSummary summary;
+  const bool backed_up =
+      autoime::WriteProfileBackup(paths, file, &summary, detail);
+  std::string restart_error;
+  const bool restarted = RestartOwnerEngine(&restart_error);
+  if (!restarted) {
+    if (detail) *detail = restart_error;
+    return false;
+  }
+  return backed_up;
+}
+
+bool OwnerProfileRestore(const std::string& file, const std::string& confirm,
+                         std::string* snapshot, bool* rolled_back,
+                         std::string* detail) {
+  if (rolled_back) *rolled_back = false;
+  std::lock_guard<std::mutex> lock(g_engine_mutex);
+  const autoime::ProfilePaths paths = ProfilePathsFor(g_engine.user_data_dir());
+  if (autoime::ProfilePathWithin(paths.user_dir, file)) {
+    if (detail) *detail = "备份文件必须位于档案目录之外";
+    return false;
+  }
+  autoime::ProfileSummary summary;
+  if (!autoime::ReadProfileBackup(file, "", &summary, detail)) return false;
+  const bool had_data = autoime::ProfileHasData(paths);
+  if ((had_data || !confirm.empty()) && confirm != summary.digest) {
+    if (detail) *detail = "确认摘要与当前备份不一致";
+    return false;
+  }
+  std::string chosen_snapshot =
+      snapshot && !snapshot->empty()
+          ? *snapshot
+          : autoime::DefaultProfileSnapshotPath(paths.user_dir);
+  if (autoime::ProfilePathWithin(paths.user_dir, chosen_snapshot)) {
+    if (detail) *detail = "旧档快照必须位于档案目录之外";
+    return false;
+  }
+  // Stop librime before touching the directory it has open.
+  g_engine.Shutdown();
+  if (!autoime::RecoverProfileJournal(paths.user_dir, paths, detail)) {
+    RestartOwnerEngine(nullptr);
+    return false;
+  }
+  autoime::ProfileSummary snapshot_summary;
+  if (autoime::ProfileHasData(paths) &&
+      !autoime::SnapshotProfileBeforeRestore(paths, chosen_snapshot,
+                                             &snapshot_summary, detail)) {
+    RestartOwnerEngine(nullptr);
+    return false;
+  }
+  const std::string staging = paths.user_dir + ".restore-staging-" +
+                              std::to_string(GetCurrentProcessId()) + "-" +
+                              std::to_string(GetTickCount64());
+  deployment::RemoveTree(staging);
+  if (!autoime::ReadProfileBackup(file, staging, &summary, detail)) {
+    deployment::RemoveTree(staging);
+    RestartOwnerEngine(nullptr);
+    return false;
+  }
+  bool present = false;
+  std::string settings_bytes;
+  bool validated = autoime::ReadRestoredSettings(staging, &present,
+                                                 &settings_bytes, detail);
+  if (validated) {
+    RimeEngine candidate;
+    candidate.SetModuleDir(g_module_dir);
+    candidate.SetPaths(g_engine.resources_dir(), staging);
+    std::string error;
+    validated = candidate.EnsureReady(&error) && !candidate.fallback() &&
+                !candidate.disabled() && candidate.ready();
+    if (!validated) {
+      if (detail) *detail = error.empty() ? "暂存档案无法加载" : error;
+    } else {
+      validated = ValidateRestoredProfile(
+          &candidate, staging, staging + "\\settings.ini", present, detail);
+    }
+    candidate.Shutdown();
+  }
+  if (!validated) {
+    deployment::RemoveTree(staging);
+    RestartOwnerEngine(nullptr);
+    return false;
+  }
+  bool published_rollback = false;
+  if (!autoime::PublishProfileRestore(paths.user_dir, staging, paths,
+                                     chosen_snapshot, &published_rollback,
+                                     detail)) {
+    deployment::RemoveTree(staging);
+    if (rolled_back) *rolled_back = published_rollback;
+    RestartOwnerEngine(nullptr);
+    return false;
+  }
+  std::string restart_error;
+  bool post_ok = RestartOwnerEngine(&restart_error) &&
+                 ValidateRestoredProfile(&g_engine, paths.user_dir,
+                                         paths.settings_file, true, detail);
+  if (!post_ok) {
+    if (detail && detail->empty()) *detail = restart_error;
+    g_engine.Shutdown();
+    const bool restored = autoime::RollbackProfileRestore(paths.user_dir, paths,
+                                                          detail);
+    if (rolled_back) *rolled_back = restored;
+    RestartOwnerEngine(nullptr);
+    return false;
+  }
+  if (!autoime::CommitProfileRestore(paths.user_dir, detail)) {
+    RestartOwnerEngine(nullptr);
+    return false;
+  }
+  if (snapshot) *snapshot = autoime::ProfileHasData(paths) ? chosen_snapshot : "";
+  return true;
+}
+
 autoime::EngineClient* g_owner_client = nullptr;  // set in forwarded mode
 
 // One save/delete in the mode this process runs: in-process under the profile
@@ -1362,6 +1885,10 @@ int RunHeadless(const Options& options, const std::string& pipe_name,
 // to the owner. The local engine starts lazily: only an operation that needs
 // a session or a redeploy pays for it.
 int RunHeadlessOp(const Options& options, const ProfileOwnership& ownership) {
+  if (!options.profile_backup_file.empty())
+    return RunProfileBackup(options, ownership);
+  if (!options.profile_restore_file.empty())
+    return RunProfileRestore(options, ownership);
   if (options.personal_list && !NeedsEngine(options))
     return PrintPersonalList(options.user_data_dir);
   const int file_result = RunFileOperations(options);
@@ -1591,6 +2118,33 @@ int RunHeadlessOp(const Options& options, const ProfileOwnership& ownership) {
     std::printf("]");
     bool committed = has_direct;
     std::string commit = direct;
+    if (!options.select_text.empty() && !committed) {
+      bool has = false;
+      const std::wstring target = Utf8ToWide(options.select_text);
+      for (size_t i = 0; i < snapshot.candidates.size(); ++i) {
+        if (snapshot.candidates[i] != target) continue;
+        if (g_engine.SelectCandidateOnPage(session, i)) {
+          commit = g_engine.TakeCommit(session, &has);
+          if (has) {
+            g_engine.ConfirmCommit(session);
+            committed = true;
+          }
+        }
+        break;
+      }
+    }
+    if (options.select_index >= 0 && !committed) {
+      bool has = false;
+      if (static_cast<size_t>(options.select_index) < snapshot.candidates.size() &&
+          g_engine.SelectCandidateOnPage(
+              session, static_cast<size_t>(options.select_index))) {
+        commit = g_engine.TakeCommit(session, &has);
+        if (has) {
+          g_engine.ConfirmCommit(session);
+          committed = true;
+        }
+      }
+    }
     if (options.commit_first && !committed) {
       bool has = false;
       if (!snapshot.candidates.empty() &&
@@ -1807,6 +2361,8 @@ int RunHeadless(const Options& options, const std::string& pipe_name,
   (void)pipe_name;
   (void)mutex_name;
   g_module_dir = SelfDirUtf8();
+  if (!options.profile_preview_file.empty())
+    return RunProfilePreview(options.profile_preview_file);
   if (options.batch_file.empty()) {
     // A plain list reads the file only: no owner claim, no engine.
     if (options.personal_list && !NeedsEngine(options))
@@ -1819,9 +2375,17 @@ int RunHeadless(const Options& options, const std::string& pipe_name,
                   "无法确认个人词库的所有者（无法创建每用户互斥量）");
       return 8;
     }
-    return RunHeadlessOp(options, ownership);
+    const int code = RunHeadlessOp(options, ownership);
+    // A one-shot process owns the user dictionary for its lifetime. Finalizing
+    // here flushes LevelDB's log so a confirmation really survives the
+    // process; without it a `--type`/`--select-index` run learns nothing that
+    // the next process can observe (PLAN-005 T-01).
+    g_engine.Shutdown();
+    return code;
   }
-  return RunBatch(options);
+  const int code = RunBatch(options);
+  g_engine.Shutdown();
+  return code;
 }
 
 // PLAN-078 T-02: an owner that nobody talks to must not keep the user
@@ -1861,22 +2425,44 @@ int main(int argc, char** argv) {
         "       --reading TEXT | --reading-source\n"
         "       --personal-add TEXT [--code SYLLABLES] | --personal-delete TEXT\n"
         "       --personal-list | --personal-recall TEXT [--code SYLLABLES]\n"
+        "       --type KEYS [--commit-first | --select-index N | --select-text TEXT]\n"
         "       --batch FILE (one tab-separated operation per line)\n"
         "       --settings-get\n"
         "       --settings-set traditional=1,full_width=0,ascii_punct=1,"
         "programmer_mode=0\n"
-        "       --open-ui quickadd|settings\n");
+        "       --open-ui quickadd|settings\n"
+        "       --profile-backup FILE | --profile-preview FILE\n"
+        "       --profile-restore FILE [--profile-confirm DIGEST]\n"
+        "           [--profile-snapshot FILE]\n");
     return options.help ? 0 : 2;
   }
   if (options.user_data_dir.empty()) {
     // Defaults keep the one-shot operations usable from a plain command line.
     options.user_data_dir = deployment::DefaultUserDir();
   }
+  // The manager passes the confirmation binding through the environment (a
+  // digest is not personal text, but four positional slots are already used by
+  // the spawn helper). Explicit flags still win.
+  if (options.profile_confirm.empty())
+    options.profile_confirm = EnvText("AUTOIME_PROFILE_CONFIRM");
+  if (options.profile_snapshot.empty())
+    options.profile_snapshot = EnvText("AUTOIME_PROFILE_SNAPSHOT");
   if (options.resources_dir.empty()) {
     const std::string module_dir = SelfDirUtf8();
     options.resources_dir = deployment::ResolveResourcesDir(module_dir);
   }
   if (!options.serve) return RunHeadless(options, options.instance, "");
+  // A directly started owner for an alternate user-data root must use that
+  // root's profile instance; the default profile keeps the historical empty
+  // instance. The TSF adapter already passes the derived value, this makes the
+  // documented `autoime_engine.exe --serve --user-data-dir D` form equivalent.
+  if (options.instance.empty()) {
+    std::string derived;
+    std::string derive_error;
+    if (autoime::ProfileInstanceForUserDir(options.user_data_dir, &derived,
+                                           &derive_error))
+      options.instance = derived;
+  }
   std::wstring pipe_name = options.pipe_name;
   if (pipe_name.empty() &&
       !autoime::UserPipeName(options.instance, &pipe_name, &error)) {
@@ -1978,6 +2564,22 @@ int main(int argc, char** argv) {
       return autoime::PersonalDelete(g_engine, text, reading, removed, detail);
     };
     BindSettingsHost(&host);
+    // PLAN-005: the settings window's 备份/预览/恢复 entry. The owner stops
+    // librime while it copies or swaps the profile, then restarts it, so the
+    // window never races the writable dictionary.
+    host.backup_profile = [](const std::string& file, std::string* detail) {
+      return OwnerProfileBackup(file, detail);
+    };
+    host.preview_profile = [](const std::string& file,
+                              autoime::ProfileSummary* summary,
+                              std::string* detail) {
+      return autoime::ReadProfileBackup(file, "", summary, detail);
+    };
+    host.restore_profile = [](const std::string& file, const std::string& confirm,
+                              std::string* snapshot, bool* rolled_back,
+                              std::string* detail) {
+      return OwnerProfileRestore(file, confirm, snapshot, rolled_back, detail);
+    };
     host.version = kEngineVersion;
     host.reading_source = g_readings.path();
     if (!autoime::StartUiThread(g_module_dir, host, [] {

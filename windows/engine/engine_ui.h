@@ -18,6 +18,7 @@
 #include "../ime/user_settings.h"
 #include "personal_lexicon.h"
 #include "personal_reading.h"
+#include "profile_backup.h"
 
 namespace autoime {
 
@@ -39,6 +40,15 @@ struct UiHost {
   // Live sessions that do not run the saved settings yet (busy with a
   // composition that started under other values). Optional.
   std::function<uint32_t()> pending_settings_sessions;
+  // PLAN-005: the settings window's backup/preview/restore entry. Empty
+  // callbacks mean the window reports that the operation is unavailable.
+  std::function<bool(const std::string&, std::string*)> backup_profile;
+  std::function<bool(const std::string&, ProfileSummary*, std::string*)>
+      preview_profile;
+  std::function<bool(const std::string& file, const std::string& confirm,
+                     std::string* snapshot, bool* rolled_back,
+                     std::string* detail)>
+      restore_profile;
   std::string version;      // shown in both windows
   std::string reading_source;  // frozen reading-source identity
 };

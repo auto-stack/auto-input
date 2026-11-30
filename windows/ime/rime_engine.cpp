@@ -1135,8 +1135,13 @@ bool RimeEngine::SelectCandidateOnPage(uintptr_t session, size_t page_index) {
     return selected;
   }
   if (!api_ || !session) return false;
-  if (RIME_PROVIDED(api_, select_candidate_on_current_page))
-    return api_->select_candidate_on_current_page(session, page_index) != 0;
+  if (RIME_PROVIDED(api_, select_candidate_on_current_page) &&
+      api_->select_candidate_on_current_page(session, page_index))
+    return true;
+  // older 1.x exports only the absolute selector; on the first page the two
+  // indices are identical (PLAN-005 T-01 harness path).
+  if (RIME_PROVIDED(api_, select_candidate))
+    return api_->select_candidate(session, page_index) != 0;
   return false;
 }
 

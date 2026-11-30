@@ -22,11 +22,11 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "AutoInput"
             VALUE "FileDescription", "AutoInput TSF text service"
-            VALUE "FileVersion", "0.3.8.0"
+            VALUE "FileVersion", "0.3.9.0"
             VALUE "InternalName", "autoime_ime"
             VALUE "OriginalFilename", "autoime_ime.dll"
             VALUE "ProductName", "AutoInput"
-            VALUE "ProductVersion", "0.3.8.0"
+            VALUE "ProductVersion", "0.3.9.0"
         END
     END
     BLOCK "VarFileInfo"

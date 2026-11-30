@@ -43,6 +43,9 @@ autoime-config terms   add    --code C --text T [--weight W] [--user-data-dir D]
 autoime-config terms   remove --code C --text T [--user-data-dir D]
 autoime-config terms   import --file F [--user-data-dir D]
 autoime-config terms   export --file F [--user-data-dir D]
+autoime-config profile backup  --file F [--user-data-dir D]
+autoime-config profile preview --file F
+autoime-config profile restore --file F [--confirm DIGEST] [--snapshot F] [--user-data-dir D]
 autoime-config deploy         [--user-data-dir D]
 ```
 
@@ -72,6 +75,31 @@ write failure), `5` stale-source conflict (another writer changed the file —
 re-read and retry), `6` deploy/verification failure (the previous phrase file
 was restored), `7` deployment busy (retry). Diagnostics go to stderr and never
 echo phrase text or codes — only line numbers, kinds and counts.
+
+## Profile backup and restore (PLAN-005)
+
+`profile backup|preview|restore` operate on one `.aipb` file carrying the input
+settings, explicit phrases, personal English terms, personal Chinese lexicon and
+the engine learning database. The manager forwards to
+`autoime_engine.exe --profile-*`; that process owns the learning database and the
+per-profile mutex, prints one JSON line, and returns the documented status
+(0 ok, 2 usage, 3 invalid archive, 4 I/O, 5 confirmation mismatch, 6 restore or
+verification failure with the old profile back, 7 busy).
+
+- `preview` is read-only and reports the format, source, digest and per-layer
+  file/byte/record counts.
+- `restore` requires `--confirm DIGEST` for a non-empty target (the digest from
+  `preview`). It validates the whole archive and a staging profile first, writes
+  a pre-restore snapshot (`<user-data-dir>.pre-restore-<UTC>.aipb` by default or
+  `--snapshot F`), swaps the profile under a journal, and rolls back on failure.
+- A serving owner is stopped and its sessions are invalidated before the files
+  are read or replaced; the next key press starts a fresh owner.
+- The same entry is available in the settings window: 备份个人数据…, 预览备份…,
+  恢复备份…
+
+Format and failure contract: [`docs/specs/autoime/profile-backup.md`](../docs/specs/autoime/profile-backup.md).
+Acceptance: `tests/profile-backup.ps1` (isolated synthetic profiles, malformed
+archives, owner coordination, rollback and crash recovery).
 
 ## Personal English terms (T-05)
 

@@ -21,6 +21,7 @@
 use std.process.args
 use std.process.spawn5
 use std.env.get
+use std.env.set
 use std.file.exists
 use std.file.read_bytes
 use std.file.write_text
@@ -118,6 +119,8 @@ fn is_value_opt(s Str) bool {
     if (s == "--text") { return true }
     if (s == "--weight") { return true }
     if (s == "--file") { return true }
+    if (s == "--confirm") { return true }
+    if (s == "--snapshot") { return true }
     return false
 }
 
@@ -247,8 +250,10 @@ fn fail(code int, msg Str) int {
 fn usage() int {
     eprint("usage: autoime-config phrases list|add|remove|import|export [options]\n")
     eprint("       autoime-config terms list|add|remove|import|export [options]\n")
+    eprint("       autoime-config profile backup|preview|restore --file F [options]\n")
     eprint("       autoime-config deploy\n")
     eprint("options: --code C --text T --weight W --file F --user-data-dir D\n")
+    eprint("         --confirm DIGEST --snapshot F (profile restore)\n")
     return 2
 }
 
@@ -915,6 +920,9 @@ fn main() int {
     if (group.clone() == "deploy") {
         return run_deploy()
     }
+    if (group.clone() == "profile") {
+        return run_profile_cmd()
+    }
     if (group.clone() == "terms") {
         return run_terms_cmd()
     }
@@ -1047,6 +1055,85 @@ fn run_export_cmd(target Str) int {
                 return usage()
             }
             return run_export(target, f)
+        }
+        None -> { return usage() }
+    }
+}
+
+// PLAN-005: the profile service lives in autoime_engine.exe (it owns the
+// learning database and the profile mutex). The manager surface forwards the
+// three operations; the native tool prints one JSON line and owns the exit
+// code (0 ok, 2 usage, 3 invalid archive, 4 I/O, 5 confirmation mismatch,
+// 6 restore/verification failure with the old profile back, 7 busy).
+fn engine_exe() Str {
+    let e = get("AUTOIME_ENGINE_EXE")
+    if (e.len() > 0) {
+        return e
+    }
+    let install = get("AUTOIME_INSTALL_DIR")
+    if (install.len() == 0) {
+        return ""
+    }
+    return join(install, "autoime_engine.exe")
+}
+
+fn run_profile_cmd() int {
+    let sub = nth(2)
+    if (sub.len() == 0) {
+        return usage()
+    }
+    let ff = flag("--file")
+    is ff {
+        Some(f) -> {
+            if (f.len() == 0) {
+                return usage()
+            }
+            let exe = engine_exe()
+            if (exe.len() == 0 || exists(exe.clone()) == false) {
+                return fail(4, "engine tool not found (set AUTOIME_ENGINE_EXE)")
+            }
+            if (sub.clone() == "preview") {
+                let code = spawn5(exe, "--profile-preview", f, "", "", 180000)
+                if (code < 0) {
+                    return fail(4, "engine tool did not start")
+                }
+                return code
+            }
+            let dir = user_dir()
+            if (dir.len() == 0) {
+                return fail(4, "no user data directory (LOCALAPPDATA unset); pass --user-data-dir")
+            }
+            if (sub.clone() == "backup") {
+                let code = spawn5(exe, "--profile-backup", f, "--user-data-dir", dir, 300000)
+                if (code < 0) {
+                    return fail(4, "engine tool did not start")
+                }
+                return code
+            }
+            if (sub.clone() == "restore") {
+                var confirm = ""
+                let fc = flag("--confirm")
+                is fc {
+                    Some(v) -> { confirm = v }
+                    None -> {}
+                }
+                var snapshot = ""
+                let fs = flag("--snapshot")
+                is fs {
+                    Some(v) -> { snapshot = v }
+                    None -> {}
+                }
+                // Four positional slots are already taken; the digest and the
+                // snapshot path travel through the inherited environment.
+                let r1 = set("AUTOIME_PROFILE_CONFIRM", confirm.clone())
+                let r2 = set("AUTOIME_PROFILE_SNAPSHOT", snapshot.clone())
+                let code = spawn5(exe, "--profile-restore", f, "--user-data-dir", dir, 300000)
+                if (code < 0) {
+                    return fail(4, "engine tool did not start")
+                }
+                return code
+            }
+            return usage()
         }
         None -> { return usage() }
     }

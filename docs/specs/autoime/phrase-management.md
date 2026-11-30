@@ -33,6 +33,16 @@ AutoInput 显式短语（personal explicit phrases）的数据合同、命令行
 - 学习库（`autoime_user.userdb` 等 librime 数据）由引擎管理，短语路径不得
   重写它。
 
+## 档案备份入口（PLAN-005）
+
+`autoime-config profile backup|preview|restore` 在个人档案层包含本规范的
+`custom_phrase.txt` 与个人英文术语表，不改变已有 TSV 命令或文件语义：
+`phrases`/`terms` 的 `list`、`add`、`remove`、`import`、`export` 继续直接操作
+各自数据文件；整档备份和恢复复用相同的数据层，由
+[profile-backup.md](profile-backup.md) 定义容器、确认绑定和事务回滚。备份中的
+同码多词、权重、注释与占位行按当前文件字节恢复；恢复会重新部署，随后各命令
+仍按本规范工作。
+
 ## 命令合同
 
 ```text

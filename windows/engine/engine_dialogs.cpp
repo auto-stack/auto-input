@@ -8,8 +8,10 @@
 
 #include <windows.h>
 #include <commctrl.h>
+#include <commdlg.h>
 
 #include <algorithm>
+#include <cstring>
 #include <string>
 #include <thread>
 #include <vector>
@@ -40,6 +42,9 @@ enum SettingsId : int {
   kIdEnPunct = 205,
   kIdProgrammer = 206,
   kIdSettingsStatus = 207,
+  kIdSettingsBackup = 208,
+  kIdSettingsPreview = 209,
+  kIdSettingsRestore = 210,
   kIdSettingsSave = 220,
   kIdSettingsClose = 221,
 };
@@ -607,6 +612,9 @@ struct SettingsState {
   HWND programmer = nullptr;
   HWND status = nullptr;
   HWND save = nullptr;
+  HWND backup = nullptr;
+  HWND preview = nullptr;
+  HWND restore = nullptr;
   HFONT font = nullptr;
   UserSettings settings;
   // P004-F7: the persisted values were read. Until then the controls show
@@ -705,6 +713,127 @@ void SettingsSave(SettingsState* state) {
   SetStatus(state->status, SettingsSavedStatus(state->host));
 }
 
+bool ChooseProfileFile(HWND owner, bool save, std::wstring* path) {
+  wchar_t buffer[MAX_PATH] = L"AutoInput-profile.aipb";
+  OPENFILENAMEW ofn{};
+  ofn.lStructSize = sizeof(ofn);
+  ofn.hwndOwner = owner;
+  ofn.lpstrFilter = L"AutoInput 备份 (*.aipb)\0*.aipb\0所有文件 (*.*)\0*.*\0\0";
+  ofn.lpstrFile = buffer;
+  ofn.nMaxFile = MAX_PATH;
+  ofn.lpstrDefExt = L"aipb";
+  ofn.Flags = save ? (OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST)
+                   : (OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST);
+  const BOOL ok = save ? GetSaveFileNameW(&ofn) : GetOpenFileNameW(&ofn);
+  if (!ok) return false;
+  *path = buffer;
+  return true;
+}
+
+std::wstring LayerLine(const char* name, const ProfileLayerInfo& layer) {
+  std::wstring label;
+  if (std::strcmp(name, "settings") == 0) label = L"设置";
+  else if (std::strcmp(name, "phrases") == 0) label = L"短语";
+  else if (std::strcmp(name, "terms") == 0) label = L"英文术语";
+  else if (std::strcmp(name, "personal") == 0) label = L"个人词库";
+  else label = L"学习";
+  if (!layer.present) return label + L"：无\r\n";
+  return label + L"：" + std::to_wstring(layer.records) + L" 条（" +
+         std::to_wstring(layer.files) + L" 个文件）\r\n";
+}
+
+std::wstring ProfileSummaryText(const ProfileSummary& summary) {
+  std::wstring text = L"备份格式：" + Wide(summary.format) + L"，版本 " +
+                      std::to_wstring(summary.version) + L"\r\n创建时间：" +
+                      Wide(summary.created_at) + L"\r\n\r\n";
+  for (const ProfileLayerInfo& layer : summary.layers)
+    text += LayerLine(layer.name.c_str(), layer);
+  text += L"\r\n摘要：" + Wide(summary.digest);
+  return text;
+}
+
+bool PreviewProfile(SettingsState* state, const std::wstring& path,
+                    ProfileSummary* summary) {
+  if (!state->host || !state->host->preview_profile) {
+    SetStatus(state->status, L"备份预览不可用");
+    return false;
+  }
+  std::string error;
+  if (!state->host->preview_profile(Utf8(path), summary, &error)) {
+    MessageBoxW(state->window, Wide(error).c_str(), L"无法读取备份",
+                MB_OK | MB_ICONERROR);
+    return false;
+  }
+  return true;
+}
+
+void SettingsBackup(SettingsState* state) {
+  std::wstring path;
+  if (!ChooseProfileFile(state->window, true, &path)) return;
+  if (!state->host || !state->host->backup_profile) {
+    SetStatus(state->status, L"备份不可用");
+    return;
+  }
+  SetStatus(state->status, L"正在备份个人数据…");
+  UpdateWindow(state->window);
+  std::string error;
+  if (state->host->backup_profile(Utf8(path), &error)) {
+    SetStatus(state->status, L"备份完成：" + path);
+    MessageBoxW(state->window, (L"个人数据已写入：\r\n" + path).c_str(),
+                L"备份完成", MB_OK | MB_ICONINFORMATION);
+  } else {
+    SetStatus(state->status, L"备份失败：" +
+                                 Wide(error.empty() ? "未知原因" : error));
+  }
+}
+
+void SettingsPreview(SettingsState* state) {
+  std::wstring path;
+  if (!ChooseProfileFile(state->window, false, &path)) return;
+  ProfileSummary summary;
+  if (!PreviewProfile(state, path, &summary)) return;
+  MessageBoxW(state->window, ProfileSummaryText(summary).c_str(),
+              L"备份预览", MB_OK | MB_ICONINFORMATION);
+  SetStatus(state->status, L"已预览：" + path);
+}
+
+void SettingsRestore(SettingsState* state) {
+  std::wstring path;
+  if (!ChooseProfileFile(state->window, false, &path)) return;
+  ProfileSummary summary;
+  if (!PreviewProfile(state, path, &summary)) return;
+  const std::wstring prompt =
+      L"将用这个备份替换当前个人档案：\r\n\r\n" + ProfileSummaryText(summary) +
+      L"\r\n\r\n恢复前会自动保存一份旧档快照。继续吗？";
+  if (MessageBoxW(state->window, prompt.c_str(), L"恢复个人数据",
+                  MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES)
+    return;
+  if (!state->host || !state->host->restore_profile) {
+    SetStatus(state->status, L"恢复不可用");
+    return;
+  }
+  SetStatus(state->status, L"正在校验并恢复个人数据…");
+  UpdateWindow(state->window);
+  std::string snapshot;
+  bool rolled_back = false;
+  std::string error;
+  if (state->host->restore_profile(Utf8(path), summary.digest, &snapshot,
+                                   &rolled_back, &error)) {
+    std::wstring status = L"恢复完成。";
+    if (!snapshot.empty()) status += L"旧档快照：" + Wide(snapshot);
+    SetStatus(state->status, status);
+    MessageBoxW(state->window,
+                (status + L"\r\n正在编辑的组合已取消，下一次输入使用恢复后的档案。")
+                    .c_str(),
+                L"恢复完成", MB_OK | MB_ICONINFORMATION);
+  } else {
+    SetStatus(state->status,
+              std::wstring(L"恢复失败：") +
+                  Wide(error.empty() ? "未知原因" : error) +
+                  (rolled_back ? L"（已恢复旧档案）" : L"（未改动档案）"));
+  }
+}
+
 LRESULT CALLBACK SettingsProc(HWND window, UINT message, WPARAM wparam,
                               LPARAM lparam) {
   auto* state = reinterpret_cast<SettingsState*>(
@@ -719,7 +848,7 @@ LRESULT CALLBACK SettingsProc(HWND window, UINT message, WPARAM wparam,
       const int label_w = S(window, 92);
       const int option_w = S(window, 108);
       const int width = S(window, 468);
-      const int height = S(window, 292);
+      const int height = S(window, 342);
       int y = pad;
       auto make_label = [&](const wchar_t* text) {
         HWND control = CreateWindowExW(0, L"STATIC", text,
@@ -767,7 +896,28 @@ LRESULT CALLBACK SettingsProc(HWND window, UINT message, WPARAM wparam,
           reinterpret_cast<HMENU>(static_cast<INT_PTR>(kIdProgrammer)),
           GetModuleHandleW(nullptr), nullptr);
       ApplyFont(created->programmer, created->font);
-      y += row + S(window, 6);
+      y += row + S(window, 4);
+      // PLAN-005: offline personal-data entry, next to the settings it backs
+      // up. The three buttons share one row; the native profile service does
+      // the archive work on the owner's profile.
+      const int profile_w = S(window, 140);
+      const int profile_h = S(window, 26);
+      auto make_profile_button = [&](const wchar_t* text, int id, int x) {
+        HWND button = CreateWindowExW(
+            0, L"BUTTON", text, WS_CHILD | WS_VISIBLE | WS_TABSTOP, x, y,
+            profile_w, profile_h, window,
+            reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
+            GetModuleHandleW(nullptr), nullptr);
+        ApplyFont(button, created->font);
+        return button;
+      };
+      created->backup = make_profile_button(L"备份个人数据…", kIdSettingsBackup, pad);
+      created->preview = make_profile_button(
+          L"预览备份…", kIdSettingsPreview, pad + profile_w + S(window, 8));
+      created->restore = make_profile_button(
+          L"恢复备份…", kIdSettingsRestore,
+          pad + (profile_w + S(window, 8)) * 2);
+      y += profile_h + S(window, 8);
       created->status = CreateWindowExW(
           0, L"STATIC", L"", WS_CHILD | WS_VISIBLE, pad, y, width - pad * 2,
           S(window, 34), window,
@@ -805,6 +955,18 @@ LRESULT CALLBACK SettingsProc(HWND window, UINT message, WPARAM wparam,
       const int id = LOWORD(wparam);
       if (id == kIdSettingsSave) {
         SettingsSave(state);
+        return 0;
+      }
+      if (id == kIdSettingsBackup) {
+        SettingsBackup(state);
+        return 0;
+      }
+      if (id == kIdSettingsPreview) {
+        SettingsPreview(state);
+        return 0;
+      }
+      if (id == kIdSettingsRestore) {
+        SettingsRestore(state);
         return 0;
       }
       if (id == kIdSettingsClose) {

@@ -8,7 +8,7 @@ created_at: 2026-11-23
 updated_at: 2026-11-30
 plan_revision: 2
 depends_on: [PLAN-072]
-current_step: 5
+current_step: 6
 total_steps: 6
 supersedes_spec_components: [docs/specs/autoime/phrase-management.md]
 new_spec_components: []
@@ -127,7 +127,7 @@ AutoInput 基线 `98c3da6bea280f4b8e377e974d9ae9c756edb3fa` 已包含迁入的 P
 
   owner_stage=review，依赖 T-04。同一树审核原子改键、异步草稿保护、IME 输入和用户权限发布，完成 AC-05。
 
-- [ ] T-06 合入与归档
+- [x] T-06 合入与归档
 
   owner_stage=merge，依赖 T-05。交付经复审的代码和规范，归档计划并按规约清理。AC-06。
 
@@ -255,9 +255,15 @@ stage: merge | checkpoint: canonical_verified | plan_id: PLAN-009 | plan_revisio
 
 stage: merge | checkpoint: archived | plan_id: PLAN-009 | plan_revision: r2 | completion_kind: delivered | archive: docs/plans/archived/009-auto-input-av-phrase-ui.md | checks: archive path, 4 local links, roadmap, 5/6 tasks with cleanup pending | next: cleanup
 
+stage: merge | checkpoint: cleaned | plan_id: PLAN-009 | plan_revision: r2 | outcome: pass | delivery_commit: 37a72004ad71940d96a94191545f4178532838c0 | archive_commit: aae9ac15efef815585a1ad958cbaa9d8bb29ca47 | archive: docs/plans/archived/009-auto-input-av-phrase-ui.md | removed: codex/plan-009-dev, D:/autostack/.wt/input-009, D:/autostack/plan-artifacts/plan-009 | registry: D:/autostack/plan-artifacts/.retention/policy.json | next: done
+
+清理前校验实际检出、已合入祖先、暂存目录属主和 reparse guard。证据摘要已沉淀于本文件。清理后仅保留主检出，正式离线包再次核对同一 SHA256。AC-06 通过，6/6。合入阶段只核对已有结果、代码与工件哈希、归档/链接和临时目录状态，本阶段未重新运行产品测试或新增测试。
+
+stage: goal | plan_id: PLAN-009 | plan_revision: r2 | round: 12 | from: merge | to: done | status: archived | outcome: pass | delivery_commit: 37a7200 | next: done
+
 ## 10. 待澄清事项
 
-用户选定 AutoInputTest 并行验收。实机使用原登录账户的普通令牌启动管理器。071 的干净快照、独立标准账户及双账户交叉验证依旧属于其待测环境。F-01 与 F-02 均通过独立复审。归档后清理计划专用检出与暂存资料。
+用户选定 AutoInputTest 并行验收。实机使用原登录账户的普通令牌启动管理器。071 的干净快照、独立标准账户及双账户交叉验证依旧属于其待测环境。已通过最终复审并交付。
 
 
 ### 迁入 AutoInput

@@ -440,7 +440,7 @@ fn apply_content(user_dir Str, target Str, missing int, raw Str, content Str, ve
         return fail(6, "deployment failed; the previous phrase file was restored")
     }
     if (code == 4) {
-        return fail(4, "phrase transaction could not start")
+        return fail(4, "cannot read or write the phrase profile")
     }
     return fail(6, "phrase transaction failed with status " + from_int(code))
 }

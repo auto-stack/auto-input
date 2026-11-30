@@ -827,7 +827,7 @@ uintptr_t RimeEngine::CreateSession() {
     }
     return static_cast<uintptr_t>(session);
   }
-  if (!api_) return 0;
+  if (!ready_.load() || !api_) return 0;
   const uintptr_t session = api_->create_session();
   if (session && !schema_override_.empty() &&
       RIME_PROVIDED(api_, select_schema))

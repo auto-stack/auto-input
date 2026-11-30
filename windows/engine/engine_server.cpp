@@ -568,6 +568,7 @@ bool OwnerPersonalDelete(const std::string& text, const std::string& reading,
 }
 
 deployment::PhraseResult ApplyOwnerPhrases(const std::string& request_path);
+void StopOwnerPhraseEngine();
 
 void HandleConnection(HANDLE pipe) {
   g_clients.fetch_add(1);
@@ -955,9 +956,15 @@ void HandleConnection(HANDLE pipe) {
         }
         if (ok) {
           std::lock_guard<std::mutex> lock(g_engine_mutex);
-          if (!resources.empty()) g_engine.SetPaths(resources, g_engine.user_data_dir());
-          ok = g_engine.Redeploy(&deploy_error);
-          SyncSessionEpoch();
+          const auto recovered = deployment::RecoverPendingPhrase(
+              g_engine.user_data_dir(), &deploy_error, {StopOwnerPhraseEngine, {}});
+          ok = recovered != deployment::PhraseRecovery::kBlocked;
+          if (ok) {
+            deploy_error.clear();
+            if (!resources.empty()) g_engine.SetPaths(resources, g_engine.user_data_dir());
+            ok = g_engine.Redeploy(&deploy_error);
+            SyncSessionEpoch();
+          }
         }
         // PLAN-078 review N-04: copy the deploy result under the engine lock;
         // another connection may be inside Redeploy while this reply is built.
@@ -1926,6 +1933,11 @@ bool OwnerHasComposition() {
   return false;
 }
 
+void StopOwnerPhraseEngine() {
+  g_engine.Shutdown();
+  SyncSessionEpoch();
+}
+
 deployment::PhraseResult ApplyOwnerPhrases(const std::string& request_path) {
   deployment::PhraseResult result;
   deployment::PhraseRequest request;
@@ -1947,14 +1959,14 @@ deployment::PhraseResult ApplyOwnerPhrases(const std::string& request_path) {
   }
   // This thread owns the deployment mutex across both publication and the
   // reload. The new session below uses the engine that serves real hosts.
-  result = deployment::ApplyPhraseFile(request, [&](std::string* error) {
-    return RestartOwnerEngine(error) &&
-           (request.verify_file.empty() ||
-            g_engine.VerifyPhrases(request.verify_file, error));
-  });
-  if (result.rolled_back && !RestartOwnerEngine(nullptr))
-    result.detail += " (owner could not reload the restored file)";
-  return result;
+  return deployment::ApplyPhraseFile(
+      request,
+      [&](std::string* error) {
+        return RestartOwnerEngine(error) &&
+               (request.verify_file.empty() ||
+                g_engine.VerifyPhrases(request.verify_file, error));
+      },
+      {StopOwnerPhraseEngine, RestartOwnerEngine});
 }
 
 bool OwnerProfileBackup(const std::string& file, std::string* detail) {
@@ -2826,7 +2838,14 @@ int main(int argc, char** argv) {
   g_engine.SetModuleDir(SelfDirUtf8());
   g_engine.SetPaths(options.resources_dir, options.user_data_dir);
   std::string recovery_detail;
-  if (deployment::RecoverPendingPhrase(options.user_data_dir, &recovery_detail))
+  const auto recovered =
+      deployment::RecoverPendingPhrase(options.user_data_dir, &recovery_detail);
+  if (recovered == deployment::PhraseRecovery::kBlocked) {
+    PrintStatus(false, 0, recovery_detail);
+    HostLog("owner start failed: %s", recovery_detail.c_str());
+    return 4;
+  }
+  if (recovered == deployment::PhraseRecovery::kRestored)
     HostLog("phrase recovery: %s", recovery_detail.c_str());
   const long long deploy_start = static_cast<long long>(NowMs());
   if (!g_engine.EnsureReady(&error)) {

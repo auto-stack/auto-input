@@ -98,6 +98,19 @@ bool DirExists(const std::string& path) {
          (attrs & FILE_ATTRIBUTE_DIRECTORY);
 }
 
+bool IsMissing(DWORD error) {
+  return error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND;
+}
+
+bool PathMissing(const std::string& path) {
+  return GetFileAttributesW(Wide(path).c_str()) == INVALID_FILE_ATTRIBUTES &&
+         IsMissing(GetLastError());
+}
+
+bool DeleteIfPresent(const std::string& path) {
+  return DeleteFileW(Wide(path).c_str()) != 0 || IsMissing(GetLastError());
+}
+
 bool EnsureDir(const std::string& path) {
   if (DirExists(path)) return true;
   std::error_code error;
@@ -122,11 +135,12 @@ bool ReadAll(const std::string& path, std::string* out) {
   out->clear();
   char buffer[4096];
   DWORD n = 0;
-  while (ReadFile(h, buffer, sizeof(buffer), &n, nullptr) && n > 0) {
+  BOOL read = FALSE;
+  while ((read = ReadFile(h, buffer, sizeof(buffer), &n, nullptr)) && n > 0) {
     out->append(buffer, n);
   }
   CloseHandle(h);
-  return true;
+  return read != FALSE;
 }
 
 bool WriteAll(const std::string& path, const std::string& data) {
@@ -146,14 +160,14 @@ bool WriteAll(const std::string& path, const std::string& data) {
     }
     off += n;
   }
-  if (wrote) FlushFileBuffers(h);
+  if (wrote) wrote = FlushFileBuffers(h) != 0;
   CloseHandle(h);
-  if (!wrote) {
+  if (!wrote || !MoveFileExW(Wide(tmp).c_str(), Wide(path).c_str(),
+                             MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
     DeleteFileW(Wide(tmp).c_str());
     return false;
   }
-  return MoveFileExW(Wide(tmp).c_str(), Wide(path).c_str(),
-                     MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+  return true;
 }
 
 std::string Env(const char* name) {
@@ -208,41 +222,58 @@ std::string CurrentPhraseVersion(const std::string& user_dir) {
 
 // ---- phrase transaction journal ------------------------------------------
 
-void DeleteJournal(const std::string& user_dir) {
-  DeleteFileW(Wide(Join(user_dir, kTxnJournal)).c_str());
-}
-
-// Restores the pre-transaction phrase file and drops the compiled output so
-// the next engine start rebuilds from the restored source.
-void RestorePhrase(const std::string& user_dir, bool had_previous) {
+// Keep the recovery material until both the source and the serving engine
+// have returned to the previous phrase set. Repeating a partial recovery is safe.
+bool RestorePhrase(const std::string& user_dir, bool had_previous,
+                   const PhraseRecoveryHooks& recovery, std::string* detail) {
+  if (recovery.stop) recovery.stop();
   const std::string backup = Join(user_dir, kTxnBackup);
-  if (had_previous && FileExists(backup)) {
-    CopyFileW(Wide(backup).c_str(), Wide(PhrasePath(user_dir)).c_str(), FALSE);
-  } else {
-    DeleteFileW(Wide(PhrasePath(user_dir)).c_str());
+  const std::string phrase = PhrasePath(user_dir);
+  std::string original;
+  const bool restored = had_previous
+                            ? ReadAll(backup, &original) && WriteAll(phrase, original)
+                            : DeleteIfPresent(phrase);
+  if (!restored) {
+    *detail = "cannot restore the previous phrase file";
+    return false;
   }
-  DeleteFileW(Wide(PhraseMarkerPath(user_dir)).c_str());
-  RemoveTree(Join(user_dir, kBuildDir));
+  const std::string build = Join(user_dir, kBuildDir);
+  if (!DeleteIfPresent(PhraseMarkerPath(user_dir)) || !RemoveTree(build) ||
+      !PathMissing(build)) {
+    *detail = "cannot discard the failed phrase build";
+    return false;
+  }
+  if (recovery.reload && !recovery.reload(detail)) return false;
+  if (!DeleteIfPresent(Join(user_dir, kTxnJournal))) {
+    *detail = "cannot clear the phrase recovery journal";
+    return false;
+  }
   DeleteFileW(Wide(backup).c_str());
-  DeleteJournal(user_dir);
+  return true;
 }
 
 // A previous process died between publish and commit: put the old phrase file
 // back (or remove the half-published one) and force a rebuild.
-bool RecoverPending(const std::string& user_dir, std::string* detail) {
+PhraseRecovery RecoverPending(const std::string& user_dir,
+                              const PhraseRecoveryHooks& recovery,
+                              std::string* detail) {
   const std::string journal = Join(user_dir, kTxnJournal);
   std::string body;
-  if (!ReadAll(journal, &body)) return false;
-  bool had_previous = body.find("had_previous=1") != std::string::npos;
-  RestorePhrase(user_dir, had_previous);
-  if (detail)
-    *detail = had_previous
-                  ? "recovered an interrupted phrase transaction (previous "
-                    "version restored)"
-                  : "recovered an interrupted phrase transaction (no previous "
-                    "version)";
+  if (!ReadAll(journal, &body)) {
+    if (PathMissing(journal)) return PhraseRecovery::kNone;
+    *detail = "cannot read the phrase recovery journal";
+    return PhraseRecovery::kBlocked;
+  }
+  const bool had_previous = body == "phase=published\nhad_previous=1\n";
+  if (!had_previous && body != "phase=published\nhad_previous=0\n") {
+    *detail = "invalid phrase recovery journal";
+    return PhraseRecovery::kBlocked;
+  }
+  if (!RestorePhrase(user_dir, had_previous, recovery, detail))
+    return PhraseRecovery::kBlocked;
+  *detail = "recovered an interrupted phrase transaction";
   diag::Event("phrase_txn", "recovered");
-  return true;
+  return PhraseRecovery::kRestored;
 }
 
 bool WriteJournal(const std::string& user_dir, bool had_previous) {
@@ -590,10 +621,15 @@ bool Rollback(const std::string& user_dir, std::string* detail) {
 
 // Public recovery entry: any next deployment (phrase transaction or the plain
 // maintenance command) settles a transaction a previous process left pending.
-bool RecoverPendingPhrase(const std::string& user_dir, std::string* detail) {
+PhraseRecovery RecoverPendingPhrase(const std::string& user_dir,
+                                    std::string* detail,
+                                    const PhraseRecoveryHooks& recovery) {
   DeployLock lock(30000);
-  if (!lock.acquired()) return false;
-  return RecoverPending(user_dir, detail);
+  if (!lock.acquired()) {
+    *detail = "phrase recovery is busy";
+    return PhraseRecovery::kBlocked;
+  }
+  return RecoverPending(user_dir, recovery, detail);
 }
 
 bool ReadPhraseRequest(const std::string& request_path, PhraseRequest* out,
@@ -637,7 +673,8 @@ bool ReadPhraseRequest(const std::string& request_path, PhraseRequest* out,
 }
 
 PhraseResult ApplyPhraseFile(const PhraseRequest& req,
-                             const std::function<bool(std::string*)>& maintain) {
+                             const std::function<bool(std::string*)>& maintain,
+                             const PhraseRecoveryHooks& recovery) {
   PhraseResult result;
   if (!EnsureDir(req.user_dir)) {
     result.code = 4;
@@ -672,7 +709,14 @@ PhraseResult ApplyPhraseFile(const PhraseRequest& req,
 
   // Recover a crashed predecessor first; its old version is authoritative.
   std::string recovered_detail;
-  if (RecoverPending(req.user_dir, &recovered_detail)) {
+  const PhraseRecovery pending = RecoverPending(req.user_dir, recovery,
+                                                  &recovered_detail);
+  if (pending == PhraseRecovery::kBlocked) {
+    result.code = 4;
+    result.detail = recovered_detail;
+    return result;
+  }
+  if (pending == PhraseRecovery::kRestored) {
     result.recovered = true;
     result.detail = recovered_detail;
   } else if (FileExists(Join(req.user_dir, kTxnBackup))) {
@@ -683,7 +727,13 @@ PhraseResult ApplyPhraseFile(const PhraseRequest& req,
   }
 
   std::string current_bytes;
-  const bool exists = ReadAll(PhrasePath(req.user_dir), &current_bytes);
+  const std::string phrase = PhrasePath(req.user_dir);
+  const bool exists = ReadAll(phrase, &current_bytes);
+  if (!exists && !PathMissing(phrase)) {
+    result.code = 4;
+    result.detail = "cannot read the current phrase file";
+    return result;
+  }
   result.before_version = exists ? PhraseVersionOf(current_bytes) : std::string();
   if (!SourceMatches(req, &result.detail)) {
     result.code = 5;
@@ -694,6 +744,7 @@ PhraseResult ApplyPhraseFile(const PhraseRequest& req,
   }
 
   const std::string backup = Join(req.user_dir, kTxnBackup);
+  const std::string journal = Join(req.user_dir, kTxnJournal);
   if (exists) {
     if (!CopyFileW(Wide(PhrasePath(req.user_dir)).c_str(), Wide(backup).c_str(),
                    FALSE)) {
@@ -717,11 +768,9 @@ PhraseResult ApplyPhraseFile(const PhraseRequest& req,
     std::_Exit(98);
   }
   // From here on any failure restores the previous phrase file.
-  if (!MoveFileExW(Wide(req.staged_file).c_str(),
-                   Wide(PhrasePath(req.user_dir)).c_str(),
+  if (!MoveFileExW(Wide(req.staged_file).c_str(), Wide(phrase).c_str(),
                    MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
-    DeleteJournal(req.user_dir);
-    DeleteFileW(Wide(backup).c_str());
+    if (DeleteIfPresent(journal)) DeleteFileW(Wide(backup).c_str());
     result.code = 4;
     result.detail = "cannot publish staged phrase file";
     return result;
@@ -735,19 +784,23 @@ PhraseResult ApplyPhraseFile(const PhraseRequest& req,
   }
 
   std::string maintain_error;
-  if (!maintain(&maintain_error)) {
-    RestorePhrase(req.user_dir, exists);
-    result.code = 6;
-    result.rolled_back = true;
-    result.detail = maintain_error.empty() ? "deployment failed"
-                                           : maintain_error;
-    diag::Event("phrase_txn", "rolled_back");
+  const bool maintained = maintain(&maintain_error);
+  if (!maintained || !DeleteIfPresent(journal)) {
+    if (maintained) maintain_error = "cannot commit the phrase journal";
+    if (RestorePhrase(req.user_dir, exists, recovery, &result.detail)) {
+      result.code = 6;
+      result.rolled_back = true;
+      result.detail = maintain_error.empty() ? "deployment failed" : maintain_error;
+      diag::Event("phrase_txn", "rolled_back");
+    } else {
+      result.code = 4;
+      diag::Event("phrase_txn", "rollback_pending");
+    }
     return result;
   }
 
   // The maintenance step validated the engine with the new phrase set (and
   // wrote the phrase marker through Commit); settle the transaction.
-  DeleteJournal(req.user_dir);
   DeleteFileW(Wide(backup).c_str());
   DeleteFileW(Wide(req.verify_file).c_str());
   result.code = 0;

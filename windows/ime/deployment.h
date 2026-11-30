@@ -120,15 +120,24 @@ struct PhraseResult {
   std::string after_version;
 };
 
+struct PhraseRecoveryHooks {
+  std::function<void()> stop;
+  std::function<bool(std::string*)> reload;
+};
+
 // Executes a parsed phrase transaction request.
 // `maintain` runs the Rime maintenance step while the lock is held; returning
-// false rolls the phrase file back and reports code 6.
+// false rolls back and reports code 6 only after recovery completes.
 PhraseResult ApplyPhraseFile(
     const PhraseRequest& req,
-    const std::function<bool(std::string*)>& maintain);
+    const std::function<bool(std::string*)>& maintain,
+    const PhraseRecoveryHooks& recovery = {});
 
 // Settles a transaction a previous process left pending (crash recovery).
-bool RecoverPendingPhrase(const std::string& user_dir, std::string* detail);
+enum class PhraseRecovery { kNone, kRestored, kBlocked };
+PhraseRecovery RecoverPendingPhrase(const std::string& user_dir,
+                                    std::string* detail,
+                                    const PhraseRecoveryHooks& recovery = {});
 
 // Parses a `--request` file into `out` (UTF-8, `key=value` lines).
 bool ReadPhraseRequest(const std::string& request_path, PhraseRequest* out,

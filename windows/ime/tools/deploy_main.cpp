@@ -329,7 +329,13 @@ int main(int argc, char** argv) {
   // Settle any phrase transaction a dead process left pending before the
   // engine opens the user data dir.
   std::string recovery_detail;
-  if (deployment::RecoverPendingPhrase(user_dir, &recovery_detail)) {
+  const auto recovered = deployment::RecoverPendingPhrase(user_dir, &recovery_detail);
+  if (recovered == deployment::PhraseRecovery::kBlocked) {
+    std::printf("{\"ready\":0,\"fallback\":0,\"disabled\":1,\"error\":\"%s\"}\n",
+                JsonEscape(recovery_detail).c_str());
+    return 6;
+  }
+  if (recovered == deployment::PhraseRecovery::kRestored) {
     std::fprintf(stderr, "phrase recovery: %s\n", recovery_detail.c_str());
   }
   const long long deploy_start = NowUs();

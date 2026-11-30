@@ -14,6 +14,7 @@
 // Optional subset: `autoime_fixture.exe case_a case_b` (default: all cases).
 #include "../candidate_layout.h"
 #include "../candidate_window.h"
+#include "../deployment.h"
 #include "../diag.h"
 #include "../edit_model.h"
 #include "../key_router.h"
@@ -656,6 +657,64 @@ void RemoveTreeUtf8(const std::string& dir) {
     FindClose(find);
   }
   RemoveDirectoryW(U8ToWide(dir).c_str());
+}
+
+void CasePhraseRollbackRetainsRecovery() {
+  const std::string user = TempDirUtf8() + "autoime-phrase-recovery-" +
+                           std::to_string(GetCurrentProcessId()) + "-" +
+                           std::to_string(GetTickCount64());
+  if (!CreateDirectoryW(U8ToWide(user).c_str(), nullptr)) {
+    CHECK(false);
+    return;
+  }
+  const std::string target = user + "\\custom_phrase.txt";
+  const std::string journal = user + "\\.autoime-phrase-txn";
+  const std::string backup = user + "\\.autoime-phrase-backup";
+  const std::string original = "旧短语\toldphrase\t1\n";
+  const std::string staged = "新短语\tnewphrase\t2\n";
+  deployment::PhraseRequest request;
+  request.user_dir = user;
+  request.source_file = user + "\\source.txt";
+  request.staged_file = user + "\\staged.txt";
+  WriteTextFile(target, original);
+  WriteTextFile(request.source_file, original);
+  WriteTextFile(request.staged_file, staged);
+
+  HANDLE in_use = INVALID_HANDLE_VALUE;
+  int stopped = 0;
+  int reloaded = 0;
+  const deployment::PhraseRecoveryHooks hooks{
+      [&] { ++stopped; },
+      [&](std::string*) {
+        ++reloaded;
+        CHECK(ReadFileUtf8(target) == original);
+        CHECK(ExistsUtf8(journal));
+        return true;
+      }};
+  const auto rejected = deployment::ApplyPhraseFile(
+      request,
+      [&](std::string* detail) {
+        in_use = CreateFileW(U8ToWide(target).c_str(), GENERIC_READ,
+                             FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+                             FILE_ATTRIBUTE_NORMAL, nullptr);
+        CHECK(in_use != INVALID_HANDLE_VALUE);
+        *detail = "verification failed";
+        return false;
+      },
+      hooks);
+  CHECK(rejected.code == 4 && !rejected.rolled_back);
+  CHECK(stopped == 1 && reloaded == 0);
+  CHECK(ReadFileUtf8(target) == staged);
+  CHECK(ReadFileUtf8(backup) == original && ExistsUtf8(journal));
+  if (in_use != INVALID_HANDLE_VALUE) CloseHandle(in_use);
+
+  std::string detail;
+  CHECK(deployment::RecoverPendingPhrase(user, &detail, hooks) ==
+        deployment::PhraseRecovery::kRestored);
+  CHECK(stopped == 2 && reloaded == 1);
+  CHECK(ReadFileUtf8(target) == original);
+  CHECK(!ExistsUtf8(backup) && !ExistsUtf8(journal));
+  RemoveTreeUtf8(user);
 }
 
 void CopyTreeUtf8(const std::string& from, const std::string& to) {
@@ -3924,6 +3983,7 @@ int main() {
       {"remote_engine_session", CaseRemoteEngineSession},
       {"supplement_learning_shared_db", CaseSupplementLearningSharedDb},
       {"diagnostics_payload_free", CaseDiagnosticsArePayloadFree},
+      {"phrase_rollback_retains_recovery", CasePhraseRollbackRetainsRecovery},
       // PLAN-003 / PLAN-004
       {"user_settings_store", CaseUserSettingsStore},
       {"programmer_mode_punctuation", CaseProgrammerModePunctuation},

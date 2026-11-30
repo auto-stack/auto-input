@@ -1,12 +1,12 @@
 ---
 plan_id: PLAN-002
-status: execution_done
+status: reviewed
 feature_name: AutoInput Windows 程序员模式与中英文切换反馈
 author: [Codex]
 created_at: 2026-11-27
 updated_at: 2026-11-30
 plan_revision: 3
-current_step: 6
+current_step: 7
 total_steps: 7
 supersedes_spec_components: [docs/specs/autoime/pinyin-quality.md, docs/specs/autoime/windows-daily-use.md]
 new_spec_components: []
@@ -146,7 +146,7 @@ AutoInput 品牌图标与「中 / 英」分别表达输入法身份和当前模�
   - owner_stage=work。依赖 T-03。以实际模式刷新「中 / 英」状态，确保 Shift 单击的提示次数、焦点和清理。V-05、V-06，AC-04/05。
 - [x] T-05 固定安装版验收证据
   - owner_stage=work。依赖 T-02–04、T-07。提交冻结构建、实际装入的 DLL/引擎身份、宿主结果及 SD-01/02 草案。AC-01–05、AC-07。
-- [ ] T-06 独立复核 Windows 交付
+- [x] T-06 独立复核 Windows 交付
   - owner_stage=review。依赖 T-05。在同一 clone 核验冻结提交与真实宿主证据，复核规范增量。AC-06。
 
 ## 9. 复审记录
@@ -197,6 +197,10 @@ stage: work | plan_id: PLAN-002 | plan_revision: 3 | outcome: reconciliation | n
 
 记事本早期试跑复用安装前的进程，磁盘 DLL 已升级而进程仍加载旧 DLL。验收脚本检查进程启动时间并在发送按键前确认专用标签、前台和原焦点。重开记事本后实载核对通过。首次关闭档检查遭到抢焦，脚本停止发送，随后单独重验通过。夹具第一次未指定 `AUTOIME_RIME_DLL`，所有者查找失败。显式绑定随包 DLL 后定向夹具通过。
 
+stage: review | repository: auto-input | plan_id: PLAN-002 | plan_revision: 3 | review_scope: final | outcome: pass | reviewed_commit: 2fbc1aa47d395669062c5210d910cf8fb27affad | product_commit: 09ffaa2f16b947bee62d3e7245136983db4e1f1e | reviewer_limit: 同一会话用冻结提交和原始证据重新核对 | acceptance: AC-01–07 pass | next: merge
+
+代码复核确认原生和兼容托盘的勾选共用单属性写入。候选替换核对当前上下文、光标与连续两个字面连字符，候选版本守卫拒绝过期点击。中英文短提示在共享引擎确认切换后显示，禁止激活窗口，失焦和禁用时清理。双宿主日志共 132 项通过，每次进程低于 10 秒。安装包日志 SHA-256 `3F345BB57E142397754E95B51D4EF86A292421E803FEA4F37EB7C1D5320E8737`，定向夹具日志 `6E4EA0D7D53B45C7C4DECB7494E20188E7835611955C3EF3ABA6B1AA8A54566D`。规范增量已写入日用、标点质量和输入设置三个现有规范。
+
 ## 10. 待澄清事项
 
-安装版双宿主证据齐备，等待 T-06 复核。
+实施与复核完成，等待归档。

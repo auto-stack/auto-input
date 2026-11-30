@@ -89,7 +89,7 @@
 
 ## 6. 不在本规范
 
-图形词库管理器（[PLAN-074](../../plans/074-auto-input-av-phrase-ui.md)）、文本文件批量
+图形词库管理器（[PLAN-009](../../plans/009-auto-input-av-phrase-ui.md)）、文本文件批量
 收词、全局快捷键、从其他应用自动读取选区、输入中分段造词
-（[PLAN-076](../../plans/076-auto-input-segment-selection-learning.md)）、个人英文术语
+（[PLAN-010](../../plans/010-auto-input-segment-selection-learning.md)）、个人英文术语
 （`autoime_user_terms`，见 [pinyin-quality.md](pinyin-quality.md#英文别名准入plan-078-t-01t-05)）。

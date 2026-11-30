@@ -21,7 +21,7 @@
 
 判据：输入法可脱离 AutoOS 独立安装使用（PLAN-070 起的设计前提），且它的构建、
 数据、测试、发行都不消费 AutoOS 桌面/AutoUI/AGE/A2R。当前 078 之后日用基线成立，
-074 和 076 的后续开发从独立仓继续。
+AutoOS 的 PLAN-074 和 PLAN-076 迁入独立仓后，分别改号为 AutoInput PLAN-009 和 PLAN-010。后续开发在独立仓进行。
 
 ## 2. 建议拆分的目录边界
 
@@ -86,17 +86,17 @@
 2. **AutoOS 装配固定版本**：若桌面需要「开箱带输入法」，按现有独立 clone + 固定
    gitlink 约定，把新仓作为 submodule 收编到 `apps/<product>/` 或 `apps.manifest`
    的注册表条目；安装仍走自身安装包。需要决定 AutoOS 是否替用户安装/升级。
-3. **深度集成**：AutoOS 桌面提供输入法设置页/候选窗主题（074 的图形管理延伸）。
+3. **深度集成**：AutoOS 桌面提供输入法设置页/候选窗主题（009 的图形管理延伸）。
    属于后续计划，不作为建仓前置。
 
 迁移沿用选项 1，AutoOS 组合装配后续按需评估。
 
-## 6. 074 / 076 的归属与接口
+## 6. 009 / 010 的归属与接口
 
 | 计划 | 内容 | 归属 | 与本包接口 |
 |---|---|---|---|
-| PLAN-074（`docs/plans/074-auto-input-av-phrase-ui.md`） | 图形短语/术语管理 | 输入法仓（UI 层）；若做 AutoOS 内嵌设置页则正文留在主改面仓并互链 | 复用 `manager/src/phrases.at` 与 `terms.at` 的解析/校验/写回；图形端不得自己重写文件格式或事务 |
-| PLAN-076（`docs/plans/076-auto-input-segment-selection-learning.md`） | 分段选词与整词确认/撤销学习 | 输入法仓 | 复用共享引擎的 `Confirm`/`Forget` 与 `autoime_user` 学习域（Design 07 §5）；不得再开第二个可写词库所有者 |
+| PLAN-009（`docs/plans/009-auto-input-av-phrase-ui.md`） | 图形短语/术语管理 | 输入法仓（UI 层）；若做 AutoOS 内嵌设置页则正文留在主改面仓并互链 | 复用 `manager/src/phrases.at` 与 `terms.at` 的解析/校验/写回；图形端不得自己重写文件格式或事务 |
+| PLAN-010（`docs/plans/010-auto-input-segment-selection-learning.md`） | 分段选词与整词确认/撤销学习 | 输入法仓 | 复用共享引擎的 `Confirm`/`Forget` 与 `autoime_user` 学习域（Design 07 §5）；不得再开第二个可写词库所有者 |
 
 两计划迁移到新仓后，`docs/plans/` 编号各自独立取号；auto-os 侧保留指针行。
 

@@ -29,7 +29,7 @@ touched_goals: []
 | AUTOIME-TERM-MANAGEMENT | 可用安装包内命令查看、添加、移除、导入、导出个人英文术语，保留大小写。已打开的应用下一次组合读取更新 | AC-04 |
 | AUTOIME-CANDIDATE-LAYOUT | 候选默认横排，蓝色细边框与微蓝白灰底，点击/数字选词与实际显示一致 | AC-05 |
 
-日用基线以 Windows 11 x64 独立离线安装、两个并行宿主稳定输入、升级保持用户数据为准。沿用 072 的新版 ACE AV 管理工具与原生按键链。074 继续负责图形管理，076 继续负责分段交互和造词，并消费本包的共享学习接口。两者均可在日用基线之后交付，其未交能力记入独立建仓评估。主题设置、自动抓取英文术语、AI 专名词库、云同步与 Linux 宿主按各自需求后续规划。
+日用基线以 Windows 11 x64 独立离线安装、两个并行宿主稳定输入、升级保持用户数据为准。沿用 072 的新版 ACE AV 管理工具与原生按键链。原 PLAN-074 和 PLAN-076 分别继续负责图形管理和分段交互，在 AutoInput 独立仓改号为 PLAN-009 和 PLAN-010，并消费本包的共享学习接口。两者均可在日用基线之后交付，其未交能力记入独立建仓评估。主题设置、自动抓取英文术语、AI 专名词库、云同步与 Linux 宿主按各自需求后续规划。
 
 ## 2. 架构方案
 
@@ -57,7 +57,7 @@ librime 1.13.1、Rime YAML、C++17 TSF/Win32、Inno Setup、072 的新版 ACE AV
 | `windows/ime/rime_engine.cpp`、`textservice.cpp`、`deployment.cpp` | 现由各宿主使用进程内 Rime。部署锁保护资源准备，未解决长期打开的用户词库互斥。`TakeCommit` 与 TSF 编辑成功属于不同阶段 |
 | `windows/ime/candidate_window.cpp` | 当前按 Y 坐标算点击行。横排需同步布局、绘制、点击及高亮矩形，保留页版本和焦点保护 |
 | [072 短语规范](../../specs/autoime/phrase-management.md)、[073 拼音规范](../../specs/autoime/pinyin-quality.md) | 显式短语是精确小写短码，已有验证和部署事务。073 已冻结 Shift、一般中文、项目术语和 `是的` 五种输入 |
-| [074 图形管理](../074-auto-input-av-phrase-ui.md)、[076 分段选词](../076-auto-input-segment-selection-learning.md) | 本包提供术语配置、候选矩形和学习接口。后续两计划分别消费，避免同一文件并发修改 |
+| [PLAN-009 图形管理](../009-auto-input-av-phrase-ui.md)、[PLAN-010 分段选词](../010-auto-input-segment-selection-learning.md) | 本包提供术语配置、候选矩形和学习接口。后续两计划分别消费，避免同一文件并发修改 |
 
 ## 5. 详细设计
 

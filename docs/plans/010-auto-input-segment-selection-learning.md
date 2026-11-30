@@ -1,10 +1,10 @@
 ---
-plan_id: PLAN-076
+plan_id: PLAN-010
 status: drafting
 feature_name: AutoInput 分段选词与整词学习
 author: [Codex]
 created_at: 2026-11-25
-updated_at: 2026-11-25
+updated_at: 2026-11-30
 plan_revision: 1
 depends_on: [PLAN-071]
 current_step: 0
@@ -14,7 +14,7 @@ new_spec_components: [docs/specs/autoime/segment-selection-learning.md]
 touched_goals: []
 ---
 
-# PLAN-076 · AutoInput 分段选词与整词学习
+# PLAN-010 · AutoInput 分段选词与整词学习
 
 ## 0. 变更摘要
 
@@ -41,9 +41,9 @@ touched_goals: []
 
 ## 3. 技术栈
 
-现有 librime、Rime YAML、C++17 TSF/Win32、已有 probe/fixture、Inno Setup。仓库 auto-input，使用独立检出 `D:/autostack/auto-input`，在 `main` 上开发，work/review 顺序复用同一树。证据原件放 `D:/autostack/plan-artifacts/plan-076/`，必要结论写回本计划。
+现有 librime、Rime YAML、C++17 TSF/Win32、已有 probe/fixture、Inno Setup。仓库 auto-input，使用独立检出 `D:/autostack/auto-input`，在 `main` 上开发，work/review 顺序复用同一树。证据原件放 `D:/autostack/plan-artifacts/plan-010-auto-input/`，必要结论写回本计划。
 
-硬依赖为 071 的独立输入法与安装基础。073 与本包的 KeyRouter、schema、probe 和安装文件有重叠，实际代码写入及合入串行协调，建议先落地 073 的 Shift 修复，再做本包按键集成；T-01 可先行，不要求 073 的全部质量任务先结束。最终交付需包含对应 Shift 修复，竖线绑定不得依赖尚有缺陷的符号映射。072/074 是显式短语管理关联项，不是本包执行前置。
+硬依赖为 071 的独立输入法与安装基础。073 与本包的 KeyRouter、schema、probe 和安装文件有重叠，实际代码写入及合入串行协调，建议先落地 073 的 Shift 修复，再做本包按键集成；T-01 可先行，不要求 073 的全部质量任务先结束。最终交付需包含对应 Shift 修复，竖线绑定不得依赖尚有缺陷的符号映射。072/009 是显式短语管理关联项，不是本包执行前置。
 
 ## 4. 需求分析与背景调查
 
@@ -109,7 +109,7 @@ touched_goals: []
 
 使用频率与近期使用权重优先沿现有引擎模型。首次成功造词后即能召回，重复选择应改善排名；不承诺所有歧义简拼一次造词就永久首选。用冻结的低频合成词和同码对照证明效果，不能通过固定置顶满足测试。
 
-最小“忘记学习”入口放在候选操作中，对确实有个人学习记录的词及读音启用；来源或读音不明确时不能猜测删除。底层接口可供未来管理器复用。它不等同于删除系统词、永久屏蔽词或操作 `custom_phrase.txt`。全量浏览、编辑、导入学习词的 GUI 后续单独扩展 [074](074-auto-input-av-phrase-ui.md)，不是本包前置。
+最小“忘记学习”入口放在候选操作中，对确实有个人学习记录的词及读音启用；来源或读音不明确时不能猜测删除。底层接口可供未来管理器复用。它不等同于删除系统词、永久屏蔽词或操作 `custom_phrase.txt`。全量浏览、编辑、导入学习词的 GUI 后续单独扩展 [PLAN-009](009-auto-input-av-phrase-ui.md)，不是本包前置。
 
 ### 实现决策与规范增量
 
@@ -190,6 +190,8 @@ T-01 在本节补齐：锁定引擎身份、原生导航/候选范围可用性�
 
 ## 9. 复审记录
 
+2026-11-30 按用户确认，在 AutoInput 独立仓由 PLAN-076 改号为 PLAN-010。计划修订与任务状态沿用，以下记录保留当时的编号。
+
 2026-11-25：本轮建立 r1，并向 073 增加范围互链。此前 073 的“部分提交与普通学习验证”保留，本包新增显式分段入口、统一组合与完整词学习事务，不以拆包撤销原验收。全部产品用例 NOT_RUN；未修改源码、运行产品构建、变更用户词库或安装版本。
 
 取号：在 main 调用 `scripts/new-plan.sh autoime-segment-selection-learning`，Git Bash 启动返回 `-1073741502`，未产生文件，计数仍为 076。随后以原生 PowerShell 独占打开 `.next-id`，复核活跃/归档编号、以 CreateNew 创建本文件并推进至 077；锁内分配完成，无覆盖现有计划。此回退只涉及可写的计划文件，不改 Git 元数据或脚本。
@@ -206,7 +208,7 @@ stage: new | plan_id: PLAN-076 | plan_revision: 1 | outcome: pass | next: work/T
 
 当前会话此前创建工作树因 `.git/refs` 不可写失败，本轮仅完成计划文档；进入 work 前需具备本仓 Git 元数据和专属工作树目录写权限。本轮不重复尝试代码执行或安装。
 
-后续方向：AI 辅助人名/地名词表可整理文字与多音字候选读音，用户确认后写入独立专名词库；完整学习词管理可在 074 基础上扩展，届时明确它与显式短码、系统词库的区别。两者均不阻塞本包，也不在本次验收中声称已实现。
+后续方向：AI 辅助人名/地名词表可整理文字与多音字候选读音，用户确认后写入独立专名词库；完整学习词管理可在 009 基础上扩展，届时明确它与显式短码、系统词库的区别。两者均不阻塞本包，也不在本次验收中声称已实现。
 
 
 ### 迁入 AutoInput

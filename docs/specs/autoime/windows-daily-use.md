@@ -133,6 +133,6 @@ AutoInput Windows x64 在「日用」阶段的用户可见行为基线：候选�
 ## 6. 迁移前提
 
 `` 具备独立建仓条件（构建、数据、测试、发行均不依赖
-AutoOS 桌面）；拆分边界、历史/许可、AutoOS 集成方式与 074/076 归属见
+AutoOS 桌面）；拆分边界、历史/许可、AutoOS 集成方式与 009/010 归属见
 [独立建仓评估](../../design/strategy/auto-input-standalone-repo-assessment.md)。
 建仓本身是用户决策，不在本规范内执行。

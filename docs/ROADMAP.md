@@ -11,8 +11,8 @@
 | 新档案默认值 | [PLAN-007](plans/archived/007-programmer-mode-default-on.md) 已归档 | 简体、半角、中文标点、程序员模式开启。显式关闭保留。 |
 | 收词后继续输入 | [PLAN-008](plans/archived/008-windows-quick-add-session-recovery.md) 已归档 | v0.3.12 原 WinForms 文本框从首键恢复，同一条「奥司他韦」用全拼、简拼和混输提交，重开宿主复验通过。 |
 | 接上快速收词 | [PLAN-003](plans/archived/003-personal-chinese-lexicon-and-tray-quick-add.md) 已归档 | 个人词库资源、读音判定、收词事务与托盘入口。一次粘贴保存「奥司他韦」，全拼、简拼、混输均召回，重启后仍有效。安装版 0.3.8 已从应用托盘菜单完成走查。 |
-| 完善输入内纠错 | [PLAN-076](plans/076-auto-input-segment-selection-learning.md) 草案 | 逐段选字、回到后缀候选、整词一次上屏和学习。忘记指定词与读音的个人学习时，保留系统词和其他读音。 |
-| 让个人短语可图形维护 | [PLAN-074](plans/074-auto-input-av-phrase-ui.md) 草案 | 复用已交付 CLI 的业务与部署事务，从 Windows 开始菜单打开可搜索、编辑和导入导出的短语管理器。个人中文词库与英文术语界面后续沿各自的数据接口接入。 |
+| 完善输入内纠错 | [PLAN-010](plans/010-auto-input-segment-selection-learning.md) 草案 | 逐段选字、回到后缀候选、整词一次上屏和学习。忘记指定词与读音的个人学习时，保留系统词和其他读音。 |
+| 让个人短语可图形维护 | [PLAN-009](plans/009-auto-input-av-phrase-ui.md) 草案 | 复用已交付 CLI 的业务与部署事务，从 Windows 开始菜单打开可搜索、编辑和导入导出的短语管理器。个人中文词库与英文术语界面后续沿各自的数据接口接入。 |
 | 下一批 · 基础设置 | [PLAN-004](plans/archived/004-windows-input-preferences.md) 已归档 | 简繁、字宽与标点可独立调整并持久化，跨进程生效；程序员模式与 `5.4` 通过回归。安装版 0.3.8 已走查（设置窗读回、双宿主边界、只读失败、旧档案保留）。 |
 | 下一批 · 备份与恢复 | [PLAN-005](plans/archived/005-personal-data-backup-and-restore.md) 已归档 | 单文件 `.aipb` 已接入管理器与设置页：配置、同码短语、个人英文术语、自然拼音个人词与学习可整档恢复，旧档快照、确认绑定和失败回滚已通过 131 项隔离检查。安装版 0.3.9 已走查：`run-t07` 27/27，设置窗口备份→预览→恢复通过；TSF 固定版本字段残留见债务台账。 |
 | 并行推进核心与宿主 | [PLAN-001](plans/001-windows-ace-av-librime-probe.md) 执行中 · [AutoOS PLAN-080](../../auto-os/docs/plans/080-windows-desktop-autoinput-direct.md) 草案 | Auto 经 AV 和薄 C provider 已读到锁定 librime 的真实版本，常规 AV C 输出帧需继续验证。AutoOS 先用现有 C++ 共享引擎打通桌面直连，两路各自验收。 |

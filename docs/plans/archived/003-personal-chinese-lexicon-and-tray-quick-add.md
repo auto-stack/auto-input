@@ -26,7 +26,7 @@ touched_goals: []
 - 只在有多个合理读音时请用户确认。正常流程无触发码输入框；由当前方案生成不同拼写的候选。
 - 个人词库可持久写入、复核和删除，保存失败有明确反馈，保留草稿与此前有效词库。
 
-首期交付 Windows 11 x64、现行 C++ TSF 和共享引擎。完整词库管理窗口、文本文件批量收词、全局快捷键和从其他应用自动读取选区留作后续。显式短码由现有短语管理器维护，输入时分段造词由 PLAN-076 承接。 [短语管理规范](../../specs/autoime/phrase-management.md) · [图形管理草案](../074-auto-input-av-phrase-ui.md) · [分段造词草案](../076-auto-input-segment-selection-learning.md)
+首期交付 Windows 11 x64、现行 C++ TSF 和共享引擎。完整词库管理窗口、文本文件批量收词、全局快捷键和从其他应用自动读取选区留作后续。显式短码由现有短语管理器维护，输入时分段造词由 PLAN-010 承接。 [短语管理规范](../../specs/autoime/phrase-management.md) · [图形管理草案](../009-auto-input-av-phrase-ui.md) · [分段造词草案](../010-auto-input-segment-selection-learning.md)
 
 ## 2. 架构方案
 
@@ -55,7 +55,7 @@ Windows 11 x64、现有 TSF/Win32 宿主、C++ 共享引擎、librime 1.13.1 和
 | [自然拼音规范](../../specs/autoime/pinyin-quality.md)与[现有方案](../../../shared/resources/autoime_pinyin.schema.yaml) | 项目术语和常用词通过拼音译码进入候选。主方案和术语依赖方案共享简拼代数，可以从规范音节派生多种输入形式。 |
 | 隔离回放记录 | 用本机 librime 1.13.1，在术语词表副本加入单条「奥司他韦 / `ao si ta wei`」。无显式短语码的测试中，`aositawei`、`astw`、`asitw` 均为首选。该结果验证现有译码机制。个人词库写入、托盘入口和重开是本案新增验收面。 |
 | [显式短语事务](../../specs/autoime/phrase-management.md#部署事务)与[共享引擎](../../design/07-auto-input-shared-engine.md) | 短语事务已有检查旧版本、备份、部署、校验新会话和回滚机制。共享引擎是同一用户数据根的唯一可写所有者。 |
-| [图形短语管理器](../074-auto-input-av-phrase-ui.md) | 已规划编辑、删除和部署反馈。其现行业务面为显式短语，PLAN-003 定义自然拼音个人词库和最小托盘收词入口。 |
+| [图形短语管理器](../009-auto-input-av-phrase-ui.md) | 已规划编辑、删除和部署反馈。其现行业务面为显式短语，PLAN-003 定义自然拼音个人词库和最小托盘收词入口。 |
 
 ## 5. 详细设计
 

@@ -1,10 +1,10 @@
 ---
-plan_id: PLAN-074
+plan_id: PLAN-009
 status: drafting
 feature_name: AutoInput AV 图形短语管理器
 author: [Codex]
 created_at: 2026-11-23
-updated_at: 2026-11-23
+updated_at: 2026-11-30
 plan_revision: 1
 depends_on: [PLAN-072]
 current_step: 0
@@ -14,7 +14,7 @@ new_spec_components: []
 touched_goals: []
 ---
 
-# PLAN-074 · AutoInput AV 图形短语管理器
+# PLAN-009 · AutoInput AV 图形短语管理器
 
 ## 0. 变更摘要
 
@@ -129,6 +129,8 @@ GUI 是独立管理进程。AutoUI/AGE 的组件和宿主能力是本包的实�
   owner_stage=merge，依赖 T-05。交付经复审的代码和规范，归档计划并按规约清理。AC-06。
 
 ## 9. 复审记录
+
+2026-11-30 按用户确认，在 AutoInput 独立仓由 PLAN-074 改号为 PLAN-009。计划修订与任务状态沿用，以下记录保留当时的编号。
 
 2026-11-23 静态规划，未跑产品或 UI 测试。当前 072 的正式交付身份缺失，T-01 必须先核实，其他任务保持待执行。取号与 073 在独占分配锁下完成，下一号 075。
 

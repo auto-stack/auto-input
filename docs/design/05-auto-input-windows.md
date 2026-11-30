@@ -119,7 +119,7 @@ TSF DLL 经本机管道取得候选与提交，每个活动编辑目标持有自
 | 确认当前模式，找设置 | 0.3.14 原生模式图标支持 Shift 和点击切换。Shift 短提示及右键程序员模式开关均已验收。 | 后续宿主接入沿用同一模式状态、提示与设置行为。 [PLAN-002](../plans/archived/002-windows-programmer-mode-and-shift-feedback.md) |
 | 写混合文本、数值及常用标点 | 0.3.14 已在记事本和 WinForms 验收三种英文串、即时小数点、中文选词和程序员标点。模式图标菜单可插入常用符号。 | 将这组宿主语料用于后续适配回归。 [按键路由](../../windows/ime/key_router.cpp) · [PLAN-002 AC-07](../plans/archived/002-windows-programmer-mode-and-shift-feedback.md#7-验收标准) |
 | 调输入习惯和输出形态 | 默认方案已有简繁、全半角、ASCII 标点等 Rime 开关。拼音规则含拼写纠错。 | 缺普通用户可达且验收过的简繁、全半角和标点设置，缺可选双拼和按音对配置的模糊音。程序员模式仍有独立预设语义。 [随包方案](../../shared/resources/autoime_pinyin.schema.yaml) |
-| 学习、添加和找回个人词 | 跨应用本地学习和重启保留已交付。CLI 可增删、导入、导出显式短语和英文术语。 | 自然拼音词的粘贴收词由 003 承接，图形短语管理由 074 承接，分段选字、整词学习和忘记误学由 076 承接。还缺学习词库与个人配置的统一备份和恢复。 [词条管理接口](../../manager/README.md#commands) · [Rime 用户词典管理](https://github.com/rime/home/wiki/UserGuide) |
+| 学习、添加和找回个人词 | 跨应用本地学习和重启保留已交付。CLI 可增删、导入、导出显式短语和英文术语。 | 自然拼音词的粘贴收词由 003 承接，图形短语管理由 009 承接，分段选字、整词学习和忘记误学由 010 承接。还缺学习词库与个人配置的统一备份和恢复。 [词条管理接口](../../manager/README.md#commands) · [Rime 用户词典管理](https://github.com/rime/home/wiki/UserGuide) |
 | 找不认识的字及特殊字符 | 已有基础符号候选，使用锁定的 Rime 资源。 | 查字入口尚未作为产品交付。优先离线笔画反查及符号检索，日期、数字格式和 emoji 候选按需要扩充。 [当前方案](../../shared/resources/autoime_pinyin.schema.yaml) |
 | 在不同应用中保持相同行为 | 已有焦点代次、敏感字段直通、候选锚点和 DPI 测试。 | 版本验收覆盖记事本、WinForms、一个浏览器和一个 CUAS/IMM32 测试宿主，验证升级后实载文件、组合取消、快捷键、密码范围和焦点隔离。显示层单测缩放、高对比和读屏。 [宿主验收脚本](../../windows/ime/tests/host-acceptance.ps1) · [日用规范](../specs/autoime/windows-daily-use.md#5-验收基线) |
 

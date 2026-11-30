@@ -32,7 +32,7 @@ touched_goals: []
 
 输入设置页或管理器 CLI → 档案备份服务 → 当前用户档案的独占协调 → 可验证快照文件。恢复由同一服务先预检，再在独立 staging 档案恢复并校验，最后按目标用户数据根发布。
 
-普通宿主仍通过共享所有者访问生产学习库。备份和恢复都沿档案根查找真实所有者。涉及所有者重开时等待已确认的库释放，并持有协调锁至验证或回滚完成。最早可以独立运行 T-01 的隔离引擎探针。设置快照和用户入口在 T-05 结合 PLAN-004 验收。 [共享引擎生命周期](../design/07-auto-input-shared-engine.md#4-所有者生命周期) · [PLAN-004](004-windows-input-preferences.md)
+普通宿主仍通过共享所有者访问生产学习库。备份和恢复都沿档案根查找真实所有者。涉及所有者重开时等待已确认的库释放，并持有协调锁至验证或回滚完成。最早可以独立运行 T-01 的隔离引擎探针。设置快照和用户入口在 T-05 结合 PLAN-004 验收。 [共享引擎生命周期](../design/07-auto-input-shared-engine.md#4-所有者生命周期) · [PLAN-004](archived/004-windows-input-preferences.md)
 
 ## 3. 技术栈
 
@@ -47,7 +47,7 @@ Windows 11 x64、C++ 共享引擎、librime 1.13.1、Auto 与 ACE AV 的 `autoim
 | [管理器](../../manager/README.md#commands) 已有 `phrases`、`terms` 导入导出，以实际 `custom_phrase.txt` 和个人英文术语表为来源。 | 复用现有解析、同码键和验证事务，保留原有命令与文件内容语义。 |
 | [日用规范](../specs/autoime/windows-daily-use.md#2-多宿主共享引擎与学习) 规定每个用户数据根只由一个共享所有者写入，学习和显式短语分域。`kShutdown` 在 finalize 前应答。 | 单靠收到关闭应答还未证明引擎释放词库。T-01 以重新打开、刷新后的词频和跨进程互斥为准。 [所有者实现](../../windows/engine/engine_server.cpp) |
 | 锁定版的 `sync_user_data` 会清理会话并调度维护。其接口返回值无法单独证明词频快照已完成或目标已经恢复。 | T-01 在隔离新档案验证规范快照和恢复候选路径，测失败、活动会话边界及维护完成条件。 [librime 1.13.1 实现](https://github.com/rime/librime/blob/1.13.1/src/rime_api_impl.h) |
-| [PLAN-004](004-windows-input-preferences.md) 将固定配置存取和应用边界，[PLAN-003](003-personal-chinese-lexicon-and-tray-quick-add.md) 将交付自然拼音词库。 | T-05 接入 004。003 已进入目标发行版时接入其正式数据接口并跑整档回放。旧档案可缺少该可选层。 |
+| [PLAN-004](archived/004-windows-input-preferences.md) 将固定配置存取和应用边界，[PLAN-003](archived/003-personal-chinese-lexicon-and-tray-quick-add.md) 将交付自然拼音词库。 | T-05 接入 004。003 已进入目标发行版时接入其正式数据接口并跑整档回放。旧档案可缺少该可选层。 |
 
 ## 5. 详细设计
 

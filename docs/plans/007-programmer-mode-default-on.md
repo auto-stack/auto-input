@@ -1,12 +1,12 @@
 ---
 plan_id: PLAN-007
-status: execution_done
+status: reviewed
 feature_name: AutoInput 程序员模式默认开启
 author: [Codex]
 created_at: 2026-11-30
 updated_at: 2026-11-30
 plan_revision: 1
-current_step: 2
+current_step: 3
 total_steps: 3
 supersedes_spec_components: [docs/specs/autoime/input-preferences.md]
 new_spec_components: []
@@ -65,7 +65,7 @@ Windows x64、C++17、现有设置夹具和 PowerShell 回放。按本仓独立 
   - owner_stage=work。更新 `UserSettings`，使缺省与明确关闭有反例覆盖。AC-01、AC-02。
 - [x] T-02 回放并同步规范
   - owner_stage=work。构建后运行 `windows/ime/test.cmd` 与 `windows/ime/tests/run-plan004.ps1`，记录实测与规范调整。AC-01、AC-02。
-- [ ] T-03 独立复核
+- [x] T-03 独立复核
   - owner_stage=review。复核冻结变更、现有配置兼容和缺省证据。AC-03。
 
 ## 9. 复审记录
@@ -78,6 +78,11 @@ Windows Release 构建退出 0。隔离的无文件 CLI 回读 `traditional=0, f
 
 随 [PLAN-006 v0.3.11](006-windows-native-tsf-input-indicator.md#9-复审记录) 一起打包安装。已安装 CLI 在无设置文件的独立档案回读 `0/0/0/1`，前后均未生成设置文件；从 WinForms 的原生模式菜单进入另一隔离档案的设置窗，简体、半角、中文标点和程序员模式四项真实控件已勾选。证据见 PLAN-006 的 `fresh-installed-defaults-0311.log` 和 `native-checks-0311.log`。
 
+stage: review | review_scope: final | reviewer_limit: 同一 Codex 会话按冻结代码和已安装二进制重做缺省反例，无第二审查员 | plan_id: PLAN-007 | plan_revision: 1 | outcome: pass | reviewed_commit: 532f609383b19e74c3a30b756f7b59f951a1d2c3 | implementation_commit: d533c7047501b21d68ab400ab84b0762bd3a21b2 | base_commit: d105b3f | branch: main | acceptance_results: AC-01–03 pass | next: merge
+
+- 对安装路径 `C:/Program Files/AutoIME/autoime_engine.exe --settings-get` 以三个独立输入复验。无文件 `0/0/0/1/0`，缺字段 `1/1/1/1/9`，显式关闭 `1/1/1/0/9`，均未创建或改写设置文件。各输入 61.0208、36.2089、23.7785 毫秒，含准备与记录的耗时 209.4676 毫秒，退出 0。
+- 从 `UserSettings` 缺省、`LoadUserSettings`、所有者读回追踪到设置窗单选和复选控件。复用同散列安装版的实际 WinForms 控件值 `1,0,1,0,1,0,1`，及 `user_settings_store` 62.964 毫秒、`settings_owner_pipe` 1268.490 毫秒、`programmer_mode_punctuation` 0.002 毫秒和现有 `run-plan004.ps1` 42/42 的原始回放。没有新增独立日常脚本。SD-01 的现行规范 SHA-256 `0B1327E0CD0BC83DFAA55C192B5B9FD7CD4B06384F89E3B55B739EDCB699149B`。
+
 ## 10. 待澄清事项
 
-待 T-03 独立复核默认值路径和规范增量。
+复核通过，待归档。

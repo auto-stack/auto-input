@@ -1,12 +1,12 @@
 ---
 plan_id: PLAN-006
-status: execution_done
+status: executing
 feature_name: AutoInput Windows 原生 TSF 输入指示器与右键菜单
 author: [Codex]
 created_at: 2026-11-30
 updated_at: 2026-11-30
 plan_revision: 1
-current_step: 6
+current_step: 5
 total_steps: 7
 supersedes_spec_components: [docs/specs/autoime/windows-daily-use.md, docs/specs/autoime/input-preferences.md, docs/specs/autoime/personal-chinese-lexicon.md]
 new_spec_components: []
@@ -102,7 +102,7 @@ V-01–05 是实施期用例。先用 `windows/ime/test.cmd` 固定逻辑回归�
   - owner_stage=work。依赖 T-01、T-02。实现实际右键链，复用 `OpenSettings`、`OpenQuickAdd`；协调 `engine_ui.cpp` 的应用托盘默认入口。验证菜单保存焦点及真实禁用反例。V-03、V-04，AC-03、AC-04。
 - [x] T-05 跑隔离夹具和回归
   - owner_stage=work。依赖 T-02–04。沿 `windows/ime/test.cmd` 与专项回放验证注册生命周期、键鼠一致、迟到回调、敏感范围和设置。退出 0 并记录结果。V-01–04，AC-01–04。
-- [x] T-06 打包安装与本机验收
+- [ ] T-06 打包安装与本机验收
   - owner_stage=work。依赖 T-05。按安装器 README 准备并调用 `windows/installer/build.cmd`，运行 `run-t07.ps1`，安装冻结版本并用 `verify_registered.exe` 核对。实际记事本、WinForms 和任务栏复验 V-01–05，记录包、DLL、所有者哈希、当前 Windows Build、实载身份及截图。AC-01–05。
 - [ ] T-07 独立复核
   - owner_stage=review。依赖 T-06。在同一独立 clone 复核冻结提交、失败对照和规范增量。AC-06。
@@ -122,6 +122,11 @@ stage: work | plan_id: PLAN-006 | plan_revision: 1 | outcome: pass | worktree_pa
 
 证据目录 `D:/autostack/plan-artifacts/plan-006-auto-input/`。双宿主见 `native-checks-0311.log`（53 项通过）、`WinForms.png`、`Notepad.png`。独立 WinForms 召回见 `native-recall-checks-0311.log`（7 项通过）。安装与回放见 `install-0311.log`、`offline-package-0311.log`、`fixture-final-0311.log`、`winforms-regression-0311.log`、`settings-0311.log`、`fresh-installed-defaults-0311.log`。安装包 SHA-256 `F90909AE94DBB47D6ABEE5AC345A4EEF407A32AD0CF0757F1E4C748547295708`，安装的 DLL `AD37E1A11BA6A8DE2D7C8B38D3F6CDE79AFBE6358F40E660AA40FB1BA28E67C2`，引擎 `96A5E22CCFC976264662F7A1F925C645C630495AC3B507F365D871F5B097BC53`。
 
+stage: review | review_scope: final | reviewer_limit: 同一 Codex 会话按冻结源码、安装文件身份和原始记录重新核验，无第二审查员 | plan_id: PLAN-006 | plan_revision: 1 | outcome: needs_fix | reviewed_commit: 532f609383b19e74c3a30b756f7b59f951a1d2c3 | branch: main | base_commit: d533c7047501b21d68ab400ab84b0762bd3a21b2 | dependency_revisions: windows/installer/bundle-manifest.json | next: work T-06
+
+- AC-01–04：冻结的双宿主原始记录 53/53，核对了品牌与模式两项、两套往返切换、菜单展示期间的键盘焦点、组合续选和密码框直通。安装包回放 27/27，夹具 49 例、3910 项为本次复核复用证据。AC-05/06 因 F-006-01 暂缓。规范增量核对了三份已提交源文件，原生入口描述与实机证据一致。
+- **F-006-01（T-06，AC-05/06）**：新增的 `windows/ime/tests/host-acceptance.ps1 -NativeIndicator` 双宿主验收入口缺少逐例计时；`native-checks-0311.log` 单从创建到最后写入已为 26.5585168 秒，尚未包括完整准备和退出。该入口违反新增测试含准备、子流程和清理 ≤10 秒的规约。原日志 SHA-256 `788338105788493BDB27FEB9E0A019FBBDFE91D76919E68836822EDCAF84B630`。修复后用同一安装 DLL、相同 WinForms/记事本与双输入法配置保留原功能断言，单独计量测试入口、各用例及准备清理。无需重跑无关引擎全套作为修复判断。
+
 ## 10. 待澄清事项
 
-待 T-07 独立复核实现提交、安装包及实机证据。
+待修复 F-006-01 并重验 T-06/T-07。收词后的组字和三种拼法由用户授权的 [PLAN-008](008-windows-quick-add-session-recovery.md) 承接。

@@ -1,6 +1,6 @@
 ---
 plan_id: PLAN-008
-status: reviewed
+status: archived
 feature_name: Windows 快速收词后原文本框恢复组字
 author: [Codex]
 created_at: 2026-11-30
@@ -17,7 +17,7 @@ touched_goals: []
 
 ## 0. 变更摘要
 
-从任务栏原生菜单一次保存「奥司他韦」。关闭收词窗后，原 WinForms 文本框从第一个键开始正常组字，用 `aositawei`、`astw` 和 `asitw` 分别选中并提交同一条词。 [债务复现](DEBTS.md#autoime-quickadd-live-session)
+从任务栏原生菜单一次保存「奥司他韦」。关闭收词窗后，原 WinForms 文本框从第一个键开始正常组字，用 `aositawei`、`astw` 和 `asitw` 分别选中并提交同一条词。 [债务复现](../DEBTS.md#autoime-quickadd-live-session)
 
 ## 1. 目标
 
@@ -35,7 +35,7 @@ Windows x64、现有 C++17 TSF 服务、管道所有者和锁定 librime。使�
 
 用户授权在 AutoInput 独立仓立项、修复，并用实际 WinForms 验收三种拼法。基线 `532f609383b19e74c3a30b756f7b59f951a1d2c3`。v0.3.11 的原生菜单会保存、重编译并核验词条。原 WinForms 文本框随后吞掉拼音键；另开宿主的简拼与混输通过，一次全拼上屏只得 `1`。
 
-`PersonalAdd` 的 `Redeploy` 调用终结 librime 会话。`HandleConnection` 仍把连接记录里的旧 Rime ID 当作活会话；`kKey` 因而可能回报未消费且会话有效。收词窗直接走共享所有者，需覆盖和管道收词相同的维护代次。全拼另以真实宿主定位首键、候选和选择结果。 [所有者](../../windows/engine/engine_server.cpp) · [librime 封装](../../windows/ime/rime_engine.cpp) · [规范](../specs/autoime/personal-chinese-lexicon.md)
+`PersonalAdd` 的 `Redeploy` 调用终结 librime 会话。`HandleConnection` 仍把连接记录里的旧 Rime ID 当作活会话；`kKey` 因而可能回报未消费且会话有效。收词窗直接走共享所有者，需覆盖和管道收词相同的维护代次。全拼另以真实宿主定位首键、候选和选择结果。 [所有者](../../../windows/engine/engine_server.cpp) · [librime 封装](../../../windows/ime/rime_engine.cpp) · [规范](../../specs/autoime/personal-chinese-lexicon.md)
 
 ## 5. 详细设计
 
@@ -99,6 +99,10 @@ stage: review | review_scope: final | reviewer_limit: 同一 Codex 会话从冻�
 
 复核了连接身份检查、失效代次、按首键恢复、幂等保存、旧候选拒绝和设置读回。证据实读匹配记录散列，复用 Debug 定向 3 例/251 项（11.071107 秒，新例 8.448475 秒）、同窗 12/12（6.0959425 秒）、重开 8/8（6.1411498 秒）、包验收 27/27（27.3237297 秒）。本轮重新核对三项安装散列并实际运行 `verify_registered.exe`，报告 `registered=1 enabled=1 version=0.3.12.0`。两项规范与冻结实现一致，`personal-chinese-lexicon.md` 散列 `35FA60648421670FC695AAB640537428E442022876641B1299504FAB08A61608`，`windows-daily-use.md` 散列 `36F4DD2B8FF22DFDE5B12F23130D16D96FF0123084CED0587381D8F6A0115CE0`。
 
+stage: merge | plan_id: PLAN-008 | plan_revision: 1 | completion_kind: delivered | checkpoint: archived | delivery_commit: fe8a2f73ac2f6affc6ba049d9dd1557da9b80532 | archive: docs/plans/archived/008-windows-quick-add-session-recovery.md
+
+交付提交在 `main` 的祖先链中，两项规范散列已复核。本仓使用产品主检出，无计划 worktree 需要清理。未注册的历史原始证据目录 `plan-008-auto-input` 待登记对账。
+
 ## 10. 待澄清事项
 
-已复核，待归档。
+实施、复核与归档完成。

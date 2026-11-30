@@ -129,4 +129,4 @@ stage: review | review_scope: final | reviewer_limit: 同一 Codex 会话按冻�
 
 ## 10. 待澄清事项
 
-待修复 F-006-01 并重验 T-06/T-07。收词后的组字和三种拼法由用户授权的 [PLAN-008](008-windows-quick-add-session-recovery.md) 承接。
+待修复 F-006-01 并重验 T-06/T-07。收词后的组字和三种拼法由用户授权的 [PLAN-008](archived/008-windows-quick-add-session-recovery.md) 承接。

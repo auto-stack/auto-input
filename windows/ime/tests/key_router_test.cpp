@@ -55,6 +55,7 @@ void ImeLog(const char* fmt, ...) {
 // CandidateWindow code for the PLAN-078 T-06 window oracle, so it supplies the
 // module handle itself.
 HINSTANCE g_hInst = nullptr;
+bool TestSegmentTsfCommit(const std::string& resources, const std::string& profile);
 
 namespace {
 
@@ -1222,9 +1223,13 @@ void CaseCandidateWindowRenderAndClick() {
   ReleaseDC(nullptr, screen);
 
   // Clicking candidate 4 (page index 3) selects exactly that index and version.
-  auto click = [&](POINT pt) {
+  auto release = [&](POINT pt) {
     SendMessageW(window.hwnd(), WM_LBUTTONUP, 0,
                  MAKELPARAM(static_cast<WORD>(pt.x), static_cast<WORD>(pt.y)));
+  };
+  auto click = [&](POINT pt) {
+    SendMessageW(window.hwnd(), WM_LBUTTONDOWN, 0, MAKELPARAM(pt.x, pt.y));
+    release(pt);
   };
   const RECT& target = layout.items[3];
   click(POINT{(target.left + target.right) / 2, (target.top + target.bottom) / 2});
@@ -1237,6 +1242,35 @@ void CaseCandidateWindowRenderAndClick() {
   click(POINT{2, 2});
   click(POINT{layout.width / 2, layout.height + 5});
   CHECK(click_count == 1);
+
+  int split_clicks = 0;
+  int forget_clicks = 0;
+  window.SetSegmentHandler([&](uint64_t version) {
+    CHECK(version == 44);
+    ++split_clicks;
+  });
+  window.SetForgetHandler([&](int index, uint64_t version) {
+    CHECK(index == snap.highlighted && version == 44);
+    ++forget_clicks;
+  });
+  auto press = [&](const RECT& button) {
+    const POINT point{(button.left + button.right) / 2, (button.top + button.bottom) / 2};
+    SendMessageW(window.hwnd(), WM_LBUTTONDOWN, 0, MAKELPARAM(point.x, point.y));
+    return point;
+  };
+  const HWND focus_before = GetFocus();
+  snap.segment_available = snap.can_forget_highlighted = true;
+  snap.version = 43;
+  window.Show(snap, caret);
+  const POINT stale = press(window.layout().segment_button);
+  snap.version = 44;
+  window.Show(snap, caret);
+  release(stale);
+  CHECK(split_clicks == 0);
+  release(press(window.layout().segment_button));
+  release(press(window.layout().forget_button));
+  CHECK(split_clicks == 1 && forget_clicks == 1);
+  CHECK(GetFocus() == focus_before);
 
   window.Hide();
   CHECK(!window.visible());
@@ -1333,6 +1367,30 @@ void CaseRemoteEngineSession() {
       CHECK(candidate != L"SQLite");
     }
   }
+  engine.ClearComposition(session);
+  type("shide");
+  CHECK(first_candidate(&snapshot) && snapshot.segment_available);
+  const uint64_t automatic_version = snapshot.version;
+  CHECK(engine.ToggleSegment(session, automatic_version));
+  CHECK(!engine.ToggleSegment(session, automatic_version));
+  CHECK(first_candidate(&snapshot) && snapshot.segment_local);
+  CHECK(!snapshot.candidates.empty() && snapshot.candidates[0] == L"是");
+  CHECK(engine.SelectCandidateOnPage(session, 0, snapshot.version));
+  bool segment_has_commit = true;
+  uint64_t segment_token = 0;
+  CHECK(engine.TakeCommit(session, &segment_has_commit, nullptr, &segment_token).empty());
+  CHECK(!segment_has_commit && !segment_token);
+  CHECK(first_candidate(&snapshot) && snapshot.segment_prefix_end == 1);
+  CHECK(engine.SelectCandidateOnPage(session, 0, snapshot.version));
+  CHECK(engine.TakeCommit(session, &segment_has_commit, nullptr, &segment_token) == "是的");
+  CHECK(segment_has_commit && segment_token);
+  CHECK(engine.ConfirmCommit(session, segment_token));
+  CHECK(!engine.ConfirmCommit(session, segment_token) && engine.ready());
+  type("sd");
+  CHECK(first_candidate(&snapshot) && snapshot.can_forget_highlighted);
+  CHECK(engine.ForgetLearnedCandidate(session, 0, snapshot.version));
+  CHECK(first_candidate(&snapshot) && !snapshot.can_forget_highlighted);
+  CHECK(!snapshot.candidates.empty() && snapshot.candidates[0] == L"是的");
   const struct {
     const char* prefix;
     int punctuation;
@@ -1982,11 +2040,242 @@ std::string MatrixExpect(bool ascii_punct, bool full_width, bool composing,
   return text;
 }
 
-// F1 (the coordinator's reproduction): with English punctuation, `nihao;`
-// must put `你好;` in the document. Before the fix the engine consumed the key,
-// committed 你好 and dropped the `;`. F5: with English punctuation and full
-// width `+` is still `＋`. The whole matrix runs the production router over a
-// real session, so a dropped or doubled character fails its cell.
+void CaseSegmentSelectionRealEngine() {
+  if (!RequirePersonalResources("segment_selection_real_engine")) return;
+  const std::string user = CloneCompiledProfile("engine-segment");
+  RimeEngine engine;
+  engine.SetPaths(ResourcesDirUtf8(), user);
+  std::string error;
+  if (!engine.EnsureReady(&error)) {
+    std::printf("FAIL segment setup: %s\n", error.c_str());
+    CHECK(false);
+    RemoveTreeUtf8(user);
+    return;
+  }
+  const uintptr_t session = engine.CreateSession();
+  CHECK(session != 0);
+  CHECK(engine.SetOption(session, "simplification", true));
+  auto input = [&](const std::string& spelling) {
+    for (const unsigned char ch : spelling) CHECK(engine.ProcessKey(session, ch, 0));
+  };
+  auto snapshot = [&]() {
+    RimeEngine::Snapshot snap;
+    CHECK(engine.GetContext(session, &snap));
+    return snap;
+  };
+  auto select = [&](const std::wstring& text) {
+    for (int page = 0; page < 30; ++page) {
+      const auto snap = snapshot();
+      const auto found = std::find(snap.candidates.begin(), snap.candidates.end(), text);
+      if (found != snap.candidates.end()) {
+        return engine.SelectCandidateOnPage(session,
+            static_cast<size_t>(found - snap.candidates.begin()));
+      }
+      if (snap.is_last_page || !engine.ProcessKey(session, 0xff56, 0)) break;
+    }
+    return false;
+  };
+  auto committed = [&](const std::string& text) {
+    bool has = false;
+    CHECK(engine.TakeCommit(session, &has) == text);
+    CHECK(has == !text.empty());
+  };
+  for (const std::string spelling : {"shide", "sd", "shid", "shde"}) {
+    input(spelling);
+    CHECK(snapshot().segment_available);
+    CHECK(engine.ProcessKey(session, 0xff09, 0));
+    const auto local = snapshot();
+    CHECK(local.segment_local && !local.candidates.empty());
+    for (const auto& candidate : local.candidates) CHECK(candidate.size() == 1);
+    CHECK(select(L"是"));
+    const auto locked = snapshot();
+    CHECK(!locked.segment_local && locked.segment_prefix_end == 1);
+    CHECK(locked.preedit_utf8 == (spelling.back() == 'd' ? "是 d" : "是 de"));
+    committed("");
+    CHECK(select(L"的"));
+    committed("是的");
+    committed("");
+    CHECK(!snapshot().is_composing);
+  }
+  for (const bool split_tail : {false, true}) {
+    input("zhangruolan");
+    CHECK(engine.ToggleSegment(session));
+    CHECK(select(L"张"));
+    committed("");
+    if (split_tail) {
+      CHECK(engine.ToggleSegment(session));
+      CHECK(select(L"若"));
+      committed("");
+      CHECK(select(L"兰"));
+    } else {
+      CHECK(select(L"若兰"));
+    }
+    committed("张若兰");
+    committed("");
+  }
+  for (const std::string spelling : {"shi", "xian", "autostack"}) {
+    input(spelling);
+    CHECK(!snapshot().segment_available);
+    CHECK(!engine.ToggleSegment(session));
+    CHECK(snapshot().is_composing);
+    engine.ClearComposition(session);
+  }
+  input("xi'an");
+  CHECK(engine.ToggleSegment(session));
+  const auto apostrophe = snapshot();
+  CHECK(apostrophe.preedit_utf8 == "xi'an" && apostrophe.segment_local);
+  CHECK(apostrophe.preedit_sel_start == 0 && apostrophe.preedit_sel_end == 3);
+  CHECK(engine.ToggleSegment(session));
+  CHECK(!snapshot().segment_local && snapshot().is_composing);
+  CHECK(engine.ProcessKey(session, 0xff1b, 0));
+  committed("");
+  engine.DestroySession(session);
+  engine.Shutdown();
+  RemoveTreeUtf8(user);
+}
+
+void CaseTsfSegmentCommit() {
+  if (!RequirePersonalResources("tsf_segment_commit")) return;
+  const std::string profile = CloneCompiledProfile("tsf-segment");
+  CHECK(TestSegmentTsfCommit(ResourcesDirUtf8(), profile));
+  RemoveTreeUtf8(profile);
+}
+
+void CheckSegmentBinding(const char* configured, bool pipe) {
+  if (!RequirePersonalResources("segment_binding")) return;
+  const std::string profile = TempDirUtf8() + (pipe ? "autoime-fixture-pipe-" :
+      "autoime-fixture-tab-fallback-") + std::to_string(GetCurrentProcessId());
+  CreateDirectoryA(profile.c_str(), nullptr);
+  WriteTextFile(profile + "\\autoime_pinyin.custom.yaml",
+                std::string("patch:\n  autoime_segment/key: '") + configured + "'\n");
+  RimeEngine engine;
+  engine.SetPaths(ResourcesDirUtf8(), profile);
+  std::string error;
+  if (!engine.EnsureReady(&error) || engine.fallback()) {
+    std::printf("FAIL segment binding setup: %s %s\n", error.c_str(),
+                engine.deployment_detail().c_str());
+    CHECK(false);
+    engine.Shutdown();
+    RemoveTreeUtf8(profile);
+    return;
+  }
+  const uintptr_t session = engine.CreateSession();
+  CHECK(session != 0);
+  for (const unsigned char key : std::string("shide")) CHECK(engine.ProcessKey(session, key, 0));
+  if (pipe) {
+    CHECK(engine.ProcessKey(session, 0xff09, 0));
+    RimeEngine::Snapshot native_tab;
+    CHECK(engine.GetContext(session, &native_tab) && !native_tab.segment_local);
+    CHECK(engine.ProcessKey(session, 0xff57, 0));
+  }
+  CHECK(engine.ProcessKey(session, pipe ? '|' : 0xff09, pipe ? 1 : 0));
+  RimeEngine::Snapshot first;
+  CHECK(engine.GetContext(session, &first) && first.segment_local);
+  CHECK(!engine.ToggleSegment(session, first.version + 1));
+  CHECK(engine.ProcessKey(session, pipe ? '|' : 0xff09, pipe ? 1 : 0));
+  RimeEngine::Snapshot second;
+  CHECK(engine.GetContext(session, &second) && !second.segment_local);
+  CHECK(second.preedit_utf8 == "shi de");
+  engine.ClearComposition(session);
+  CHECK(!engine.ToggleSegment(session));
+  engine.DestroySession(session);
+  engine.Shutdown();
+  RemoveTreeUtf8(profile);
+}
+
+void CaseSegmentPipeBinding() { CheckSegmentBinding("|", true); }
+void CaseSegmentInvalidBinding() { CheckSegmentBinding("unexpected", false); }
+
+void CaseSegmentLearningReopen() {
+  if (!RequirePersonalResources("segment_learning_reopen")) return;
+  const auto profile = CloneCompiledProfile("segment-reopen");
+  const auto shortcuts_path = profile + "\\custom_phrase.txt";
+  const auto original_shortcuts = ReadFileUtf8(shortcuts_path);
+  CHECK(!original_shortcuts.empty());
+  {
+    RimeEngine engine;
+    engine.SetPaths(ResourcesDirUtf8(), profile);
+    std::string error;
+    CHECK(engine.EnsureReady(&error));
+    const auto first = engine.CreateSession();
+    const auto second = engine.CreateSession();
+    auto type = [&](uintptr_t session, const std::string& spelling) {
+      for (const unsigned char ch : spelling) CHECK(engine.ProcessKey(session, ch, 0));
+    };
+    auto select = [&](uintptr_t session, const std::wstring& text) {
+      for (int page = 0; page < 30; ++page) {
+        RimeEngine::Snapshot snap;
+        if (!engine.GetContext(session, &snap)) break;
+        const auto found = std::find(snap.candidates.begin(), snap.candidates.end(), text);
+        if (found != snap.candidates.end()) {
+          return engine.SelectCandidateOnPage(session,
+              static_cast<size_t>(found - snap.candidates.begin()), snap.version);
+        }
+        if (snap.is_last_page || !engine.ProcessKey(session, 0xff56, 0)) break;
+      }
+      return false;
+    };
+    auto learn = [&](uintptr_t session, const std::string& spelling) {
+      type(session, spelling);
+      CHECK(engine.ToggleSegment(session));
+      CHECK(select(session, L"事"));
+      CHECK(select(session, L"得"));
+      bool has = false;
+      uint64_t token = 0;
+      CHECK(engine.TakeCommit(session, &has, nullptr, &token) == "事得" && has);
+      CHECK(token && engine.ConfirmCommit(session, token));
+    };
+    type(second, "shide");
+    CHECK(engine.ToggleSegment(second) && select(second, L"是"));
+    learn(first, "shide");
+    CHECK(engine.ProcessKey(second, 0xff1b, 0));
+    CHECK(engine.LearnedCommitCount(first, "shi de", "是的") == -1);
+    CHECK(engine.LearnedCommitCount(second, "shi de", "事得") == 1);
+    learn(second, "shidei");
+    CHECK(engine.LearnedCommitCount(first, "shi dei", "事得") == 1);
+    type(first, "shide");
+    RimeEngine::Snapshot snap;
+    CHECK(engine.GetContext(first, &snap) && snap.can_forget_highlighted);
+    CHECK(!snap.candidates.empty() && snap.candidates.front() == L"事得");
+    CHECK(engine.ForgetLearnedCandidate(first, 0, snap.version));
+    CHECK(engine.LearnedCommitCount(second, "shi de", "事得") == -1);
+    CHECK(engine.LearnedCommitCount(first, "shi dei", "事得") == 1);
+    engine.DestroySession(first);
+    engine.DestroySession(second);
+    engine.Shutdown();
+  }
+  {
+    RimeEngine reopened;
+    reopened.SetPaths(ResourcesDirUtf8(), profile);
+    std::string error;
+    CHECK(reopened.EnsureReady(&error));
+    const auto session = reopened.CreateSession();
+    CHECK(reopened.LearnedCommitCount(session, "shi de", "事得") == -1);
+    CHECK(reopened.LearnedCommitCount(session, "shi dei", "事得") == 1);
+    for (const unsigned char ch : std::string("shidei"))
+      CHECK(reopened.ProcessKey(session, ch, 0));
+    RimeEngine::Snapshot snap;
+    CHECK(reopened.GetContext(session, &snap) && !snap.candidates.empty());
+    CHECK(std::find(snap.candidates.begin(), snap.candidates.end(), L"事得") != snap.candidates.end());
+    reopened.ClearComposition(session);
+    for (const unsigned char ch : std::string("shide"))
+      CHECK(reopened.ProcessKey(session, ch, 0));
+    CHECK(reopened.GetContext(session, &snap) && !snap.candidates.empty());
+    CHECK(std::find(snap.candidates.begin(), snap.candidates.end(), L"是的") != snap.candidates.end());
+    reopened.ClearComposition(session);
+    for (const unsigned char ch : std::string("gaosuhuancun"))
+      CHECK(reopened.ProcessKey(session, ch, 0));
+    CHECK(reopened.GetContext(session, &snap) && !snap.candidates.empty());
+    CHECK(!snap.candidates.empty() && snap.candidates.front() == L"高速缓存");
+    CHECK(ReadFileUtf8(shortcuts_path) == original_shortcuts);
+    reopened.DestroySession(session);
+    reopened.Shutdown();
+  }
+  RemoveTreeUtf8(profile);
+}
+
+// Test the ordinary punctuation, programming and paging paths against the
+// real engine, including the text that reaches the host.
 void CaseEnglishPunctuationRealEngine() {
   if (!RequirePersonalResources("english_punctuation_real_engine")) return;
   // The text rule itself (no engine needed).
@@ -4033,6 +4322,11 @@ int main() {
       {"personal_transaction_engine", CasePersonalTransactionEngine},
       {"engine_declined_punctuation", CaseEngineDeclinedPunctuationPasses},
       {"english_punctuation_real_engine", CaseEnglishPunctuationRealEngine},
+      {"segment_selection_real_engine", CaseSegmentSelectionRealEngine},
+      {"tsf_segment_commit", CaseTsfSegmentCommit},
+      {"segment_pipe_binding", CaseSegmentPipeBinding},
+      {"segment_invalid_binding", CaseSegmentInvalidBinding},
+      {"segment_learning_reopen", CaseSegmentLearningReopen},
       {"settings_window_load_error", CaseSettingsWindowLoadError},
       {"personal_transaction_rollback", CasePersonalTransactionRollback},
       {"personal_transaction_restore", CasePersonalTransactionRestore},
@@ -4058,6 +4352,15 @@ int main() {
       selected = name == entry.name;
     }
     if (!selected) continue;
+    const bool uses_segment_base = entry.run == CaseSegmentSelectionRealEngine ||
+        entry.run == CaseTsfSegmentCommit || entry.run == CaseSegmentLearningReopen;
+    if (uses_segment_base && g_profile_base.empty()) {
+      const long long start = NowUs();
+      const bool prepared = EnsureProfileBase();
+      std::printf("PREPARE segment_profile_base ms=%.3f ok=%d\n",
+                  (NowUs() - start) / 1000.0, prepared ? 1 : 0);
+      if (!prepared) return 5;
+    }
     const int before = g_failures;
     const long long start = NowUs();
     entry.run();

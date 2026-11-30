@@ -56,6 +56,7 @@ $required = @(
   'autoime_ime.dll', 'autoime_engine.exe', 'autoime_deploy.exe',
   'autoime-config.exe', 'autoime-phrase-manager.exe', 'verify_registered.exe',
   'resources/autoime_pinyin.schema.yaml', 'resources/autoime_en.dict.yaml',
+  'resources/lua/autoime_segment.lua',
   'resources/autoime_user_terms.dict.yaml', 'resources/autoime_user_terms.schema.yaml',
   'resources/custom_phrase.txt', 'manager/src/main.at', 'manager/src/phrases.at',
   'manager/src/terms.at', 'manager/identity.txt', 'manager/ui-identity.txt',
@@ -68,12 +69,13 @@ foreach ($rel in $required) {
 
 # Single source of truth: packaged resources equal the repository resources.
 $diff = @()
-foreach ($file in Get-ChildItem (Join-Path $stage 'resources') -File) {
-  $repo = Join-Path $resources $file.Name
-  if (-not (Test-Path $repo)) { $diff += "$($file.Name): missing in repo"; continue }
+foreach ($file in Get-ChildItem $resources -File -Recurse) {
+  $relative = [IO.Path]::GetRelativePath($resources, $file.FullName)
+  $packed = Join-Path (Join-Path $stage 'resources') $relative
+  if (-not (Test-Path $packed)) { $diff += "${relative}: missing in stage"; continue }
   $a = (Get-FileHash $file.FullName -Algorithm SHA256).Hash
-  $b = (Get-FileHash $repo -Algorithm SHA256).Hash
-  if ($a -ne $b) { $diff += "$($file.Name): hash differs" }
+  $b = (Get-FileHash $packed -Algorithm SHA256).Hash
+  if ($a -ne $b) { $diff += "${relative}: hash differs" }
 }
 Check ($diff.Count -eq 0) ("stage resources equal shared/resources" + $(if ($diff.Count) { " -> " + ($diff -join '; ') } else { '' }))
 

@@ -1,0 +1,233 @@
+{
+  "cases": [
+    {
+      "id": "full-pinyin",
+      "events": [
+        {"op": "input", "text": "shide"},
+        {"op": "check", "available": true},
+        {"op": "key", "text": "Tab"},
+        {"op": "check", "local": true, "preedit": "shide", "first": "是"},
+        {"op": "select", "text": "是"},
+        {"op": "check", "local": false, "prefix": 1, "preedit": "是 de"},
+        {"op": "commit", "text": ""},
+        {"op": "key", "text": "Space"},
+        {"op": "commit", "text": "是的"},
+        {"op": "ack", "text": "no"},
+        {"op": "commit", "text": ""}
+      ]
+    },
+    {
+      "id": "name-suffix",
+      "events": [
+        {"op": "input", "text": "zhangruolan"},
+        {"op": "toggle"},
+        {"op": "select", "text": "张"},
+        {"op": "commit", "text": ""},
+        {"op": "select", "text": "若兰"},
+        {"op": "commit", "text": "张若兰"},
+        {"op": "ack", "text": "no"}
+      ]
+    },
+    {
+      "id": "name-repeated",
+      "events": [
+        {"op": "input", "text": "zhangruolan"},
+        {"op": "toggle"},
+        {"op": "select", "text": "张"},
+        {"op": "commit", "text": ""},
+        {"op": "toggle"},
+        {"op": "select", "text": "若"},
+        {"op": "commit", "text": ""},
+        {"op": "select", "text": "兰"},
+        {"op": "commit", "text": "张若兰"},
+        {"op": "ack", "text": "no"}
+      ]
+    },
+    {
+      "id": "four-syllables",
+      "events": [
+        {"op": "input", "text": "zhangruolande"},
+        {"op": "toggle"},
+        {"op": "select", "text": "张"},
+        {"op": "commit", "text": ""},
+        {"op": "toggle"},
+        {"op": "select", "text": "若"},
+        {"op": "commit", "text": ""},
+        {"op": "toggle"},
+        {"op": "select", "text": "兰"},
+        {"op": "commit", "text": ""},
+        {"op": "select", "text": "德"},
+        {"op": "commit", "text": "张若兰德"},
+        {"op": "ack", "text": "no"}
+      ]
+    },
+    {
+      "id": "abbreviated",
+      "events": [
+        {"op": "input", "text": "sd"},
+        {"op": "toggle"},
+        {"op": "check", "local": true},
+        {"op": "select", "text": "是"},
+        {"op": "check", "local": false, "prefix": 1},
+        {"op": "select", "text": "的"},
+        {"op": "commit", "text": "是的"},
+        {"op": "ack", "text": "no"},
+        {"op": "count", "reading": "shi de", "text": "是的", "value": -1}
+      ]
+    },
+    {
+      "id": "mixed-first",
+      "events": [
+        {"op": "input", "text": "shde"},
+        {"op": "toggle"},
+        {"op": "check", "local": true},
+        {"op": "select", "text": "是"},
+        {"op": "check", "local": false, "prefix": 1},
+        {"op": "select", "text": "的"},
+        {"op": "commit", "text": "是的"},
+        {"op": "ack", "text": "no"},
+        {"op": "count", "reading": "shi de", "text": "是的", "value": -1}
+      ]
+    },
+    {
+      "id": "mixed-tail",
+      "events": [
+        {"op": "input", "text": "shid"},
+        {"op": "toggle"},
+        {"op": "check", "local": true},
+        {"op": "select", "text": "是"},
+        {"op": "check", "local": false, "prefix": 1},
+        {"op": "select", "text": "的"},
+        {"op": "commit", "text": "是的"},
+        {"op": "ack", "text": "no"},
+        {"op": "count", "reading": "shi de", "text": "是的", "value": -1}
+      ]
+    },
+    {
+      "id": "explicit-apostrophe",
+      "events": [
+        {"op": "input", "text": "xi'an"},
+        {"op": "toggle"},
+        {"op": "check", "local": true, "preedit": "xi'an"},
+        {"op": "toggle"},
+        {"op": "check", "local": false},
+        {"op": "key", "text": "Escape"},
+        {"op": "commit", "text": ""}
+      ]
+    },
+    {
+      "id": "ineligible",
+      "events": [
+        {"op": "input", "text": "xian"},
+        {"op": "check", "local": false, "available": false, "preedit": "xian"},
+        {"op": "key", "text": "Tab"},
+        {"op": "check", "local": false, "available": false, "preedit": "xian"},
+        {"op": "key", "text": "Escape"},
+        {"op": "input", "text": "autostack"},
+        {"op": "check", "available": false, "first": "AutoStack"},
+        {"op": "key", "text": "Escape"},
+        {"op": "commit", "text": ""}
+      ]
+    },
+    {
+      "id": "undo-prefix",
+      "events": [
+        {"op": "input", "text": "shide"},
+        {"op": "toggle"},
+        {"op": "select", "text": "时"},
+        {"op": "check", "prefix": 1, "preedit": "时 de"},
+        {"op": "key", "text": "Home"},
+        {"op": "key", "text": "Backspace"},
+        {"op": "check", "local": false, "prefix": 0, "preedit": "shi de"},
+        {"op": "toggle"},
+        {"op": "select", "text": "是"},
+        {"op": "select", "text": "的"},
+        {"op": "commit", "text": "是的"},
+        {"op": "ack", "text": "no"},
+        {"op": "count", "reading": "shi de", "text": "時的", "value": -1}
+      ]
+    },
+    {
+      "id": "edit-pending-spelling",
+      "events": [
+        {"op": "input", "text": "shide"},
+        {"op": "toggle"},
+        {"op": "select", "text": "是"},
+        {"op": "key", "text": "Backspace"},
+        {"op": "check", "prefix": 1, "preedit": "是 d"},
+        {"op": "input", "text": "e"},
+        {"op": "check", "prefix": 1, "preedit": "是 de"},
+        {"op": "input", "text": ";"},
+        {"op": "commit", "text": "是的；"},
+        {"op": "count", "reading": "shi de", "text": "是的", "value": -1}
+      ]
+    },
+    {
+      "id": "raw-enter",
+      "events": [
+        {"op": "input", "text": "shide"},
+        {"op": "toggle"},
+        {"op": "select", "text": "是"},
+        {"op": "key", "text": "Enter"},
+        {"op": "commit", "text": "是de"},
+        {"op": "commit", "text": ""},
+        {"op": "count", "reading": "shi de", "text": "是的", "value": -1}
+      ]
+    },
+    {
+      "id": "confirmed-learning",
+      "events": [
+        {"op": "count", "reading": "shi de", "text": "事得", "value": -1},
+        {"op": "input", "text": "shide"},
+        {"op": "toggle"},
+        {"op": "select", "text": "事"},
+        {"op": "select", "text": "得"},
+        {"op": "commit", "text": "事得"},
+        {"op": "count", "reading": "shi de", "text": "事得", "value": -1},
+        {"op": "ack", "text": "yes"},
+        {"op": "duplicate_ack", "text": "yes"},
+        {"op": "count", "reading": "shi de", "text": "事得", "value": 1},
+        {"op": "input", "text": "sd"},
+        {"op": "check", "first": "事得"},
+        {"op": "key", "text": "Escape"},
+        {"op": "input", "text": "shid"},
+        {"op": "candidate", "text": "事得"},
+        {"op": "key", "text": "Escape"},
+        {"op": "input", "text": "shde"},
+        {"op": "candidate", "text": "事得"},
+        {"op": "key", "text": "Escape"},
+        {"op": "input", "text": "shide"},
+        {"op": "forget", "text": "事得"},
+        {"op": "count", "reading": "shi de", "text": "事得", "value": -1}
+      ]
+    },
+    {
+      "id": "existing-word-rank",
+      "events": [
+        {"op": "input", "text": "lixian"},
+        {"op": "rank", "text": "李显", "value": 2},
+        {"op": "key", "text": "Escape"},
+        {"op": "input", "text": "lixian"},
+        {"op": "toggle"},
+        {"op": "select", "text": "李"},
+        {"op": "select", "text": "显"},
+        {"op": "commit", "text": "李显"},
+        {"op": "ack", "text": "yes"},
+        {"op": "input", "text": "lixian"},
+        {"op": "toggle"},
+        {"op": "select", "text": "李"},
+        {"op": "select", "text": "显"},
+        {"op": "commit", "text": "李显"},
+        {"op": "ack", "text": "yes"},
+        {"op": "input", "text": "lixian"},
+        {"op": "toggle"},
+        {"op": "select", "text": "李"},
+        {"op": "select", "text": "显"},
+        {"op": "commit", "text": "李显"},
+        {"op": "ack", "text": "yes"},
+        {"op": "input", "text": "lixian"},
+        {"op": "rank", "text": "李显", "value": 1}
+      ]
+    }
+  ]
+}

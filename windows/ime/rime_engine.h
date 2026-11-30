@@ -50,6 +50,10 @@ class RimeEngine {
     std::string select_keys;
     uint64_t version = 0;  // bumps per snapshot; stale clicks compare
     std::string commit_preview_utf8;
+    bool segment_available = false;
+    bool segment_local = false;
+    int segment_prefix_end = 0;  // UTF-16 units in preedit
+    bool can_forget_highlighted = false;
   };
 
   // Directory of the AutoIME DLL/EXE (used to locate <dir>\resources).
@@ -74,7 +78,7 @@ class RimeEngine {
   // reconnect to the next owner; learnings are finalized first.
   bool ShutdownOwner(std::string* error);
   // PLAN-078 T-02 confirmation contract, forwarded to the owner.
-  bool ConfirmCommit(uintptr_t session);
+  bool ConfirmCommit(uintptr_t session, uint64_t token = 0, bool accepted = true);
   bool ForgetCommit(uintptr_t session, const std::string& text_utf8);
   // PLAN-003/PLAN-004: ask the owner to open one of its windows (1 = 添加到个人
   // 词库, 2 = 输入设置). False when no owner is connected or the owner has no
@@ -138,6 +142,7 @@ class RimeEngine {
   // committed by the adapter instead (PLAN-004 F1/F5, see
   // EnglishPunctuationText), so the caller never has to insert it.
   bool ProcessKey(uintptr_t session, int keysym, int modifiers);
+  bool ToggleSegment(uintptr_t session, uint64_t version = 0);
   // Reads the composition context; false when the engine call fails.
   bool GetContext(uintptr_t session, Snapshot* out);
   // Reports schema mode flags (ascii/disabled). False when unavailable.
@@ -152,15 +157,21 @@ class RimeEngine {
   bool GetOption(uintptr_t session, const char* option, bool* value);
   // Returns the pending commit text ("" when none) and consumes it.
   std::string TakeCommit(uintptr_t session, bool* has_commit,
-                         bool* is_literal = nullptr);
+                         bool* is_literal = nullptr, uint64_t* token = nullptr);
   void ClearComposition(uintptr_t session);
   // Selects by PAGE-LOCAL index (candidate window click).
-  bool SelectCandidateOnPage(uintptr_t session, size_t page_index);
+  bool SelectCandidateOnPage(uintptr_t session, size_t page_index,
+                             uint64_t version = 0);
   void SelectCandidate(uintptr_t session, size_t index);
   // Removes the user-dictionary entry behind a page candidate (PLAN-078 T-02:
   // the compensating action when the host failed to insert an already
   // committed text). False when librime has no such entry or API.
   bool DeleteCandidateOnPage(uintptr_t session, size_t page_index);
+  bool ForgetLearnedCandidate(uintptr_t session, size_t page_index, uint64_t version);
+  // Reads an exact native user-dictionary record. A missing/tombstoned entry
+  // returns -1, while a zero-count native contribution returns 0.
+  int LearnedCommitCount(uintptr_t session, const std::string& reading,
+                         const std::string& text);
 
  private:
   struct LiteralComposition {
@@ -168,6 +179,31 @@ class RimeEngine {
     size_t caret = 0;
     bool committed = false;
   };
+  struct SegmentPart {
+    size_t end = 0;
+    std::string display;
+    std::string text;
+    std::string reading;
+  };
+  struct SegmentSession {
+    size_t local_end = 0;
+    bool auto_commit = true;
+    std::vector<SegmentPart> parts;
+
+    size_t locked_end() const { return parts.empty() ? 0 : parts.back().end; }
+  };
+  struct SegmentCommit {
+    SegmentPart word;
+    uint64_t token = 0;
+    ULONGLONG expires = 0;
+    bool delivered = false;
+  };
+  std::string SegmentQuery(uintptr_t session, const std::string& request);
+  size_t SegmentBoundary(uintptr_t session);
+  bool SelectSegmentCandidate(uintptr_t session, size_t page_index);
+  SegmentPart SegmentCandidate(uintptr_t session, size_t page_index);
+  void EndSegment(uintptr_t session, bool clear);
+  void ReadSegmentBinding();
   bool StartLiteralComposition(uintptr_t session, int keysym);
   bool ProcessLiteralKey(uintptr_t session, LiteralComposition& literal,
                          int keysym);
@@ -204,6 +240,10 @@ class RimeEngine {
   RimeApi* api_ = nullptr;
   uint64_t session_epoch_ = 0;
   std::unordered_map<uintptr_t, LiteralComposition> literal_compositions_;
+  std::unordered_map<uintptr_t, SegmentSession> segment_sessions_;
+  std::unordered_map<uintptr_t, SegmentCommit> segment_commits_;
+  std::unordered_map<uintptr_t, uint64_t> snapshot_versions_;
+  int segment_key_ = 0xff09;
   // Text the adapter committed itself for a session (English punctuation),
   // merged with the librime commit of the same key; served before librime's.
   std::unordered_map<uintptr_t, std::string> adapter_commits_;

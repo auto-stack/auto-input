@@ -1,6 +1,8 @@
 // AutoIME - horizontal candidate geometry implementation (PLAN-078 T-06).
 #include "candidate_layout.h"
 
+#include <algorithm>
+
 namespace {
 
 int ScaleMetric(int value, unsigned dpi) {
@@ -34,7 +36,8 @@ CandidateLayout ComputeCandidateLayout(const std::vector<SIZE>& item_sizes,
                                        int label_width, bool has_preedit,
                                        int preedit_width,
                                        const CandidateMetrics& m,
-                                       int max_width) {
+                                       int max_width, int segment_width,
+                                       int forget_width) {
   CandidateLayout out;
   out.has_preedit = has_preedit;
   const int frame_x = (m.border + m.pad_x) * 2;
@@ -84,6 +87,14 @@ CandidateLayout ComputeCandidateLayout(const std::vector<SIZE>& item_sizes,
                   ped_min, inner)
           : 0;
   int content_w = ped_w;
+  const int segment_w = segment_width > 0
+      ? Clamp(segment_width + m.item_pad_x * 2, 1, inner) : 0;
+  const int forget_w = forget_width > 0
+      ? Clamp(forget_width + m.item_pad_x * 2, 1, inner) : 0;
+  const int both_w = segment_w + forget_w + (segment_w && forget_w ? m.item_gap : 0);
+  const bool wrap_buttons = both_w > inner;
+  const int footer_w = wrap_buttons ? (std::max)(segment_w, forget_w) : both_w;
+  if (footer_w > content_w) content_w = footer_w;
   for (int w : row_widths) {
     if (w > content_w) content_w = w;
   }
@@ -104,6 +115,17 @@ CandidateLayout ComputeCandidateLayout(const std::vector<SIZE>& item_sizes,
   }
 
   const int rows_top = base_y + preedit_block;
+  if (footer_w > 0) {
+    const int y = rows_top + rows * m.row_h;
+    if (segment_w)
+      out.segment_button = {content_left, y, content_left + segment_w, y + m.row_h};
+    if (forget_w) {
+      const int left = segment_w && !wrap_buttons ? content_left + segment_w + m.item_gap : content_left;
+      const int top = wrap_buttons ? y + m.row_h : y;
+      out.forget_button = {left, top, left + forget_w, top + m.row_h};
+    }
+    out.height += (wrap_buttons ? 2 : 1) * m.row_h;
+  }
   out.items.resize(widths.size());
   for (int r = 0; r < rows; ++r) {
     const int y = rows_top + r * m.row_h;

@@ -36,6 +36,8 @@ struct CandidateLayout {
   int row_count = 0;
   bool has_preedit = false;
   RECT preedit = {0, 0, 0, 0};  // empty (all zero) when there is no pre-edit
+  RECT segment_button = {};
+  RECT forget_button = {};
   std::vector<RECT> items;      // one rect per candidate, display order
 };
 
@@ -48,7 +50,8 @@ CandidateLayout ComputeCandidateLayout(const std::vector<SIZE>& item_sizes,
                                        int label_width, bool has_preedit,
                                        int preedit_width,
                                        const CandidateMetrics& m,
-                                       int max_width);
+                                       int max_width, int segment_width = 0,
+                                       int forget_width = 0);
 
 // Window-local hit test. Returns the page index, or -1 for padding, the
 // pre-edit row and anything outside the popup.

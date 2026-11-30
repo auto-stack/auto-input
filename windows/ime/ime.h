@@ -111,6 +111,7 @@ class CTextService final : public ITfTextInputProcessor,
   STDMETHODIMP OnPopContext(ITfContext*) override;
 
  private:
+  friend bool TestSegmentTsfCommit(const std::string&, const std::string&);
   // IKeyTarget: the router owns the callback de-duplication policy; these
   // hooks expose the engine/composition state and apply one key exactly once.
   bool Composing() override;
@@ -132,15 +133,19 @@ class CTextService final : public ITfTextInputProcessor,
   bool IsSensitiveContext(ITfContext* pic);
   void ApplyCompositionState(ITfContext* pic, bool has_commit,
                              const std::string& commit_utf8,
-                             const RimeEngine::Snapshot& snap);
+                             const RimeEngine::Snapshot& snap,
+                             uint64_t segment_token = 0);
   bool EnsureComposition(ITfContext* pic);
   HRESULT UpdateCompositionText(ITfContext* pic,
                                 const RimeEngine::Snapshot& snap);
-  HRESULT FinalizeComposition(ITfContext* pic, const std::wstring& text);
+  HRESULT FinalizeComposition(ITfContext* pic, const std::wstring& text,
+                              const TfEditCookie* cookie = nullptr);
+  void ApplySegmentCommit(ITfContext* pic, std::wstring text, uint64_t token);
+  void AbortSegmentCommit();
   // Reverts the composition to the text/selection that existed before it
   // started (cancel path). Keeps the composition alive when the host refuses
   // the write so the user's pre-edit is never silently rewritten elsewhere.
-  HRESULT RestoreComposition(ITfContext* pic);
+  HRESULT RestoreComposition(ITfContext* pic, const TfEditCookie* cookie = nullptr);
   // Restores the saved origin when the host terminated the composition, using
   // the termination edit cookie (no reversible path is available there).
   void RestoreTerminatedOrigin(TfEditCookie ec);
@@ -174,9 +179,10 @@ class CTextService final : public ITfTextInputProcessor,
   void SelectChoice(int index);
   wchar_t CharacterBeforeCaret() const;
   void SelectCandidate(int page_index, uint64_t version);
+  void ToggleSegmentAt(uint64_t version);
   // Confirm a candidate directly from the current page.
   bool TrySelectCandidateByKey(int keysym, int rime_modifiers);
-  void ApplySelectedCandidate(int page_index);
+  void ApplySelectedCandidate(int page_index, uint64_t version);
   KeyEvent MakeKeyEvent(WPARAM wParam, LPARAM lParam) const;
 
   // Everything needed to undo this composition session (PLAN-070 T-02).
@@ -218,7 +224,9 @@ class CTextService final : public ITfTextInputProcessor,
 
   KeyRouter router_;
   uint64_t generation_ = 1;
+  uint64_t pending_segment_token_ = 0;
   uint64_t candidate_version_ = 0;  // page version shown by the window
+  uint64_t candidate_generation_ = 0;
   size_t candidate_count_ = 0;      // candidates on that same page (T-06)
   uint64_t last_engine_retry_ms_ = 0;  // shared-engine reconnect rate (T-03)
   bool engine_composing_ = false;

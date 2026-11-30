@@ -753,6 +753,7 @@ void HandleConnection(HANDLE pipe) {
           out.I32(0);
           out.Str("");
           out.Str("");
+          out.I32(0);
           out.U32(0);
           WriteMessage(pipe, ipc::Op::kContext, header.session, out.data());
           break;
@@ -760,6 +761,9 @@ void HandleConnection(HANDLE pipe) {
         uint8_t flags = ipc::kSnapSessionOk;
         if (snapshot.is_composing) flags |= ipc::kSnapComposing;
         if (snapshot.is_last_page) flags |= ipc::kSnapLastPage;
+        if (snapshot.segment_available) flags |= ipc::kSnapSegmentAvailable;
+        if (snapshot.segment_local) flags |= ipc::kSnapSegmentLocal;
+        if (snapshot.can_forget_highlighted) flags |= ipc::kSnapCanForget;
         out.U64(snapshot.version);
         out.U8(flags);
         out.WStr(snapshot.preedit_utf16);
@@ -770,6 +774,7 @@ void HandleConnection(HANDLE pipe) {
         out.I32(snapshot.page_no);
         out.Str(snapshot.select_keys);
         out.Str(snapshot.commit_preview_utf8);
+        out.I32(snapshot.segment_prefix_end);
         out.U32(static_cast<uint32_t>(snapshot.candidates.size()));
         for (size_t i = 0; i < snapshot.candidates.size(); ++i) {
           out.WStr(snapshot.candidates[i]);
@@ -779,6 +784,19 @@ void HandleConnection(HANDLE pipe) {
                                                 : std::wstring());
         }
         WriteMessage(pipe, ipc::Op::kContext, header.session, out.data());
+        break;
+      }
+      case ipc::Op::kToggleSegment: {
+        ipc::Reader in(payload, payload_size);
+        uint64_t version = 0;
+        bool toggled = false;
+        if (in.U64(&version)) {
+          std::lock_guard<std::mutex> lock(g_engine_mutex);
+          if (const uintptr_t native = native_session(header.session))
+            toggled = g_engine.ToggleSegment(native, version);
+        }
+        out.I32(toggled ? 1 : 0);
+        WriteMessage(pipe, ipc::Op::kToggleSegment, header.session, out.data());
         break;
       }
       case ipc::Op::kStatus: {
@@ -819,8 +837,9 @@ void HandleConnection(HANDLE pipe) {
       case ipc::Op::kSelect: {
         ipc::Reader in(payload, payload_size);
         int32_t index = -1;
+        uint64_t version = 0;
         bool selected = false;
-        if (in.I32(&index) && index >= 0) {
+        if (in.I32(&index) && index >= 0 && in.U64(&version)) {
           std::lock_guard<std::mutex> lock(g_engine_mutex);
           if (const uintptr_t native = native_session(header.session)) {
             // Remember the raw code for a possible learning rollback.
@@ -834,7 +853,7 @@ void HandleConnection(HANDLE pipe) {
                          code.end());
               last_code[header.session] = code;
             }
-            selected = g_engine.SelectCandidateOnPage(native, index);
+            selected = g_engine.SelectCandidateOnPage(native, index, version);
           }
         }
         out.I32(selected ? 1 : 0);
@@ -845,10 +864,11 @@ void HandleConnection(HANDLE pipe) {
         std::string text;
         bool has = false;
         bool literal = false;
+        uint64_t token = 0;
         if (sessions.count(header.session) != 0) {
           std::lock_guard<std::mutex> lock(g_engine_mutex);
           if (const uintptr_t native = native_session(header.session))
-            text = g_engine.TakeCommit(native, &has, &literal);
+            text = g_engine.TakeCommit(native, &has, &literal, &token);
         }
         if (literal) {
           // No Rime selection occurred, so a failed edit needs no learning
@@ -864,6 +884,7 @@ void HandleConnection(HANDLE pipe) {
         }
         out.I32(has ? 1 : 0);
         out.Str(text);
+        out.U64(token);
         WriteMessage(pipe, ipc::Op::kCommit, header.session, out.data());
         break;
       }
@@ -879,12 +900,31 @@ void HandleConnection(HANDLE pipe) {
         break;
       }
       case ipc::Op::kConfirm: {
-        // The host applied the committed text: nothing to undo.
-        {
+        ipc::Reader in(payload, payload_size);
+        uint64_t token = 0;
+        uint8_t accepted = 0;
+        bool confirmed = false;
+        if (in.U64(&token) && in.U8(&accepted) && accepted <= 1) {
           std::lock_guard<std::mutex> lock(g_engine_mutex);
-          out.I32(native_session(header.session) ? 1 : 0);
+          if (const uintptr_t native = native_session(header.session))
+            confirmed = g_engine.ConfirmCommit(native, token, accepted != 0);
         }
+        out.I32(confirmed ? 1 : 0);
         WriteMessage(pipe, ipc::Op::kConfirm, header.session, out.data());
+        break;
+      }
+      case ipc::Op::kForgetLearnedCandidate: {
+        ipc::Reader in(payload, payload_size);
+        uint64_t version = 0;
+        int32_t index = -1;
+        bool forgotten = false;
+        if (in.U64(&version) && version && in.I32(&index) && index >= 0) {
+          std::lock_guard<std::mutex> lock(g_engine_mutex);
+          if (const uintptr_t native = native_session(header.session))
+            forgotten = g_engine.ForgetLearnedCandidate(native, index, version);
+        }
+        out.I32(forgotten ? 1 : 0);
+        WriteMessage(pipe, ipc::Op::kForgetLearnedCandidate, header.session, out.data());
         break;
       }
       case ipc::Op::kForget: {

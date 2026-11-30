@@ -11,7 +11,7 @@ __include: luna_pinyin.schema:/
 schema:
   schema_id: autoime_pinyin
   name: AutoInput 拼音
-  version: "0.3.2"
+  version: "0.3.3"
   author:
     - AutoIME
   description: |
@@ -46,22 +46,36 @@ switches:
   - name: ascii_punct
     states: [ 。，, ．， ]
 
+autoime_segment:
+  key: Tab
+
 engine:
+  processors:
+    - lua_processor@*autoime_segment*processor
+    - ascii_composer
+    - recognizer
+    - key_binder
+    - speller
+    - punctuator
+    - selector
+    - navigator
+    - express_editor
   translators:
     - punct_translator
     - table_translator@custom_phrase
     # PLAN-003: personal Chinese words rank above the general vocabulary for
     # their own code (a word the user just added must be reachable through its
     # full, abbreviated and mixed spellings).
-    - script_translator@autoime_personal
+    - lua_translator@*autoime_segment*translator@autoime_personal
     - script_translator
-    - script_translator@autoime_terms
-    - script_translator@autoime_words
+    - lua_translator@*autoime_segment*translator@autoime_terms
+    - lua_translator@*autoime_segment*translator@autoime_words
     # PLAN-078 T-05: personal English terms (exact, case-sensitive codes) rank
     # before the built-in alias table so a personal entry can override it.
     - table_translator@autoime_user_terms
     - table_translator@autoime_en
   filters:
+    - lua_filter@*autoime_segment*filter
     - simplifier
     - uniquifier
 

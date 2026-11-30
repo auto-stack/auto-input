@@ -47,6 +47,7 @@
 
 #include "json_mini.h"
 #include "rime_api.h"
+#include "segment_cases.h"
 #include "../ime/deployment.h"
 
 #include <windows.h>
@@ -71,6 +72,8 @@ struct Options {
   std::string schema = "luna_pinyin_simp";
   std::string resources_dir;  // PLAN-070 T-03 schema/dict resources
   std::string cases_path;     // PLAN-071 T-01 shared candidate cases
+  std::string segment_cases;
+  std::string segment_case;
   bool keep_user_dir = false;
   bool user_dir_from_temp = true;  // default user dir is probe-provided
   // PLAN-003 review F5/F13: replay only the shared cases (skip the built-in
@@ -181,7 +184,13 @@ bool CopyResourceFile(const std::string& dir, const std::string& name,
 // Copies the PLAN-070 T-03 schema resources; returns the count or -1.
 int CopyAutoIMEResources(const std::string& dir, const std::string& user_dir,
                          std::string* error) {
-  const char* required[] = {"autoime_pinyin.schema.yaml",
+  if (!CreateDirectoryA(JoinPath(user_dir, "lua").c_str(), nullptr) &&
+      GetLastError() != ERROR_ALREADY_EXISTS) {
+    if (error) *error = "cannot create lua directory";
+    return -1;
+  }
+  const char* required[] = {"lua\\autoime_segment.lua",
+                            "autoime_pinyin.schema.yaml",
                             "autoime_terms.schema.yaml",
                             "autoime_en.schema.yaml",
                             "autoime_words.schema.yaml",
@@ -749,6 +758,7 @@ int PrintUsageError(const char* msg) {
   std::printf("usage: rime_probe.exe [--rime-dll PATH] [--shared-data-dir DIR]"
               " [--user-data-dir DIR] [--schema SCHEMA_ID]"
               " [--resources-dir DIR] [--cases FILE] [--cases-only]"
+              " [--segment-cases FILE] [--segment-case ID]"
               " [--require-prepared] [--keep]\n");
   return 2;
 }
@@ -805,6 +815,10 @@ int main(int argc, char** argv) {
       opt.cases_path = v;
     } else if (arg == "--cases-only") {
       opt.cases_only = true;
+    } else if (arg == "--segment-cases" || arg == "--segment-case") {
+      const char* v = value();
+      if (!v) return PrintUsageError("segment case option needs a value");
+      (arg == "--segment-cases" ? opt.segment_cases : opt.segment_case) = v;
     } else if (arg == "--require-prepared") {
       opt.require_prepared = true;
     } else if (arg == "--keep") {
@@ -814,6 +828,12 @@ int main(int argc, char** argv) {
       return PrintUsageError(arg.c_str());
     }
   }
+  if ((!opt.segment_case.empty() && opt.segment_cases.empty()) ||
+      (!opt.segment_cases.empty() &&
+       (opt.resources_dir.empty() || !opt.cases_path.empty() || opt.cases_only))) {
+    return PrintUsageError("--segment-cases needs --resources-dir and runs on its own");
+  }
+  if (!opt.segment_cases.empty()) opt.schema = "autoime_pinyin";
   if (opt.require_prepared &&
       (!opt.cases_only || opt.cases_path.empty() || opt.user_data_dir.empty() ||
        !opt.resources_dir.empty())) {
@@ -900,6 +920,17 @@ int main(int argc, char** argv) {
   }
   TRACE("user_data_dir=%s%s", opt.user_data_dir.c_str(),
         opt.user_dir_from_temp ? " (fresh, empty)" : "");
+
+  if (!opt.segment_cases.empty()) {
+    _putenv_s("AUTOIME_RIME_DLL", opt.rime_dll.c_str());
+    _putenv_s("AUTOIME_RIME_SHARED_DATA_DIR", opt.shared_data_dir.c_str());
+    _putenv_s("AUTOIME_RIME_SCHEMA", "autoime_pinyin");
+    const int result = RunSegmentCases(opt.segment_cases, opt.segment_case,
+                                       opt.resources_dir, opt.user_data_dir);
+    if (opt.user_dir_from_temp && !opt.keep_user_dir)
+      RemoveTreeRecursively(opt.user_data_dir);
+    return result;
+  }
 
   // Pin the schema list to the requested schema via a user-level patch.
   // Same bytes as the engine's own pin (RimeEngine::WriteDefaultCustomYaml)

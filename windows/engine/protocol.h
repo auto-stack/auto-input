@@ -26,7 +26,7 @@ namespace ipc {
 constexpr uint32_t kMagic = 0x41494D45;  // 'AIME'
 // PLAN-003/PLAN-004: v2 adds the desktop entry, the personal lexicon
 // transaction and the user settings read/write.
-constexpr uint16_t kProtocolVersion = 2;
+constexpr uint16_t kProtocolVersion = 3;  // PLAN-010 segment snapshot and actions.
 constexpr size_t kMaxPayload = 4u << 20;  // 4 MiB, one whole snapshot
 constexpr uint32_t kCapabilityPhraseApply = 1u << 0;
 constexpr wchar_t kPipePrefix[] = L"\\\\.\\pipe\\autoime-engine-";
@@ -42,8 +42,8 @@ enum class Op : uint16_t {
   kContext,          // client: {}; server: snapshot
   kStatus,           // server: {i32 ascii, i32 disabled}
   kSetOption,        // client: {str name, i32 value}
-  kSelect,           // client: {i32 page_index}; server: {i32 ok}
-  kCommit,           // server: {i32 has_commit, str text_utf8}
+  kSelect,           // client: {i32 page_index, u64 version}; server: {i32 ok}
+  kCommit,           // server: {i32 has_commit, str text_utf8, u64 token}
   kClear,            // client: {}
   kPing,             // server: {u64 server_tick_ms}
   kShutdown,         // client: {}; server acknowledges then exits
@@ -52,7 +52,7 @@ enum class Op : uint16_t {
   // confirmed; the client reports whether the host applied the commit text.
   // A failed host edit is compensated with kForget so the learned entry is
   // removed again (V-03 "宿主提交失败不计入").
-  kConfirm,          // client: {}; server: {i32 ok}
+  kConfirm,          // client: {u64 token, u8 accepted}; server: {i32 ok}
   kForget,           // client: {str code, str text}; server: {i32 ok}
   // Owner-side redeploy (install/upgrade and manager transactions): a second
   // process must not replace files the owner has mapped.
@@ -87,6 +87,8 @@ enum class Op : uint16_t {
   kToggleProgrammerMode,  // client: {}; server: {i32 ok}
   // Only sent to owners advertising kCapabilityPhraseApply in HELLO.
   kPhraseApply,       // client: {str request path}; server: transaction result
+  kToggleSegment,     // client: {u64 version}; server: {i32 toggled}
+  kForgetLearnedCandidate,  // client: {u64 version, i32 index}; server: {i32 ok}
 };
 
 #pragma pack(push, 1)
@@ -108,6 +110,9 @@ constexpr uint8_t kSnapLastPage = 1u << 1;
 // The owner still knows this session. False after an owner-side redeploy
 // finalized every session; the client must recreate its session.
 constexpr uint8_t kSnapSessionOk = 1u << 2;
+constexpr uint8_t kSnapSegmentAvailable = 1u << 3;
+constexpr uint8_t kSnapSegmentLocal = 1u << 4;
+constexpr uint8_t kSnapCanForget = 1u << 5;
 
 class Writer {
  public:

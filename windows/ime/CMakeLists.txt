@@ -35,6 +35,9 @@ target_link_libraries(verify_registered PRIVATE uuid ole32 user32 version)
 # drives the production KeysymForVk mapping through the real librime engine.
 add_executable(autoime_fixture
   tests/key_router_test.cpp
+  tests/segment_tsf_test.cpp
+  textservice.cpp
+  lang_bar_item.cpp
   key_router.cpp
   diag.cpp
   edit_model.cpp
@@ -55,7 +58,7 @@ add_executable(autoime_fixture
 target_compile_features(autoime_fixture PRIVATE cxx_std_17)
 target_compile_definitions(autoime_fixture PRIVATE _CRT_SECURE_NO_WARNINGS
                                                 UNICODE _UNICODE)
-target_link_libraries(autoime_fixture PRIVATE advapi32 user32 shell32 comdlg32)
+target_link_libraries(autoime_fixture PRIVATE advapi32 user32 shell32 comdlg32 uuid ole32)
 
 # PLAN-070 T-04 deployment CLI: synchronous deploy + schema validation with
 # rollback/fallback, first-deploy timing and key-to-candidate latency.
@@ -97,7 +100,7 @@ target_compile_definitions(autoime_engine PRIVATE _CRT_SECURE_NO_WARNINGS
 target_link_libraries(autoime_engine PRIVATE advapi32 user32 shell32 comdlg32 bcrypt)
 
 if(MSVC)
-  target_compile_options(autoime_ime PRIVATE /W4 /permissive- /EHsc)
+  target_compile_options(autoime_ime PRIVATE /W4 /permissive- /EHsc /utf-8)
   target_compile_options(verify_registered PRIVATE /W4 /permissive- /EHsc /utf-8)
   target_compile_options(autoime_fixture PRIVATE /W4 /permissive- /EHsc /utf-8)
   target_compile_options(autoime_deploy PRIVATE /W4 /permissive- /EHsc /utf-8)

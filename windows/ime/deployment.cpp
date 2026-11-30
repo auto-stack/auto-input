@@ -16,6 +16,7 @@ namespace deployment {
 namespace {
 
 const char* const kManaged[] = {
+    "lua\\autoime_segment.lua",
     "autoime_pinyin.schema.yaml",
     "autoime_terms.schema.yaml",
     "autoime_en.schema.yaml",
@@ -116,6 +117,10 @@ bool EnsureDir(const std::string& path) {
   std::error_code error;
   std::filesystem::create_directories(Wide(path), error);
   return DirExists(path);
+}
+
+bool EnsureParent(const std::string& path) {
+  return EnsureDir(Utf8(std::filesystem::path(Wide(path)).parent_path().wstring()));
 }
 
 uint64_t Fnv1a(const char* data, size_t size) {
@@ -475,8 +480,8 @@ Status Prepare(const std::string& resources_dir, const std::string& user_dir) {
   for (const char* name : kManaged) {
     const std::string src = Join(user_dir, name);
     if (!FileExists(src)) continue;
-    EnsureDir(backup);
-    if (CopyFileW(Wide(src).c_str(), Wide(Join(backup, name)).c_str(), FALSE)) {
+    const std::string dest = Join(backup, name);
+    if (EnsureParent(dest) && CopyFileW(Wide(src).c_str(), Wide(dest).c_str(), FALSE)) {
       had_previous = true;
     }
   }
@@ -494,7 +499,7 @@ Status Prepare(const std::string& resources_dir, const std::string& user_dir) {
   for (const FileEntry& entry : manifest.files) {
     const std::string src = Join(resources_dir, entry.name);
     const std::string staged = Join(stage, entry.name);
-    if (!CopyFileW(Wide(src).c_str(), Wide(staged).c_str(), FALSE)) {
+    if (!EnsureParent(staged) || !CopyFileW(Wide(src).c_str(), Wide(staged).c_str(), FALSE)) {
       status.detail = "copy failed: " + entry.name;
       copied_all = false;
       break;
@@ -509,8 +514,9 @@ Status Prepare(const std::string& resources_dir, const std::string& user_dir) {
   }
   if (copied_all) {
     for (const FileEntry& entry : manifest.files) {
-      if (!MoveFileExW(Wide(Join(stage, entry.name)).c_str(),
-                       Wide(Join(user_dir, entry.name)).c_str(),
+      const std::string dest = Join(user_dir, entry.name);
+      if (!EnsureParent(dest) || !MoveFileExW(Wide(Join(stage, entry.name)).c_str(),
+                       Wide(dest).c_str(),
                        MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
         status.detail = "install failed: " + entry.name;
         copied_all = false;
@@ -584,8 +590,9 @@ bool Rollback(const std::string& user_dir, std::string* detail) {
   if (DirExists(backup) && FileExists(Join(backup, kMarker))) {
     for (const char* name : kManaged) {
       const std::string src = Join(backup, name);
-      if (FileExists(src))
-        CopyFileW(Wide(src).c_str(), Wide(Join(user_dir, name)).c_str(), FALSE);
+      const std::string dest = Join(user_dir, name);
+      if (FileExists(src) && EnsureParent(dest))
+        CopyFileW(Wide(src).c_str(), Wide(dest).c_str(), FALSE);
     }
     CopyFileW(Wide(Join(backup, kMarker)).c_str(), Wide(marker).c_str(), FALSE);
     if (FileExists(Join(backup, kPhraseMarker))) {

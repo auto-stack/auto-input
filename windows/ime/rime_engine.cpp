@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <charconv>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -13,6 +14,19 @@
 #include "ime.h"
 
 namespace {
+
+constexpr char kLocalSegmentOption[] = "_autoime_local_segment";
+constexpr char kSegmentRequest[] = "autoime_segment_request";
+constexpr char kSegmentResult[] = "autoime_segment_result";
+constexpr int kSegmentQueryKey = 0xffca;  // F13, issued only inside the owner.
+constexpr int kSegmentQueryModifiers = 5;  // Shift+Control.
+
+size_t ParseSize(const std::string& value) {
+  size_t number = 0;
+  const auto result = std::from_chars(value.data(), value.data() + value.size(), number);
+  return result.ec == std::errc{} && result.ptr == value.data() + value.size()
+      ? number : 0;
+}
 
 bool IsAsciiLetter(unsigned char ch) {
   return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z');
@@ -239,6 +253,9 @@ std::string RimeEngine::RimeVersion() const {
 void RimeEngine::FinalizeEngine() {
   literal_compositions_.clear();
   adapter_commits_.clear();
+  segment_sessions_.clear();
+  segment_commits_.clear();
+  snapshot_versions_.clear();
   if (api_) {
     ++session_epoch_;
     api_->finalize();
@@ -274,6 +291,18 @@ bool RimeEngine::ValidateSchema(const std::string& expected,
                  ctx.menu.candidates[0].text &&
                  ctx.menu.candidates[0].text[0] != '\0';
     api_->free_context(&ctx);
+  }
+  if (functional && expected == "autoime_pinyin" &&
+      RIME_PROVIDED(api_, schema_open) && RIME_PROVIDED(api_, config_get_string) &&
+      RIME_PROVIDED(api_, config_close)) {
+    RimeConfig config{};
+    if (api_->schema_open(expected.c_str(), &config)) {
+      char setting[32]{};
+      const bool needs_segment = api_->config_get_string(
+          &config, "autoime_segment/key", setting, sizeof(setting)) != False;
+      api_->config_close(&config);
+      if (needs_segment) functional = SegmentQuery(session, "ready") == "ok";
+    }
   }
   api_->clear_composition(session);
   api_->destroy_session(session);
@@ -462,6 +491,7 @@ bool RimeEngine::EnsureReady(std::string* error) {
       }
     }
   }
+  if (ready_.load()) ReadSegmentBinding();
   finished_.store(true);
   return ready_.load();
 }
@@ -651,12 +681,24 @@ bool RimeEngine::ShutdownOwner(std::string* error) {
   return ok;
 }
 
-bool RimeEngine::ConfirmCommit(uintptr_t session) {  if (!remote_) return true;  // in-process learning is already authoritative
+bool RimeEngine::ConfirmCommit(uintptr_t session, uint64_t token, bool accepted) {
+  if (!remote_) {
+    if (!token) return true;
+    const auto pending = segment_commits_.find(session);
+    if (pending == segment_commits_.end() || pending->second.token != token ||
+        !pending->second.delivered) return false;
+    SegmentCommit result = std::move(pending->second);
+    segment_commits_.erase(pending);
+    if (!accepted) return true;
+    if (GetTickCount64() >= result.expires) return false;
+    const auto& word = result.word;
+    return SegmentQuery(session, "learn\t" + word.reading + '\t' + word.text) == "ok";
+  }
   std::lock_guard<std::mutex> guard(client_mutex_);
   if (!client_ || !client_->connected()) return false;
   std::string error;
-  if (!client_->Confirm(static_cast<uint64_t>(session), &error))
-    return RemoteFailed("confirm", error);
+  if (!client_->Confirm(static_cast<uint64_t>(session), &error, token, accepted))
+    return error.empty() ? false : RemoteFailed("confirm", error);
   return true;
 }
 
@@ -846,6 +888,9 @@ void RimeEngine::DestroySession(uintptr_t session) {
   }
   literal_compositions_.erase(session);
   adapter_commits_.erase(session);
+  segment_sessions_.erase(session);
+  segment_commits_.erase(session);
+  snapshot_versions_.erase(session);
   if (api_ && session) api_->destroy_session(session);
 }
 
@@ -864,6 +909,106 @@ bool RimeEngine::ProcessKey(uintptr_t session, int keysym, int modifiers) {
     return consumed;
   }
   if (!api_ || !session) return false;
+  snapshot_versions_.erase(session);
+  segment_commits_.erase(session);
+  if (keysym == segment_key_ && (modifiers == 0 ||
+      (keysym == '|' && modifiers == 1)) && ToggleSegment(session)) {
+    return true;
+  }
+  const auto segment = segment_sessions_.find(session);
+  if (segment != segment_sessions_.end()) {
+    SegmentSession& state = segment->second;
+    if (keysym == 0xff1b) {  // Escape.
+      EndSegment(session, true);
+      return true;
+    }
+    if (keysym == 0xff0d) {  // Enter commits raw input after the locked prefix.
+      std::string text;
+      for (const SegmentPart& part : state.parts) text += part.display;
+      const char* raw = api_->get_input(session);
+      if (raw && std::strlen(raw) >= state.locked_end())
+        text += raw + state.locked_end();
+      EndSegment(session, true);
+      if (!text.empty()) literal_compositions_[session] = {std::move(text), 0, true};
+      return true;
+    }
+    if (keysym == ' ' && modifiers == 0) {
+      RIME_STRUCT(RimeContext, context);
+      if (!api_->get_context(session, &context)) return false;
+      const int index = context.menu.highlighted_candidate_index;
+      api_->free_context(&context);
+      return index >= 0 && SelectSegmentCandidate(session, static_cast<size_t>(index));
+    }
+    if (keysym >= '1' && keysym <= '9' && modifiers == 0) {
+      return SelectSegmentCandidate(session, static_cast<size_t>(keysym - '1'));
+    }
+    const size_t caret = api_->get_caret_pos(session);
+    const size_t locked = state.locked_end();
+    if (locked && keysym == 0xff08 && caret == locked) {
+      state.parts.pop_back();
+      state.local_end = 0;
+      api_->set_option(session, kLocalSegmentOption, False);
+      api_->set_caret_pos(session, state.locked_end());
+      const char* raw = api_->get_input(session);
+      if (raw) api_->set_caret_pos(session, std::strlen(raw));
+      if (state.parts.empty()) EndSegment(session, false);
+      return true;
+    }
+    if (locked && (keysym == 0xff50 || (keysym == 0xff51 && caret == locked))) {
+      if (state.local_end) ToggleSegment(session);
+      api_->set_caret_pos(session, locked);
+      return true;
+    }
+    const bool edit_raw = (keysym >= 'A' && keysym <= 'z' &&
+        IsAsciiLetter(static_cast<unsigned char>(keysym))) || keysym == '\'' ||
+        keysym == 0xff08 || keysym == 0xffff || keysym == 0xff09 ||
+        (keysym >= 0xff50 && keysym <= 0xff53) || keysym == 0xff57;
+    if (edit_raw && state.local_end) {
+      ToggleSegment(session);
+      api_->set_caret_pos(session, caret);
+    }
+    if ((keysym == 0xff08 || keysym == 0xffff) && (modifiers & ~1) == 0) {
+      if (keysym == 0xff08 && caret <= locked) return true;
+      const char* input = api_->get_input(session);
+      std::string raw = input ? input : "";
+      const size_t at = keysym == 0xff08 ? caret - 1 : caret;
+      if (at >= raw.size()) return true;
+      raw.erase(at, 1);
+      if (!api_->set_input(session, raw.c_str())) return false;
+      api_->set_caret_pos(session, at);
+      if (raw.empty()) EndSegment(session, false);
+      return true;
+    }
+    const bool symbol = keysym > ' ' && keysym <= '~' &&
+        !IsAsciiLetter(static_cast<unsigned char>(keysym)) && keysym != '\'' &&
+        (modifiers & ~1) == 0;
+    if (symbol && segment_sessions_.count(session)) {
+      RIME_STRUCT(RimeContext, context);
+      if (!api_->get_context(session, &context)) return false;
+      const bool page_forward = keysym == '.' || keysym == '=';
+      const bool page_backward = keysym == '-' ||
+          (keysym == ',' && context.menu.page_no > 0);
+      const bool page = context.menu.num_candidates > 0 && (page_forward || page_backward);
+      std::string text = context.commit_text_preview ? context.commit_text_preview : "";
+      api_->free_context(&context);
+      if (page) {
+        api_->process_key(session, page_forward ? 0xff56 : 0xff55, 0);
+        return true;
+      }
+      // Commit the preview and ordinary punctuation without invoking Rime's
+      // composition commit notifier for the assembled word.
+      EndSegment(session, true);
+      const bool eaten = ProcessKey(session, keysym, modifiers);
+      bool has_symbol = false;
+      text += TakeCommit(session, &has_symbol);
+      if (!text.empty()) literal_compositions_[session] = {std::move(text), 0, true};
+      return eaten;
+    }
+    const bool eaten = api_->process_key(session, keysym, modifiers) != 0;
+    const char* remaining = api_->get_input(session);
+    if (!remaining || !*remaining) EndSegment(session, false);
+    return eaten;
+  }
   // Shift produces the printable keysym. Other modifiers belong to shortcuts.
   if ((modifiers & ~1) == 0) {
     auto literal = literal_compositions_.find(session);
@@ -880,6 +1025,155 @@ bool RimeEngine::ProcessKey(uintptr_t session, int keysym, int modifiers) {
   // character here so the document gets both, through the normal commit path
   // - the host never has to insert it and the router needs no special case.
   return SupplyEnglishPunctuation(session, keysym, modifiers);
+}
+
+void RimeEngine::ReadSegmentBinding() {
+  segment_key_ = 0xff09;
+  if (!api_ || !RIME_PROVIDED(api_, schema_open) ||
+      !RIME_PROVIDED(api_, config_get_string) || !RIME_PROVIDED(api_, config_close))
+    return;
+  RimeConfig config{};
+  if (!api_->schema_open("autoime_pinyin", &config)) return;
+  char value[32]{};
+  if (api_->config_get_string(&config, "autoime_segment/key", value, sizeof(value)) &&
+      std::strcmp(value, "|") == 0) {
+    segment_key_ = '|';
+  }
+  api_->config_close(&config);
+}
+
+std::string RimeEngine::SegmentQuery(uintptr_t session,
+                                    const std::string& request) {
+  if (!RIME_PROVIDED(api_, get_property) || !RIME_PROVIDED(api_, set_property))
+    return {};
+  api_->set_property(session, kSegmentRequest, request.c_str());
+  api_->set_property(session, kSegmentResult, "");
+  const bool consumed = api_->process_key(session, kSegmentQueryKey, kSegmentQueryModifiers) != False;
+  char result[4096]{};
+  if (consumed) api_->get_property(session, kSegmentResult, result, sizeof(result) - 1);
+  api_->set_property(session, kSegmentRequest, "");
+  api_->set_property(session, kSegmentResult, "");
+  return consumed ? result : std::string();
+}
+
+size_t RimeEngine::SegmentBoundary(uintptr_t session) {
+  if (schema_ != "autoime_pinyin" || !RIME_PROVIDED(api_, get_input) ||
+      !RIME_PROVIDED(api_, set_input) ||
+      !RIME_PROVIDED(api_, set_caret_pos) || !RIME_PROVIDED(api_, get_caret_pos) ||
+      !RIME_PROVIDED(api_, get_option) || !RIME_PROVIDED(api_, set_option) ||
+      api_->get_option(session, "ascii_mode") || literal_compositions_.count(session)) {
+    return 0;
+  }
+  const char* input = api_->get_input(session);
+  if (!input || !*input) return 0;
+  return ParseSize(SegmentQuery(session, "boundary"));
+}
+
+bool RimeEngine::ToggleSegment(uintptr_t session, uint64_t version) {
+  if (remote_) {
+    std::lock_guard<std::mutex> guard(client_mutex_);
+    if (!client_ || !client_->connected()) return false;
+    bool toggled = false;
+    std::string error;
+    if (!client_->ToggleSegment(session, version, &toggled, &error))
+      return RemoteFailed("segment", error);
+    return toggled;
+  }
+  if (!api_ || !session) return false;
+  if (version && snapshot_versions_[session] != version) return false;
+  auto found = segment_sessions_.find(session);
+  if (found != segment_sessions_.end() && found->second.local_end) {
+    snapshot_versions_.erase(session);
+    found->second.local_end = 0;
+    if (found->second.parts.empty()) {
+      EndSegment(session, false);
+    } else {
+      api_->set_option(session, kLocalSegmentOption, False);
+    }
+    const char* raw = api_->get_input(session);
+    if (raw) api_->set_caret_pos(session, std::strlen(raw));
+    return true;
+  }
+  const size_t end = SegmentBoundary(session);
+  if (!end || (found != segment_sessions_.end() && end <= found->second.locked_end()))
+    return false;
+  snapshot_versions_.erase(session);
+  auto [it, inserted] = segment_sessions_.try_emplace(session);
+  if (inserted) {
+    it->second.auto_commit = api_->get_option(session, "_auto_commit") != False;
+    api_->set_option(session, "_auto_commit", False);
+  }
+  it->second.local_end = end;
+  api_->set_option(session, kLocalSegmentOption, True);
+  api_->set_caret_pos(session, end);
+  return true;
+}
+
+void RimeEngine::EndSegment(uintptr_t session, bool clear) {
+  const auto found = segment_sessions_.find(session);
+  if (found == segment_sessions_.end()) return;
+  if (clear) api_->clear_composition(session);
+  api_->set_option(session, kLocalSegmentOption, False);
+  api_->set_option(session, "_auto_commit", found->second.auto_commit ? True : False);
+  segment_sessions_.erase(found);
+}
+
+RimeEngine::SegmentPart RimeEngine::SegmentCandidate(uintptr_t session,
+                                                   size_t page_index) {
+  RIME_STRUCT(RimeContext, context);
+  if (!api_->get_context(session, &context)) return {};
+  const size_t count = static_cast<size_t>(context.menu.num_candidates);
+  if (!context.menu.candidates || page_index >= count) {
+    api_->free_context(&context);
+    return {};
+  }
+  const size_t absolute = static_cast<size_t>(context.menu.page_size) *
+      context.menu.page_no + page_index;
+  SegmentPart part;
+  if (const char* display = context.menu.candidates[page_index].text)
+    part.display = display;
+  api_->free_context(&context);
+  const std::string identity = SegmentQuery(session, std::to_string(absolute));
+  const size_t first = identity.find('\t');
+  if (first == std::string::npos) return {};
+  const size_t second = identity.find('\t', first + 1);
+  if (second == std::string::npos) return {};
+  part.end = ParseSize(identity.substr(0, first));
+  part.reading = identity.substr(first + 1, second - first - 1);
+  part.text = identity.substr(second + 1);
+  return part;
+}
+
+bool RimeEngine::SelectSegmentCandidate(uintptr_t session, size_t page_index) {
+  auto& segmented = segment_sessions_.at(session);
+  SegmentPart part = SegmentCandidate(session, page_index);
+  const char* raw = api_->get_input(session);
+  const size_t size = raw ? std::strlen(raw) : 0;
+  if (part.display.empty() || part.text.empty() || part.reading.empty() ||
+      part.end <= segmented.locked_end() || part.end > size ||
+      (segmented.local_end && part.end != segmented.local_end) ||
+      !RIME_PROVIDED(api_, select_candidate_on_current_page) ||
+      !api_->select_candidate_on_current_page(session, page_index)) {
+    return false;
+  }
+  segmented.parts.push_back(std::move(part));
+  snapshot_versions_.erase(session);
+  if (segmented.locked_end() < size) {
+    segmented.local_end = 0;
+    api_->set_option(session, kLocalSegmentOption, False);
+    return true;
+  }
+  SegmentPart word;
+  for (const auto& piece : segmented.parts) {
+    word.display += piece.display;
+    word.text += piece.text;
+    if (!word.reading.empty()) word.reading += ' ';
+    word.reading += piece.reading;
+  }
+  segment_commits_[session] = SegmentCommit{std::move(word), NextSnapshotVersion(),
+                                             GetTickCount64() + 30000};
+  EndSegment(session, true);
+  return true;
 }
 
 bool RimeEngine::SupplyEnglishPunctuation(uintptr_t session, int keysym,
@@ -1055,6 +1349,9 @@ bool RimeEngine::SetOption(uintptr_t session, const char* option, bool value) {
   }
   if (!api_ || !session || !option || !RIME_PROVIDED(api_, set_option))
     return false;
+  if (value && std::strcmp(option, "ascii_mode") == 0 && segment_sessions_.count(session))
+    ClearComposition(session);
+  snapshot_versions_.erase(session);
   api_->set_option(session, option, value ? True : False);
   // P004-F10: only a value the engine reports back counts as applied; an
   // option this schema does not know stays unchanged and the caller retries.
@@ -1099,9 +1396,15 @@ bool RimeEngine::GetContext(uintptr_t session, Snapshot* out) {
     out->select_keys = remote_snapshot.select_keys;
     out->version = remote_snapshot.version;
     out->commit_preview_utf8 = remote_snapshot.commit_preview_utf8;
+    out->segment_available = remote_snapshot.segment_available;
+    out->segment_local = remote_snapshot.segment_local;
+    out->segment_prefix_end = remote_snapshot.segment_prefix_end;
+    out->can_forget_highlighted = remote_snapshot.can_forget_highlighted;
     return true;
   }
   if (!api_ || !session) return false;
+  uint64_t& version = snapshot_versions_[session];
+  if (!version) version = NextSnapshotVersion();
   const auto literal = literal_compositions_.find(session);
   if (literal != literal_compositions_.end() && !literal->second.committed) {
     const LiteralComposition& state = literal->second;
@@ -1110,7 +1413,7 @@ bool RimeEngine::GetContext(uintptr_t session, Snapshot* out) {
     out->preedit_utf16.assign(state.text.begin(), state.text.end());
     out->preedit_cursor = static_cast<int>(state.caret);
     out->preedit_sel_start = out->preedit_sel_end = out->preedit_cursor;
-    out->version = NextSnapshotVersion();
+    out->version = version;
     out->is_composing = true;
     return true;
   }
@@ -1186,17 +1489,56 @@ bool RimeEngine::GetContext(uintptr_t session, Snapshot* out) {
     out->highlighted -= begin;
   else if (out->highlighted >= page_size)
     out->highlighted -= begin;
-  out->version = NextSnapshotVersion();
+  out->version = version;
   if (ctx.commit_text_preview)
     out->commit_preview_utf8 = ctx.commit_text_preview;
   api_->free_context(&ctx);
+  const auto segment = segment_sessions_.find(session);
+  if (segment != segment_sessions_.end()) {
+    const SegmentSession& state = segment->second;
+    std::string prefix;
+    for (const SegmentPart& part : state.parts) prefix += part.display;
+    out->segment_prefix_end = static_cast<int>(Utf8ToUtf16(prefix).size());
+    out->segment_local = state.local_end != 0;
+    if (out->segment_local || !prefix.empty()) {
+      const char* input = api_->get_input(session);
+      const std::string raw = input ? input : "";
+      const size_t start = (std::min)(state.locked_end(), raw.size());
+      const std::string gap = prefix.empty() ? "" : " ";
+      const std::string tail = !out->segment_local &&
+          out->preedit_utf8.compare(0, prefix.size(), prefix) == 0
+          ? out->preedit_utf8.substr(prefix.size()) : raw.substr(start);
+      if (!tail.empty()) {
+        out->preedit_utf8 = prefix + gap + tail;
+        out->preedit_utf16 = Utf8ToUtf16(out->preedit_utf8);
+        if (out->segment_local) {
+          out->preedit_sel_start = out->segment_prefix_end + static_cast<int>(gap.size());
+          out->preedit_sel_end = out->preedit_sel_start + static_cast<int>(state.local_end - start);
+          out->preedit_cursor = out->preedit_sel_end;
+        } else {
+          out->preedit_cursor += static_cast<int>(gap.size());
+          out->preedit_sel_start += static_cast<int>(gap.size());
+          out->preedit_sel_end += static_cast<int>(gap.size());
+        }
+      }
+    }
+  }
+  out->segment_available = out->segment_local ||
+      (!out->candidates.empty() && SegmentBoundary(session) != 0);
+  if (schema_ == "autoime_pinyin" && segment == segment_sessions_.end() &&
+      out->highlighted >= 0 && static_cast<size_t>(out->highlighted) < out->candidates.size()) {
+    const SegmentPart item = SegmentCandidate(session, out->highlighted);
+    out->can_forget_highlighted = !item.reading.empty() &&
+        LearnedCommitCount(session, item.reading, item.text) >= 0;
+  }
   return true;
 }
 
 std::string RimeEngine::TakeCommit(uintptr_t session, bool* has_commit,
-                                  bool* is_literal) {
+                                  bool* is_literal, uint64_t* token) {
   *has_commit = false;
   if (is_literal) *is_literal = false;
+  if (token) *token = 0;
   if (remote_) {
     if (!session) return "";
     std::lock_guard<std::mutex> guard(client_mutex_);
@@ -1207,7 +1549,7 @@ std::string RimeEngine::TakeCommit(uintptr_t session, bool* has_commit,
     std::string text;
     bool has = false;
     std::string error;
-    if (!client_->Commit(static_cast<uint64_t>(session), &text, &has, &error)) {
+    if (!client_->Commit(static_cast<uint64_t>(session), &text, &has, &error, token)) {
       RemoteFailed("commit", error);
       return "";
     }
@@ -1215,6 +1557,21 @@ std::string RimeEngine::TakeCommit(uintptr_t session, bool* has_commit,
     return has ? text : std::string();
   }
   if (!api_ || !session) return "";
+  const auto segment = segment_commits_.find(session);
+  if (segment != segment_commits_.end()) {
+    if (segment->second.delivered) return "";
+    if (GetTickCount64() >= segment->second.expires) {
+      segment_commits_.erase(segment);
+      return "";
+    }
+    segment->second.delivered = true;
+    *has_commit = true;
+    // This path has not caused librime to learn. The legacy server must not
+    // run its text-only compensation for an unsuccessful edit.
+    if (is_literal) *is_literal = true;
+    if (token) *token = segment->second.token;
+    return segment->second.word.display;
+  }
   // Text the adapter committed itself (English punctuation) goes first.
   const auto adapter = adapter_commits_.find(session);
   if (adapter != adapter_commits_.end()) {
@@ -1252,10 +1609,14 @@ void RimeEngine::ClearComposition(uintptr_t session) {
   }
   literal_compositions_.erase(session);
   adapter_commits_.erase(session);
+  segment_commits_.erase(session);
+  snapshot_versions_.erase(session);
+  EndSegment(session, false);
   if (api_ && session) api_->clear_composition(session);
 }
 
-bool RimeEngine::SelectCandidateOnPage(uintptr_t session, size_t page_index) {
+bool RimeEngine::SelectCandidateOnPage(uintptr_t session, size_t page_index,
+                                       uint64_t version) {
   if (remote_) {
     if (!session) return false;
     std::lock_guard<std::mutex> guard(client_mutex_);
@@ -1264,12 +1625,16 @@ bool RimeEngine::SelectCandidateOnPage(uintptr_t session, size_t page_index) {
     bool selected = false;
     std::string error;
     if (!client_->Select(static_cast<uint64_t>(session),
-                         static_cast<int>(page_index), &selected, &error)) {
+                         static_cast<int>(page_index), &selected, &error, version)) {
       return RemoteFailed("select", error);
     }
     return selected;
   }
   if (!api_ || !session) return false;
+  if (version && snapshot_versions_[session] != version) return false;
+  if (segment_sessions_.count(session))
+    return SelectSegmentCandidate(session, page_index);
+  snapshot_versions_.erase(session);
   if (RIME_PROVIDED(api_, select_candidate_on_current_page))
     return api_->select_candidate_on_current_page(session, page_index) != 0;
   return false;
@@ -1289,4 +1654,37 @@ bool RimeEngine::DeleteCandidateOnPage(uintptr_t session, size_t page_index) {
   if (RIME_PROVIDED(api_, delete_candidate_on_current_page))
     return api_->delete_candidate_on_current_page(session, page_index) != 0;
   return false;
+}
+
+bool RimeEngine::ForgetLearnedCandidate(uintptr_t session, size_t page_index,
+                                       uint64_t version) {
+  if (remote_) {
+    std::lock_guard<std::mutex> guard(client_mutex_);
+    if (!client_ || !client_->connected()) return false;
+    bool forgotten = false;
+    std::string error;
+    if (!client_->ForgetLearnedCandidate(session, version, static_cast<int>(page_index),
+                                         &forgotten, &error))
+      return RemoteFailed("forget learned candidate", error);
+    return forgotten;
+  }
+  if (!api_ || !session || !version || snapshot_versions_[session] != version ||
+      segment_sessions_.count(session)) return false;
+  const SegmentPart item = SegmentCandidate(session, page_index);
+  if (item.reading.empty() ||
+      SegmentQuery(session, "forget\t" + item.reading + '\t' + item.text) != "ok")
+    return false;
+  snapshot_versions_.erase(session);
+  // Refresh the active menu against the changed personal contribution.
+  api_->set_option(session, kLocalSegmentOption, False);
+  return true;
+}
+
+int RimeEngine::LearnedCommitCount(uintptr_t session, const std::string& reading,
+                                   const std::string& text) {
+  if (remote_ || !api_ || !session || schema_ != "autoime_pinyin") return -1;
+  const std::string count = SegmentQuery(session, "lookup\t" + reading + '\t' + text);
+  int commits = -1;
+  const auto parsed = std::from_chars(count.data(), count.data() + count.size(), commits);
+  return parsed.ec == std::errc{} && parsed.ptr == count.data() + count.size() ? commits : -1;
 }

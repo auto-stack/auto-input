@@ -34,6 +34,10 @@ struct RemoteSnapshot {
   int highlighted = 0;
   int page_no = 0;
   bool is_last_page = true;
+  bool segment_available = false;
+  bool segment_local = false;
+  int segment_prefix_end = 0;
+  bool can_forget_highlighted = false;
   // False when the owner no longer holds this session (redeploy/restart).
   bool session_ok = true;
   std::string select_keys;
@@ -95,15 +99,20 @@ class EngineClient {
   bool SetOption(uint64_t session, const std::string& name, bool value,
                  bool* applied, std::string* error);
   bool Select(uint64_t session, int page_index, bool* selected,
-              std::string* error);
+              std::string* error, uint64_t version = 0);
+  bool ToggleSegment(uint64_t session, uint64_t version, bool* toggled,
+                     std::string* error);
   bool Commit(uint64_t session, std::string* text_utf8, bool* has_commit,
-              std::string* error);
+              std::string* error, uint64_t* token = nullptr);
   bool Clear(uint64_t session, std::string* error);
   // PLAN-078 T-02 confirmation contract: report a successful host edit, or
   // compensate a failed one by removing the learned entry for (code, text).
-  bool Confirm(uint64_t session, std::string* error);
+  bool Confirm(uint64_t session, std::string* error, uint64_t token = 0,
+               bool accepted = true);
   bool Forget(uint64_t session, const std::string& code,
               const std::string& text_utf8, std::string* error);
+  bool ForgetLearnedCandidate(uint64_t session, uint64_t version, int index,
+                              bool* forgotten, std::string* error);
   // Asks the owner to redeploy resources for `message.user_data_dir`. Returns
   // false when the owner is unreachable (caller may deploy in-process).
   struct DeployResult {

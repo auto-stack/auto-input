@@ -26,6 +26,7 @@ class CandidateWindow {
  public:
   using SelectHandler = std::function<void(int page_index, uint64_t version)>;
   using RefreshHandler = std::function<void()>;
+  using SegmentHandler = std::function<void(uint64_t version)>;
 
   ~CandidateWindow();
   // Creates the window (once per process) owned by `owner`.
@@ -35,6 +36,8 @@ class CandidateWindow {
   void Hide();
   bool visible() const { return wnd_ != nullptr && visible_; }
   void SetSelectHandler(SelectHandler handler) { handler_ = std::move(handler); }
+  void SetSegmentHandler(SegmentHandler handler) { segment_handler_ = std::move(handler); }
+  void SetForgetHandler(SelectHandler handler) { forget_handler_ = std::move(handler); }
   // Called on the reposition timer while the popup is visible.
   void SetRefreshHandler(RefreshHandler handler) {
     refresh_ = std::move(handler);
@@ -51,6 +54,7 @@ class CandidateWindow {
   void EnsureFont(UINT dpi);
   void Layout(const RimeEngine::Snapshot& snap, const RECT& caret);
   void Paint(HDC dc);
+  void OnPress(POINT pt);
   void OnClick(POINT pt);
 
   HWND wnd_ = nullptr;
@@ -59,6 +63,15 @@ class CandidateWindow {
   bool visible_ = false;
   bool has_preedit_ = false;
   std::wstring preedit_;
+  std::wstring segment_label_;
+  int segment_prefix_end_ = 0;
+  int segment_start_ = 0;
+  int segment_end_ = 0;
+  uint64_t pressed_version_ = 0;
+  enum class MouseAction { kNone, kCandidate, kSegment, kForget };
+  MouseAction pressed_action_ = MouseAction::kNone;
+  int pressed_index_ = -1;
+  bool show_forget_ = false;
   std::vector<std::wstring> items_;   // candidate texts, display order
   std::vector<std::wstring> labels_;  // engine-provided selection labels
   std::vector<SIZE> item_sizes_;      // measured text extents
@@ -70,6 +83,8 @@ class CandidateWindow {
   int page_no_ = 0;
   uint64_t version_ = 0;
   SelectHandler handler_;
+  SegmentHandler segment_handler_;
+  SelectHandler forget_handler_;
   RefreshHandler refresh_;
 };
 

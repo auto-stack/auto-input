@@ -2,6 +2,8 @@
 // PLAN-070 T-03/F4, PLAN-078 T-06: horizontal candidates, shared rects).
 #include "candidate_window.h"
 
+#include <algorithm>
+
 #include "diag.h"
 #include "ime.h"
 
@@ -16,6 +18,7 @@ constexpr COLORREF kText = RGB(0x20, 0x20, 0x20);
 constexpr COLORREF kPreeditText = RGB(0x50, 0x50, 0x50);
 constexpr UINT kRepositionTimer = 1;
 constexpr UINT kRepositionMs = 250;
+constexpr wchar_t kForgetLabel[] = L"忘记学习";
 
 int Scale(int value, UINT dpi) {
   return MulDiv(value, static_cast<int>(dpi ? dpi : 96), 96);
@@ -70,6 +73,13 @@ void CandidateWindow::Layout(const RimeEngine::Snapshot& snap,
   page_no_ = snap.page_no;
   has_preedit_ = !snap.preedit_utf16.empty();
   preedit_ = snap.preedit_utf16;
+  segment_label_ = snap.segment_available
+      ? (snap.segment_local ? L"取消分词" : L"分词") : L"";
+  show_forget_ = snap.can_forget_highlighted;
+  const int length = static_cast<int>(preedit_.size());
+  segment_prefix_end_ = std::clamp(snap.segment_prefix_end, 0, length);
+  segment_start_ = snap.segment_local ? std::clamp(snap.preedit_sel_start, 0, length) : 0;
+  segment_end_ = snap.segment_local ? std::clamp(snap.preedit_sel_end, 0, length) : 0;
   const UINT dpi = wnd_ ? GetDpiForWindow(wnd_) : 0;
   const UINT effective_dpi = dpi ? dpi : 96;
   EnsureFont(effective_dpi);
@@ -101,6 +111,13 @@ void CandidateWindow::Layout(const RimeEngine::Snapshot& snap,
                           static_cast<int>(preedit_.size()), &sz);
     preedit_w = sz.cx;
   }
+  SIZE segment_size{};
+  if (!segment_label_.empty()) {
+    GetTextExtentPoint32W(dc, segment_label_.c_str(),
+                          static_cast<int>(segment_label_.size()), &segment_size);
+  }
+  SIZE forget_size{};
+  if (show_forget_) GetTextExtentPoint32W(dc, kForgetLabel, ARRAYSIZE(kForgetLabel) - 1, &forget_size);
   SelectObject(dc, old);
   ReleaseDC(wnd_, dc);
   label_w_ = label_max;
@@ -114,7 +131,8 @@ void CandidateWindow::Layout(const RimeEngine::Snapshot& snap,
   if (max_width < Scale(60, effective_dpi)) max_width = Scale(60, effective_dpi);
 
   layout_ = ComputeCandidateLayout(item_sizes_, label_max, has_preedit_,
-                                   preedit_w, metrics_, max_width);
+                                   preedit_w, metrics_, max_width, segment_size.cx,
+                                   forget_size.cx);
 
   const int gap = Scale(2, effective_dpi);
   const int edge = metrics_.margin;
@@ -159,6 +177,7 @@ void CandidateWindow::Hide() {
     if (visible_) ShowWindow(wnd_, SW_HIDE);
   }
   visible_ = false;
+  pressed_version_ = 0;
 }
 
 void CandidateWindow::Paint(HDC dc) {
@@ -190,14 +209,39 @@ void CandidateWindow::Paint(HDC dc) {
   const int text_dy = (metrics_.row_h - tm.tmHeight) / 2;
 
   if (has_preedit_ && layout_.preedit.right > layout_.preedit.left) {
-    SetTextColor(dc, kPreeditText);
     RECT clip = layout_.preedit;
-    ExtTextOutW(dc, clip.left + metrics_.item_pad_x, clip.top + text_dy,
-                ETO_CLIPPED, &clip, preedit_.c_str(),
-                static_cast<UINT>(preedit_.size()), nullptr);
+    int x = clip.left + metrics_.item_pad_x;
+    auto draw_span = [&](int start, int end, COLORREF color) {
+      if (start >= end) return;
+      SetTextColor(dc, color);
+      const wchar_t* text = preedit_.data() + start;
+      ExtTextOutW(dc, x, clip.top + text_dy, ETO_CLIPPED, &clip, text, end - start, nullptr);
+      SIZE width{};
+      GetTextExtentPoint32W(dc, text, end - start, &width);
+      x += width.cx;
+    };
+    draw_span(0, segment_prefix_end_, kText);
+    const int local_start = (std::max)(segment_prefix_end_, segment_start_);
+    const int local_end = (std::max)(local_start, segment_end_);
+    draw_span(segment_prefix_end_, local_start, kPreeditText);
+    draw_span(local_start, local_end, kAccent);
+    draw_span(local_end, static_cast<int>(preedit_.size()), kPreeditText);
+  }
+
+  if (!segment_label_.empty()) {
+    RECT button = layout_.segment_button;
+    SetTextColor(dc, kAccent);
+    DrawTextW(dc, segment_label_.c_str(), static_cast<int>(segment_label_.size()),
+              &button, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
   }
 
   const HBRUSH highlight = CreateSolidBrush(kAccent);
+  if (show_forget_) {
+    RECT button = layout_.forget_button;
+    SetTextColor(dc, kAccent);
+    DrawTextW(dc, kForgetLabel, ARRAYSIZE(kForgetLabel) - 1, &button,
+              DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+  }
   for (size_t i = 0; i < layout_.items.size() && i < items_.size(); ++i) {
     const RECT rect = layout_.items[i];
     if (static_cast<int>(i) == highlighted_) {
@@ -223,11 +267,33 @@ void CandidateWindow::Paint(HDC dc) {
   DeleteObject(highlight);
 }
 
+void CandidateWindow::OnPress(POINT pt) {
+  pressed_version_ = version_;
+  pressed_index_ = HitTestCandidate(layout_, pt);
+  if (PtInRect(&layout_.forget_button, pt)) {
+    pressed_action_ = MouseAction::kForget;
+  } else if (PtInRect(&layout_.segment_button, pt)) {
+    pressed_action_ = MouseAction::kSegment;
+  } else {
+    pressed_action_ = pressed_index_ >= 0 ? MouseAction::kCandidate : MouseAction::kNone;
+  }
+}
+
 void CandidateWindow::OnClick(POINT pt) {
-  const int index = HitTestCandidate(layout_, pt);
-  if (index < 0) return;  // padding or the pre-edit row: not a candidate
-  diag::Event("candidate", "click");
-  if (handler_) handler_(index, version_);
+  const uint64_t pressed = pressed_version_;
+  pressed_version_ = 0;
+  if (!pressed || pressed != version_) return;
+  if (pressed_action_ == MouseAction::kForget && forget_handler_ &&
+      PtInRect(&layout_.forget_button, pt)) {
+    forget_handler_(highlighted_, pressed);
+  } else if (pressed_action_ == MouseAction::kSegment && segment_handler_ &&
+             PtInRect(&layout_.segment_button, pt)) {
+    segment_handler_(pressed);
+  } else if (pressed_action_ == MouseAction::kCandidate && handler_ &&
+             pressed_index_ == HitTestCandidate(layout_, pt)) {
+    diag::Event("candidate", "click");
+    handler_(pressed_index_, pressed);
+  }
 }
 
 LRESULT CALLBACK CandidateWindow::WndProc(HWND wnd, UINT msg, WPARAM wparam,
@@ -257,6 +323,11 @@ LRESULT CALLBACK CandidateWindow::WndProc(HWND wnd, UINT msg, WPARAM wparam,
     case WM_LBUTTONUP: {
       const POINTS pts = MAKEPOINTS(lparam);
       if (self) self->OnClick(POINT{pts.x, pts.y});
+      return 0;
+    }
+    case WM_LBUTTONDOWN: {
+      const POINTS pts = MAKEPOINTS(lparam);
+      if (self) self->OnPress(POINT{pts.x, pts.y});
       return 0;
     }
     case WM_MOUSEACTIVATE:

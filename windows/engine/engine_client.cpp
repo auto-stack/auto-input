@@ -386,12 +386,16 @@ bool EngineClient::Context(uint64_t session, RemoteSnapshot* snapshot,
       !in.I32(&snapshot->preedit_sel_start) ||
       !in.I32(&snapshot->preedit_sel_end) || !in.I32(&snapshot->highlighted) ||
       !in.I32(&snapshot->page_no) || !in.Str(&snapshot->select_keys) ||
-      !in.Str(&snapshot->commit_preview_utf8) || !in.U32(&count)) {
+      !in.Str(&snapshot->commit_preview_utf8) ||
+      !in.I32(&snapshot->segment_prefix_end) || !in.U32(&count)) {
     *error = "malformed context reply";
     return false;
   }
   snapshot->is_composing = (flags & ipc::kSnapComposing) != 0;
   snapshot->is_last_page = (flags & ipc::kSnapLastPage) != 0;
+  snapshot->segment_available = (flags & ipc::kSnapSegmentAvailable) != 0;
+  snapshot->segment_local = (flags & ipc::kSnapSegmentLocal) != 0;
+  snapshot->can_forget_highlighted = (flags & ipc::kSnapCanForget) != 0;
   snapshot->session_ok = (flags & ipc::kSnapSessionOk) != 0;
   if (!snapshot->session_ok) {
     *error = "engine session no longer exists";
@@ -454,9 +458,10 @@ bool EngineClient::SetOption(uint64_t session, const std::string& name,
 }
 
 bool EngineClient::Select(uint64_t session, int page_index, bool* selected,
-                          std::string* error) {
+                          std::string* error, uint64_t version) {
   ipc::Writer out;
   out.I32(page_index);
+  out.U64(version);
   std::string reply;
   if (!Transact(ipc::Op::kSelect, session, out.data(), &reply, error))
     return false;
@@ -470,19 +475,38 @@ bool EngineClient::Select(uint64_t session, int page_index, bool* selected,
   return true;
 }
 
+bool EngineClient::ToggleSegment(uint64_t session, uint64_t version, bool* toggled,
+                                 std::string* error) {
+  ipc::Writer out;
+  out.U64(version);
+  std::string reply;
+  if (!Transact(ipc::Op::kToggleSegment, session, out.data(), &reply, error))
+    return false;
+  ipc::Reader in(reply.data(), reply.size());
+  int32_t value = 0;
+  if (!in.I32(&value)) {
+    *error = "malformed segment reply";
+    return false;
+  }
+  *toggled = value != 0;
+  return true;
+}
+
 bool EngineClient::Commit(uint64_t session, std::string* text_utf8,
-                          bool* has_commit, std::string* error) {
+                          bool* has_commit, std::string* error, uint64_t* token) {
   std::string reply;
   if (!Transact(ipc::Op::kCommit, session, std::string(), &reply, error))
     return false;
   ipc::Reader in(reply.data(), reply.size());
   int32_t has = 0;
+  uint64_t commit_token = 0;
   std::string text;
-  if (!in.I32(&has) || !in.Str(&text)) {
+  if (!in.I32(&has) || !in.Str(&text) || !in.U64(&commit_token)) {
     *error = "malformed commit reply";
     return false;
   }
   *has_commit = has != 0;
+  if (token) *token = commit_token;
   *text_utf8 = std::move(text);
   return true;
 }
@@ -492,9 +516,13 @@ bool EngineClient::Clear(uint64_t session, std::string* error) {
   return Transact(ipc::Op::kClear, session, std::string(), &reply, error);
 }
 
-bool EngineClient::Confirm(uint64_t session, std::string* error) {
+bool EngineClient::Confirm(uint64_t session, std::string* error,
+                           uint64_t token, bool accepted) {
+  ipc::Writer out;
+  out.U64(token);
+  out.U8(accepted ? 1 : 0);
   std::string reply;
-  if (!Transact(ipc::Op::kConfirm, session, std::string(), &reply, error))
+  if (!Transact(ipc::Op::kConfirm, session, out.data(), &reply, error))
     return false;
   ipc::Reader in(reply.data(), reply.size());
   int32_t ok = 0;
@@ -503,6 +531,25 @@ bool EngineClient::Confirm(uint64_t session, std::string* error) {
     return false;
   }
   return ok != 0;
+}
+
+bool EngineClient::ForgetLearnedCandidate(uint64_t session, uint64_t version,
+                                          int index, bool* forgotten,
+                                          std::string* error) {
+  ipc::Writer out;
+  out.U64(version);
+  out.I32(index);
+  std::string reply;
+  if (!Transact(ipc::Op::kForgetLearnedCandidate, session, out.data(), &reply, error))
+    return false;
+  ipc::Reader in(reply.data(), reply.size());
+  int32_t ok = 0;
+  if (!in.I32(&ok)) {
+    *error = "malformed forget learned candidate reply";
+    return false;
+  }
+  *forgotten = ok != 0;
+  return true;
 }
 
 bool EngineClient::Forget(uint64_t session, const std::string& code,

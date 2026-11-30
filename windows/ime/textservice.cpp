@@ -97,6 +97,7 @@ class SyncEditSession final : public ITfEditSession {
   STDMETHODIMP DoEditSession(TfEditCookie ec) override {
     return task_ ? task_(ec) : E_FAIL;
   }
+  void Disarm() { task_ = {}; }
 
  private:
   LONG ref_;
@@ -108,8 +109,12 @@ HRESULT RunSyncEdit(ITfContext* ctx, TfClientId tid, DWORD flags,
   auto* session = new (std::nothrow) SyncEditSession(std::move(task));
   if (!session) return E_OUTOFMEMORY;
   HRESULT hr = E_FAIL;
-  ctx->RequestEditSession(tid, session, TF_ES_SYNC | flags, &hr);
+  const HRESULT requested =
+      ctx->RequestEditSession(tid, session, TF_ES_SYNC | flags, &hr);
+  session->Disarm();
   session->Release();
+  if (FAILED(requested)) return requested;
+  if (hr == TF_S_ASYNC) return TF_E_SYNCHRONOUS;
   return hr;
 }
 
@@ -335,6 +340,17 @@ STDMETHODIMP CTextService::Activate(ITfThreadMgr* ptim, TfClientId tid) {
       [this](int page_index, uint64_t version) {
         SelectCandidate(page_index, version);
       });
+  candidate_wnd_.SetSegmentHandler([this](uint64_t version) {
+    ToggleSegmentAt(version);
+  });
+  candidate_wnd_.SetForgetHandler([this](int index, uint64_t version) {
+    if (active_ctx_ && composition_ && rime_session_ &&
+        candidate_generation_ == generation_ && !IsSensitiveContext(active_ctx_) &&
+        AcceptCandidateClick(version, candidate_version_, index, candidate_count_) &&
+        engine_.ForgetLearnedCandidate(rime_session_, static_cast<size_t>(index), version)) {
+      RefreshCandidateWindow(active_ctx_);
+    }
+  });
   // Caret-follow timer: re-query the host caret while the popup is visible so
   // window moves/zoom are picked up without another keypress.
   candidate_wnd_.SetRefreshHandler([this] {
@@ -382,6 +398,7 @@ STDMETHODIMP CTextService::Activate(ITfThreadMgr* ptim, TfClientId tid) {
 STDMETHODIMP CTextService::Deactivate() {
   ImeLog("deactivate");
   diag::Event("service", "deactivate");
+  AbortSegmentCommit();
   DismissChoices();
   candidate_wnd_.Hide();
   if (mode_hint_) {
@@ -390,6 +407,8 @@ STDMETHODIMP CTextService::Deactivate() {
     UnregisterClassW(kModeHintClass, g_hInst);
   }
   candidate_wnd_.SetSelectHandler(nullptr);
+  candidate_wnd_.SetSegmentHandler(nullptr);
+  candidate_wnd_.SetForgetHandler(nullptr);
   candidate_wnd_.SetRefreshHandler(nullptr);
   UnadviseThreadFocus();
   if (lang_bar_) {
@@ -708,6 +727,7 @@ bool CTextService::ProcessKey(int keysym, int rime_modifiers) {
   // "not answered", never "declined" (see KeyRouter::OnKeyDown).
   key_answered_ = false;
   if (!EnsureEngine()) return false;
+  if (pending_segment_token_) CancelComposition();
   if (!ascii_mode_ && !engine_composing_ && IsSupplementalKey(keysym)) {
     key_answered_ = true;
     if (!choice_ctx_) return StartDashChoices();
@@ -735,7 +755,9 @@ bool CTextService::ProcessKey(int keysym, int rime_modifiers) {
   // The call came back from a ready engine with a live session.
   key_answered_ = true;
   bool has_commit = false;
-  const std::string commit = engine_.TakeCommit(rime_session_, &has_commit);
+  uint64_t segment_token = 0;
+  const std::string commit = engine_.TakeCommit(rime_session_, &has_commit,
+                                               nullptr, &segment_token);
   RimeEngine::Snapshot snap;
   if (!engine_.GetContext(rime_session_, &snap)) {
     snap = RimeEngine::Snapshot{};
@@ -746,7 +768,7 @@ bool CTextService::ProcessKey(int keysym, int rime_modifiers) {
   bool disabled = false;
   engine_.GetStatus(rime_session_, &ascii_mode_, &disabled);
   ApplyCompositionState(current_ctx_ ? current_ctx_ : active_ctx_, has_commit,
-                        commit, snap);
+                        commit, snap, segment_token);
   QueryPerformanceCounter(&end);
   QueryPerformanceFrequency(&freq);
   const long long us = freq.QuadPart
@@ -996,6 +1018,7 @@ UINT CTextService::ShowLangBarMenu(POINT point, HMENU menu) {
 }
 
 void CTextService::CancelComposition() {
+  AbortSegmentCommit();
   DismissChoices();
   programmer_flag_ = false;
   if (rime_session_) engine_.ClearComposition(rime_session_);
@@ -1071,6 +1094,7 @@ void CTextService::ShowCandidatePage(ITfContext* pic, const RimeEngine::Snapshot
   HWND focus_wnd = GetFocus();
   candidate_wnd_.EnsureCreated(focus_wnd);
   candidate_version_ = snap.version;
+  candidate_generation_ = generation_;
   candidate_count_ = snap.candidates.size();
   candidate_wnd_.Show(snap, caret);
 }
@@ -1079,6 +1103,7 @@ void CTextService::SelectCandidate(int page_index, uint64_t version) {
   // PLAN-078 T-06: the same geometry that drew the page decides the index, and
   // a click from an older page version or an out-of-page index is ignored.
   if ((!composition_ && !choice_ctx_) ||
+      (composition_ && (candidate_generation_ != generation_ || IsSensitiveContext(active_ctx_))) ||
       !AcceptCandidateClick(version, candidate_version_, page_index,
                             candidate_count_)) {
     diag::Event("candidate", "stale_click");
@@ -1088,7 +1113,21 @@ void CTextService::SelectCandidate(int page_index, uint64_t version) {
     SelectChoice(page_index);
     return;
   }
-  ApplySelectedCandidate(page_index);
+  ApplySelectedCandidate(page_index, version);
+}
+
+void CTextService::ToggleSegmentAt(uint64_t version) {
+  if (!composition_ || !active_ctx_ || !rime_session_ || ascii_mode_ ||
+      IsSensitiveContext(active_ctx_) || candidate_generation_ != generation_ ||
+      version == 0 || version != candidate_version_ ||
+      !engine_.ToggleSegment(rime_session_, version)) {
+    return;
+  }
+  RimeEngine::Snapshot snap;
+  if (engine_.GetContext(rime_session_, &snap)) {
+    engine_composing_ = snap.is_composing || !snap.candidates.empty();
+    ApplyCompositionState(active_ctx_, false, {}, snap);
+  }
 }
 
 // A digit selects by its position on the visible candidate page. The phrase
@@ -1096,7 +1135,8 @@ void CTextService::SelectCandidate(int page_index, uint64_t version) {
 bool CTextService::TrySelectCandidateByKey(int keysym, int rime_modifiers) {
   const bool confirm = keysym == 0xff0d && rime_modifiers == 0 &&
                        IsPhraseManagerHost();
-  if (!rime_session_ || (!confirm && (keysym < '1' || keysym > '9')))
+  if (!rime_session_ || rime_modifiers != 0 ||
+      (!confirm && (keysym < '1' || keysym > '9')))
     return false;
   RimeEngine::Snapshot snap;
   if (!engine_.GetContext(rime_session_, &snap) || snap.candidates.empty()) {
@@ -1108,19 +1148,21 @@ bool CTextService::TrySelectCandidateByKey(int keysym, int rime_modifiers) {
     return false;
   candidate_version_ = snap.version;
   candidate_count_ = snap.candidates.size();
-  ApplySelectedCandidate(index);
+  ApplySelectedCandidate(index, snap.version);
   return true;
 }
 
-void CTextService::ApplySelectedCandidate(int page_index) {
+void CTextService::ApplySelectedCandidate(int page_index, uint64_t version) {
   if (!EnsureEngine()) return;
   if (!engine_.SelectCandidateOnPage(rime_session_,
-                                     static_cast<size_t>(page_index))) {
+                                     static_cast<size_t>(page_index), version)) {
     diag::Event("candidate", "select_failed");
     return;
   }
   bool has_commit = false;
-  const std::string commit = engine_.TakeCommit(rime_session_, &has_commit);
+  uint64_t segment_token = 0;
+  const std::string commit = engine_.TakeCommit(rime_session_, &has_commit,
+                                               nullptr, &segment_token);
   RimeEngine::Snapshot snap;
   if (!engine_.GetContext(rime_session_, &snap)) {
     snap = RimeEngine::Snapshot{};
@@ -1129,7 +1171,7 @@ void CTextService::ApplySelectedCandidate(int page_index) {
   bool disabled = false;
   engine_.GetStatus(rime_session_, &ascii_mode_, &disabled);
   ITfContext* ctx = active_ctx_ ? active_ctx_ : current_ctx_;
-  if (ctx) ApplyCompositionState(ctx, has_commit, commit, snap);
+  ApplyCompositionState(ctx, has_commit, commit, snap, segment_token);
 }
 
 HRESULT CTextService::UpdateCompositionText(
@@ -1277,13 +1319,17 @@ bool CTextService::EnsureComposition(ITfContext* pic) {
 }
 
 HRESULT CTextService::FinalizeComposition(ITfContext* pic,
-                                          const std::wstring& text) {
+                                          const std::wstring& text,
+                                          const TfEditCookie* cookie) {
   candidate_wnd_.Hide();
+  auto edit = [&](std::function<HRESULT(TfEditCookie)> task) {
+    return cookie ? task(*cookie) : RunSyncEdit(pic, client_id_, std::move(task));
+  };
   if (!composition_) {
     // No open composition (e.g. Rime committed without composing): insert.
     // PLAN-078 follow-up: keep the caret AFTER the inserted text. Leaving the
     // selection where it was put the caret left of a committed symbol.
-    return RunSyncEdit(pic, client_id_, [&](TfEditCookie ec) -> HRESULT {
+    return edit([&](TfEditCookie ec) -> HRESULT {
       ITfInsertAtSelection* insert_at_selection = nullptr;
       if (FAILED(pic->QueryInterface(IID_ITfInsertAtSelection,
                                      reinterpret_cast<void**>(
@@ -1308,8 +1354,9 @@ HRESULT CTextService::FinalizeComposition(ITfContext* pic,
   ITfComposition* comp = composition_;
   ITfContext* ctx = active_ctx_;
   const uint64_t gen = generation_;
+  const bool require_end = pending_segment_token_ != 0;
   bool ended = false;
-  const HRESULT hr = RunSyncEdit(pic, client_id_, [&](TfEditCookie ec) {
+  const HRESULT hr = edit([&](TfEditCookie ec) {
     if (gen != generation_) return E_ABORT;
     ITfRange* range = nullptr;
     if (FAILED(comp->GetRange(&range))) return E_FAIL;
@@ -1323,7 +1370,11 @@ HRESULT CTextService::FinalizeComposition(ITfContext* pic,
       sel.style.ase = TF_AE_END;
       sel.style.fInterimChar = FALSE;
       pic->SetSelection(ec, 1, &sel);
-      comp->EndComposition(ec);
+      const HRESULT end = comp->EndComposition(ec);
+      if (require_end && FAILED(end)) {
+        range->Release();
+        return end;
+      }
       ended = true;
     }
     range->Release();
@@ -1345,9 +1396,70 @@ HRESULT CTextService::FinalizeComposition(ITfContext* pic,
   return hr;
 }
 
+void CTextService::AbortSegmentCommit() {
+  const uint64_t token = pending_segment_token_;
+  pending_segment_token_ = 0;
+  if (token && rime_session_) engine_.ConfirmCommit(rime_session_, token, false);
+}
+
+void CTextService::ApplySegmentCommit(ITfContext* pic, std::wstring text,
+                                     uint64_t token) {
+  AbortSegmentCommit();
+  const uintptr_t session = rime_session_;
+  if (!composition_ || !pic || pic != active_ctx_ || text.empty()) {
+    if (session) engine_.ConfirmCommit(session, token, false);
+    return;
+  }
+  const uint64_t generation = generation_;
+  const ULONGLONG deadline = GetTickCount64() + 30000;
+  pending_segment_token_ = token;
+  const HRESULT sync = FinalizeComposition(pic, text);
+  if (pending_segment_token_ != token) return;
+  if (sync != TF_E_SYNCHRONOUS || generation != generation_ || session != rime_session_) {
+    pending_segment_token_ = 0;
+    const bool accepted = sync == S_OK && generation == generation_ && session == rime_session_;
+    engine_.ConfirmCommit(session, token, accepted);
+    if (!accepted && pic == active_ctx_) RestoreComposition(pic);
+    return;
+  }
+
+  ComPtr<CTextService> self(this);
+  ComPtr<ITfContext> context(pic);
+  auto* edit = new (std::nothrow) SyncEditSession(
+      [self, context, text = std::move(text), generation, session, token, deadline](TfEditCookie cookie) {
+        if (self->pending_segment_token_ != token || self->generation_ != generation ||
+            self->rime_session_ != session || self->active_ctx_ != context.Get() ||
+            !self->composition_) return E_ABORT;
+        if (GetTickCount64() >= deadline) {
+          self->AbortSegmentCommit();
+          self->RestoreComposition(context.Get(), &cookie);
+          return E_ABORT;
+        }
+        const HRESULT result = self->FinalizeComposition(context.Get(), text, &cookie);
+        if (self->pending_segment_token_ == token) {
+          self->pending_segment_token_ = 0;
+          const bool accepted = result == S_OK && self->generation_ == generation;
+          self->engine_.ConfirmCommit(session, token, accepted);
+          if (!accepted && self->active_ctx_ == context.Get())
+            self->RestoreComposition(context.Get(), &cookie);
+        }
+        return result;
+      });
+  HRESULT edit_result = E_FAIL;
+  HRESULT requested = E_OUTOFMEMORY;
+  if (edit) {
+    requested = pic->RequestEditSession(client_id_, edit, TF_ES_ASYNC | TF_ES_READWRITE, &edit_result);
+    edit->Release();
+  }
+  if (FAILED(requested) || FAILED(edit_result)) {
+    if (pending_segment_token_ == token) AbortSegmentCommit();
+    if (pic == active_ctx_) RestoreComposition(pic);
+  }
+}
+
 // Reverts the composition to the text/selection that existed before it
 // started (cancel path, including Esc, focus loss and mode switch).
-HRESULT CTextService::RestoreComposition(ITfContext* pic) {
+HRESULT CTextService::RestoreComposition(ITfContext* pic, const TfEditCookie* cookie) {
   if (!composition_ || !pic) return S_OK;
   ITfComposition* comp = composition_;
   ITfContext* ctx = active_ctx_;
@@ -1355,8 +1467,7 @@ HRESULT CTextService::RestoreComposition(ITfContext* pic) {
   CompositionOrigin origin = origin_;
   origin_ = CompositionOrigin{};
   bool ended = false;
-  const HRESULT hr =
-      RunSyncEdit(pic, client_id_, [&](TfEditCookie ec) -> HRESULT {
+  auto restore = [&](TfEditCookie ec) -> HRESULT {
         if (gen != generation_) return E_ABORT;
         ITfRange* range = nullptr;
         if (FAILED(comp->GetRange(&range))) return E_FAIL;
@@ -1381,7 +1492,8 @@ HRESULT CTextService::RestoreComposition(ITfContext* pic) {
         }
         range->Release();
         return hr_set;
-      });
+      };
+  const HRESULT hr = cookie ? restore(*cookie) : RunSyncEdit(pic, client_id_, restore);
   if (ended) {
     composition_ = nullptr;
     active_ctx_ = nullptr;
@@ -1399,7 +1511,11 @@ HRESULT CTextService::RestoreComposition(ITfContext* pic) {
 
 void CTextService::ApplyCompositionState(
     ITfContext* pic, bool has_commit, const std::string& commit_utf8,
-    const RimeEngine::Snapshot& snap) {
+    const RimeEngine::Snapshot& snap, uint64_t segment_token) {
+  if (segment_token) {
+    ApplySegmentCommit(pic, autoime::Utf8ToUtf16(commit_utf8), segment_token);
+    return;
+  }
   if (!pic) return;
   const autoime::EditAction action = autoime::PlanCompositionApply(
       has_commit, commit_utf8.empty(), snap.preedit_utf8.empty());
@@ -1572,6 +1688,7 @@ void CTextService::RestoreTerminatedOrigin(TfEditCookie ec) {
 STDMETHODIMP CTextService::OnCompositionTerminated(
     TfEditCookie ecWrite, ITfComposition* pComposition) {
   ImeLog("OnCompositionTerminated");
+  AbortSegmentCommit();
   // The host ended the composition. Write the saved original text/selection
   // back through the termination cookie first: Chromium/Edge deletes the
   // selection when the composition starts, so a cancel there would otherwise

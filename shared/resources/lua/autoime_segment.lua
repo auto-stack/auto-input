@@ -1,0 +1,139 @@
+-- PLAN-010. Keep syllable geometry and dictionary decoding in librime.
+local local_option = "_autoime_local_segment"
+local request_property = "autoime_segment_request"
+local result_property = "autoime_segment_result"
+
+local function script_phrase(candidate)
+  if not candidate then return nil end
+  local genuine = candidate:get_genuine()
+  if genuine.type == "table" then return nil end
+  return genuine:to_phrase(), genuine.type:match("^autoime_(%w+)/")
+end
+
+local function readings(env, candidate)
+  local phrase, source = script_phrase(candidate)
+  if not phrase then return nil end
+  local decoder = env.decoders[source or "main"]
+  local code = decoder and decoder:decode(phrase.code)
+  if not code or #code == 0 then return nil end
+  return code
+end
+
+local function init_decoders(env)
+  local engine, schema = env.engine, env.engine.schema
+  env.decoders = {main = Memory(engine, schema, "translator")}
+  for _, source in ipairs({"words", "terms", "personal"}) do
+    env.decoders[source] = Memory(engine, schema, "autoime_" .. source)
+  end
+end
+
+local function close_decoders(env)
+  for _, memory in pairs(env.decoders) do memory:disconnect() end
+end
+
+local translator = {}
+function translator.init(env)
+  env.native = Component.Translator(env.engine, env.engine.schema,
+                                   env.name_space, "script_translator")
+end
+
+function translator.func(input, segment, env)
+  local result = env.native:query(input, segment)
+  if not result then return end
+  for candidate in result:iter() do
+    local original_type = candidate.type
+    candidate:get_genuine().type = env.name_space .. "/" .. original_type
+    yield(ShadowCandidate(candidate, original_type, candidate.text, candidate.comment))
+  end
+end
+
+local filter = {init = init_decoders, fini = close_decoders}
+function filter.func(translation, env)
+  local context = env.engine.context
+  local local_mode = context:get_option(local_option)
+  for candidate in translation:iter() do
+    if not local_mode then
+      yield(candidate)
+    elseif candidate._end == context.caret_pos and utf8.len(candidate.text) == 1 then
+      local code = readings(env, candidate)
+      if code and #code == 1 then yield(candidate) end
+    end
+  end
+end
+
+local processor = {init = init_decoders, fini = close_decoders}
+
+local function count_learning(memory, code, text)
+  if memory:user_lookup(code, false) then
+    for entry in memory:iter_user() do
+      if entry.text == text then return entry.commit_count end
+    end
+  end
+  return nil
+end
+
+local function learning_command(env, operation, code, text)
+  if operation == "lookup" then
+    local count = count_learning(env.decoders.main, code, text)
+    return count and tostring(count) or "-"
+  end
+  if operation ~= "learn" and operation ~= "forget" then return "-" end
+  -- A fresh native Memory observes the shared tick written by another session.
+  local memory = Memory(env.engine, env.engine.schema, "translator")
+  local update = operation == "learn" or count_learning(memory, code, text) ~= nil
+  local ok = false
+  if update then
+    memory:finish_session()
+    local entry = DictEntry()
+    entry.text = text
+    entry.custom_code = code .. " "
+    ok = memory:update_userdict(entry, operation == "learn" and 1 or -1, "")
+  end
+  memory:disconnect()
+  return ok and "ok" or "-"
+end
+
+function processor.func(key, env)
+  if key:repr() ~= "Shift+Control+F13" then return 2 end
+  local context = env.engine.context
+  local request = context:get_property(request_property)
+  if request == "ready" then
+    context:set_property(result_property, "ok")
+    return 1
+  end
+  local operation, reading, text = request:match("^(%a+)\t([a-z ]+)\t([^\t]+)$")
+  if operation then
+    context:set_property(result_property, learning_command(env, operation, reading, text))
+    return 1
+  end
+  local candidate
+  if request == "boundary" then
+    candidate = context:get_selected_candidate()
+  else
+    local index = tonumber(request)
+    local composition = context.composition
+    if index and not composition:empty() then
+      candidate = composition:back():get_candidate_at(index)
+    end
+  end
+
+  local result = "-"
+  if script_phrase(candidate) then
+    if request == "boundary" then
+      local vertices = candidate:spans().vertices
+      if #vertices >= 2 and vertices[2] < #context.input then
+        result = tostring(vertices[2])
+      end
+    else
+      local code = readings(env, candidate)
+      if code then
+        result = table.concat({candidate._end, table.concat(code, " "),
+                               candidate:get_genuine().text}, "\t")
+      end
+    end
+  end
+  context:set_property(result_property, result)
+  return 1
+end
+
+return {processor = processor, filter = filter, translator = translator}

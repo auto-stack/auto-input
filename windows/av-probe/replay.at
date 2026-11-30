@@ -1,0 +1,45 @@
+use.c autoime_rime_replay
+
+fn check(condition bool, message str) int {
+    if !condition {
+        fail(message)
+    }
+    return 0
+}
+
+fn keys(session int, input List<int>, modifiers int) int {
+    for key in input {
+        check(rime_op(f"key $session $key $modifiers") == 1, "Rime did not consume the key")
+    }
+    return 0
+}
+
+fn expect_text(request str, frame int, expected List<int>) int {
+    check(rime_read(request, frame) == expected.len(), request)
+    var offset = 0
+    for octet in expected {
+        check(rime_op(f"byte $offset") == octet, request)
+        offset = offset + 1
+    }
+    return 0
+}
+
+fn open_profile() int {
+    check(rime_op(@OPEN@) == 0, "Rime initialize failed")
+    return 0
+}
+
+fn new_session() int {
+    let session = rime_op("new")
+    check(session > 0, "Rime session or autoime_pinyin unavailable")
+    return session
+}
+
+fn close_profile() int {
+    check(rime_op("close") == 0 && rime_op("closed") == 1, "Rime finalize failed")
+    return 0
+}
+
+fn main() int {
+    return replay()
+}

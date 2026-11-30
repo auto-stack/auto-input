@@ -1,0 +1,11 @@
+fn replay() int {
+    open_profile()
+    let session = new_session()
+    expect_text("version", 2, [49, 46, 49, 51, 46, 49])
+    check(rime_read("module", 3) > 0, "actual librime module path")
+    expect_text(f"schema $session", 4, [97, 117, 116, 111, 105, 109, 101, 95, 112, 105, 110, 121, 105, 110])
+    keys(session, [110, 105, 104, 97, 111], 0)
+    expect_text(f"candidate $session 0", 2, [228, 189, 160, 229, 165, 189])
+    close_profile()
+    return 0
+}

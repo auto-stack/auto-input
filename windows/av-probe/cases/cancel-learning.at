@@ -1,0 +1,24 @@
+fn replay() int {
+    open_profile()
+    let session = new_session()
+    keys(session, [108, 105, 120, 105, 97, 110], 0)
+    let before = rime_op(f"rank $session 李显")
+    check(before > 0 && before < 1000, "baseline 李显 is visible")
+    check(rime_op(f"clear $session") == 0, "cancel baseline")
+    var repetition = 0
+    for repetition < 3 {
+        keys(session, [108, 105, 120, 105, 97, 110], 0)
+        check(rime_op(f"rank $session 李显") == before, "viewing did not change rank")
+        check(rime_op(f"clear $session") == 0, "cancel without confirming")
+        check(rime_read(f"commit $session", 1) == 0, "there is no committed text")
+        repetition = repetition + 1
+    }
+    close_profile()
+    open_profile()
+    let reopened = new_session()
+    keys(reopened, [108, 105, 120, 105, 97, 110], 0)
+    let after = rime_op(f"rank $reopened 李显")
+    check(after == before, "cancelling did not persist learning")
+    close_profile()
+    return before * 1000 + after
+}

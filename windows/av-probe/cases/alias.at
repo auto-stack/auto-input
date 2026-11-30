@@ -1,0 +1,10 @@
+fn replay() int {
+    open_profile()
+    let session = new_session()
+    keys(session, [83, 81], 1)
+    expect_text(f"candidate $session 0", 3, [83, 81, 76, 105, 116, 101])
+    check(rime_op(f"pick $session 0") == 1, "pick SQLite")
+    expect_text(f"commit $session", 2, [83, 81, 76, 105, 116, 101])
+    close_profile()
+    return 0
+}

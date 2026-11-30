@@ -1,0 +1,21 @@
+fn replay() int {
+    open_profile()
+    let a = new_session()
+    let b = new_session()
+    check(a != b, "session identities differ")
+    keys(a, [110, 105, 104, 97, 111], 0)
+    keys(b, [83, 81], 1)
+    expect_text(f"candidate $a 0", 3, [228, 189, 160, 229, 165, 189])
+    expect_text(f"preedit $b", 4, [83, 81])
+    check(rime_op(f"clear $a") == 0, "clear only session A")
+    check(rime_read(f"commit $a", 1) == 0, "cancel leaves no commit")
+    check(rime_op(f"count $a") == 0, "cancel leaves no candidates")
+    check(rime_op(f"drop $a") == 0, "destroy A")
+    check(rime_op(f"key $a 97 0") == -4, "destroyed handle is stale")
+    expect_text(f"preedit $b", 4, [83, 81])
+    expect_text(f"candidate $b 0", 3, [83, 81, 76, 105, 116, 101])
+    check(rime_op(f"pick $b 0") == 1, "pick B after destroying A")
+    expect_text(f"commit $b", 2, [83, 81, 76, 105, 116, 101])
+    close_profile()
+    return 0
+}

@@ -1,0 +1,19 @@
+{
+  "format": "autoime-ace-av-replay@1",
+  "cases": [
+    { "id": "admission", "exit": 0, "frames": { "2": "你好", "4": "autoime_pinyin" } },
+    { "id": "missing-dll", "exit": 2, "value": -2 },
+    { "id": "chinese", "exit": 0, "frames": { "2": "你好", "3": "你好", "4": "1" } },
+    { "id": "alias", "exit": 0, "frames": { "2": "SQLite", "3": "SQLite" } },
+    { "id": "short", "exit": 0, "frames": { "2": "是" } },
+    { "id": "dual", "exit": 0, "frames": { "1": "", "2": "SQLite", "3": "SQLite", "4": "SQ" } },
+    { "id": "capacity", "exit": 0, "frames": { "1": "", "2": "你好", "3": "" } },
+    { "id": "offsets", "exit": 0, "frames": { "2": "你‘hao", "3": "9,6,9" } },
+    { "id": "learning", "exit": 0, "frames": { "2": "李显" } },
+    { "id": "cancel-learning", "exit": 0, "frames": { "1": "" } },
+    { "id": "unsafe-profile", "exit": 2, "value": -7 },
+    { "id": "profile-escape", "exit": 2, "value": -7 },
+    { "id": "recovery", "exit": 0, "frames": { "2": "你好" } },
+    { "id": "cpp-control", "exit": 0 }
+  ]
+}

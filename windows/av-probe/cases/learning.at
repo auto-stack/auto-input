@@ -1,0 +1,27 @@
+fn replay() int {
+    open_profile()
+    let session = new_session()
+    keys(session, [108, 105, 120, 105, 97, 110], 0)
+    let before = rime_op(f"rank $session 李显")
+    check(before > 1 && before < 1000, "baseline 李显 has a rank that can improve")
+    check(rime_op(f"clear $session") == 0, "discard baseline")
+    var repetition = 0
+    for repetition < 3 {
+        keys(session, [108, 105, 120, 105, 97, 110], 0)
+        let rank = rime_op(f"rank $session 李显")
+        check(rank > 0, "李显 exists before confirming")
+        let index = rank - 1
+        check(rime_op(f"pick $session $index") == 1, "explicitly confirm 李显")
+        expect_text(f"commit $session", 2, [230, 157, 142, 230, 152, 190])
+        repetition = repetition + 1
+    }
+    close_profile()
+    open_profile()
+    let reopened = new_session()
+    check(reopened != session && rime_op(f"key $session 97 0") == -4, "old handle cannot cross reopen")
+    keys(reopened, [108, 105, 120, 105, 97, 110], 0)
+    let after = rime_op(f"rank $reopened 李显")
+    check(after > 0 && after < before, "persistent learning raises 李显 rank")
+    close_profile()
+    return before * 1000 + after
+}

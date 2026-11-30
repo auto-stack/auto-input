@@ -1,0 +1,15 @@
+fn replay() int {
+    open_profile()
+    let session = new_session()
+    keys(session, [110, 105, 104, 97, 111], 0)
+    check(rime_op(f"pick $session 0") == 1, "commit before size retry")
+    check(rime_op(f"commit_size $session") == 6, "required capacity is six UTF-8 bytes")
+    check(rime_read(f"commit $session", 1) == -5, "two-byte output is too small")
+    check(rime_op("byte 0") == -1, "small output publishes no partial UTF-8")
+    expect_text(f"commit $session", 2, [228, 189, 160, 229, 165, 189])
+    check(rime_read(f"commit $session", 3) == 0, "successful take consumes exactly once")
+    check(rime_op(f"commit_size $session") == 0, "size query is empty after take")
+    close_profile()
+    check(rime_read(f"commit $session", 3) == -4, "closed session is stale")
+    return 0
+}

@@ -1,0 +1,7 @@
+fn replay() int {
+    open_profile()
+    let session = new_session()
+    keys(session, [110, 105, 104, 97, 111], 0)
+    expect_text(f"candidate $session 0", 2, [228, 189, 160, 229, 165, 189])
+    return 73
+}

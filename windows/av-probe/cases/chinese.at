@@ -1,0 +1,14 @@
+fn replay() int {
+    open_profile()
+    let session = new_session()
+    keys(session, [110, 105, 104, 97, 111], 0)
+    expect_text(f"candidate $session 0", 3, [228, 189, 160, 229, 165, 189])
+    expect_text(f"label $session 0", 4, [49])
+    check(rime_op(f"page $session") == 0 && rime_op(f"highlight $session") == 0, "initial candidate page")
+    check(rime_op(f"key $session 65366 0") == 1 && rime_op(f"page $session") == 1, "page down")
+    check(rime_op(f"key $session 65365 0") == 1 && rime_op(f"page $session") == 0, "page up")
+    check(rime_op(f"pick $session 0") == 1, "pick 你好")
+    expect_text(f"commit $session", 2, [228, 189, 160, 229, 165, 189])
+    close_profile()
+    return 0
+}

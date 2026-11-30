@@ -1,0 +1,6 @@
+fn replay() int {
+    let rejected = rime_op(@OPEN@)
+    check(rejected == @OPEN_ERROR@, "open is rejected for the named reason")
+    check(rime_op("new") == -4 && rime_op("closed") == 1, "no engine or session was created")
+    return rejected
+}

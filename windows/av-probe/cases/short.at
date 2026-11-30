@@ -1,0 +1,9 @@
+fn replay() int {
+    open_profile()
+    let session = new_session()
+    keys(session, [115], 0)
+    expect_text(f"candidate $session 0", 2, [230, 152, 175])
+    check(rime_op(f"rank $session SQLite") == 0, "SQLite absent from the entire candidate list")
+    close_profile()
+    return 0
+}

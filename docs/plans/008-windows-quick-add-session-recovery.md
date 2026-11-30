@@ -1,12 +1,12 @@
 ---
 plan_id: PLAN-008
-status: execution_done
+status: reviewed
 feature_name: Windows 快速收词后原文本框恢复组字
 author: [Codex]
 created_at: 2026-11-30
 updated_at: 2026-11-30
 plan_revision: 1
-current_step: 3
+current_step: 4
 total_steps: 4
 supersedes_spec_components: [docs/specs/autoime/personal-chinese-lexicon.md, docs/specs/autoime/windows-daily-use.md]
 new_spec_components: []
@@ -72,7 +72,7 @@ Windows x64、现有 C++17 TSF 服务、管道所有者和锁定 librime。使�
   - owner_stage=work。用真实所有者、引擎重部署与隔离连接验证首键、原模式、失效候选和幂等。AC-01、AC-03。
 - [x] T-03 打包并在原 WinForms 文本框验收
   - owner_stage=work。冻结安装身份，一次保存后在原文本框验证首键与三种拼法，重开复验。AC-01、AC-02。
-- [ ] T-04 独立复核
+- [x] T-04 独立复核
   - owner_stage=review。核验 AC-01–03 的凭据及 SD-01–02。AC-04。
 
 ## 9. 复审记录
@@ -95,6 +95,10 @@ stage: work | plan_id: PLAN-008 | plan_revision: 1 | outcome: pass | worktree_pa
 
 产物与回放 `D:/autostack/plan-artifacts/plan-008-auto-input/`。安装包 SHA-256 `F4EBFFD79EC81B3F452556EE532AEB134E42EF969839F99D44D3AE3A7D9860EB`。安装 DLL `E0A5E6A39C99EA0E2BD017083B4685D35D6CB1BC5F1583CE7ED8E61EAB18E23E`、引擎 `E361CD19D038CD864EF6B082FE4D09280B5BB81627BEC68E5905B7E631B70AF9`。原文本框证据 `installed-quick-add-winforms-prepared.log` SHA-256 `35DE66121A0E9348B627EF4A2584978F742086DED426162C322ACFD954E4EA28`，重开 `installed-quick-add-reopen-final.log` SHA-256 `DE75C0FF4D0E8405910630352C48E19E5EFD91FB5BD21AD4243900151EA9D80C`。
 
+stage: review | review_scope: final | reviewer_limit: 同一 Codex 会话从冻结源码、原始日志和安装文件重新核验 | plan_id: PLAN-008 | plan_revision: 1 | outcome: pass | reviewed_commit: fe8a2f73ac2f6affc6ba049d9dd1557da9b80532 | base_commit: 5e7400963f2f2247f67899138265574ef50ab1a9 | worktree_path: D:/autostack/auto-input | branch: main | acceptance_results: AC-01–04 pass | next: merge
+
+复核了连接身份检查、失效代次、按首键恢复、幂等保存、旧候选拒绝和设置读回。证据实读匹配记录散列，复用 Debug 定向 3 例/251 项（11.071107 秒，新例 8.448475 秒）、同窗 12/12（6.0959425 秒）、重开 8/8（6.1411498 秒）、包验收 27/27（27.3237297 秒）。本轮重新核对三项安装散列并实际运行 `verify_registered.exe`，报告 `registered=1 enabled=1 version=0.3.12.0`。两项规范与冻结实现一致，`personal-chinese-lexicon.md` 散列 `35FA60648421670FC695AAB640537428E442022876641B1299504FAB08A61608`，`windows-daily-use.md` 散列 `36F4DD2B8FF22DFDE5B12F23130D16D96FF0123084CED0587381D8F6A0115CE0`。
+
 ## 10. 待澄清事项
 
-待 T-04 独立复核两个规范增量及安装版证据。
+已复核，待归档。

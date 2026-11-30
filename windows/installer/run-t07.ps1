@@ -122,7 +122,7 @@ Check ($probeCode -eq 0) ("packaged payload recalls the frozen candidates (exit 
 # Upgrade keeps user files: phrase + personal term, then redeploy.
 $phrase = Join-Path $user 'custom_phrase.txt'
 $terms = Join-Path $user 'autoime_user_terms.dict.yaml'
-Add-Content -Path $phrase -Value "安装包验收词`tvhost`t500"
+Add-Content -LiteralPath $phrase -Value "`n安装包验收词`tvhost`t500" -Encoding utf8NoBOM
 $termsText = @"
 ---
 name: autoime_user_terms

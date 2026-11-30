@@ -46,7 +46,7 @@
 
 ```text
 autoime-config profile backup  --file F [--user-data-dir D]
-autoime-config profile preview --file F
+autoime-config profile preview --file F [--user-data-dir D]
 autoime-config profile restore --file F [--confirm TOKEN] [--snapshot F] [--user-data-dir D]
 ```
 

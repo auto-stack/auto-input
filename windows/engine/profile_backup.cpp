@@ -496,7 +496,7 @@ bool ListFiles(const std::string& dir, std::vector<std::string>* files,
 
 bool GatherProfile(const ProfilePaths& paths, std::vector<Entry>* entries,
                    std::vector<Layer>* layers, std::string* detail,
-                   bool allow_empty = false) {
+                   bool allow_empty = false, bool include_learning = true) {
   if (paths.user_dir.empty()) {
     if (detail) *detail = "no user data directory";
     return false;
@@ -523,7 +523,7 @@ bool GatherProfile(const ProfilePaths& paths, std::vector<Entry>* entries,
       return false;
   }
   const std::string learning_dir = Join(paths.user_dir, std::string("autoime_user.userdb"));
-  if (IsDir(learning_dir)) {
+  if (include_learning && IsDir(learning_dir)) {
     std::vector<std::string> files;
     if (!ListFiles(learning_dir, &files, detail)) return false;
     for (const std::string& name : files) {
@@ -656,7 +656,8 @@ bool ProfileStateDigest(const ProfilePaths& paths, std::string* digest,
                         std::string* detail) {
   std::vector<Entry> entries;
   std::vector<Layer> layers;
-  if (!GatherProfile(paths, &entries, &layers, detail, true)) return false;
+  if (!GatherProfile(paths, &entries, &layers, detail, true, false))
+    return false;
   std::string stable;
   for (const Layer& layer : layers) {
     if (layer.name == kLearningLayer) continue;
@@ -1148,11 +1149,13 @@ bool ReadJournal(const std::string& user_dir, Journal* journal,
   // The journal is a local file; never let a hand-edited one move/delete an
   // arbitrary directory. Only the three derived siblings are accepted.
   const std::string expected_staging_prefix =
-      user_dir + ".restore-staging-";
-  if (!SameFilePath(journal->target, user_dir) ||
-      !SameFilePath(journal->old, user_dir + ".restore-old") ||
-      journal->staging.compare(0, expected_staging_prefix.size(),
-                               expected_staging_prefix) != 0) {
+      CanonicalPathText(user_dir + ".restore-staging-");
+  const std::string staging = CanonicalPathText(journal->staging);
+  if (CanonicalPathText(journal->target) != CanonicalPathText(user_dir) ||
+      CanonicalPathText(journal->old) !=
+          CanonicalPathText(user_dir + ".restore-old") ||
+      staging.compare(0, expected_staging_prefix.size(),
+                      expected_staging_prefix) != 0) {
     if (detail) *detail = "restore journal paths are not derived from the profile";
     return false;
   }
@@ -1315,6 +1318,40 @@ bool RecoverProfileJournal(const std::string& user_dir,
       have_target && (journal.state == "old_moved" ||
                       journal.state == "published" ||
                       journal.state == "committed");
+  const bool rollback_state =
+      journal.state == "rolling_back" || journal.state == "rolled_back";
+  if (rollback_state) {
+    // A rollback was interrupted. The target may be the failed new profile
+    // (crash before the moves), already the old profile (crash after the move
+    // but before `rolled_back`), or missing (crash mid-swap). Never delete
+    // the old tree here: it is the profile we must keep.
+    if (!have_target && have_old) {
+      if (!MoveDir(journal.old, user_dir)) {
+        if (detail) *detail = "cannot restore the old profile";
+        return false;
+      }
+    } else if (have_target && have_old) {
+      if (!RemoveTree(user_dir) || !MoveDir(journal.old, user_dir)) {
+        if (detail) *detail = "cannot remove the failed profile";
+        return false;
+      }
+    }
+    if (!journal.staging.empty()) RemoveTree(journal.staging);
+    if (!IsDir(user_dir)) {
+      if (detail) *detail = "rollback left no profile";
+      return false;
+    }
+    if (journal.settings_existed) {
+      std::string bytes;
+      const std::string backup = OldSettingsPath(user_dir);
+      if (Exists(backup) && ReadWhole(backup, 1u << 20, &bytes, nullptr) &&
+          !paths.settings_file.empty()) {
+        if (!WriteWhole(paths.settings_file, bytes, detail)) return false;
+      }
+    }
+    DeleteJournalFiles(user_dir);
+    return true;
+  }
   if (!have_target && have_old) {
     if (!MoveDir(journal.old, user_dir)) {
       if (detail) *detail = "cannot restore the old profile";
@@ -1374,6 +1411,13 @@ bool RollbackProfileRestore(const std::string& user_dir,
   }
   Journal journal;
   if (!ReadJournal(user_dir, &journal, detail)) return false;
+  journal.state = "rolling_back";
+  if (!WriteJournal(user_dir, journal, detail)) return false;
+  wchar_t seam[8] = {};
+  if (GetEnvironmentVariableW(L"AUTOIME_PROFILE_TEST_CRASH_ROLLBACK", seam, 8) ==
+          1 &&
+      seam[0] == L'1')
+    ExitProcess(0);
   bool ok = true;
   if (IsDir(user_dir)) {
     if (!RemoveTree(user_dir)) ok = false;
@@ -1388,7 +1432,13 @@ bool RollbackProfileRestore(const std::string& user_dir,
   // Keep the journal and the old-settings copy when any step failed, so the
   // next operation can settle it; deleting them would strand the old profile
   // at <target>.restore-old with no recovery path.
-  if (ok) DeleteJournalFiles(user_dir);
+  if (ok) {
+    journal.state = "rolled_back";
+    // If this write fails the journal still says rolling_back; recovery
+    // finishes the same state, so the data result is unchanged.
+    WriteJournal(user_dir, journal, nullptr);
+    DeleteJournalFiles(user_dir);
+  }
   if (!ok && detail && detail->empty()) *detail = "rollback incomplete";
   return ok;
 }

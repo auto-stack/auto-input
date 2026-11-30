@@ -1862,16 +1862,7 @@ bool OwnerProfileRestore(const std::string& file, const std::string& confirm,
   }
   autoime::ProfileSummary summary;
   if (!autoime::ReadProfileBackup(file, "", &summary, detail)) return false;
-  const bool had_data = autoime::ProfileHasData(paths);
   const std::string archive_digest = summary.digest;
-  std::string state_digest;
-  if (!autoime::ProfileStateDigest(paths, &state_digest, detail)) return false;
-  const std::string expected = autoime::ProfileConfirmToken(
-      archive_digest, paths.user_dir, state_digest);
-  if ((had_data || !confirm.empty()) && confirm != expected) {
-    if (detail) *detail = "确认摘要与当前备份或目标档案不一致";
-    return false;
-  }
   std::string chosen_snapshot =
       snapshot && !snapshot->empty()
           ? *snapshot
@@ -1886,8 +1877,22 @@ bool OwnerProfileRestore(const std::string& file, const std::string& confirm,
     RestartOwnerEngine(nullptr);
     return false;
   }
+  // Bind to the state after any interrupted restore has been settled.
+  const bool had_data = autoime::ProfileHasData(paths);
+  std::string state_digest;
+  if (!autoime::ProfileStateDigest(paths, &state_digest, detail)) {
+    RestartOwnerEngine(nullptr);
+    return false;
+  }
+  const std::string expected = autoime::ProfileConfirmToken(
+      archive_digest, paths.user_dir, state_digest);
+  if ((had_data || !confirm.empty()) && confirm != expected) {
+    if (detail) *detail = "确认摘要与当前备份或目标档案不一致";
+    RestartOwnerEngine(nullptr);
+    return false;
+  }
   autoime::ProfileSummary snapshot_summary;
-  if (autoime::ProfileHasData(paths) &&
+  if (had_data &&
       !autoime::SnapshotProfileBeforeRestore(paths, chosen_snapshot,
                                              &snapshot_summary, detail)) {
     RestartOwnerEngine(nullptr);
@@ -2002,6 +2007,13 @@ int RunHeadless(const Options& options, const std::string& pipe_name,
 int RunHeadlessOp(const Options& options, const ProfileOwnership& ownership) {
   if (!options.profile_owner_backup.empty() ||
       !options.profile_owner_restore.empty()) {
+    // This path starts librime in-process; it must never become a second
+    // writer behind a serving owner.
+    if (!ownership.mutex || ownership.owner_serving) {
+      std::printf("{\"ok\":false,\"operation\":\"owner-profile\",\"busy\":true,"
+                  "\"error\":\"profile is served by another owner\"}\n");
+      return 7;
+    }
     g_engine.SetModuleDir(g_module_dir);
     g_engine.SetPaths(options.resources_dir, options.user_data_dir);
     std::string error;

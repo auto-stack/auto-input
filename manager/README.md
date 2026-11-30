@@ -44,7 +44,7 @@ autoime-config terms   remove --code C --text T [--user-data-dir D]
 autoime-config terms   import --file F [--user-data-dir D]
 autoime-config terms   export --file F [--user-data-dir D]
 autoime-config profile backup  --file F [--user-data-dir D]
-autoime-config profile preview --file F
+autoime-config profile preview --file F [--user-data-dir D]
 autoime-config profile restore --file F [--confirm TOKEN] [--snapshot F] [--user-data-dir D]
 autoime-config deploy         [--user-data-dir D]
 ```

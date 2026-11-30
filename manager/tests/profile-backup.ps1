@@ -155,6 +155,12 @@ function Get-StableHash([string]$User, [string]$Settings) {
     if (Test-Path $file) { $parts += (Get-FileHash $file -Algorithm SHA256).Hash }
     else { $parts += 'absent' }
   }
+  $db = Join-Path $User 'autoime_user.userdb'
+  if (Test-Path $db) {
+    foreach ($file in (Get-ChildItem -File $db | Sort-Object Name)) {
+      $parts += ($file.Name + ':' + (Get-FileHash $file.FullName -Algorithm SHA256).Hash)
+    }
+  }
   return ($parts -join '|')
 }
 
@@ -240,6 +246,18 @@ try {
   Check ($script:lastExit -eq 5 -and -not $changed.ok) 'V-04 a token previewed for another target is refused'
   $otherPhrase = Invoke-Engine $other $otherSettings @('--personal-recall', '庚词', '--code', 'gengci')
   Check ($otherPhrase.recall.full -eq 1) 'V-04 the other target keeps its own phrase'
+  # Two fresh deployments have identical stable layers; only the target path
+  # differs, so a token without the canonical path would wrongly be accepted.
+  $sameA = Join-Path $root 'same-a'
+  $sameB = Join-Path $root 'same-b'
+  $sameASettings = Join-Path $root 'same-a-settings.ini'
+  $sameBSettings = Join-Path $root 'same-b-settings.ini'
+  New-Item -ItemType Directory -Force -Path $sameA, $sameB | Out-Null
+  & $deploy --resources-dir $resources --user-data-dir $sameA | Out-Null
+  & $deploy --resources-dir $resources --user-data-dir $sameB | Out-Null
+  $sameToken = Get-Confirm $backup $sameA $sameASettings
+  $cross = Invoke-Engine $sameB $sameBSettings @('--profile-restore', $backup, '--profile-confirm', $sameToken)
+  Check ($script:lastExit -eq 5 -and -not $cross.ok) 'V-04 an identical-state profile still needs its own token'
   $snapshot = Join-Path $root 'target-before.aipb'
   $ok = Invoke-Engine $target $targetSettings @('--profile-restore', $backup,
                                                 '--profile-confirm', $targetConfirm,
@@ -284,10 +302,11 @@ try {
     $p = Invoke-Engine $target $targetSettings @('--profile-preview', $File)
     Check ($script:lastExit -eq 3 -and -not $p.ok) "V-02 preview rejects $Label"
     Check ((Get-StableHash $target $targetSettings) -eq $before) "V-02 preview writes nothing for $Label"
-    $rr = Invoke-Engine $target $targetSettings @('--profile-restore', $File, '--profile-confirm', $targetConfirm)
+    $rejectConfirm = Get-Confirm $backup $target $targetSettings
+    $rr = Invoke-Engine $target $targetSettings @('--profile-restore', $File, '--profile-confirm', $rejectConfirm)
     Check ($script:lastExit -eq 3 -and -not $rr.ok) "V-02 restore rejects $Label"
-    Assert-Unchanged $target $targetSettings "V-02 after $Label"
     Check ((Get-StableHash $target $targetSettings) -eq $before) "V-02 the target stays byte-identical after $Label"
+    Assert-Unchanged $target $targetSettings "V-02 after $Label"
   }
 
   $bad = Join-Path $badDir 'trailer.aipb'
@@ -343,6 +362,9 @@ try {
       -RedirectStandardOutput $ownerLog -RedirectStandardError $ownerErr
   Start-Sleep -Milliseconds 1200
   Check (-not $proc.HasExited) 'V-03 owner starts for the isolated profile'
+  $ownerPath = Join-Path $root 'owner-refused.aipb'
+  $ownerRefused = Invoke-Engine $ownerProfile $ownerSettings @('--profile-owner-backup', $ownerPath)
+  Check ($script:lastExit -eq 7 -and -not $ownerRefused.ok) 'V-03 the in-process owner path refuses to be a second writer'
   $ownerBackup = Join-Path $root 'owner.aipb'
   $ob = Invoke-Engine $ownerProfile $ownerSettings @('--profile-backup', $ownerBackup)
   Check ($script:lastExit -eq 0 -and $ob.ok) 'V-03 backup while an owner serves the profile'
@@ -457,6 +479,27 @@ try {
   Check ($swapPhrase.recall.full -eq 1 -and $swapSettingsState.traditional -eq 1) 'V-03 recovery keeps the new profile and its settings'
   Check (-not (Test-Path ($swap + '.restore-old')) -and -not (Test-Path ($swap + '.restore-journal'))) 'V-03 post-swap recovery cleans the old tree and journal'
 
+  # A crash at the start of a rollback (after verification failed) must finish
+  # the rollback on the next operation, never delete the old profile.
+  $rb = Join-Path $root 'rollback-crash'
+  $rbSettings = Join-Path $root 'rollback-crash-settings.ini'
+  New-Profile $rb '辛词' 'xinci' $rbSettings
+  $rbConfirm = Get-Confirm $backup $rb $rbSettings
+  $env:AUTOIME_SETTINGS_FILE = $rbSettings
+  $env:AUTOIME_PROFILE_TEST_FAIL_VERIFY = '1'
+  $env:AUTOIME_PROFILE_TEST_CRASH_ROLLBACK = '1'
+  Invoke-Engine $rb $rbSettings @('--profile-restore', $backup, '--profile-confirm', $rbConfirm) | Out-Null
+  Remove-Item Env:AUTOIME_PROFILE_TEST_FAIL_VERIFY
+  Remove-Item Env:AUTOIME_PROFILE_TEST_CRASH_ROLLBACK
+  Check ((Test-Path $rb) -and (Test-Path ($rb + '.restore-old')) -and (Test-Path ($rb + '.restore-journal'))) 'V-03 a rollback crash leaves both trees and the journal'
+  $rbRecover = Join-Path $root 'rollback-recover.aipb'
+  $rrv = Invoke-Engine $rb $rbSettings @('--profile-backup', $rbRecover)
+  Check ($script:lastExit -eq 0 -and $rrv.ok) 'V-03 the next operation settles an interrupted rollback'
+  $rbPhrase = Invoke-Engine $rb $rbSettings @('--personal-recall', '辛词', '--code', 'xinci')
+  $rbState = Invoke-Engine $rb $rbSettings @('--settings-get')
+  Check ($rbPhrase.recall.full -eq 1 -and $rbState.traditional -eq 0) 'V-03 rollback recovery keeps the old profile and settings'
+  Check (-not (Test-Path ($rb + '.restore-old')) -and -not (Test-Path ($rb + '.restore-journal'))) 'V-03 rollback recovery cleans the journal'
+
   # ---- V-03: two restores of the same profile do not interleave ------------
   $race = Join-Path $root 'race'
   $raceSettings = Join-Path $root 'race-settings.ini'
@@ -488,7 +531,8 @@ try {
 } finally {
   foreach ($name in @('AUTOIME_PROFILE_TEST_FAIL_STAGE', 'AUTOIME_PROFILE_TEST_FAIL_PUBLISH',
                       'AUTOIME_PROFILE_TEST_FAIL_VERIFY', 'AUTOIME_PROFILE_TEST_CRASH_PUBLISH',
-                      'AUTOIME_PROFILE_TEST_CRASH_AFTER_SWAP')) {
+                      'AUTOIME_PROFILE_TEST_CRASH_AFTER_SWAP',
+                      'AUTOIME_PROFILE_TEST_CRASH_ROLLBACK')) {
     Remove-Item ("Env:" + $name) -ErrorAction SilentlyContinue
   }
   if (-not $Keep) {

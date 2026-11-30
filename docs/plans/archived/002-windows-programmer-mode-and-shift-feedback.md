@@ -205,6 +205,19 @@ stage: merge | repository: auto-input | plan_id: PLAN-002 | plan_revision: 3 | c
 
 交付与复核都在独立仓主检出完成。原始 scope `plan-002-auto-input` 未在保留策略登记，文件留待对账。
 
+### 2026-11-30 候选句点翻页补修
+
+`nihao` 翻到高亮项只覆盖首音节的候选页后，再按 `.` 会被英文原样组合误接管。补修在已有候选页上沿用 Rime 的句点翻页绑定。回归用同一真实引擎分别按 `.` 和 `PageDown`，比对页号、末页标记、候选、高亮、预编辑和提交预览，确认到达末页后再次按键仍保留组合。规范见[拼音召回与候选质量](../../specs/autoime/pinyin-quality.md#shift-符号与按键所有权)。
+
+| 验证 | 结果 |
+|---|---|
+| 基线 `ba9db4e` 加回归夹具，Debug | 构建 8.903 s。`english_punctuation_real_engine` 退出 5，208 项断言失败，场景 4.581 s，进程 4.685 s。正常 `PageDown` 对照仍可翻页。 |
+| 补修 `ce1ad13`，Debug | 增量构建 4.618 s。真实引擎标点与翻页夹具，以及 `punctuation`、`contextual_decimal_point`、`programmer_mode_punctuation`、`engine_declined_punctuation` 合计 5 例、3,245 项断言通过。真实引擎场景 7.751 s，进程 7.820 s。 |
+
+测试使用独立用户目录和随包 librime 1.13.1，SHA-256 `2D8F1BC3737635A11D9FB1BFCA4DC9E70533633930A8A0142A81CA879C39C45B`。补修日志 SHA-256 `BAEF1CBEB3DD6C2EEF6D45BF80875875452F20624D14B720D8571777945F4663`。测试工作树的 Git 树与已提交补修完全一致，通过 reparse point 检查后移除。此次交付范围为源码、回归夹具及规范，安装包沿用原归档验收记录。
+
+stage: follow-up | repository: auto-input | plan_id: PLAN-002 | outcome: pass | code_commit: ce1ad13fb484e885529018f3e2a46fc27dd85794 | checkpoint: archived
+
 ## 10. 待澄清事项
 
 实施、复核和归档完成。

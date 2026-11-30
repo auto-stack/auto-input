@@ -169,4 +169,4 @@ stage: review | review_scope: final | reviewer_identity: 同一独立只读子�
   本会话无法在无交互批准的情况下完成安装；V-05 需用户手动批准 UAC 或自行安装。
   复测：当前会话账户 `VISUS\zhaop` 不在 Administrators 组，UAC 需要管理员凭据；
   2026-11-30 第二次 `Start-Process -Verb RunAs` 仍返回同一取消结果，安装版引擎保持
-  0.3.8。安装必须由管理员账户完成。
+  0.3.8。安装必须由管理员账户完成；已登记为[债务 AUTOIME-PROFILE-INSTALLED-V05](../DEBTS.md#autoime-profile-installed-v05)。

@@ -64,6 +64,21 @@ Windows 原生输入指示器、模式切换和菜单焦点。2026-11-27 起用�
   恢复期间返回 `7` 忙；或把管理器写操作转发给所有者，由所有者排队。补充并发
   用例（恢复中执行 `phrases add`，断言二者不交叉且至少一方明确忙）。
 
+## AUTOIME-PROFILE-INSTALLED-V05
+
+PLAN-005 的安装版验收门。2026-11-30 登记，状态 open（环境权限）。
+
+- **事实**　0.3.9 离线包已构建并通过包内容、payload、部署与候选检查；本机安装版
+  仍是 0.3.8（引擎 `D9630642…`）。`run-t07.ps1` 因此有 3 项“安装版文件与包一致”
+  失败（24/27）。当前会话账户 `VISUS\zhaop` 不在 Administrators 组，两次
+  `Start-Process -Verb RunAs` 均返回 `The operation was canceled by the user`。
+- **包身份**　`windows/installer/dist/AutoInput-Setup-x64.exe`，SHA-256
+  `6EB529CC1E69FE24EC2ABDC4E6ADE5CDD7C5D8AA0C94F542D3970C4B56939812`，
+  9,386,658 字节；引擎 `0075E170…B7E443`、DLL `1D690993…6CA888`。
+- **关闭条件**　管理员安装该包并批准 UAC；`run-t07.ps1` 27/27；在设置窗口完成
+  备份→预览→恢复并核对安装版 DLL/引擎哈希与两个真实宿主。完成后勾选 PLAN-005
+  T-05/T-06 并归档。
+
 ## AUTOIME-DESKTOP-ENTRY-ACCEPTANCE
 
 安装版桌面入口与个人数据的真机验收。2026-11-29 由 [PLAN-003](archived/003-personal-chinese-lexicon-and-tray-quick-add.md)

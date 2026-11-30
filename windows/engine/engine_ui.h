@@ -37,6 +37,7 @@ struct UiHost {
   // the error and refuses to save); save_settings is the single writer.
   std::function<bool(UserSettings*, std::string*)> load_settings;
   std::function<bool(UserSettings*, std::string*)> save_settings;
+  std::function<bool()> toggle_programmer_mode;
   // Live sessions that do not run the saved settings yet (busy with a
   // composition that started under other values). Optional.
   std::function<uint32_t()> pending_settings_sessions;

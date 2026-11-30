@@ -55,6 +55,7 @@ enum class RouteReason {
   kEatLetter,
   kEatComposingKey,
   kEatPunctuation,
+  kEatSupplemental,
 };
 
 struct RouteDecision {
@@ -79,6 +80,8 @@ class IKeyTarget {
   // PLAN-004: the user's programmer-mode preference (idle Chinese input keeps
   // the documented ASCII punctuation instead of the Chinese forms).
   virtual bool ProgrammerMode() = 0;
+  virtual bool IsSupplementalKey(int) { return false; }
+  virtual bool PassProgrammerFlag() { return false; }
   // Advances the engine by exactly one operation. Returns whether the engine
   // consumed the key.
   virtual bool ProcessKey(int keysym, int rime_modifiers) = 0;

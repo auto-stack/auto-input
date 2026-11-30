@@ -79,7 +79,9 @@ bool IsProgrammerLiteral(WPARAM vk, bool shift) {
 // symbol). Only these are handed back when the engine declines them; an
 // unanswered space, Return or Backspace stays with the IME (PLAN-004 F1/F6).
 bool EngineMayDeclinePunctuation(RouteReason reason, const KeyEvent& key) {
-  if (reason == RouteReason::kEatPunctuation) return true;
+  if (reason == RouteReason::kEatPunctuation ||
+      (reason == RouteReason::kEatSupplemental && key.vk == VK_OEM_MINUS))
+    return true;
   if (reason != RouteReason::kEatComposingKey) return false;
   return IsPunctuation(key.vk) || (IsDigit(key.vk) && key.mods.shift);
 }
@@ -179,6 +181,16 @@ RouteDecision KeyRouter::Decide(const KeyEvent& key,
   d.keysym = keysym;
   d.rime_modifiers = RimeModifierMask(key.mods);
 
+  if (!ascii && !composing && target_->IsSupplementalKey(keysym)) {
+    d.eat = true;
+    d.reason = RouteReason::kEatSupplemental;
+    return d;
+  }
+  if (!ascii && !composing && target_->PassProgrammerFlag()) {
+    d.reason = RouteReason::kPassProgrammerLiteral;
+    return d;
+  }
+
   if (IsLetter(key.vk)) {
     // English mode types directly; Chinese mode starts/extends a composition.
     if (ascii && !composing) {
@@ -255,7 +267,7 @@ RouteDecision KeyRouter::OnTestKeyDown(const KeyEvent& key,
   // a bare Shift click that toggles the input mode.
   if (shift_down_) shift_used_ = true;
   // A host can move the caret between two tests in the same context.
-  if (key.vk != VK_OEM_PERIOD && MatchesPending(key, generation))
+  if (key.vk != VK_OEM_PERIOD && key.vk != VK_OEM_MINUS && MatchesPending(key, generation))
     return pending_.decision;
   const RouteDecision d = Decide(key, generation);
   pending_.valid = true;

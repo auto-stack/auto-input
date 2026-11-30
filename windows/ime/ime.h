@@ -118,6 +118,8 @@ class CTextService final : public ITfTextInputProcessor,
   bool Sensitive() override;
   bool CaretFollowsDigit() override;
   bool ProgrammerMode() override;
+  bool IsSupplementalKey(int keysym) override;
+  bool PassProgrammerFlag() override;
   bool EngineReady() override;
   bool ProcessKey(int keysym, int rime_modifiers) override;
   bool EngineAnsweredLastKey() override;
@@ -151,14 +153,26 @@ class CTextService final : public ITfTextInputProcessor,
   // the engine owner, which hosts the windows (it also owns the tables).
   bool OpenQuickAdd();
   bool OpenSettings();
+  bool ProgrammerModeChecked();
+  bool ToggleProgrammerMode();
+  bool OpenSymbolChoices();
  private:
   void AdviseThreadFocus();
   void UnadviseThreadFocus();
   ITfContext* FocusedContext() const;
   void RefreshLangBar();
   void PublishLangBar(bool enabled);
-  void SwitchMode(ITfContext* context);
+  void SwitchMode(ITfContext* context, bool show_hint = false);
+  void ShowModeHint(ITfContext* context);
+  void HideModeHint();
   void RefreshCandidateWindow(ITfContext* pic);
+  void ShowCandidatePage(ITfContext* pic, const RimeEngine::Snapshot& snap);
+  void ObserveChoiceKey(ITfContext* context, const KeyEvent& key);
+  bool StartDashChoices();
+  bool ShowChoices(ITfContext* context, bool dashes);
+  void DismissChoices();
+  void SelectChoice(int index);
+  wchar_t CharacterBeforeCaret() const;
   void SelectCandidate(int page_index, uint64_t version);
   // PLAN-078 follow-up: digit selection straight from the visible page.
   bool TrySelectByDigit(int keysym);
@@ -185,6 +199,14 @@ class CTextService final : public ITfTextInputProcessor,
   std::wstring composition_text_;
   CompositionOrigin origin_;
   CandidateWindow candidate_wnd_;
+  HWND mode_hint_ = nullptr;
+  ITfContext* choice_ctx_ = nullptr;
+  ITfRange* choice_caret_ = nullptr;
+  HWND choice_edit_ = nullptr;
+  DWORD choice_offset_ = 0;
+  bool dash_choices_ = false;
+  bool programmer_flag_ = false;
+  uint64_t choice_version_ = uint64_t{1} << 63;
   // PLAN-004: cached per-user preferences; Get() re-reads the file when its
   // timestamp changed or once per second (F9: a key does pay a stamp query).
   autoime::UserSettingsCache settings_;

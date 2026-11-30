@@ -355,7 +355,17 @@ bool ApplyAndSaveSettings(const autoime::UserSettings& next, std::string* detail
 // (PLAN-004 repair F2/F7): it reads what the owner would apply now, reports a
 // read failure instead of showing defaults, and can tell how many sessions
 // still wait for the saved values.
+bool ToggleOwnerProgrammerMode() {
+  std::lock_guard<std::mutex> lock(g_engine_mutex);
+  std::string detail;
+  if (!SyncSettings(&detail)) return false;
+  autoime::UserSettings next = g_settings;
+  next.programmer_mode = !next.programmer_mode;
+  return ApplyAndSaveSettings(next, &detail);
+}
+
 void BindSettingsHost(autoime::UiHost* host) {
+  host->toggle_programmer_mode = ToggleOwnerProgrammerMode;
   host->load_settings = [](autoime::UserSettings* out, std::string* detail) {
     std::lock_guard<std::mutex> lock(g_engine_mutex);
     std::string error;
@@ -1120,6 +1130,11 @@ void HandleConnection(HANDLE pipe) {
         // input; the settings page reports that instead of a constant line.
         out.U32(pending_sessions);
         WriteMessage(pipe, ipc::Op::kSettingsSet, 0, out.data());
+        break;
+      }
+      case ipc::Op::kToggleProgrammerMode: {
+        out.I32(ToggleOwnerProgrammerMode() ? 1 : 0);
+        WriteMessage(pipe, ipc::Op::kToggleProgrammerMode, 0, out.data());
         break;
       }
       case ipc::Op::kProfileBusy: {

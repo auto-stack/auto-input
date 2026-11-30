@@ -120,6 +120,7 @@ class EngineClient {
   // PLAN-003/PLAN-004: desktop entry and user data, executed by the owner.
   // 1 = 添加到个人词库, 2 = 输入设置.
   bool OpenUi(int kind, std::string* error);
+  bool ToggleProgrammerMode(std::string* error);
   bool PersonalAdd(const std::string& text, const std::string& reading,
                    bool* already_present, std::string* detail,
                    std::string* error);

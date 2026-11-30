@@ -80,6 +80,7 @@ class RimeEngine {
   // 词库, 2 = 输入设置). False when no owner is connected or the owner has no
   // UI thread to show it (P003-F12).
   bool OpenUi(int kind);
+  bool ToggleProgrammerMode();
   // PLAN-003 review F3: adopt an owner connection the caller made. The engine
   // works in remote mode against it (sessions, keys, reading probes) and never
   // starts another owner; `client` must have completed Hello.

@@ -12,6 +12,8 @@ namespace {
 constexpr GUID kInputModeItem = {
     0x2c77a81e, 0x41cc, 0x4178, {0xa3, 0xa7, 0x5f, 0x8a, 0x98, 0x75, 0x68, 0xe6}};
 constexpr DWORD kSinkCookie = 1;
+constexpr UINT kProgrammerMode = 3;
+constexpr UINT kSymbols = 4;
 
 struct MenuItem {
   UINT id;
@@ -20,6 +22,8 @@ struct MenuItem {
 constexpr MenuItem kCommands[] = {
     {1, L"输入设置…"},
     {2, L"添加到个人词库…"},
+    {kProgrammerMode, L"程序员模式"},
+    {kSymbols, L"插入符号…"},
 };
 
 }  // namespace
@@ -139,8 +143,10 @@ STDMETHODIMP CLangBarItem::OnClick(TfLBIClick click, POINT point, const RECT*) {
     ImeLog("langbar right click");
     HMENU menu = CreatePopupMenu();
     if (!menu) return E_OUTOFMEMORY;
-    for (const auto& item : kCommands)
-      AppendMenuW(menu, MF_STRING, item.id, item.label);
+    for (const auto& item : kCommands) {
+      const bool checked = item.id == kProgrammerMode && service_->ProgrammerModeChecked();
+      AppendMenuW(menu, MF_STRING | (checked ? MF_CHECKED : 0), item.id, item.label);
+    }
     const UINT chosen = service_->ShowLangBarMenu(point, menu);
     DestroyMenu(menu);
     if (chosen) OnMenuSelect(chosen);
@@ -151,8 +157,10 @@ STDMETHODIMP CLangBarItem::OnClick(TfLBIClick click, POINT point, const RECT*) {
 STDMETHODIMP CLangBarItem::InitMenu(ITfMenu* menu) {
   if (!menu) return E_INVALIDARG;
   for (const auto& item : kCommands) {
+    const DWORD flags = item.id == kProgrammerMode && service_ && service_->ProgrammerModeChecked()
+                            ? TF_LBMENUF_CHECKED : 0;
     const HRESULT hr = menu->AddMenuItem(
-        item.id, 0, nullptr, 0, item.label,
+        item.id, flags, nullptr, 0, item.label,
         static_cast<ULONG>(wcslen(item.label)), nullptr);
     if (FAILED(hr)) return hr;
   }
@@ -169,6 +177,8 @@ STDMETHODIMP CLangBarItem::OnMenuSelect(UINT id) {
     diag::Event("menu", "quick_add");
     return service_->OpenQuickAdd() ? S_OK : E_FAIL;
   }
+  if (id == kProgrammerMode) return service_->ToggleProgrammerMode() ? S_OK : E_FAIL;
+  if (id == kSymbols) return service_->OpenSymbolChoices() ? S_OK : E_FAIL;
   return E_INVALIDARG;
 }
 

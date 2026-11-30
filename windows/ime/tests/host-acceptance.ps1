@@ -37,6 +37,7 @@ param(
   [switch]$NativeIndicator,
   [ValidateSet('WinForms', 'Notepad')][string]$NativeHost,
   [string]$NativeProfile = '',
+  [ValidateSet('Menu','Dash','Hint','ContextOn','ContextOff')][string]$ProgrammerCase,
   [switch]$QuickAddRecovery,
   [string]$QuickAddProfile = '',
   [string]$IndicatorEvidence = '',
@@ -107,6 +108,12 @@ public static class HostAccept {
     return result.ToInt32();
   }
   [DllImport("user32.dll")] static extern int GetMenuItemCount(IntPtr menu);
+  [DllImport("user32.dll")] static extern uint GetMenuState(IntPtr menu, uint index, uint flags);
+  public static bool PopupChecked(IntPtr popup, uint index) {
+    IntPtr menu = PopupMenu(popup);
+    uint state = menu == IntPtr.Zero ? uint.MaxValue : GetMenuState(menu, index, 0x400);
+    return state != uint.MaxValue && (state & 8) != 0;
+  }
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetMenuString(IntPtr menu, uint index, StringBuilder text, int size, uint flags);
   [StructLayout(LayoutKind.Sequential)] struct Rect { public int left, top, right, bottom; }
   [DllImport("user32.dll")] static extern bool GetMenuItemRect(IntPtr window, IntPtr menu, uint index, out Rect rect);
@@ -163,6 +170,20 @@ public static class HostAccept {
     }, IntPtr.Zero);
     return found;
   }
+  public static bool HasModeHint(uint processId, string title) {
+    bool found = false;
+    EnumWindows((h, _) => {
+      uint pid; GetWindowThreadProcessId(h, out pid);
+      if (pid != processId || !IsWindowVisible(h)) return true;
+      var name = new StringBuilder(80);
+      GetClassName(h, name, name.Capacity);
+      if (name.ToString() != "AutoInputModeHint") return true;
+      GetWindowText(h, name, name.Capacity);
+      found = String.IsNullOrEmpty(title) || name.ToString() == title;
+      return !found;
+    }, IntPtr.Zero);
+    return found;
+  }
   public static List<string> VisibleWindows() {
     var r = new List<string>();
     EnumWindows((h, l) => {
@@ -179,7 +200,7 @@ public static class HostAccept {
 }
 "@
 
-if ($NativeIndicator -or $QuickAddRecovery) {
+if ($NativeIndicator -or $QuickAddRecovery -or $ProgrammerCase) {
   [void][HostAccept]::SetProcessDpiAwarenessContext([IntPtr](-4))
 }
 
@@ -335,7 +356,7 @@ function Use-NativeMenu([IntPtr]$hostWindow, [IntPtr]$initial, [int]$choice = 0,
     param($window,$focus,$ready,$indicatorFunction,$choice)
     Set-Item Function:Get-InputIndicators ([scriptblock]::Create($indicatorFunction))
     $settings = $false; $quick = $false; $foreground = $false; $keptFocus = $false
-    $activeIcon = $false; $disabled = $false
+    $activeIcon = $false; $disabled = $false; $programmerChecked = $false
     $ready.Set()
     $deadline = [Environment]::TickCount64 + 3500
     do {
@@ -351,6 +372,9 @@ function Use-NativeMenu([IntPtr]$hostWindow, [IntPtr]$initial, [int]$choice = 0,
       $quick = @($labels -like '*添加到个人词库*').Count -eq 1
       if (-not ($settings -and $quick)) { continue }
       $foreground = [HostAccept]::GetForegroundWindow() -eq $window
+      if ($labels.Count -ge 3 -and $labels[2] -eq '程序员模式') {
+        $programmerChecked = [HostAccept]::PopupChecked($popup, 2)
+      }
       $keptFocus = [HostAccept]::Gui($window).focus -eq $focus
       if (-not $foreground) { break }
       try {
@@ -367,7 +391,7 @@ function Use-NativeMenu([IntPtr]$hostWindow, [IntPtr]$initial, [int]$choice = 0,
       }
       break
     } while ([Environment]::TickCount64 -lt $deadline)
-    [pscustomobject]@{ labels=$labels; settings=$settings; quick=$quick; foreground=$foreground; focus=$keptFocus; activeIcon=$activeIcon; disabled=$disabled }
+    [pscustomobject]@{ labels=$labels; settings=$settings; quick=$quick; foreground=$foreground; focus=$keptFocus; activeIcon=$activeIcon; disabled=$disabled; programmerChecked=$programmerChecked }
   }
   try {
     if (-not $ready.Wait(2500) -or [HostAccept]::GetForegroundWindow() -ne $hostWindow) { return }
@@ -378,6 +402,104 @@ function Use-NativeMenu([IntPtr]$hostWindow, [IntPtr]$initial, [int]$choice = 0,
   } finally {
     Remove-Job $menuJob -Force
     $ready.Dispose()
+  }
+}
+
+function Test-ProgrammerCase([IntPtr]$window, [scriptblock]$readText, [scriptblock]$clearText) {
+  if (-not (Assert-Foreground $window 'programmer test')) { return }
+  $focus = [HostAccept]::Gui($window).focus
+  $hostPid = 0
+  [void][HostAccept]::GetWindowThreadProcessId($window, [ref]$hostPid)
+  function Send-ProgrammerKey([byte]$key, [bool]$shift = $false) {
+    if ([HostAccept]::GetForegroundWindow() -ne $window -or [HostAccept]::Gui($window).focus -ne $focus) {
+      throw 'Programmer test lost the original text box; no key sent'
+    }
+    Tap $key -Shift:$shift -DelayMs 24
+    Pump 45
+  }
+  & $clearText
+  switch ($ProgrammerCase) {
+    'Menu' {
+      $engine = Join-Path $env:ProgramFiles 'AutoIME/autoime_engine.exe'
+      $initial = & $engine --settings-get | ConvertFrom-Json
+      $menu = Use-NativeMenu $window $focus 3 250
+      Check ($menu.programmerChecked -and $menu.foreground -and $menu.focus) 'fresh native menu shows Programmer Mode checked and preserves focus'
+      Pump 100
+      $off = & $engine --settings-get | ConvertFrom-Json
+      Check ($off.via -eq 'owner' -and $off.programmer_mode -eq 0 -and $off.generation -eq ($initial.generation + 1)) 'menu toggle writes only one saved off transition'
+      Send-ProgrammerKey 0xBF
+      Send-ProgrammerKey 0x31
+      Check ((& $readText) -ceq '、1' -or (& $readText) -ceq '、') 'disabled programmer mode keeps Chinese slash punctuation'
+      & $clearText
+      $menu = Use-NativeMenu $window $focus 3 250
+      Check ($menu.labels -contains '程序员模式' -and -not $menu.programmerChecked) 'reopened native menu reads the saved off state'
+      Pump 100
+      $on = & $engine --settings-get | ConvertFrom-Json
+      Check ($on.programmer_mode -eq 1 -and $on.generation -eq ($off.generation + 1) -and
+          $on.traditional -eq $initial.traditional -and $on.full_width -eq $initial.full_width -and
+          $on.ascii_punct -eq $initial.ascii_punct) 'menu re-enables Programmer Mode and preserves other settings'
+      Send-ProgrammerKey 0xBF
+      Send-ProgrammerKey 0xBD $true
+      Check ((& $readText) -ceq '/_') 'enabled programmer mode commits literal slash and underscore'
+    }
+    'Dash' {
+      Send-ProgrammerKey 0xBD
+      Check ((& $readText) -ceq '-') 'single dash is immediately visible'
+      Send-ProgrammerKey 0xBD
+      Check ((& $readText) -ceq '--' -and [HostAccept]::HasVisibleCandidate($hostPid)) 'second dash stays literal and opens the alternate candidate'
+      Send-ProgrammerKey 0x32
+      Check ((& $readText) -ceq '——') "selecting candidate 2 replaces the pair exactly once (actual [$(& $readText)])"
+      & $clearText
+      foreach ($ch in '--help'.ToCharArray()) { Send-ProgrammerKey (Get-TestVk $ch) }
+      Check ((& $readText) -ceq '--help') 'command-line flag is immediately literal in Chinese mode'
+      & $clearText
+      Send-ProgrammerKey 0xBD
+      Send-ProgrammerKey 0xBD
+      Send-ProgrammerKey 0x1B
+      Send-ProgrammerKey 0x32
+      Check ((& $readText) -ceq '--2' -and -not [HostAccept]::HasVisibleCandidate($hostPid)) 'Esc invalidates the candidate and keeps the literal text'
+      & $clearText
+      $menu = Use-NativeMenu $window $focus 4 250
+      Check ($menu.labels -contains '插入符号…' -and [HostAccept]::HasVisibleCandidate($hostPid)) 'native symbol entry is available separately from slash'
+      Send-ProgrammerKey 0x33
+      Check ((& $readText) -ceq '√') 'explicit symbol entry commits the selected symbol'
+    }
+    'Hint' {
+      Send-ProgrammerKey 0xA0
+      Check ((Wait-NativeMode '英文') -and [HostAccept]::HasModeHint($hostPid, '英文')) 'bare Shift shows the confirmed English state'
+      Check ([HostAccept]::GetForegroundWindow() -eq $window -and [HostAccept]::Gui($window).focus -eq $focus) 'mode hint does not take focus'
+      Pump 920
+      Check (-not [HostAccept]::HasModeHint($hostPid, $null)) 'English mode hint dismisses itself'
+      Send-ProgrammerKey 0xA0
+      Check ((Wait-NativeMode '中文') -and [HostAccept]::HasModeHint($hostPid, '中文')) 'second bare Shift shows the confirmed Chinese state'
+      Pump 920
+      Send-ProgrammerKey 0x31 $true
+      Check (-not [HostAccept]::HasModeHint($hostPid, $null) -and (Wait-NativeMode '中文')) 'Shift combination has no hint or mode change'
+    }
+    { $_ -in 'ContextOn','ContextOff' } {
+      $engine = Join-Path $env:ProgramFiles 'AutoIME/autoime_engine.exe'
+      $mode = if ($ProgrammerCase -eq 'ContextOn') { 1 } else { 0 }
+      $saved = & $engine --settings-get | ConvertFrom-Json
+      Check ($saved.programmer_mode -eq $mode) "isolated owner uses programmer_mode=$mode"
+      foreach ($code in 'auto-shell','auto/shell','auto.at','5.4','12.34') {
+        & $clearText
+        $prefix = ''
+        foreach ($ch in $code.ToCharArray()) {
+          Send-ProgrammerKey (Get-TestVk $ch)
+          $prefix += $ch
+          if ($ch -eq '.' -and $code[0] -ne 'a') {
+            Check ((& $readText) -ceq $prefix) "ASCII decimal is visible immediately at $prefix"
+          }
+        }
+        if ($code[0] -eq 'a') { Send-ProgrammerKey 0x0D }
+        Check ((& $readText) -ceq $code) "Chinese mode commits $code exactly"
+      }
+      & $clearText
+      foreach ($ch in 'nihao'.ToCharArray()) { Send-ProgrammerKey (Get-TestVk $ch) }
+      Send-ProgrammerKey 0x31
+      Send-ProgrammerKey 0xBE
+      Check ((& $readText) -ceq '你好。') 'Chinese candidate selection and sentence punctuation still work'
+    }
   }
 }
 function Test-QuickAddRecovery($form, $box) {
@@ -553,13 +675,17 @@ $ZH_NIHAO = [string][char]0x4F60 + [char]0x597D
 $ZH_ROS = 'ROS 2'
 $ZH_SHI = [string][char]0x662F
 $SCRIPT:USER_DIR = Join-Path $env:TEMP ('autoime-host-user-' + [guid]::NewGuid().ToString('N'))
-if ($NativeIndicator) {
-  if (-not $NativeHost -or -not $NativeProfile -or $SavedTermProfile -or $QuickAddRecovery) { throw 'Native indicator requires NativeHost and a prepared isolated NativeProfile' }
+if ($NativeIndicator -or $ProgrammerCase) {
+  if (-not $NativeHost -or -not $NativeProfile -or $SavedTermProfile -or $QuickAddRecovery -or ($NativeIndicator -and $ProgrammerCase)) {
+    throw 'Native checks require NativeHost and a prepared isolated NativeProfile'
+  }
+  if ($ProgrammerCase -eq 'Menu' -and $NativeHost -ne 'WinForms') { throw 'Menu settings must use the isolated WinForms host' }
   $profile = (Resolve-Path -LiteralPath $NativeProfile).Path
   if (-not $profile.StartsWith((Join-Path $env:TEMP 'autoime-host-user-'), [StringComparison]::OrdinalIgnoreCase) -or
       -not (Test-Path -LiteralPath (Join-Path $profile 'build/autoime_pinyin.schema.yaml')) -or
-      (Test-Path -LiteralPath (Join-Path $profile 'settings.ini'))) {
-    throw 'NativeProfile must be an isolated compiled profile with fresh settings'
+      ($ProgrammerCase -notin 'ContextOn','ContextOff' -and
+       (Test-Path -LiteralPath (Join-Path $profile 'settings.ini')))) {
+    throw 'NativeProfile must be an isolated compiled profile; native menu checks require fresh settings'
   }
   $SCRIPT:USER_DIR = $profile
   $KeepUserDir = $true
@@ -636,14 +762,14 @@ $termsSeed = @(
   "AutoScape`tAS`t1500",
   ''
 ) -join "`n"
-if (-not ($SavedTermProfile -or $QuickAddRecovery -or $NativeIndicator)) {
+if (-not ($SavedTermProfile -or $QuickAddRecovery -or $NativeIndicator -or $ProgrammerCase)) {
   Set-Content -Path (Join-Path $SCRIPT:USER_DIR 'autoime_user_terms.dict.yaml') -Value $termsSeed -Encoding UTF8 -NoNewline
 }
 $env:AUTOIME_RIME_USER_DATA_DIR = $SCRIPT:USER_DIR
 $env:AUTOIME_RESOURCES_DIR = $resources
 $env:AUTOIME_SETTINGS_FILE = Join-Path $SCRIPT:USER_DIR 'settings.ini'
 Write-Host "[host] isolated user data dir: $SCRIPT:USER_DIR"
-if ($QuickAddRecovery -or $NativeIndicator) {
+if ($QuickAddRecovery -or $NativeIndicator -or $ProgrammerCase) {
   $owner = & (Join-Path $env:ProgramFiles 'AutoIME/autoime_engine.exe') --settings-get | ConvertFrom-Json
   if (-not $owner.ok -or $owner.via -ne 'owner') { throw 'Prepared owner is not serving the isolated profile' }
 }
@@ -662,12 +788,12 @@ function Run-SelfHostedChecks {
   $form.Add_Shown({ $form.Activate(); $box.Focus() })
   [void]$form.Show()
   $form.Activate(); $box.Focus()
-  if ($QuickAddRecovery -or $SavedTermProfile -or $NativeIndicator) {
+  if ($QuickAddRecovery -or $SavedTermProfile -or $NativeIndicator -or $ProgrammerCase) {
     Pump 160
   } else {
     for ($i = 0; $i -lt 10; $i++) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 80 }
   }
-  if ($NativeIndicator -or $SavedTermProfile -or $QuickAddRecovery) {
+  if ($NativeIndicator -or $SavedTermProfile -or $QuickAddRecovery -or $ProgrammerCase) {
     Write-Host ('[host] WinForms TSF profile activation=0x{0:X8}' -f [HostAccept]::ActivateAutoInput())
     Pump 200
   }
@@ -699,10 +825,10 @@ function Run-SelfHostedChecks {
       Tap (Get-TestVk $ch) -Shift:($casePreserving -and [char]::IsUpper($ch))
       [System.Windows.Forms.Application]::DoEvents()
     }
-    if ($QuickAddRecovery -or $SavedTermProfile -or $NativeIndicator) { Pump 90 } else { Start-Sleep -Milliseconds 420 }
+    if ($QuickAddRecovery -or $SavedTermProfile -or $NativeIndicator -or $ProgrammerCase) { Pump 90 } else { Start-Sleep -Milliseconds 420 }
     if (-not (Force-Foreground $formHwnd)) { return $null }
     if ($label -ne 0) { Tap $label }
-    if ($QuickAddRecovery -or $SavedTermProfile -or $NativeIndicator) {
+    if ($QuickAddRecovery -or $SavedTermProfile -or $NativeIndicator -or $ProgrammerCase) {
       Pump 120
     } else {
       for ($k = 0; $k -lt 14; $k++) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 50 }
@@ -713,7 +839,7 @@ function Run-SelfHostedChecks {
   # Readiness + identity probe: only AutoIME commits "ros" as "ROS 2".
   $active = $false
   $safe = $true
-  $attempts = if ($NativeIndicator) { 3 } else { 30 }
+  $attempts = if ($NativeIndicator -or $ProgrammerCase) { 3 } else { 30 }
   for ($t = 0; $t -lt $attempts -and -not $active -and $safe; $t++) {
     $got = Type-IntoForm 'ros' 0x31
     if ($null -eq $got) { $safe = $false; break }
@@ -725,6 +851,11 @@ function Run-SelfHostedChecks {
   }
   Check $active 'self-host AutoIME active (probe ros -> ROS 2)'
   if (-not $active -or -not $safe) { $form.Close(); $form.Dispose(); return }
+  if ($ProgrammerCase) {
+    try { Test-ProgrammerCase $formHwnd { [string]$box.Text } { $box.Clear(); Pump 45 } }
+    finally { $form.Close(); $form.Dispose() }
+    return
+  }
   if ($QuickAddRecovery) {
     try { Test-QuickAddRecovery $form $box }
     finally { $form.Close(); $form.Dispose() }
@@ -868,7 +999,7 @@ function Read-NotepadText {
   return $raw
 }
 function Clear-Notepad {
-  if ($NativeIndicator) {
+  if ($NativeIndicator -or $ProgrammerCase) {
     [System.Windows.Forms.SendKeys]::SendWait('^a{DEL}')
     Pump 50
     return
@@ -883,7 +1014,7 @@ function Run-NotepadChecks {
   $file = Join-Path $env:TEMP ('autoime-host-' + [guid]::NewGuid().ToString('N') + '.txt')
   $existingNotepad = @(Get-Process -Name Notepad -ErrorAction SilentlyContinue |
                        Select-Object -ExpandProperty Id)
-  if ($existingNotepad.Count -gt 0 -and -not $NativeIndicator) {
+  if ($existingNotepad.Count -gt 0 -and -not ($NativeIndicator -or $ProgrammerCase)) {
     Check $false 'notepad preparation: save and close existing Notepad windows for isolated input'
     return
   }
@@ -905,12 +1036,17 @@ function Run-NotepadChecks {
   $winPid = [int]$parts[0]
   $hwnd = [IntPtr][long]$parts[1]
   Write-Host "[host] notepad window pid=$winPid title=$($parts[2])"
+  $freshImage = (Get-Process -Id $winPid).StartTime -ge (Get-Item $installed).LastWriteTime
   $okFocus = Test-NotepadTarget $hwnd $leaf
   Check $okFocus 'notepad is the foreground window'
   if (-not $okFocus) {
     return
   }
   try {
+    if ($ProgrammerCase) {
+      Check $freshImage 'notepad was launched after the installed TSF DLL was built'
+      if (-not $freshImage) { return }
+    }
     $textPattern = Get-NotepadTextPattern $hwnd
     Check ($null -ne $textPattern) 'notepad editing surface exposes UI Automation text'
     if ($null -eq $textPattern) { return }
@@ -923,11 +1059,11 @@ function Run-NotepadChecks {
   # Readiness + identity probe (fresh user dir: first activation deploys).
   $active = $false
   $safe = $true
-  $attempts = if ($NativeIndicator) { 3 } else { 40 }
+  $attempts = if ($NativeIndicator -or $ProgrammerCase) { 3 } else { 40 }
   for ($t = 0; $t -lt $attempts -and -not $active -and $safe; $t++) {
     if (-not (Test-NotepadTarget $hwnd $leaf)) { $safe = $false; break }
     Clear-Notepad
-    if ($NativeIndicator) {
+    if ($NativeIndicator -or $ProgrammerCase) {
       foreach ($ch in 'ros'.ToCharArray()) { Tap (Get-TestVk $ch) -DelayMs 24 }
       Pump 90
       Tap 0x31 -DelayMs 24
@@ -947,6 +1083,10 @@ function Run-NotepadChecks {
   }
   Check $active 'notepad AutoIME active (probe ros -> ROS 2)'
   if (-not $active) { return }
+  if ($ProgrammerCase) {
+    Test-ProgrammerCase $hwnd { Read-NotepadText } { Clear-Notepad }
+    return
+  }
   if ($NativeIndicator) {
     Test-NativeIndicator 'Notepad' $hwnd { Read-NotepadText } { Clear-Notepad }
     return
@@ -1050,17 +1190,17 @@ function Invoke-HostCase([string]$name, [scriptblock]$action) {
   try { & $action }
   finally {
     $watch.Stop()
-    if ($NativeIndicator) {
+    if ($NativeIndicator -or $ProgrammerCase) {
       Write-Host ('NATIVE_CASE {0} ms={1:F3}' -f $name, $watch.Elapsed.TotalMilliseconds)
       Check ($watch.ElapsedMilliseconds -le 10000) "$name native case within 10 seconds"
     }
   }
 }
 
-if (-not $NativeIndicator -or $NativeHost -eq 'WinForms') {
+if (-not ($NativeIndicator -or $ProgrammerCase) -or $NativeHost -eq 'WinForms') {
   Invoke-HostCase 'WinForms' { Run-SelfHostedChecks }
 }
-if (($NativeIndicator -and $NativeHost -eq 'Notepad') -or (-not $NativeIndicator -and -not $SkipNotepad)) {
+if ((($NativeIndicator -or $ProgrammerCase) -and $NativeHost -eq 'Notepad') -or (-not ($NativeIndicator -or $ProgrammerCase) -and -not $SkipNotepad)) {
   Invoke-HostCase 'Notepad' { Run-NotepadChecks }
 }
 
@@ -1073,7 +1213,7 @@ if ($KeepUserDir) {
   Remove-Item Env:AUTOIME_SETTINGS_FILE -ErrorAction SilentlyContinue
   Remove-Item -Recurse -Force $SCRIPT:USER_DIR -ErrorAction SilentlyContinue
 }
-if ($NativeIndicator) {
+if ($NativeIndicator -or $ProgrammerCase) {
   Write-Host ('NATIVE_TOTAL ms={0:F3}' -f $suiteWatch.Elapsed.TotalMilliseconds)
   if ($suiteWatch.ElapsedMilliseconds -gt 10000) { exit 1 }
 }

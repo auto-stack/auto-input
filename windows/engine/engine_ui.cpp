@@ -30,6 +30,7 @@ enum MenuId : UINT {
   kMenuSettings = 2,
   kMenuModeHint = 3,
   kMenuExit = 4,
+  kMenuProgrammer = 5,
 };
 
 std::atomic<HWND> g_window{nullptr};
@@ -113,6 +114,13 @@ void ShowMenu(HWND window) {
   if (!menu) return;
   AppendMenuW(menu, MF_STRING, kMenuQuickAdd, L"添加到个人词库…");
   AppendMenuW(menu, MF_STRING, kMenuSettings, L"输入设置…");
+  UserSettings settings;
+  std::string detail;
+  if (g_host.load_settings && g_host.toggle_programmer_mode &&
+      g_host.load_settings(&settings, &detail)) {
+    AppendMenuW(menu, MF_STRING | (settings.programmer_mode ? MF_CHECKED : 0),
+                kMenuProgrammer, L"程序员模式");
+  }
   AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
   // The independent state icon and its toast belong to PLAN-002; this entry only
   // states where the mode is changed from a plain tray menu.
@@ -133,6 +141,9 @@ void ShowMenu(HWND window) {
       break;
     case kMenuSettings:
       ShowSettingsDialog(window, g_host);
+      break;
+    case kMenuProgrammer:
+      if (g_host.toggle_programmer_mode) g_host.toggle_programmer_mode();
       break;
     case kMenuExit:
       if (g_on_quit) g_on_quit();

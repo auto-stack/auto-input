@@ -83,6 +83,7 @@ enum class Op : uint16_t {
   // PLAN-005: a profile backup/restore must not silently cancel a composition.
   // The manager asks before it stops the owner for the directory copy/swap.
   kProfileBusy,      // client: {}; server: {i32 busy}
+  kToggleProgrammerMode,  // client: {}; server: {i32 ok}
 };
 
 #pragma pack(push, 1)

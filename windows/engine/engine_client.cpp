@@ -639,6 +639,15 @@ bool EngineClient::PersonalList(std::vector<PersonalRecord>* out,
   return ok != 0;
 }
 
+bool EngineClient::ToggleProgrammerMode(std::string* error) {
+  std::string reply;
+  if (!Transact(ipc::Op::kToggleProgrammerMode, 0, {}, &reply, error))
+    return false;
+  ipc::Reader in(reply.data(), reply.size());
+  int32_t ok = 0;
+  return in.I32(&ok) && ok != 0;
+}
+
 bool EngineClient::SettingsGet(SettingsSnapshot* out, std::string* error,
                                uint64_t session) {
   std::string reply;

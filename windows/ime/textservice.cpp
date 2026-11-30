@@ -16,6 +16,7 @@
 #include <wrl/client.h>
 
 #include <functional>
+#include <iterator>
 #include <memory>
 #include <new>
 
@@ -25,6 +26,35 @@
 using Microsoft::WRL::ComPtr;
 
 namespace {
+
+constexpr wchar_t kModeHintClass[] = L"AutoInputModeHint";
+
+LRESULT CALLBACK ModeHintProc(HWND window, UINT message, WPARAM wparam,
+                              LPARAM lparam) {
+  if (message == WM_TIMER) {
+    KillTimer(window, wparam);
+    ShowWindow(window, SW_HIDE);
+    return 0;
+  }
+  if (message == WM_MOUSEACTIVATE) return MA_NOACTIVATE;
+  if (message == WM_PAINT) {
+    PAINTSTRUCT paint{};
+    HDC dc = BeginPaint(window, &paint);
+    RECT rect{};
+    GetClientRect(window, &rect);
+    FillRect(dc, &rect, GetSysColorBrush(COLOR_INFOBK));
+    SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, GetSysColor(COLOR_INFOTEXT));
+    HGDIOBJ old_font = SelectObject(dc, GetStockObject(DEFAULT_GUI_FONT));
+    wchar_t text[8]{};
+    GetWindowTextW(window, text, ARRAYSIZE(text));
+    DrawTextW(dc, text, -1, &rect, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    SelectObject(dc, old_font);
+    EndPaint(window, &paint);
+    return 0;
+  }
+  return DefWindowProcW(window, message, wparam, lparam);
+}
 
 // Synchronous edit session runner: must be called on the UI thread while
 // handling key events (TF_ES_SYNC).
@@ -103,40 +133,83 @@ bool ReadRangeText(TfEditCookie ec, ITfRange* range, std::wstring* out) {
 // Classic Edit controls (including WinForms TextBox) can expose a TSF
 // composition buffer with no surrounding text. Query only the focused local
 // control in that case, and never read from a password or another window.
-bool ClassicEditCaretFollowsDigit() {
+HWND FocusedClassicEdit() {
   const HWND edit = GetFocus();
   const HWND foreground = GetForegroundWindow();
   if (!edit || !foreground || GetAncestor(edit, GA_ROOT) != foreground ||
       GetWindowThreadProcessId(edit, nullptr) != GetCurrentThreadId())
-    return false;
+    return nullptr;
   constexpr wchar_t kFormsEdit[] = L"WindowsForms10.EDIT.";
   wchar_t name[128]{};
   if (!GetClassNameW(edit, name, ARRAYSIZE(name)) ||
       (_wcsicmp(name, L"Edit") != 0 &&
        _wcsnicmp(name, kFormsEdit, ARRAYSIZE(kFormsEdit) - 1) != 0))
-    return false;
+    return nullptr;
   if ((GetWindowLongPtrW(edit, GWL_STYLE) & ES_PASSWORD) ||
       SendMessageW(edit, EM_GETPASSWORDCHAR, 0, 0))
-    return false;
+    return nullptr;
+  return edit;
+}
 
+bool ReadClassicSuffix(HWND edit, DWORD size, DWORD* caret, std::wstring* text) {
+  if (!edit) return false;
   DWORD start = 0;
   DWORD end = 0;
   SendMessageW(edit, EM_GETSEL, reinterpret_cast<WPARAM>(&start),
                reinterpret_cast<LPARAM>(&end));
-  if (start == 0 || start != end) return false;
+  if (start < size || start != end) return false;
+  *caret = start;
+  text->clear();
+  if (size == 0) return true;
   const LRESULT line = SendMessageW(edit, EM_LINEFROMCHAR, start - 1, 0);
   if (line < 0) return false;
   const LRESULT first = SendMessageW(edit, EM_LINEINDEX, line, 0);
   if (first < 0 || static_cast<DWORD>(first) >= start) return false;
   const DWORD count = start - static_cast<DWORD>(first);
-  if (count > MAXWORD) return false;
+  if (count > MAXWORD || count < size) return false;
   std::unique_ptr<wchar_t[]> prefix(new (std::nothrow) wchar_t[count]);
   if (!prefix) return false;
   prefix[0] = static_cast<wchar_t>(count);  // EM_GETLINE's buffer capacity.
   const LRESULT copied = SendMessageW(edit, EM_GETLINE, line,
                                       reinterpret_cast<LPARAM>(prefix.get()));
-  return copied == count && prefix[count - 1] >= L'0' &&
-         prefix[count - 1] <= L'9';
+  if (copied != count) return false;
+  text->assign(prefix.get() + count - size, size);
+  return true;
+}
+
+bool ClassicEditCaretFollowsDigit() {
+  DWORD caret = 0;
+  std::wstring text;
+  return ReadClassicSuffix(FocusedClassicEdit(), 1, &caret, &text) &&
+         text.front() >= L'0' && text.front() <= L'9';
+}
+
+ComPtr<ITfRange> RangeBeforeCaret(ITfContext* ctx, TfEditCookie ec, LONG size) {
+  TF_SELECTION selection{};
+  ULONG fetched = 0;
+  if (FAILED(ctx->GetSelection(ec, TF_DEFAULT_SELECTION, 1, &selection, &fetched)) ||
+      fetched != 1 || !selection.range)
+    return {};
+  ComPtr<ITfRange> caret;
+  caret.Attach(selection.range);
+  BOOL empty = FALSE;
+  if (FAILED(caret->IsEmpty(ec, &empty)) || !empty) return {};
+  if (!size) return caret;
+  ComPtr<ITfRange> range;
+  LONG moved = 0;
+  if (FAILED(caret->Clone(range.GetAddressOf())) ||
+      FAILED(range->ShiftStart(ec, -size, &moved, nullptr)) || moved != -size)
+    return {};
+  return range;
+}
+
+constexpr const wchar_t* kDashChoices[] = {L"--", L"——"};
+constexpr const wchar_t* kSymbolChoices[] = {L"、", L"——", L"√", L"《", L"》"};
+
+bool IsFlagCharacter(int keysym) {
+  return (keysym >= 'a' && keysym <= 'z') ||
+         (keysym >= 'A' && keysym <= 'Z') ||
+         (keysym >= '0' && keysym <= '9') || keysym == '_' || keysym == '-';
 }
 
 }  // namespace
@@ -296,7 +369,13 @@ STDMETHODIMP CTextService::Activate(ITfThreadMgr* ptim, TfClientId tid) {
 STDMETHODIMP CTextService::Deactivate() {
   ImeLog("deactivate");
   diag::Event("service", "deactivate");
+  DismissChoices();
   candidate_wnd_.Hide();
+  if (mode_hint_) {
+    DestroyWindow(mode_hint_);
+    mode_hint_ = nullptr;
+    UnregisterClassW(kModeHintClass, g_hInst);
+  }
   candidate_wnd_.SetSelectHandler(nullptr);
   candidate_wnd_.SetRefreshHandler(nullptr);
   UnadviseThreadFocus();
@@ -454,7 +533,9 @@ void CTextService::RefreshLangBar() {
   if (!lang_bar_) return;
   ComPtr<ITfContext> context;
   context.Attach(FocusedContext());
-  PublishLangBar(context && !IsSensitiveContext(context.Get()));
+  const bool enabled = context && !IsSensitiveContext(context.Get());
+  if (!enabled) HideModeHint();
+  PublishLangBar(enabled);
 }
 
 void CTextService::PublishLangBar(bool enabled) {
@@ -487,6 +568,9 @@ void CTextService::PublishLangBar(bool enabled) {
 }
 
 STDMETHODIMP CTextService::OnSetFocus(ITfDocumentMgr*, ITfDocumentMgr*) {
+  HideModeHint();
+  DismissChoices();
+  programmer_flag_ = false;
   RefreshLangBar();
   return S_OK;
 }
@@ -518,6 +602,46 @@ bool CTextService::AsciiMode() { return ascii_mode_; }
 bool CTextService::EngineReady() { return EnsureEngine(); }
 bool CTextService::Sensitive() { return IsSensitiveContext(current_ctx_); }
 bool CTextService::ProgrammerMode() { return settings_.Get().programmer_mode; }
+
+wchar_t CTextService::CharacterBeforeCaret() const {
+  if (!current_ctx_ || composition_) return 0;
+  DWORD caret = 0;
+  std::wstring suffix;
+  if (ReadClassicSuffix(FocusedClassicEdit(), 1, &caret, &suffix))
+    return suffix.front();
+  wchar_t character = 0;
+  const HRESULT hr = RunSyncEdit(current_ctx_, client_id_, TF_ES_READ,
+                                 [&](TfEditCookie ec) {
+    auto range = RangeBeforeCaret(current_ctx_, ec, 1);
+    std::wstring text;
+    if (!range || !ReadRangeText(ec, range.Get(), &text) || text.size() != 1)
+      return S_FALSE;
+    character = text.front();
+    return S_OK;
+  });
+  return hr == S_OK ? character : 0;
+}
+
+bool CTextService::IsSupplementalKey(int keysym) {
+  if (choice_ctx_) {
+    const int limit = dash_choices_ ? ARRAYSIZE(kDashChoices) : ARRAYSIZE(kSymbolChoices);
+    return keysym == 0xff1b || (keysym >= '1' && keysym < '1' + limit);
+  }
+  return keysym == '-' && !programmer_flag_ && ProgrammerMode() &&
+         CharacterBeforeCaret() == L'-';
+}
+
+bool CTextService::PassProgrammerFlag() { return programmer_flag_; }
+
+bool CTextService::ProgrammerModeChecked() { return ProgrammerMode(); }
+
+bool CTextService::ToggleProgrammerMode() {
+  ComPtr<ITfContext> context;
+  context.Attach(FocusedContext());
+  if (!context || IsSensitiveContext(context.Get()) || !EnsureEngine())
+    return false;
+  return engine_.ToggleProgrammerMode();
+}
 
 bool CTextService::OpenQuickAdd() {
   if (!EnsureEngine()) return false;
@@ -571,6 +695,13 @@ bool CTextService::ProcessKey(int keysym, int rime_modifiers) {
   // "not answered", never "declined" (see KeyRouter::OnKeyDown).
   key_answered_ = false;
   if (!EnsureEngine()) return false;
+  if (!ascii_mode_ && !engine_composing_ && IsSupplementalKey(keysym)) {
+    key_answered_ = true;
+    if (!choice_ctx_) return StartDashChoices();
+    if (keysym == 0xff1b) DismissChoices();
+    else SelectChoice(keysym - '1');
+    return true;
+  }
   // PLAN-078 follow-up: a digit over a visible page always selects the
   // candidate carrying that label. Some compositions (explicit uppercase table
   // codes such as `SQ`) make librime append the digit to the code, so `1`
@@ -613,7 +744,7 @@ bool CTextService::ProcessKey(int keysym, int rime_modifiers) {
   return consumed;
 }
 
-void CTextService::ToggleMode() { SwitchMode(current_ctx_); }
+void CTextService::ToggleMode() { SwitchMode(current_ctx_, true); }
 
 bool CTextService::EngineAnsweredLastKey() { return key_answered_; }
 
@@ -623,7 +754,7 @@ void CTextService::OnLangBarToggleMode() {
   SwitchMode(context.Get());
 }
 
-void CTextService::SwitchMode(ITfContext* context) {
+void CTextService::SwitchMode(ITfContext* context, bool show_hint) {
   if (!context || IsSensitiveContext(context) || !EnsureEngine()) return;
   const uint64_t generation = generation_;
   const uintptr_t session = rime_session_;
@@ -637,9 +768,190 @@ void CTextService::SwitchMode(ITfContext* context) {
       ascii != next || generation_ != generation || rime_session_ != session)
     return;
   ascii_mode_ = ascii;
+  DismissChoices();
+  programmer_flag_ = false;
   PublishLangBar(true);
+  if (show_hint) ShowModeHint(context);
+  else HideModeHint();
   ImeLog("langbar mode confirmed ascii=%d", ascii_mode_ ? 1 : 0);
   diag::Event("mode", ascii_mode_ ? "ascii" : "chinese");
+}
+
+void CTextService::ShowModeHint(ITfContext* context) {
+  ComPtr<ITfContext> focused;
+  focused.Attach(FocusedContext());
+  const HWND foreground = GetForegroundWindow();
+  DWORD process = 0;
+  if (!foreground || focused.Get() != context ||
+      !GetWindowThreadProcessId(foreground, &process) || process != GetCurrentProcessId())
+    return;
+  if (!IsWindow(mode_hint_)) {
+    WNDCLASSW cls{};
+    cls.lpfnWndProc = ModeHintProc;
+    cls.hInstance = g_hInst;
+    cls.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    cls.lpszClassName = kModeHintClass;
+    RegisterClassW(&cls);
+    mode_hint_ = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW |
+                                     WS_EX_TOPMOST | WS_EX_TRANSPARENT,
+                                 kModeHintClass, L"", WS_POPUP | WS_BORDER,
+                                 0, 0, 0, 0, foreground, nullptr, g_hInst,
+                                 nullptr);
+    if (!mode_hint_) return;
+  } else {
+    SetWindowLongPtrW(mode_hint_, GWLP_HWNDPARENT,
+                      reinterpret_cast<LONG_PTR>(foreground));
+  }
+  RECT window{};
+  if (!GetWindowRect(foreground, &window)) return;
+  const UINT dpi = GetDpiForWindow(foreground);
+  const int width = MulDiv(70, dpi ? dpi : 96, 96);
+  const int height = MulDiv(30, dpi ? dpi : 96, 96);
+  SetWindowTextW(mode_hint_, ascii_mode_ ? L"英文" : L"中文");
+  SetWindowPos(mode_hint_, HWND_TOPMOST, (window.left + window.right - width) / 2,
+               window.top + height, width, height,
+               SWP_NOACTIVATE | SWP_SHOWWINDOW);
+  InvalidateRect(mode_hint_, nullptr, TRUE);
+  if (SetTimer(mode_hint_, 1, 1000, nullptr))
+    diag::Event("mode", "hint_shown");
+  else
+    HideModeHint();
+}
+
+void CTextService::HideModeHint() {
+  if (!mode_hint_) return;
+  KillTimer(mode_hint_, 1);
+  ShowWindow(mode_hint_, SW_HIDE);
+}
+
+bool CTextService::OpenSymbolChoices() {
+  ComPtr<ITfContext> context;
+  context.Attach(FocusedContext());
+  if (!context || ascii_mode_ || IsSensitiveContext(context.Get()) ||
+      !EnsureEngine() || composition_ || engine_composing_)
+    return false;
+  programmer_flag_ = false;
+  return ShowChoices(context.Get(), false);
+}
+
+bool CTextService::StartDashChoices() {
+  if (const HWND edit = FocusedClassicEdit()) {
+    DWORD caret = 0;
+    std::wstring suffix;
+    if (!ReadClassicSuffix(edit, 1, &caret, &suffix) || suffix != L"-") return false;
+    // CUAS Edit forwards a TSF insertion asynchronously. Use the same local
+    // Edit surface that supplied the caret so the page anchors the actual pair.
+    SendMessageW(edit, EM_REPLACESEL, TRUE, reinterpret_cast<LPARAM>(L"-"));
+  } else if (FAILED(FinalizeComposition(current_ctx_, L"-"))) {
+    return false;
+  }
+  ShowChoices(current_ctx_, true);
+  return true;
+}
+
+bool CTextService::ShowChoices(ITfContext* context, bool dashes) {
+  DismissChoices();
+  const LONG chars = dashes ? 2 : 0;
+  const HRESULT captured = RunSyncEdit(context, client_id_, TF_ES_READ,
+                                      [&](TfEditCookie ec) {
+    auto range = RangeBeforeCaret(context, ec, chars);
+    std::wstring text;
+    if (!range || (dashes && (!ReadRangeText(ec, range.Get(), &text) || text != L"--")))
+      return S_FALSE;
+    choice_caret_ = range.Detach();
+    return S_OK;
+  });
+  if (captured != S_OK) {
+    HWND edit = FocusedClassicEdit();
+    std::wstring text;
+    if (!ReadClassicSuffix(edit, chars, &choice_offset_, &text) ||
+        (dashes && text != L"--")) return false;
+    choice_edit_ = edit;
+  }
+  choice_ctx_ = context;
+  choice_ctx_->AddRef();
+  dash_choices_ = dashes;
+  RimeEngine::Snapshot snap;
+  snap.version = ++choice_version_;
+  if (dashes) snap.candidates.assign(std::begin(kDashChoices), std::end(kDashChoices));
+  else snap.candidates.assign(std::begin(kSymbolChoices), std::end(kSymbolChoices));
+  ShowCandidatePage(context, snap);
+  return true;
+}
+
+void CTextService::DismissChoices() {
+  if (!choice_ctx_) return;
+  candidate_wnd_.Hide();
+  choice_ctx_->Release();
+  choice_ctx_ = nullptr;
+  if (choice_caret_) choice_caret_->Release();
+  choice_caret_ = nullptr;
+  choice_edit_ = nullptr;
+  dash_choices_ = false;
+}
+
+void CTextService::SelectChoice(int index) {
+  if (!choice_ctx_) return;
+  const bool dashes = dash_choices_;
+  const int count = dashes ? ARRAYSIZE(kDashChoices) : ARRAYSIZE(kSymbolChoices);
+  ComPtr<ITfContext> context;
+  context.Attach(FocusedContext());
+  if (index < 0 || index >= count || context.Get() != choice_ctx_ ||
+      IsSensitiveContext(context.Get())) {
+    DismissChoices();
+    return;
+  }
+  if (dashes && index == 0) {
+    DismissChoices();  // The literal is already in the document.
+    return;
+  }
+  const wchar_t* replacement = dashes ? kDashChoices[index] : kSymbolChoices[index];
+  const LONG chars = dashes ? 2 : 0;
+  if (choice_caret_) {
+    RunSyncEdit(context.Get(), client_id_, [&](TfEditCookie ec) {
+      auto range = RangeBeforeCaret(context.Get(), ec, chars);
+      LONG compare = 0;
+      std::wstring text;
+      if (!range || FAILED(range->CompareEnd(ec, choice_caret_, TF_ANCHOR_END, &compare)) ||
+          compare != 0 || (dashes && (!ReadRangeText(ec, range.Get(), &text) || text != L"--")))
+        return S_FALSE;
+      const HRESULT hr = range->SetText(ec, 0, replacement,
+                                        static_cast<LONG>(wcslen(replacement)));
+      if (SUCCEEDED(hr) && SUCCEEDED(range->Collapse(ec, TF_ANCHOR_END))) {
+        TF_SELECTION selection{};
+        selection.range = range.Get();
+        selection.style.ase = TF_AE_END;
+        context->SetSelection(ec, 1, &selection);
+      }
+      return hr;
+    });
+  } else if (const HWND edit = FocusedClassicEdit(); edit && edit == choice_edit_) {
+    DWORD caret = 0;
+    std::wstring text;
+    if (ReadClassicSuffix(edit, chars, &caret, &text) &&
+        caret == choice_offset_ && (!dashes || text == L"--")) {
+      SendMessageW(edit, EM_SETSEL, caret - chars, caret);
+      if (GetFocus() == edit)
+        SendMessageW(edit, EM_REPLACESEL, TRUE,
+                     reinterpret_cast<LPARAM>(replacement));
+    }
+  }
+  DismissChoices();
+}
+
+void CTextService::ObserveChoiceKey(ITfContext* context, const KeyEvent& key) {
+  if (context != current_ctx_) programmer_flag_ = false;
+  if (!choice_ctx_ && !programmer_flag_) return;
+  if (key.vk == VK_SHIFT) return;
+  const int keysym = KeysymForVk(key.vk, key.mods.shift);
+  const bool shortcut = key.mods.ctrl || key.mods.alt || key.mods.win;
+  if (choice_ctx_ == context && !shortcut && IsSupplementalKey(keysym)) return;
+  const bool starts_flag = choice_ctx_ == context && dash_choices_ &&
+                           IsFlagCharacter(keysym);
+  programmer_flag_ = !shortcut && ProgrammerMode() && IsFlagCharacter(keysym) &&
+                     (programmer_flag_ || starts_flag) &&
+                     IsFlagCharacter(CharacterBeforeCaret());
+  DismissChoices();
 }
 
 UINT CTextService::ShowLangBarMenu(POINT point, HMENU menu) {
@@ -671,6 +983,8 @@ UINT CTextService::ShowLangBarMenu(POINT point, HMENU menu) {
 }
 
 void CTextService::CancelComposition() {
+  DismissChoices();
+  programmer_flag_ = false;
   if (rime_session_) engine_.ClearComposition(rime_session_);
   engine_composing_ = false;
   candidate_wnd_.Hide();
@@ -693,28 +1007,29 @@ void CTextService::RefreshCandidateWindow(ITfContext* pic) {
     candidate_wnd_.Hide();
     return;
   }
+  ShowCandidatePage(pic, snap);
+}
+
+void CTextService::ShowCandidatePage(ITfContext* pic, const RimeEngine::Snapshot& snap) {
   RECT caret = {0, 0, 0, 0};
   ITfContextView* view = nullptr;
-  if (SUCCEEDED(pic->GetActiveView(&view))) {
-    auto* session = new (std::nothrow) SyncEditSession(
+  if (SUCCEEDED(pic->GetActiveView(&view)) && view) {
+    RunSyncEdit(pic, client_id_, TF_ES_READ,
         [&](TfEditCookie ec) -> HRESULT {
-          if (!composition_) return S_FALSE;
-          ITfRange* range = nullptr;
-          if (FAILED(composition_->GetRange(&range))) return S_FALSE;
+          ComPtr<ITfRange> range;
+          if (composition_) composition_->GetRange(range.GetAddressOf());
+          else range = RangeBeforeCaret(pic, ec, 0);
+          if (!range) return S_FALSE;
           BOOL clipped = FALSE;
           const HRESULT hr_ext =
-              view->GetTextExt(ec, range, &caret, &clipped);
+              view->GetTextExt(ec, range.Get(), &caret, &clipped);
           ImeLog("GetTextExt hr=0x%08lx clipped=%d rect=(%ld,%ld,%ld,%ld)",
                  static_cast<unsigned long>(hr_ext), clipped ? 1 : 0,
                  static_cast<long>(caret.left), static_cast<long>(caret.top),
                  static_cast<long>(caret.right),
                  static_cast<long>(caret.bottom));
-          range->Release();
           return S_OK;
         });
-    HRESULT hr = E_FAIL;
-    pic->RequestEditSession(client_id_, session, TF_ES_SYNC | TF_ES_READ, &hr);
-    session->Release();
     view->Release();
   }
   if (caret.left == 0 && caret.top == 0 && caret.right == 0 &&
@@ -750,10 +1065,14 @@ void CTextService::RefreshCandidateWindow(ITfContext* pic) {
 void CTextService::SelectCandidate(int page_index, uint64_t version) {
   // PLAN-078 T-06: the same geometry that drew the page decides the index, and
   // a click from an older page version or an out-of-page index is ignored.
-  if (!composition_ ||
+  if ((!composition_ && !choice_ctx_) ||
       !AcceptCandidateClick(version, candidate_version_, page_index,
                             candidate_count_)) {
     diag::Event("candidate", "stale_click");
+    return;
+  }
+  if (choice_ctx_) {
+    SelectChoice(page_index);
     return;
   }
   ApplySelectedCandidate(page_index);
@@ -1104,6 +1423,9 @@ void CTextService::ApplyCompositionState(
 STDMETHODIMP CTextService::OnSetFocus(BOOL fForeground) {
   ImeLog("OnSetFocus foreground=%d", fForeground);
   if (!fForeground) {
+    HideModeHint();
+    DismissChoices();
+    programmer_flag_ = false;
     candidate_wnd_.Hide();
     // Revert an unfinished composition before the old context turns stale.
     if (composition_) CancelComposition();
@@ -1122,8 +1444,9 @@ STDMETHODIMP CTextService::OnTestKeyDown(ITfContext* pic, WPARAM wParam,
                                          LPARAM lParam, BOOL* pfEaten) {
   *pfEaten = FALSE;
   if (!pic) return S_OK;
-  current_ctx_ = pic;
   const KeyEvent key = MakeKeyEvent(wParam, lParam);
+  ObserveChoiceKey(pic, key);
+  current_ctx_ = pic;
   const RouteDecision decision = router_.OnTestKeyDown(key, generation_);
   *pfEaten = decision.eat ? TRUE : FALSE;
   return S_OK;
@@ -1133,8 +1456,9 @@ STDMETHODIMP CTextService::OnKeyDown(ITfContext* pic, WPARAM wParam,
                                      LPARAM lParam, BOOL* pfEaten) {
   *pfEaten = FALSE;
   if (!pic) return S_OK;
-  current_ctx_ = pic;
   const KeyEvent key = MakeKeyEvent(wParam, lParam);
+  ObserveChoiceKey(pic, key);
+  current_ctx_ = pic;
   const RouteDecision decision = router_.OnKeyDown(key, generation_);
   *pfEaten = decision.eat ? TRUE : FALSE;
   return S_OK;

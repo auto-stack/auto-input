@@ -5,8 +5,8 @@ feature_name: AutoInput Windows 程序员模式与中英文切换反馈
 author: [Codex]
 created_at: 2026-11-27
 updated_at: 2026-11-27
-plan_revision: 2
-current_step: 1
+plan_revision: 3
+current_step: 5
 total_steps: 7
 supersedes_spec_components: [docs/specs/autoime/pinyin-quality.md, docs/specs/autoime/windows-daily-use.md]
 new_spec_components: []
@@ -17,11 +17,11 @@ touched_goals: []
 
 ## 0. 变更摘要
 
-在 Windows x64 的 AutoInput 语言栏菜单增加一个默认关闭的「程序员模式」勾选项。开启后，中文模式使用明确列出的 ASCII 标点规则。中文模式默认也处理英文串内的连接符和数字后的小数点，其余标点继续按预设处理。单击 Shift 成功切换中英文时，独立的「中 / 英」状态图标随之刷新，并短时显示结果。 [上下文标点反馈](DEBTS.md#autoime-contextual-punctuation) · [程序员标点反馈](DEBTS.md#autoime-programmer-punctuation) · [模式反馈](DEBTS.md#autoime-mode-feedback)
+在 Windows x64 的 AutoInput 语言栏菜单增加一个「程序员模式」勾选项。开启后，中文模式使用明确列出的 ASCII 标点规则。中文模式默认也处理英文串内的连接符和数字后的小数点，其余标点继续按预设处理。单击 Shift 成功切换中英文时，独立的「中 / 英」状态图标随之刷新，并短时显示结果。 [上下文标点反馈](DEBTS.md#autoime-contextual-punctuation) · [程序员标点反馈](DEBTS.md#autoime-programmer-punctuation) · [模式反馈](DEBTS.md#autoime-mode-feedback)
 
 ## 1. 目标
 
-- 从实际安装版打开 AutoInput 语言栏菜单，查看并切换勾选状态。新装及缺少该设置的旧用户默认关闭。改动按用户持久保存，在两个已打开的文本宿主和重开后都生效。
+- 从实际安装版打开 AutoInput 语言栏菜单，查看并切换勾选状态。新装及缺少该设置的旧用户默认开启，已有显式关闭保留（PLAN-007）。改动按用户持久保存，在两个已打开的文本宿主和重开后都生效。
 - 在中文模式下按开关分别验证空闲斜杠、下划线、三类括号和双连字符。两档均验证英文原样组合与小数点。单击 Shift 的中英文模式与设置值相互独立。
 - AutoInput 品牌图标继续标识当前输入法，另有明确的「中 / 英」状态。单击 Shift 成功切换时只出现一次短提示，提示自动消失且不抢焦点。
 
@@ -62,9 +62,9 @@ Windows 11 x64、C++17、TSF、Win32、当前 librime 1.13.1 和 `autoime_pinyin
 
 在支持的 Windows 宿主优先注册 TSF 菜单按钮，或为现有按钮使用支持下拉的菜单样式。Windows 绘制菜单，AutoInput 在 `InitMenu` 用 `ITfMenu::AddMenuItem` 提供「程序员模式」及已保存的勾选状态，`OnMenuSelect` 处理用户选择。Windows SDK 的 `TF_LBMENUF_CHECKED` 提供勾选标记。品牌图标及其原有中英文点击入口在选定样式下单独验证。一个勾选项可通过系统菜单完成，不需要独立设置窗口。若将来要从 Windows 的输入法选项打开完整设置页，`ITfFnConfigure` 可提供调用入口，配置界面由 AutoInput 提供。 [TSF 语言栏菜单](https://learn.microsoft.com/en-us/windows/win32/tsf/language-bar) · [语言栏样式](https://learn.microsoft.com/en-us/windows/win32/tsf/tf-lbi-style--constants) · [ITfFnConfigure](https://learn.microsoft.com/en-us/windows/win32/api/ctffunc/nn-ctffunc-itffnconfigure)
 
-T-01 在实际 Windows 11 x64 桌面验证菜单能打开、能勾选，而不只检查注册返回值。传统语言栏不呈现的宿主，通过 AutoInput 通知区域图标的菜单提供同一个勾选项。采用单一每用户桌面会话图标，避免每个 TSF 宿主各留一个。该回退仍是一个菜单，无需建设置页。安装验证时说明 Windows 把通知图标收进溢出菜单时的实际查找方式。 [Windows 通知区域接口](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-shell_notifyiconw)
+使用 PLAN-006 已验收的原生模式右键菜单，兼容托盘通过已有开关显式启用。设置窗和两个菜单入口都经共享所有者持久化同一设置。 [Windows 通知区域接口](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-shell_notifyiconw)
 
-勾选值按当前用户保存，缺省关闭。普通用户可切换，读写不触碰词库或方案部署。保存成功后回读并更新菜单。失败时保持此前有效值。已打开的其他宿主在下一次安全输入边界读取最新值，已有组合先按原策略结束或取消。切换设置不改变某个窗口当前的中英文状态。测试使用隔离设置或测试用户。
+勾选值按当前用户保存，缺省开启。普通用户可切换，读写不触碰词库或方案部署。保存成功后回读并更新菜单。失败时保持此前有效值。已打开的其他宿主在下一次安全输入边界读取最新值，已有组合先按原策略结束或取消。切换设置不改变某个窗口当前的中英文状态。测试使用隔离设置或测试用户。
 
 未来 Linux 端可把同一布尔设置暴露给 Fcitx 5 的 addon 配置描述，由 `fcitx5-configtool` 显示。IBus 有框架设置工具，输入法引擎可声明自己的 setup 程序，由该程序显示引擎专用选项。两条路径都复用同一个设置含义，由 Linux 适配计划分别交付。 [Fcitx 5 配置工具](https://github.com/fcitx/fcitx5-configtool) · [Fcitx 5 addon 配置描述](https://github.com/fcitx/fcitx5/blob/master/src/modules/dbus/dbusmodule.cpp) · [IBus 引擎设置入口](https://github.com/ibus/ibus/blob/main/setup/main.py)
 
@@ -86,11 +86,11 @@ T-01 在实际 Windows 11 x64 桌面验证菜单能打开、能勾选，而不�
 
 以键盘布局产生的字符判断括号与标点。
 
-直接提交字符、显式选词及未完成拼音组合的交接，沿现有 TSF 编辑、撤销与候选版本边界。T-01 固定一条实测可达的 `/` 符号入口，与单键直接提交明确区分，并确定活动组合中的提交/取消规则。T-03 给 `--` 提供可用键盘或鼠标选择的候选，覆盖 Backspace、Esc、继续输入和切焦。候选已过期或编辑目标切换时拒绝旧选择。保留原有英文模式、敏感字段、输入法禁用及 Ctrl/Alt/Win/AltGr 的按键归属。
+直接提交字符、显式选词及未完成拼音组合的交接，沿现有 TSF 编辑、撤销与候选版本边界。原生菜单「插入符号…」提供独立符号入口，普通 `/` 仍按当前档位输入，并确定活动组合中的提交/取消规则。T-03 给 `--` 提供可用键盘或鼠标选择的候选，覆盖 Backspace、Esc、继续输入和切焦。候选已过期或编辑目标切换时拒绝旧选择。保留原有英文模式、敏感字段、输入法禁用及 Ctrl/Alt/Win/AltGr 的按键归属。
 
 ### 中英文图标与短提示
 
-AutoInput 品牌图标与「中 / 英」分别表达输入法身份和当前模式。切焦后从实际会话状态刷新「中 / 英」，显示状态变化和提示使用同一次已确认的模式结果。TSF 可见时通过 `ITfSource` 的状态订阅和 `ITfLangBarItemSink::OnUpdate` 通知语言栏。Windows 11 普通托盘通过一个状态图标显示「中 / 英」，具体呈现由 T-01 试验确定。 [TSF 语言栏更新机制](https://learn.microsoft.com/en-us/windows/win32/tsf/language-bar) · [OnUpdate](https://learn.microsoft.com/en-us/windows/win32/api/ctfutb/nf-ctfutb-itflangbaritemsink-onupdate)
+AutoInput 品牌图标与「中 / 英」分别表达输入法身份和当前模式。切焦后从实际会话状态刷新「中 / 英」，显示状态变化和提示使用同一次已确认的模式结果。TSF 可见时通过 `ITfSource` 的状态订阅和 `ITfLangBarItemSink::OnUpdate` 通知语言栏。品牌和状态由 PLAN-006 已验收的 Windows 原生输入指示器呈现。 [TSF 语言栏更新机制](https://learn.microsoft.com/en-us/windows/win32/tsf/language-bar) · [OnUpdate](https://learn.microsoft.com/en-us/windows/win32/api/ctfutb/nf-ctfutb-itflangbaritemsink-onupdate)
 
 只有一次有效的 Shift 单击切换成功时，才显示一次短提示，默认约一秒后自动隐藏。用不激活编辑宿主的提示层呈现该状态，测浅/深背景与不同 DPI。切焦、输入法停用、引擎不可用或敏感上下文时，撤下已过时的提示。窗口切焦只刷新状态。Shift 组合、自动重复、切换失败或过期状态都不产生本次提示。提示不记录文本内容、不抢焦点，也不遮挡候选交互。
 
@@ -109,7 +109,7 @@ AutoInput 品牌图标与「中 / 英」分别表达输入法身份和当前模�
 
 | 用例 | 行为与入口 | 区分错误实现的判据 | AC |
 |---|---|---|---|
-| V-01 可达和持久性 | Windows 11 实开语言栏菜单及需要时的托盘回退，干净/旧用户、开关后切窗重开 | 缺省未勾，选择一次后菜单、两个宿主和重开读回一致。写入失败不会显示新状态，普通用户完成操作 | AC-01 |
+| V-01 可达和持久性 | Windows 11 实开语言栏菜单及需要时的托盘回退，干净/旧用户、开关后切窗重开 | 新档案缺省勾选，显式关闭后菜单、两个宿主和重开读回一致。写入失败不会显示新状态，普通用户完成操作 | AC-01 |
 | V-02 开关标点对照 | 同一真实宿主分别关闭与开启，输入路径、`a/b`、`user_name`、六个括号，覆盖既定符号入口 | 关闭逐项匹配旧包基线。开启逐字上屏 ASCII，有差异的旧规则与显式符号入口均可观察 | AC-02 |
 | V-03 数字上下文 | 中文模式两档输入 `5.4`、`12.34`，另做普通中文句末、移动光标以及从数字窗切到另一窗口 | 小数串正文逐字匹配，按点即见 `.`。旧窗口或旧光标位置的数字不会触发小数点 | AC-07 |
 | V-04 双连字符 | 真实候选交互，分别输入单个普通连字符、字面量 `--`、`--help`、显式选「——」，覆盖取消和迟到点击 | 正文准确且只写一次。取消组合或点击旧页后无旧候选写入，无跨窗口串写 | AC-03 |
@@ -121,7 +121,7 @@ AutoInput 品牌图标与「中 / 英」分别表达输入法身份和当前模�
 
 | ID | owner_stage | 通过条件 |
 |---|---|---|
-| AC-01 | work | V-01 证明安装版语言栏开关可达。传统语言栏不可见的目标宿主用已验证的托盘菜单。新装和缺省配置默认关，开关按用户持久生效。 |
+| AC-01 | work | V-01 证明安装版语言栏开关可达。传统语言栏不可见的目标宿主用已验证的托盘菜单。新装和缺省配置默认开，显式关闭按用户持久生效。 |
 | AC-02 | work | V-02 证明开启档直接提交指定 ASCII，关闭档逐项保持旧中文规则，显式符号入口有可复现操作。 |
 | AC-03 | work | V-04 证明程序员模式下字面量连字符和「——」可选候选，且取消和重复或过期回调不会二次上屏。 |
 | AC-04 | work | V-05 在两个真实 Windows 宿主证明独立「中 / 英」图标及短提示和已确认模式吻合，提示自动消失并保持编辑焦点。 |
@@ -136,13 +136,13 @@ AutoInput 品牌图标与「中 / 英」分别表达输入法身份和当前模�
 - [x] T-07 实现中文模式默认上下文标点
   - owner_stage=work。共享引擎保留英文原样组合，TSF 在当前数字后放行小数点。使用隔离夹具回放 V-03、V-07，安装版补验收于 T-05。AC-07。
 
-- [ ] T-01 核对语言栏与标点基线
+- [x] T-01 核对语言栏与标点基线
   - owner_stage=work。在目标 Windows 11 用最小菜单试验核实语言栏及托盘入口，并记录旧包标点结果，记录 `/` 符号入口、活动组合处理和 `--` 选词路径。AC-01–03。
-- [ ] T-02 实现默认关闭的菜单
+- [x] T-02 实现原生菜单勾选
   - owner_stage=work。依赖 T-01。在语言栏及需要时的托盘提供同一勾选项，完成用户设置持久化与失败回读。V-01，AC-01。
-- [ ] T-03 实现程序员标点
+- [x] T-03 实现程序员标点
   - owner_stage=work。依赖 T-02。接入按键路由和编辑提交，覆盖 V-02–04。AC-02/03。
-- [ ] T-04 实现模式图标与短提示
+- [x] T-04 实现模式图标与短提示
   - owner_stage=work。依赖 T-03。以实际模式刷新「中 / 英」状态，确保 Shift 单击的提示次数、焦点和清理。V-05、V-06，AC-04/05。
 - [ ] T-05 固定安装版验收证据
   - owner_stage=work。依赖 T-02–04、T-07。提交冻结构建、实际装入的 DLL/引擎身份、宿主结果及 SD-01/02 草案。AC-01–05、AC-07。
@@ -153,7 +153,7 @@ AutoInput 品牌图标与「中 / 英」分别表达输入法身份和当前模�
 
 stage: new | repository: auto-input | plan_id: PLAN-002 | plan_revision: 1 | outcome: pass | next: work T-01 | tasks: T-01–06 | acceptance: AC-01–06
 
-stage: work | repository: auto-input | plan_id: PLAN-002 | plan_revision: 2 | outcome: partial | next: work T-01 | tasks: T-07 | acceptance: AC-07
+stage: work | repository: auto-input | plan_id: PLAN-002 | plan_revision: 3 | outcome: partial | next: work T-01 | tasks: T-07 | acceptance: AC-07
 
 2026-11-27 在独立 clone 的 `main` 完成 T-07，使用共享引擎现有协议与 librime 1.13.1，无需迁移用户数据。原始证据位于 `D:/autostack/plan-artifacts/plan-002-auto-input/contextual-punctuation/`。
 
@@ -173,6 +173,26 @@ stage: work | repository: auto-input | plan_id: PLAN-002 | plan_revision: 2 | ou
 - 管理员安装请求返回 Windows「操作已被用户取消」。待完成 UAC 授权后，比对实际安装 DLL 与共享引擎，再跑记事本和 WinForms 的 AC-07。
 - 托盘反馈归 T-01。本机日志记录 `ITfLangBarItemMgr::AddItem` 返回 `0x80004005`，当前实现没有独立通知区域图标。验证时区分独立图标与系统输入指示器。
 
+stage: work | plan_id: PLAN-002 | plan_revision: 3 | outcome: reconciliation | next: T-02/T-03/T-04
+
+以 PLAN-004 的持久设置、PLAN-006 的原生双图标与保焦点菜单、PLAN-007 已确认的默认开启共同作为新基线。v0.3.11 已通过 Windows 小数点和英文原样组合回归。新档案默认开启取代修订 1 的默认关闭，保留旧档显式关闭。剩余交付为菜单勾选、独立符号入口及 `--` 候选、有效单击 Shift 的短提示。
+
+### 0.3.14 本机验收
+
+2026-11-30 构建并安装 Windows x64 静态 CRT 离线包。`verify_registered.exe` 确认注册和启用 `0.3.14.0`。安装包 SHA-256 `781C2964860007CE350A6F00893DF8FD00A2A4CD4B084707455C7BA3DE613DB9`，注册 TSF DLL `8D7B242A159151AF01AE4E076AD4DEE9423E00B2D5F7D7432A3A977E6E742B3D`，共享引擎 `EBE7386B695A6A52B447AC933864A72499BC76F293A35465CB029483A90CE604`。原始证据见 `D:/autostack/plan-artifacts/plan-002-auto-input/`。
+
+| 验收 | 结果 |
+|---|---|
+| 安装包 `package-acceptance-0314.log` | 27/27。包、安装组件、离线词库、升级保留以及共享引擎版本核对通过。 |
+| WinForms `native-0314-Menu-WinForms.log` | 12/12，进程 3.848 s。原生菜单默认勾选，关/开各写入一次，保留其他设置与文本框焦点。 |
+| WinForms `native-0314-Dash-WinForms.log` | 13/13，进程 4.647 s。`-` 和 `--` 立即可见，`2` 精确替换为「——」，`--help` 直接输入，Esc 取消，菜单可另选「√」。 |
+| WinForms `native-0314-re-Hint-WinForms.log` | 11/11，进程 5.671 s。两个切换提示匹配图标，保留焦点，自动隐藏，Shift 组合键无提示。 |
+| WinForms `native-0314-re-Context{On,Off}-WinForms.log` | 每档 15/15，进程分别 6.680 s 和 6.505 s。原样提交 `auto-shell`、`auto/shell`、`auto.at`、`5.4`、`12.34`，两处小数点即时可见，正常选词和中文句号通过。 |
+
+0.3.13 在 WinForms 首次实测发现 CUAS 的 TSF 提交和控件正文更新时机不同。0.3.14 在原线程、原前台标准 Edit 用同一控件验证并更新光标前的连字符，其他文本布局继续经 TSF 编辑。0.3.14 初次 WinForms Hint 重验遇到另一个窗口取焦，焦点守卫未再发键。单独重测通过。
+
+记事本复用 13:54 启动的旧进程，安装升级后磁盘里的 DLL 已替换，进程内仍保留旧 DLL。早期短提示失败不能作为 0.3.14 的结论。验收脚本现加入记事本启动时间检查。关闭旧窗口后还需在新进程中验证短提示与上下文标点。双宿主证据齐备前保持 `executing`。
+
 ## 10. 待澄清事项
 
-T-01 记录目标 Windows 11 版本实际呈现的菜单形态、通知区入口及组合编辑能提供的上下文。先完成既有能力试验，再固定 `/` 符号入口与 `--` 的具体选词操作。
+继续由 T-05 固定安装版勾选、双连字符候选和切换短提示证据。

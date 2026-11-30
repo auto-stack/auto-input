@@ -3176,6 +3176,10 @@ void CaseSettingsOwnerPipe() {
   CHECK(Has(body, "traditional=0"));
   CHECK(Has(body, "programmer_mode=0"));
   CHECK(Has(body, "full_width=1"));
+  CHECK(a.ToggleProgrammerMode(&error));
+  CHECK(settings(0).programmer_mode && settings(0).full_width);
+  CHECK(b.ToggleProgrammerMode(&error));
+  CHECK(!settings(0).programmer_mode && settings(0).full_width);
   // A failed save is reported and leaves the file alone (read-only file).
   DWORD attributes = GetFileAttributesW(U8ToWide(settings_path).c_str());
   CHECK(attributes != INVALID_FILE_ATTRIBUTES);
@@ -3183,12 +3187,13 @@ void CaseSettingsOwnerPipe() {
                      attributes | FILE_ATTRIBUTE_READONLY);
   const std::string before_failure = ReadFileUtf8(settings_path);
   const auto failed = run({"--settings-set", "traditional=1"});
+  CHECK(!a.ToggleProgrammerMode(&error));
   SetFileAttributesW(U8ToWide(settings_path).c_str(), attributes);
   CHECK(failed.first != 0);
   CHECK(Has(failed.second, "\"ok\":false"));
   CHECK(ReadFileUtf8(settings_path) == before_failure);
   CHECK(!ExistsUtf8(settings_path + ".tmp"));
-  CHECK(settings(0).generation == before_cli + 1);  // unchanged by the failure
+  CHECK(settings(0).generation == before_cli + 3);  // unchanged by the failure
   type(a, sa, "hanzi");
   CHECK(commit_first(a, sa) == "汉字");  // input keeps working
 
@@ -3202,7 +3207,7 @@ void CaseSettingsOwnerPipe() {
     const auto local = run({"--settings-get"});
     CHECK(local.first == 0);
     CHECK(Has(local.second, "\"via\":\"local\""));
-    CHECK(JsonInt(local.second, "\"generation\":") == before_cli + 1);
+    CHECK(JsonInt(local.second, "\"generation\":") == before_cli + 3);
   }
   RemoveTreeUtf8(user);
   RemoveTreeUtf8(root);

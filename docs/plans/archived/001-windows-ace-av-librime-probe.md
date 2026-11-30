@@ -201,7 +201,13 @@ stage: goal | plan_id: PLAN-001 | plan_revision: 1 | round: 2 | from: review | t
 
 stage: merge | repository: auto-input | plan_id: PLAN-001 | plan_revision: 1 | completion_kind: delivered | checkpoint: archived | delivery_commit: 461c1495dc86c6dc45009d9b8a06d79fe6f5fd98 | review_commit: 9e97eb7aecca5de56d2494b51b3815b36673cc7d | archive: docs/plans/archived/001-windows-ace-av-librime-probe.md
 
-交付和规范在独立仓 `main` 的线性历史中。探针交付的规范 SHA-256 已核对。复用同一提交的 14 例最终回放及 T-05 新档案复核。产品安装、TSF 注册和 AutoOS 宿主集成由相应计划处理。证据已汇总，暂存区清理检查待完成。
+交付和规范在独立仓 `main` 的线性历史中。探针交付的规范 SHA-256 已核对。复用同一提交的 14 例最终回放及 T-05 新档案复核。产品安装、TSF 注册和 AutoOS 宿主集成由相应计划处理。AutoOS `89a0c85` 已将 PLAN-080 交叉链接指向本归档。
+
+stage: merge | plan_id: PLAN-001 | plan_revision: 1 | checkpoint: cleaned | outcome: pass | archive_commit: 2525d26be5d9831d87569c23cc6b170966292387 | final_gate: 14/14 + T-05 pass
+
+本案使用独立主检出。归档证据已汇总，核对准确归属与重解析边界后，将 `D:/autostack/plan-artifacts/plan-001-auto-input/` 暂存范围移入 Windows 回收站，复查原路径不存在，并更新本计划的本地保留登记。日常构建缓存沿仓库入口维护。
+
+stage: goal | plan_id: PLAN-001 | plan_revision: 1 | round: 3 | from: merge | to: done | status: archived | outcome: pass | checkout: D:/autostack/auto-input | commit: 2525d26be5d9831d87569c23cc6b170966292387 | next: done
 
 ## 10. 待澄清事项
 

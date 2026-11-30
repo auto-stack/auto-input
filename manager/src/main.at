@@ -35,6 +35,7 @@ use std.text.substr
 use std.conv.from_int
 use std.conv.from_u64
 use std.time.now_ms
+use std.syscommon.json_escape
 use app.phrases.parse_source
 use app.phrases.join_lines
 use app.phrases.take_entry_at
@@ -43,6 +44,7 @@ use app.phrases.serialize
 use app.phrases.upsert
 use app.phrases.remove_key
 use app.phrases.export_entries
+use app.phrases.find_entry
 use app.phrases.strip_cr
 use app.phrases.valid_code
 use app.phrases.valid_text
@@ -160,6 +162,10 @@ fn user_dir() Str {
         }
         None -> {}
     }
+    return default_user_dir()
+}
+
+fn default_user_dir() Str {
     let envd = get("AUTOIME_RIME_USER_DATA_DIR")
     if (envd.len() > 0) {
         return envd
@@ -262,8 +268,42 @@ fn report_diag(diags List<Diag>) int {
         return 0
     }
     let d = diags.remove(0)
+    if (phrase_request_mode()) {
+        print("{\"line\":" + from_int(d.line) + ",\"reason\":\"" + json_escape(d.kind.clone() + ": " + d.detail.clone()) + "\"}\n")
+    }
     let msg = "line " + from_int(d.line) + ": " + d.kind.clone() + ": " + d.detail.clone()
     return fail(3, msg)
+}
+
+fn phrase_request_mode() bool {
+    return nth(1) == "phrases" && nth(2) == "request-json"
+}
+
+fn phrase_revision(kind int, raw Str) Str {
+    if (kind == 1) {
+        return "missing"
+    }
+    return from_u64(byte_hash(raw).to(u64))
+}
+
+fn phrase_version_matches(expected Str, kind int, raw Str) bool {
+    return expected.len() == 0 || expected == phrase_revision(kind, raw)
+}
+
+fn phrase_request_success(changed bool) int {
+    if (phrase_request_mode()) {
+        if (changed) {
+            print("{\"changed\":true}\n")
+        } else {
+            print("{\"changed\":false}\n")
+        }
+    }
+    return 0
+}
+
+fn phrase_field_error(field Str) int {
+    print("{\"field\":\"" + field.clone() + "\"}\n")
+    return fail(2, "invalid phrase request field: " + field)
 }
 
 fn io_error(path Str, kind int) int {
@@ -417,11 +457,15 @@ fn commit_phrase(
 ) int {
     let changed = take_state(state)
     if (changed == 0) {
-        return 0
+        return phrase_request_success(false)
     }
     let next = snapshot(snap.lines, snap.kinds, entries, 1)
     let content = serialize(next)
-    return apply_content(user_dir, target, missing, raw, content, verify_body)
+    let result = apply_content(user_dir, target, missing, raw, content, verify_body)
+    if (result == 0) {
+        return phrase_request_success(true)
+    }
+    return result
 }
 
 fn run_add(target Str, dir Str, code Str, text Str, weight int) int {
@@ -483,7 +527,7 @@ fn apply_import(rest List<Entry>, entries List<Entry>, state List<int>) List<Ent
     return apply_import(rest, next, state)
 }
 
-fn run_import(target Str, dir Str, file Str) int {
+fn run_import(target Str, dir Str, file Str, revision Str) int {
     let imp = load_file(file.clone())
     if (imp.kind != 0) {
         return io_error(file, imp.kind)
@@ -499,6 +543,9 @@ fn run_import(target Str, dir Str, file Str) int {
     let raw = L.raw
     if (load_kind == 2) {
         return fail(4, "cannot read phrase file")
+    }
+    if (phrase_version_matches(revision, load_kind, raw.clone()) == false) {
+        return fail(5, "phrase file changed concurrently; re-read and retry")
     }
     let diags = List<Diag>.new()
     let snap = parse_source(content, diags)
@@ -517,10 +564,13 @@ fn run_import(target Str, dir Str, file Str) int {
     return commit_phrase(dir, target, snap, merged, state, missing, raw, vbody)
 }
 
-fn run_export(target Str, file Str) int {
+fn run_export(target Str, file Str, revision Str) int {
     let L = load_file(target.clone())
     if (L.kind == 2) {
         return fail(4, "cannot read phrase file")
+    }
+    if (phrase_version_matches(revision, L.kind, L.raw) == false) {
+        return fail(5, "phrase file changed concurrently; re-read and retry")
     }
     let diags = List<Diag>.new()
     let snap = parse_source(L.content, diags)
@@ -530,9 +580,101 @@ fn run_export(target Str, file Str) int {
     let content = export_entries(snap.entries)
     let rc = write_atomic(file, content)
     if (rc == 0) {
-        return 0
+        return phrase_request_success(false)
     }
     return fail(4, "cannot write export file (stage " + from_int(rc) + ")")
+}
+
+fn run_edit_phrase(target Str, dir Str, operation Str, revision Str) int {
+    var old_code = nth(5)
+    var old_text = nth(6)
+    var code = ""
+    var text = ""
+    var weight = 0
+    if (operation.clone() == "save") {
+        code = nth(5)
+        text = nth(6)
+        old_code = nth(8)
+        old_text = nth(9)
+        if (valid_code(code.clone()) == false) { return phrase_field_error("code") }
+        if (valid_text(text.clone()) == false) { return phrase_field_error("text") }
+        let parsed = parse_weight(nth(7))
+        is parsed {
+            Some(w) -> { weight = w }
+            None -> { return phrase_field_error("weight") }
+        }
+    }
+    let file = load_file(target.clone())
+    let kind = file.kind
+    let raw = file.raw
+    if (kind == 2) {
+        return fail(4, "cannot read phrase file")
+    }
+    if (phrase_version_matches(revision, kind, raw.clone()) == false) {
+        return fail(5, "phrase file changed concurrently; re-read and retry")
+    }
+    let diags = List<Diag>.new()
+    let snap = parse_source(file.content, diags)
+    if (snap.ok == 0) {
+        return report_diag(diags)
+    }
+    let old_key = old_code.len() > 0 || old_text.len() > 0
+    if (old_key && find_entry(snap.entries, old_code.clone(), old_text.clone(), 0) < 0) {
+        return fail(5, "original phrase is no longer present")
+    }
+    let state = List<int>.new()
+    state.push(0)
+    state.push(0)
+    var missing = 0
+    if (kind == 1) { missing = 1 }
+    if (operation == "delete") {
+        if (old_key == false) { return phrase_field_error("selection") }
+        let verify = verify_body_one("absent", old_code.clone(), old_text.clone())
+        let removed = remove_key(snap.entries, old_code, old_text, state)
+        return commit_phrase(dir, target, snap, removed, state, missing, raw, verify)
+    }
+    let changed_key = old_key == false || old_code.clone() != code.clone() || old_text.clone() != text.clone()
+    if (changed_key && find_entry(snap.entries, code.clone(), text.clone(), 0) >= 0) {
+        print("{\"field\":\"duplicate\"}\n")
+        return fail(2, "another phrase has the same code and text")
+    }
+    var verify = verify_body_one("present", code.clone(), text.clone())
+    if (old_key && changed_key) {
+        verify = verify + verify_body_one("absent", old_code.clone(), old_text.clone())
+        let removed = remove_key(snap.entries, old_code, old_text, state)
+        // remove_key marks the old key as seen. The next walk tracks the new key.
+        let seen = state.remove(0)
+        state.insert(0, 0)
+        let entries = upsert(removed, code, text, weight, state)
+        return commit_phrase(dir, target, snap, entries, state, missing, raw, verify)
+    }
+    let entries = upsert(snap.entries, code, text, weight, state)
+    return commit_phrase(dir, target, snap, entries, state, missing, raw, verify)
+}
+
+fn run_phrase_request() int {
+    let dir = default_user_dir()
+    if (dir.len() == 0) {
+        return fail(4, "no user data directory")
+    }
+    let target = phrase_path(dir.clone())
+    let op = nth(3)
+    let revision = nth(4)
+    if (revision.len() == 0) {
+        return phrase_field_error("revision")
+    }
+    if (op.clone() == "save" || op.clone() == "delete") {
+        return run_edit_phrase(target, dir, op, revision)
+    }
+    let file = nth(5)
+    if (file.len() == 0) { return phrase_field_error("path") }
+    if (op.clone() == "import") {
+        return run_import(target, dir, file, revision)
+    }
+    if (op == "export") {
+        return run_export(target, file, revision)
+    }
+    return phrase_field_error("request")
 }
 
 // ---------------------------------------------------------------------------
@@ -911,6 +1053,9 @@ fn main() int {
     if (group.len() == 0) {
         return usage()
     }
+    if (phrase_request_mode()) {
+        return run_phrase_request()
+    }
     // R-05 repair: an option that needs a value in the last position is a
     // usage error, never a silent fallback to the default directory.
     let dangling = scan_dangling(args())
@@ -941,6 +1086,9 @@ fn main() int {
     if (sub.clone() == "list") {
         return run_list(target.clone())
     }
+    if (sub.clone() == "list-json") {
+        return run_phrase_list_json(target.clone(), dir.clone())
+    }
     if (sub.clone() == "add") {
         return run_add_cmd(target.clone(), dir.clone())
     }
@@ -970,6 +1118,37 @@ fn run_list(target Str) int {
         return report_diag(diags)
     }
     return print_entries(snap.entries)
+}
+
+fn print_phrase_json_rows(entries List<Entry>, first int) int {
+    if (entries.len() == 0) {
+        return 0
+    }
+    let entry = entries.remove(0)
+    let text = json_escape(entry.text)
+    let code = json_escape(entry.code)
+    if (first == 0) {
+        print(",")
+    }
+    print("{\"code\":\"" + code + "\",\"text\":\"" + text + "\",\"weight\":" + from_int(entry.weight) + "}")
+    return print_phrase_json_rows(entries, 0)
+}
+
+fn run_phrase_list_json(target Str, dir Str) int {
+    let file = load_file(target)
+    if (file.kind == 2) {
+        return fail(4, "cannot read phrase file")
+    }
+    let diags = List<Diag>.new()
+    let snap = parse_source(file.content, diags)
+    if (snap.ok == 0) {
+        return report_diag(diags)
+    }
+    let revision = phrase_revision(file.kind, file.raw)
+    print("{\"version\":1,\"directory\":\"" + json_escape(dir) + "\",\"revision\":\"" + revision + "\",\"entries\":[")
+    let rows = print_phrase_json_rows(snap.entries, 1)
+    print("]}\n")
+    return 0
 }
 
 fn run_add_cmd(target Str, dir Str) int {
@@ -1041,7 +1220,7 @@ fn run_import_cmd(target Str, dir Str) int {
             if (f.len() == 0) {
                 return usage()
             }
-            return run_import(target, dir, f)
+            return run_import(target, dir, f, "")
         }
         None -> { return usage() }
     }
@@ -1054,7 +1233,7 @@ fn run_export_cmd(target Str) int {
             if (f.len() == 0) {
                 return usage()
             }
-            return run_export(target, f)
+            return run_export(target, f, "")
         }
         None -> { return usage() }
     }

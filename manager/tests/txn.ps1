@@ -435,6 +435,58 @@ Add-Case 'T3.18-orphan-backup-cleaned' {
   return $null
 }
 
+# --- PLAN-009: structured GUI commands share the native transaction ----------
+if ((!$Case -or 'T3.19-phrase-ui-rekey'.StartsWith($Case)) -and $ManagerExe -and
+    (Test-Path -LiteralPath $ManagerExe)) {
+  $rekeyUser = Join-Path $Scratch 'gui-rekey'
+  Copy-Item -LiteralPath $primeAbsent -Destination $rekeyUser -Recurse
+  $rekeyStart = Get-Date
+  $rekeyList = (& $ManagerExe phrases list-json --user-data-dir $rekeyUser | Out-String) | ConvertFrom-Json
+  if ($LASTEXITCODE -ne 0 -or $rekeyList.entries.Count -ne 2) {
+    throw '[txn] preparation failed: initial rekey fixture missing'
+  }
+  Write-Host ("[txn] preparation: read the GUI rekey revision in {0} ms" -f [int]((Get-Date) - $rekeyStart).TotalMilliseconds)
+}
+Add-Case 'T3.19-phrase-ui-rekey' {
+  if (-not $ManagerExe -or -not (Test-Path -LiteralPath $ManagerExe)) {
+    return 'ManagerExe not provided (preparation)'
+  }
+  $oldUser = $env:AUTOIME_RIME_USER_DATA_DIR
+  $oldDeploy = $env:AUTOIME_DEPLOY_EXE
+  try {
+    $env:AUTOIME_RIME_USER_DATA_DIR = $rekeyUser
+    $env:AUTOIME_DEPLOY_EXE = $Exe
+    $out = & $ManagerExe phrases request-json save $rekeyList.revision zqrekey '移除词' 23 gone '移除词'
+    if ($LASTEXITCODE -ne 0 -or -not ($out | ConvertFrom-Json).changed) { return 'rekey did not commit' }
+    return (Assert-Equal "原词`torig`t1`n移除词`tzqrekey`t23`n" (
+      [System.IO.File]::ReadAllText((Join-Path $rekeyUser 'custom_phrase.txt'), $utf8)) 'rekey file')
+  } finally {
+    $env:AUTOIME_RIME_USER_DATA_DIR = $oldUser
+    $env:AUTOIME_DEPLOY_EXE = $oldDeploy
+  }
+}
+
+Add-Case 'T3.20-phrase-ui-stale-edit' {
+  if (-not $ManagerExe -or -not (Test-Path -LiteralPath $ManagerExe)) {
+    return 'ManagerExe not provided (preparation)'
+  }
+  $user = New-UserDir 'gui-stale' "原词`torig`t1`n"
+  $target = Join-Path $user 'custom_phrase.txt'
+  $oldUser = $env:AUTOIME_RIME_USER_DATA_DIR
+  try {
+    $env:AUTOIME_RIME_USER_DATA_DIR = $user
+    $listed = (& $ManagerExe phrases list-json | Out-String) | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0 -or $listed.entries.Count -ne 1) { return 'initial phrase list missing' }
+    $newer = "原词`torig`t2`n"
+    [System.IO.File]::WriteAllText($target, $newer, $utf8)
+    & $ManagerExe phrases request-json delete $listed.revision orig '原词' *> $null
+    if ($LASTEXITCODE -ne 5) { return "stale delete expected conflict 5, got $LASTEXITCODE" }
+    return (Assert-Equal $newer ([System.IO.File]::ReadAllText($target, $utf8)) 'concurrent editor bytes')
+  } finally {
+    $env:AUTOIME_RIME_USER_DATA_DIR = $oldUser
+  }
+}
+
 Write-Host ''
 Write-Host ("[txn] {0} cases, {1} passed, {2} failed" -f $script:results.Count, ($script:results.Count - $script:failures.Count), $script:failures.Count)
 $results | ForEach-Object { Write-Host ("  {0,-42} {1,6} ms  {2}" -f $_.id, $_.ms, $(if ($_.ok) { 'ok' } else { 'FAIL' })) }

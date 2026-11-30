@@ -1,4 +1,4 @@
-; AutoIME Windows x64 offline installer (PLAN-071 T-02; manager PLAN-072 T-04).
+﻿; AutoIME Windows x64 offline installer (PLAN-071 T-02; manager PLAN-072 T-04).
 ;
 ; Machine-level install: program files into {autopf}\AutoIME, TSF
 ; registration via regsvr32 (elevated). Per-user steps (Rime user data
@@ -23,7 +23,6 @@ AppVerName={#AutoIMEName} {#AutoIMEVersion} (Windows x64 offline)
 AppPublisher=AutoInput (AutoStack)
 DefaultDirName={autopf}\AutoIME
 DisableProgramGroupPage=yes
-; No app shortcut: AutoIME is a TSF text service, not a launched app.
 UninstallDisplayIcon={app}\autoime_ime.dll
 OutputDir=dist
 OutputBaseFilename=AutoInput-Setup-x64
@@ -55,7 +54,8 @@ Source: "stage\autoime.ico"; DestDir: "{app}"; Flags: ignoreversion
 ; at runtime, and identity.txt records the build/engine identity for the
 ; delivery record.
 Source: "stage\autoime-config.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "stage\manager\*"; DestDir: "{app}\manager"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "stage\autoime-phrase-manager.exe"; DestDir: "{app}"; Flags: ignoreversion restartreplace
+Source: "stage\manager\*"; DestDir: "{app}\manager"; Flags: ignoreversion restartreplace recursesubdirs createallsubdirs
 Source: "stage\verify_registered.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "stage\enable-user-list.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "stage\disable-user-list.ps1"; DestDir: "{app}"; Flags: ignoreversion
@@ -68,6 +68,9 @@ Source: "stage\resources\*"; DestDir: "{app}\resources"; Flags: ignoreversion re
 Source: "stage\rime\rime.dll"; DestDir: "{app}"; Flags: onlyifdoesntexist
 Source: "stage\rime\data\*"; DestDir: "{app}\data"; Flags: onlyifdoesntexist recursesubdirs createallsubdirs
 Source: "stage\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[Icons]
+Name: "{commonprograms}\AutoInput 短语管理器"; Filename: "{app}\autoime-phrase-manager.exe"; WorkingDir: "{app}"; IconFilename: "{app}\autoime.ico"
 
 [InstallDelete]
 ; Files parked by earlier upgrades are removed here only when unlocked; the

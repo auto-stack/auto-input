@@ -44,9 +44,9 @@ copy /y "%IME_BUILD%\verify_registered.exe" "%STAGE%\" >nul || exit /b 1
 copy /y "%AUTOIME%\windows\scripts\enable-user-list.ps1" "%STAGE%\" >nul || exit /b 1
 copy /y "%AUTOIME%\windows\scripts\disable-user-list.ps1" "%STAGE%\" >nul || exit /b 1
 
-rem 1b. AV phrase manager (PLAN-072 T-04): self-contained launcher + Auto
-rem business sources + build identity. Explicit preparation: manager\scripts\
-rem prepare.ps1 must have produced manager\bin\autoime-config.exe + identity.
+rem 1b. AV phrase manager: CLI and desktop host, Auto business sources,
+rem prepared ui980 provider and build identities. See prepare.ps1 and
+rem prepare-ui.ps1 in manager\scripts.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%HERE%stage-manager.ps1" -Autoime "%AUTOIME%" -Stage "%STAGE%" || exit /b 1
 rem 2. Shared Rime resources (single source of truth, PLAN-071 T-01).
 xcopy /e /i /y /q "%AUTOIME%\shared\resources" "%STAGE%\resources" >nul || (

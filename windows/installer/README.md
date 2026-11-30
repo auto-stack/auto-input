@@ -10,6 +10,7 @@
 ```cmd
 windows\ime\build.cmd -DCMAKE_BUILD_TYPE=Release -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
 pwsh -NoProfile -File manager\scripts\prepare.ps1 -Configuration release
+pwsh -NoProfile -File manager\scripts\prepare-ui.ps1 -Configuration release -BuildDirectory "%TEMP%\autoime-desktop"
 windows\installer\build.cmd
 ```
 
@@ -25,6 +26,8 @@ windows\installer\build.cmd
 |---|---|---|
 | `autoime_ime.dll` | TSF 文本服务，版本资源与安装包对齐 | `windows/ime/build` |
 | `autoime-config.exe` | AV 短语管理器启动器（静态 CRT，无需 VC++ 运行库） | `manager/bin`（`prepare.ps1` 生成） |
+| `autoime-phrase-manager.exe` | 开始菜单中的 AutoInput 短语管理器，使用当前账户的个人数据目录 | `manager/bin/phrase-ui`（`prepare-ui.ps1` 生成） |
+| `manager\ui-provider\out\` 和 `manager\ui-identity.txt` | 桌面窗口的预构建 AV provider 及依赖、锁文件、窗口源码和随包文件的哈希身份 | 同上 |
 | `manager\src\*.at` | 管理器 Auto 业务源（运行期从安装目录加载） | `manager/src` |
 | `manager\identity.txt` | 启动器/ACE/源码哈希身份（交付记录引用） | `manager/bin/identity.txt` |
 | `autoime_deploy.exe` | 同步部署 + 校验 + 延迟测量（命中在跑所有者时转发重部署） | 同上 |

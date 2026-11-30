@@ -1,0 +1,29 @@
+[package]
+name = "autoime-phrase-manager"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "autoime-phrase-manager"
+path = "@UI_ENTRY@"
+
+[dependencies]
+ace-core = { path = "@AUTO_LANG_ROOT@/experimental/ace/crates/core" }
+auto-lang-core = { path = "@AUTO_LANG_ROOT@/crates/auto-lang-core" }
+auto-tool-execution = { path = "@AUTO_LANG_ROOT@/crates/auto-tool-execution" }
+auto-ui-runtime = { path = "@AUTO_UI_ROOT@/crates/auto-ui-runtime", features = ["ace-bridge"] }
+iced = { version = "0.14.0", features = ["tokio"] }
+rfd = "0.15"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt"] }
+
+[patch.crates-io]
+iced_widget = { path = "@AUTO_UI_ROOT@/crates/patches/iced_widget" }
+iced_wgpu = { path = "@AUTO_UI_ROOT@/crates/patches/iced_wgpu" }
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false

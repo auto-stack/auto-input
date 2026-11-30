@@ -54,11 +54,13 @@ Check ((Get-Item $dist).Length -gt 5000000) 'package size is plausible'
 
 $required = @(
   'autoime_ime.dll', 'autoime_engine.exe', 'autoime_deploy.exe',
-  'autoime-config.exe', 'verify_registered.exe',
+  'autoime-config.exe', 'autoime-phrase-manager.exe', 'verify_registered.exe',
   'resources/autoime_pinyin.schema.yaml', 'resources/autoime_en.dict.yaml',
   'resources/autoime_user_terms.dict.yaml', 'resources/autoime_user_terms.schema.yaml',
   'resources/custom_phrase.txt', 'manager/src/main.at', 'manager/src/phrases.at',
-  'manager/src/terms.at', 'manager/identity.txt', 'rime/rime.dll', 'rime/data/luna_pinyin.dict.yaml'
+  'manager/src/terms.at', 'manager/identity.txt', 'manager/ui-identity.txt',
+  'manager/ui-provider/out/f0-build-stamp.txt', 'manager/ui-provider/out/f0_text_provider.dll',
+  'manager/ui-provider/out/f0_text_provider.lib', 'rime/rime.dll', 'rime/data/luna_pinyin.dict.yaml'
 )
 foreach ($rel in $required) {
   Check (Test-Path (Join-Path $stage $rel)) "stage has $rel"

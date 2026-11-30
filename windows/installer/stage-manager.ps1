@@ -75,3 +75,41 @@ if ($text -notmatch 'crt_static=1') {
   Write-Warning '[stage-manager] launcher was built with a dynamic CRT; the offline package would need the VC++ redistributable'
 }
 Write-Host ("[stage-manager] staged launcher sha256={0} + {1} Auto sources + identity" -f $want, $sources.Count)
+
+$ui = Join-Path $Autoime 'manager/bin/phrase-ui'
+$uiIdentity = Join-Path $ui 'identity.txt'
+if (!(Test-Path -LiteralPath $uiIdentity -PathType Leaf)) {
+  throw '[stage-manager] desktop host missing (run manager/scripts/prepare-ui.ps1 -Configuration release)'
+}
+$uiText = Get-Content -Raw -Encoding UTF8 -LiteralPath $uiIdentity
+if ($uiText -notmatch '(?m)^configuration=release\r?$') {
+  throw '[stage-manager] desktop host must be prepared with the release CRT configuration'
+}
+
+function Assert-UiHash([string]$path, [string]$property) {
+  $pattern = '(?m)^' + [regex]::Escape($property) + '([0-9A-Fa-f]{64})\r?$'
+  if (!(Test-Path -LiteralPath $path -PathType Leaf) -or $uiText -notmatch $pattern) {
+    throw "[stage-manager] desktop preparation incomplete: $path"
+  }
+  if ((Get-FileHash -LiteralPath $path).Hash -ne $Matches[1]) {
+    throw "[stage-manager] desktop preparation is stale: $path"
+  }
+}
+
+$uiExe = Join-Path $ui 'autoime-phrase-manager.exe'
+$provider = Join-Path $ui 'ui-provider/out'
+Assert-UiHash $uiExe 'launcher_sha256='
+Assert-UiHash (Join-Path $Autoime 'manager/ui-host/src/main.rs') 'host_sha256='
+Assert-UiHash (Join-Path $srcDir 'ui/app.at') 'view_sha256='
+$providerFiles = @('f0-build-stamp.txt', 'f0_text_provider.dll', 'f0_text_provider.lib')
+foreach ($file in $providerFiles) {
+  Assert-UiHash (Join-Path $provider $file) "provider=$file "
+}
+$stageProvider = Join-Path $stageManager 'ui-provider/out'
+New-Item -ItemType Directory -Force $stageProvider | Out-Null
+foreach ($file in $providerFiles) {
+  Copy-Item -LiteralPath (Join-Path $provider $file) -Destination $stageProvider -Force
+}
+Copy-Item -LiteralPath $uiExe -Destination $Stage -Force
+Copy-Item -LiteralPath $uiIdentity -Destination (Join-Path $stageManager 'ui-identity.txt') -Force
+Write-Host '[stage-manager] staged desktop host and three verified ui980 provider files'

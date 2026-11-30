@@ -1,9 +1,15 @@
-# AutoInput manager — phrases, deploy, and the AV runtime contract (PLAN-072)
+# AutoInput manager — phrases, deploy, and the AV runtime contract
 
-User-level phrase manager for AutoIME. The product surface is a command-line
-tool (`autoime-config`) that lists, adds, removes, imports and exports explicit
-phrases in the existing `custom_phrase.txt`, then applies them through the
-existing `autoime_deploy.exe` deployment path.
+Open **AutoInput 短语管理器** from the Windows Start menu to search by code or
+text, select a phrase, or manage TSV files. The form and the command-line
+tool (`autoime-config`) share `custom_phrase.txt` and the same
+`autoime_deploy.exe` transaction.
+
+Save takes a snapshot of the draft for deployment. You can continue editing
+while it runs. If the service reports a conflict, reload the list and review
+your retained draft before saving again. After a successful changed save, the
+manager reports the result of its new input-session check. Reopen the target
+application to refresh any existing session.
 
 ## Layout
 
@@ -13,6 +19,8 @@ manager/
   src/main.at             CLI surface: argv, file I/O, diagnostics, staging
   src/phrases.at          pure phrase model: parse/validate/upsert/remove/
                           serialize/export
+  src/ui/app.at           checked AV desktop view and draft model
+  ui-host/                AutoUI/Iced host and background service adapter
   probe/                  T-01 acceptance probe (not shipped)
   tests/phrases.cases.json shared case table: inputs + independent expectations
   native/                 thin ACE AV launcher (Rust)
@@ -20,6 +28,7 @@ manager/
     src/main.rs           discover sources -> assemble sys stdlib -> compile ->
                           run on AV -> console passthrough -> exit status
   scripts/prepare.ps1     resolve ACE root, render manifest, build, copy to bin/
+  scripts/prepare-ui.ps1  build the desktop host and prepare its ui980 provider
   scripts/run.ps1         run the prepared launcher against in-repo sources
   scripts/test.ps1        execute the case table on the prepared launcher
   bin/                    built launcher (git-ignored)
@@ -28,7 +37,26 @@ manager/
 The launcher is deliberately thin: it owns source discovery, the ACE
 assembly/compile call, the per-run capability grant, and process exit
 semantics. Phrase parsing, validation, merging and command interpretation are
-Auto source, so later front ends (GUI) consume the same module.
+Auto source. The desktop host calls the same launcher through its structured
+response interface and confines rendering and user operations to the AV view.
+
+## Desktop preparation
+
+Run from the repository root after preparing the CLI and the native deployment
+tool. The development build consumes matching AutoUI and AutoLang sibling
+checkouts. Use `AUTO_UI_ROOT` and `AUTO_LANG_ROOT` to select a different pair.
+
+```powershell
+pwsh -NoProfile -File manager/scripts/prepare-ui.ps1 -BuildDirectory "$env:TEMP/autoime-desktop"
+$env:AUTOIME_CONFIG_EXE = (Resolve-Path manager/bin/autoime-config.exe).Path
+$env:AUTOIME_MANAGER_DIR = (Resolve-Path manager).Path
+$env:AUTOIME_PHRASE_PROVIDER_ROOT = (Resolve-Path manager/bin/phrase-ui/ui-provider).Path
+& manager/bin/phrase-ui/autoime-phrase-manager.exe
+```
+
+For development mutations, configure the prepared deployment tool via
+`AUTOIME_DEPLOY_EXE` and use an isolated `AUTOIME_RIME_USER_DATA_DIR`.
+The installed shortcut resolves the packaged executables and provider itself.
 
 ## Commands
 

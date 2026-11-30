@@ -1,0 +1,282 @@
+style caption = "text-sm text-muted-foreground"
+style primary = "bg-primary text-primary-foreground rounded-md px-4 py-2"
+style secondary = "bg-muted text-foreground rounded-md px-3 py-2"
+
+widget PhraseManager {
+    msg {
+        SetCode(str), SetText(str), SetWeight(str), SetQuery(str), SetPath(str),
+        Save, Delete, NewPhrase, Cancel, Reload, Import, Export, PickImport, PickExport,
+        Select(int), PrevPage, NextPage, AskClose, KeepDraft, Confirm,
+        Directory(str), ClearRows(str, int, int), AddRow(str), Picked(str), Selected(str, str, str),
+        Saved(int, str, str, str), Deleted(int), Completed(str)
+    }
+
+    model {
+        var code str = ""
+        var phrase str = ""
+        var weight str = "1000"
+        var oldCode str = ""
+        var oldPhrase str = ""
+        var oldWeight str = "1000"
+        var query str = ""
+        var path str = ""
+        var rows []str = []
+        var directory str = ""
+        var pageLabel str = ""
+        var page int = 0
+        var maxPage int = 0
+        var status str = "正在加载短语…"
+        var op str = ""
+        var confirm str = ""
+        var request int = 0
+        var draftEpoch int = 0
+        var nextRow int = -1
+        var busy bool = true
+    }
+
+    view {
+        col {
+            style: "p-6 gap-4 w-full h-full bg-background text-foreground"
+            h1 "AutoInput 短语管理器" { style: "text-xl font-semibold" }
+            text .directory { style: caption }
+            if .confirm == "" {
+                row {
+                    style: "gap-6 w-full flex-1"
+                    col {
+                        style: "gap-2 flex-1"
+                        input (value: .query, placeholder: "搜索短码或文字") { oninput: .SetQuery }
+                        text "短码                      文字                      权重" { style: caption }
+                        scroll {
+                            style: "h-72 w-full"
+                            col {
+                                style: "gap-1 w-full"
+                                for i, label in .rows {
+                                    button {
+                                        style: "w-full px-3 py-1"
+                                        onclick: .Select(i)
+                                        text label {}
+                                    }
+                                }
+                            }
+                        }
+                        row {
+                            style: "gap-2 items-center"
+                            button "上一页" { style: secondary, onclick: .PrevPage }
+                            text .pageLabel { style: caption }
+                            button "下一页" { style: secondary, onclick: .NextPage }
+                        }
+                        row {
+                            style: "gap-2"
+                            button "新增" { style: primary, onclick: .NewPhrase }
+                            button "重新加载" { style: secondary, onclick: .Reload }
+                        }
+                    }
+                    col {
+                        style: "gap-2 flex-1"
+                        text "短码" { style: caption }
+                        input (value: .code, placeholder: "短码") { oninput: .SetCode }
+                        text "短语" { style: caption }
+                        input (value: .phrase, placeholder: "短语") { oninput: .SetText }
+                        text "权重" { style: caption }
+                        input (value: .weight, placeholder: "权重") { oninput: .SetWeight }
+                        row {
+                            style: "gap-2"
+                            button "保存" { style: primary, onclick: .Save }
+                            button "取消" { style: secondary, onclick: .Cancel }
+                            if .oldCode != "" {
+                                button "删除…" { style: secondary, onclick: .Delete }
+                            }
+                        }
+                        text "导入或导出 TSV" { style: caption }
+                        input (value: .path, placeholder: "文件路径") { oninput: .SetPath }
+                        row {
+                            style: "gap-2"
+                            button "选择源文件…" { style: secondary, onclick: .PickImport }
+                            button "导入" { style: secondary, onclick: .Import }
+                        }
+                        row {
+                            style: "gap-2"
+                            button "选择目标…" { style: secondary, onclick: .PickExport }
+                            button "导出" { style: secondary, onclick: .Export }
+                        }
+                    }
+                }
+            } else {
+                col {
+                    style: "gap-4 rounded-md bg-muted p-4"
+                    if .confirm == "delete" {
+                        text "删除这条短语？"
+                        text .oldCode {}
+                        text .oldPhrase {}
+                        row {
+                            style: "gap-2"
+                            button "返回" { style: secondary, onclick: .KeepDraft }
+                            button "确认删除" { style: primary, onclick: .Confirm }
+                        }
+                    } else {
+                        text "有未保存的更改。"
+                        row {
+                            style: "gap-2"
+                            button "继续编辑" { style: primary, onclick: .KeepDraft }
+                            button "放弃更改" { style: secondary, onclick: .Confirm }
+                        }
+                    }
+                }
+            }
+            text .status { style: "text-sm text-foreground" }
+        }
+    }
+
+    on {
+        .SetCode(value) -> { .code = value; .draftEpoch = .draftEpoch + 1 }
+        .SetText(value) -> { .phrase = value; .draftEpoch = .draftEpoch + 1 }
+        .SetWeight(value) -> { .weight = value; .draftEpoch = .draftEpoch + 1 }
+        .SetQuery(value) -> { .query = value; .page = 0 }
+        .SetPath(value) -> { .path = value }
+        .PrevPage -> { if (.page > 0) { .page = .page - 1 } }
+        .NextPage -> { if (.page < .maxPage) { .page = .page + 1 } }
+        .Save -> {
+            if (!.busy && .confirm == "") {
+                .request = .request + 1
+                .op = "save"
+                .busy = true
+                .status = "正在保存并验证部署…"
+            }
+        }
+        .Delete -> {
+            if (!.busy && .oldCode != "") { .confirm = "delete" }
+        }
+        .Select(index) -> {
+            if (!.busy) {
+                .nextRow = index
+                if (.code != .oldCode || .phrase != .oldPhrase || .weight != .oldWeight) {
+                    .confirm = "choose"
+                } else {
+                    .op = "choose"
+                    .request = .request + 1
+                }
+            }
+        }
+        .NewPhrase -> {
+            if (!.busy) {
+                .nextRow = -1
+                if (.code != .oldCode || .phrase != .oldPhrase || .weight != .oldWeight) {
+                    .confirm = "choose"
+                } else {
+                    .op = "choose"
+                    .request = .request + 1
+                }
+            }
+        }
+        .Cancel -> {
+            if (!.busy && (.code != .oldCode || .phrase != .oldPhrase || .weight != .oldWeight)) {
+                .nextRow = -2
+                .confirm = "choose"
+            }
+        }
+        .Reload -> {
+            if (!.busy) {
+                .op = "load"
+                .request = .request + 1
+                .busy = true
+                .status = "正在加载短语…"
+            }
+        }
+        .PickImport -> {
+            if (!.busy) {
+                .op = "pick-import"
+                .request = .request + 1
+                .busy = true
+            }
+        }
+        .PickExport -> {
+            if (!.busy) {
+                .op = "pick-export"
+                .request = .request + 1
+                .busy = true
+            }
+        }
+        .Import -> {
+            if (!.busy) {
+                .op = "import"
+                .request = .request + 1
+                .busy = true
+                .status = "正在导入并验证部署…"
+            }
+        }
+        .Export -> {
+            if (!.busy) {
+                .op = "export"
+                .request = .request + 1
+                .busy = true
+                .status = "正在导出…"
+            }
+        }
+        .AskClose -> {
+            if (.busy) {
+                .status = "请等当前操作结束后再关闭。"
+            } else {
+                if (.code != .oldCode || .phrase != .oldPhrase || .weight != .oldWeight) {
+                    .confirm = "close"
+                } else {
+                    .op = "close"
+                    .request = .request + 1
+                }
+            }
+        }
+        .KeepDraft -> { .confirm = "" }
+        .Confirm -> {
+            if (.confirm != "") {
+                .op = .confirm
+                .request = .request + 1
+                if (.confirm == "delete") {
+                    .busy = true
+                    .status = "正在删除并验证部署…"
+                }
+                .confirm = ""
+            }
+        }
+        .Directory(value) -> { .directory = value }
+        .ClearRows(label, current, last) -> {
+            .rows = []
+            .pageLabel = label
+            .page = current
+            .maxPage = last
+        }
+        .AddRow(value) -> { .rows.push(value) }
+        .Picked(value) -> {
+            if (value != "") { .path = value }
+            .busy = false
+        }
+        .Selected(c, t, w) -> {
+            .oldCode = c
+            .oldPhrase = t
+            .oldWeight = w
+            .code = .oldCode
+            .phrase = .oldPhrase
+            .weight = .oldWeight
+            .draftEpoch = .draftEpoch + 1
+        }
+        .Saved(epoch, c, t, w) -> {
+            .oldCode = c
+            .oldPhrase = t
+            .oldWeight = w
+            if (.draftEpoch == epoch) {
+                .code = .oldCode
+                .phrase = .oldPhrase
+                .weight = .oldWeight
+            }
+        }
+        .Deleted(epoch) -> {
+            .oldCode = ""
+            .oldPhrase = ""
+            .oldWeight = "1000"
+            if (.draftEpoch == epoch) {
+                .code = ""
+                .phrase = ""
+                .weight = "1000"
+            }
+        }
+        .Completed(value) -> { .status = value; .busy = false }
+    }
+}

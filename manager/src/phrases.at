@@ -308,7 +308,7 @@ pub fn parse_source(content Str, diags List<Diag>) Snapshot {
 
 /// Index of the first entry with (code,text) in `entries`, or -1. The list is
 /// preserved (elements are taken and put back).
-fn find_entry(entries List<Entry>, code Str, text Str, i int) int {
+pub fn find_entry(entries List<Entry>, code Str, text Str, i int) int {
     if (i >= entries.len()) {
         return -1
     }

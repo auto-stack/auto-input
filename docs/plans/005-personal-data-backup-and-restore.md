@@ -164,3 +164,6 @@ stage: review | review_scope: final | reviewer_identity: 同一独立只读子�
   授权后执行 `Start-Process windows/installer/dist/AutoInput-Setup-x64.exe -Verb RunAs`，
   再跑 `pwsh -NoProfile -File windows/installer/run-t07.ps1`（应 27/27），从设置窗口
   完成一次备份→预览→恢复并核对安装版 DLL/引擎哈希，随后勾选 T-05/T-06 并归档。
+- **2026-11-30 安装尝试**　已用 `Start-Process -Verb RunAs` 启动上述安装包；UAC 返回
+  `The operation was canceled by the user`，安装版引擎仍为 0.3.8（`D9630642…`）。
+  本会话无法在无交互批准的情况下完成安装；V-05 需用户手动批准 UAC 或自行安装。

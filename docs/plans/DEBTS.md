@@ -22,7 +22,7 @@ Windows 原生输入指示器、模式切换和菜单焦点。2026-11-27 起用�
 中文模式下的程序员标点预设与设置入口。2026-11-27 用户反馈，状态 open。由 [PLAN-002](002-windows-programmer-mode-and-shift-feedback.md) 承接。
 
 - **当前表现**　用户输入 `/` 默认得到「、」，按 `Shift+-` 得到「——」。方括号、花括号和尖括号对应的符号入口会提供「」、『』或《》等中文标点。 [现行标点规范](../specs/autoime/pinyin-quality.md#shift-符号与按键所有权) · [当前方案](../../shared/resources/autoime_pinyin.schema.yaml)
-- **程序员模式**　开启后，中文模式使用下表规则。关闭后，使用普通中文标点行为和默认上下文规则。[PLAN-007](007-programmer-mode-default-on.md) 将新档案与缺项档案的默认值改为开启，保留已有的显式关闭。
+- **程序员模式**　开启后，中文模式使用下表规则。关闭后，使用普通中文标点行为和默认上下文规则。[PLAN-007](archived/007-programmer-mode-default-on.md) 将新档案与缺项档案的默认值改为开启，保留已有的显式关闭。
 
 | 开启时的输入 | 期望行为 |
 |---|---|
@@ -53,7 +53,7 @@ Windows 原生输入指示器、模式切换和菜单焦点。2026-11-27 起用�
 
 ## AUTOIME-QUICKADD-LIVE-SESSION
 
-快速收词重部署后，已有宿主的会话恢复。2026-11-30 由 PLAN-006 实测登记，状态 open。
+快速收词重部署后，已有宿主的会话恢复。2026-11-30 由 PLAN-006 实测登记，状态 open。由 [PLAN-008](008-windows-quick-add-session-recovery.md) 修复和验收。
 
 - **复现**　在 v0.3.11 的 WinForms 文本框里，用原生模式菜单保存「奥司他韦」。收词窗口确认成功。关闭窗口后在原文本框立即输入全拼，原会话没有恢复组合。隔离档案保存一条，另开 WinForms 已用 `astw` 和 `asitw` 召回。另开宿主的一次全拼验收输入 `aositawei` 后按 `1` 只得到 `1`，引擎回放有全拼召回。需核对宿主的首键、组合与候选提交。 [PLAN-006 证据](006-windows-native-tsf-input-indicator.md#9-复审记录)
 - **关闭条件**　设置不变时，收词或删除成功重部署后，原文本框下一次按键即用新会话正常组字。真实宿主可用全拼、简拼和混合拼音召回；隔离测试覆盖焦点返回、首键和中英模式保留。 [日用基线](../specs/autoime/windows-daily-use.md)

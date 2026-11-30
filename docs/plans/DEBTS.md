@@ -53,10 +53,11 @@ Windows 原生输入指示器、模式切换和菜单焦点。2026-11-27 起用�
 
 ## AUTOIME-QUICKADD-LIVE-SESSION
 
-快速收词重部署后，已有宿主的会话恢复。2026-11-30 由 PLAN-006 实测登记，状态 open。由 [PLAN-008](008-windows-quick-add-session-recovery.md) 修复和验收。
+快速收词重部署后，已有宿主的会话恢复。2026-11-30 由 PLAN-006 实测登记。v0.3.12 安装版已验收修复，待 [PLAN-008](008-windows-quick-add-session-recovery.md) 独立复核。
 
 - **复现**　在 v0.3.11 的 WinForms 文本框里，用原生模式菜单保存「奥司他韦」。收词窗口确认成功。关闭窗口后在原文本框立即输入全拼，原会话没有恢复组合。隔离档案保存一条，另开 WinForms 已用 `astw` 和 `asitw` 召回。另开宿主的一次全拼验收输入 `aositawei` 后按 `1` 只得到 `1`，引擎回放有全拼召回。需核对宿主的首键、组合与候选提交。 [PLAN-006 证据](006-windows-native-tsf-input-indicator.md#9-复审记录)
 - **关闭条件**　设置不变时，收词或删除成功重部署后，原文本框下一次按键即用新会话正常组字。真实宿主可用全拼、简拼和混合拼音召回；隔离测试覆盖焦点返回、首键和中英模式保留。 [日用基线](../specs/autoime/windows-daily-use.md)
+- **修复验收**　WinForms 一次保存，原文本框首键出现候选，三种拼法均提交「奥司他韦」。另开 WinForms 后三种拼法仍可提交。 [PLAN-008 实机结果](008-windows-quick-add-session-recovery.md#9-复审记录)
 
 ## AUTOIME-PROFILE-EXTERNAL-WRITES
 

@@ -1,12 +1,12 @@
 ---
 plan_id: PLAN-008
-status: drafting
+status: execution_done
 feature_name: Windows 快速收词后原文本框恢复组字
 author: [Codex]
 created_at: 2026-11-30
 updated_at: 2026-11-30
 plan_revision: 1
-current_step: 0
+current_step: 3
 total_steps: 4
 supersedes_spec_components: [docs/specs/autoime/personal-chinese-lexicon.md, docs/specs/autoime/windows-daily-use.md]
 new_spec_components: []
@@ -66,11 +66,11 @@ Windows x64、现有 C++17 TSF 服务、管道所有者和锁定 librime。使�
 
 实施前在可用任务面板登记任务 ID。
 
-- [ ] T-01 固定旧会话与全拼差异
+- [x] T-01 固定旧会话与全拼差异
   - owner_stage=work。核对 `HandleConnection`、`RimeEngine::FinalizeEngine`、收词窗调用及主机选词路径，记录已知与待确认的根因。AC-01、AC-02。
-- [ ] T-02 修复所有者的会话接续
+- [x] T-02 修复所有者的会话接续
   - owner_stage=work。用真实所有者、引擎重部署与隔离连接验证首键、原模式、失效候选和幂等。AC-01、AC-03。
-- [ ] T-03 打包并在原 WinForms 文本框验收
+- [x] T-03 打包并在原 WinForms 文本框验收
   - owner_stage=work。冻结安装身份，一次保存后在原文本框验证首键与三种拼法，重开复验。AC-01、AC-02。
 - [ ] T-04 独立复核
   - owner_stage=review。核验 AC-01–03 的凭据及 SD-01–02。AC-04。
@@ -79,6 +79,22 @@ Windows x64、现有 C++17 TSF 服务、管道所有者和锁定 librime。使�
 
 stage: new | plan_id: PLAN-008 | plan_revision: 1 | outcome: pass | next: work T-01 | tasks: T-01–04 | acceptance: AC-01–04
 
+stage: work | plan_id: PLAN-008 | plan_revision: 1 | outcome: pass | worktree_path: D:/autostack/auto-input | branch: main | base_commit: 5e7400963f2f2247f67899138265574ef50ab1a9 | code_commit: 99d77b780158432eaa5156fa7c673fea2ab7a72c | dependency_revisions: windows/installer/bundle-manifest.json | tasks: T-01–03 | acceptance: AC-01–03 | next: review T-04
+
+- **T-01/T-02**　旧所有者以连接里保存的原生 Rime ID 认定会话有效，重部署终结会话后仍会接受该 ID，实际不处理拼音。实现让所有者分配唯一逻辑 ID，且只有创建它的连接可操作。重部署推进代次；下一键在引擎锁内接续新会话、重应用设置并保留中英模式，旧候选、提交与学习凭据失效。没有实际维护的幂等操作不重置组合。独立 Debug 用例测了首键、三种拼法的候选及提交、已过期候选、第二连接的英文状态与幂等保存。修正了早期按连接从 1 取号造成反例同号的问题；设置回归最终通过。
+- **T-03**　Windows 11 25H2 x64 安装 v0.3.12。用原生右键菜单在隔离档案一次保存 `奥司他韦 / ao si ta wei`，窗口确认全拼第 1 位，档案只新增 1 条。原 WinForms 文本框 HWND `46270898` 保留 `基线 ` 及其光标位置，首键 `a` 即打开中文候选。分别键入 `aositawei`、`astw`、`asitw` 后按候选 `1` 均实际提交「奥司他韦」。另开 WinForms 仍能分别提交三种拼法。此前 v0.3.11 单独记录的真机全拼失败未在本版复现。
+
+| 验证范围 | 结果 | 准备及耗时 |
+|---|---|---|
+| Debug `autoime_fixture.exe personal_live_recovery settings_owner_pipe quickadd_window_save` | 3 例、251 项通过 | 显式 Debug 构建。三例分别 8.448475、2.064509、0.558123 秒，共 11.071107 秒。 |
+| 安装版 `host-acceptance.ps1 -QuickAddRecovery -QuickAddProfile` | 原 WinForms 12/12 | 独立空档部署及启动所有者 5.6560503 秒。验收入口含退出 6.0959425 秒。三种拼法分别 0.809、0.467、0.459 秒。 |
+| 安装版 `host-acceptance.ps1 -SavedTermProfile` | 另开 WinForms 8/8 | 使用上一步已保存的独立档案。入口含退出 6.1411498 秒。 |
+| `windows/installer/run-t07.ps1` | 安装包 27/27 | 既有包验收入口 27.3237297 秒，校验运行中所有者和安装文件与包一致。 |
+
+最初把冷档部署并入 WinForms 验收的两次脚本执行分别为 13.4265417 和 41.8955484 秒，功能均通过；最终入口改用显式准备好的空档及所有者。旧的另开宿主入口一次用时 10.4740751 秒，保留断言并缩短等待后重验通过。
+
+产物与回放 `D:/autostack/plan-artifacts/plan-008-auto-input/`。安装包 SHA-256 `F4EBFFD79EC81B3F452556EE532AEB134E42EF969839F99D44D3AE3A7D9860EB`。安装 DLL `E0A5E6A39C99EA0E2BD017083B4685D35D6CB1BC5F1583CE7ED8E61EAB18E23E`、引擎 `E361CD19D038CD864EF6B082FE4D09280B5BB81627BEC68E5905B7E631B70AF9`。原文本框证据 `installed-quick-add-winforms-prepared.log` SHA-256 `35DE66121A0E9348B627EF4A2584978F742086DED426162C322ACFD954E4EA28`，重开 `installed-quick-add-reopen-final.log` SHA-256 `DE75C0FF4D0E8405910630352C48E19E5EFD91FB5BD21AD4243900151EA9D80C`。
+
 ## 10. 待澄清事项
 
-T-01 区分全拼选词失败与旧会话故障，保留实际候选页和首键证据。
+待 T-04 独立复核两个规范增量及安装版证据。

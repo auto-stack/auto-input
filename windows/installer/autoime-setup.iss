@@ -82,10 +82,6 @@ Name: "{commonprograms}\AutoInput 短语管理器"; Filename: "{app}\autoime-phr
 ; Machine-level TSF registration (elevated context; HKLM writes).
 Filename: "{sys}\regsvr32.exe"; Parameters: "/s ""{app}\autoime_ime.dll"""; \
     StatusMsg: "Registering AutoInput TSF text service..."; Flags: runascurrentuser
-Filename: "{app}\verify_registered.exe"; \
-    Parameters: """{app}\autoime_ime.dll"""; \
-    StatusMsg: "Verifying registration (path/file/version)..."; \
-    Flags: runascurrentuser
 ; Per-user steps in the original user's context (over-the-shoulder safe):
 ; pre-deploy personal Rime data (compiles dictionaries so the first key
 ; never waits) and add AutoIME to that user's Win+Space switcher list.
@@ -98,6 +94,11 @@ Filename: "{app}\autoime_deploy.exe"; \
 Filename: "powershell.exe"; \
     Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\enable-user-list.ps1"""; \
     StatusMsg: "Adding AutoInput to your input switcher list..."; \
+    Flags: runasoriginaluser
+; Enumeration includes newly added profiles under the original user.
+Filename: "{app}\verify_registered.exe"; \
+    Parameters: """{app}\autoime_ime.dll"""; \
+    StatusMsg: "Verifying registration (path/file/version)..."; \
     Flags: runasoriginaluser
 
 [UninstallRun]

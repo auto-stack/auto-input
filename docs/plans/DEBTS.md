@@ -10,13 +10,12 @@
 
 ## AUTOIME-MODE-FEEDBACK
 
-Windows 单击 Shift 切换中英文的反馈。2026-11-27 用户反馈，状态 open。由 [PLAN-002](002-windows-programmer-mode-and-shift-feedback.md) 承接。
+Windows 原生输入指示器、模式切换和菜单焦点。2026-11-27 起用户反馈，状态 open。原生修复由 [PLAN-006](006-windows-native-tsf-input-indicator.md) 承接。
 
 - **当前表现**　模式已切换，任务栏通知区域只看到 AutoInput 标识，缺少独立的「中 / 英」状态图标。切换时也没有类似 Caps Lock 的短时提示。源码中的语言栏按钮会按模式返回不同提示文字，`GetIcon` 始终复制同一个图标。 [语言栏实现](../../windows/ime/lang_bar_item.cpp)
-- **补充实测**　2026-11-27 用户反馈右下角仍无 AutoInput 图标。本机 TSF 主机日志反复记录 `ITfLangBarItemMgr::AddItem` 返回 `0x80004005`。当前实现依赖 Windows 语言栏，尚无独立通知区域图标。T-01 的验收须明确区分任务栏输入指示器、Win+Space 中的 AutoInput 项和通知区域独立图标。
-- **语言栏不可用（2026-11-30 实测）**　独立探针（`D:/autostack/plan-artifacts/plan-003-auto-input/langbar-probe/`）在本机 Windows 11 26200 上用干净的 `ITfThreadMgr` 试了 `BTN_BUTTON`、`BTN_BUTTON|SHOWNINTRAY`、`BTN_MENU|SHOWNINTRAY`、`BUTTON|MENU|SHOWNINTRAY` 四种 `dwStyle`，`AddItem` 全部返回 `0x80004005`；线程管理器与 `ITfLangBarItemMgr` 本身都取得成功。结论：该构建不再托管 TSF 语言栏按钮，不是本项目的样式或注册缺陷。Weasel 之所以占语言栏，是因为它是 IMM32 键盘布局，输入法与「中/英」按钮由 Windows 画；TSF 服务无法复刻。对本项目而言，等同效果只能靠自带状态图标（即本条目期望的「中/英」独立图标），属 PLAN-002 范围。
-- **期望行为**　保留 AutoInput 品牌图标，在 Windows 通知区域单独显示当前「中 / 英」状态。单击 Shift 成功切换后短时显示新模式，提示不抢编辑焦点。
-- **验收**　用实际安装版在两个 Windows 文本窗口分别验证「中 → 英」和「英 → 中」。状态图标及短提示与目标窗口的实际输入行为一致，切换焦点后显示当前目标的模式。`Shift` 与其他键组成快捷键或输入符号时不误切，也不弹提示。 [现有 Shift 切换与按键约定](../design/05-auto-input-windows.md)
+- **现象**　0.3.8 的品牌图标出现在普通应用通知区溢出菜单中，切换文字是灰色提示。用户右键打开该菜单时观察到系统「输入法已禁用」的 ×。菜单会尝试激活独立引擎窗口，右键瞬间的焦点和禁用提示仍需同步取证。 [应用托盘实现](../../windows/engine/engine_ui.cpp)
+- **注册复核（2026-11-30）**　本机 Windows 11 26200 同一 AutoInput profile 的八组对照表明，缺少 `ITfSource` 的四组均返回 `0x80004005`，提供接口的四组均注册成功并收到订阅。旧探针只更改样式，未检验这一接口。小狼毫在 TSF 层使用 `GUID_LBI_INPUTMODE` 和状态更新订阅。原生指示器的实际显示仍需在安装版验收。 [PLAN-006 证据](006-windows-native-tsf-input-indicator.md#4-需求分析与背景调查) · [小狼毫 TSF 实现](https://github.com/rime/weasel/blob/0.17.4/WeaselTSF/LanguageBar.cpp)
+- **关闭条件**　用实际安装版在两个普通 Windows 文本窗口检查系统品牌与「中／英」两项。Shift 或点击模式图标各切换一次，图标与实际输入一致。原生右键菜单可进入设置和收词，打开与取消期间保持文本焦点，无虚假禁用 ×。密码和宿主真实禁用行为保持。 [PLAN-006 验收](006-windows-native-tsf-input-indicator.md#7-验收标准)
 
 ## AUTOIME-PROGRAMMER-PUNCTUATION
 

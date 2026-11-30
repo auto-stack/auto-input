@@ -1,13 +1,14 @@
 # AutoInput 路线
 
-2026-11-29 更新。AutoInput 已具备离线拼音、简拼与混输、横排候选、跨应用学习、个人短语 CLI、语言栏/托盘菜单、个人中文收词与简繁/字宽/标点设置。当前最靠前的缺口是 PLAN-002 的中英文状态反馈与安装版真机验收，其次是分段造词、图形管理器和个人数据备份。 [日用能力盘点](design/05-auto-input-windows.md#8-日用能力盘点)
+2026-11-30 更新。AutoInput 已具备离线拼音、简拼与混输、横排候选、跨应用学习、个人短语 CLI、应用托盘菜单、个人中文收词与简繁、字宽及标点设置。新版原生输入指示器和本机安装验收由 PLAN-006 承接。 [日用能力盘点](design/05-auto-input-windows.md#8-日用能力盘点)
 
 ## 已有计划与验收顺序
 
 | 顺序 | 计划与状态 | 交付门槛 |
 |---|---|---|
-| 先固定 Windows 基线 | [PLAN-002](plans/002-windows-programmer-mode-and-shift-feedback.md) 执行中 | 用同一份包与实际加载文件核对上下文标点、CUAS 宿主 Shift、中文选词与普通标点。交付托盘或语言栏上可找到的设置入口、默认关闭的程序员模式、「中 / 英」图标与短提示。 |
-| 接上快速收词 | [PLAN-003](plans/archived/003-personal-chinese-lexicon-and-tray-quick-add.md) 已归档 | 个人词库资源、读音判定、收词事务与语言栏/托盘入口。一次粘贴保存「奥司他韦」，全拼、简拼、混输均召回，重启后仍有效。安装版 0.3.8 已走查（托盘菜单→收词窗；语言栏项在本机 Windows 11 26200 不可用，见债务台账）。 |
+| Windows 标点与反馈基线 | [PLAN-002](plans/002-windows-programmer-mode-and-shift-feedback.md) | 上下文标点、CUAS 宿主 Shift、中文选词、普通标点与程序员模式。原生图标、切换及右键交互进入 PLAN-006。 |
+| 原生输入指示器 | [PLAN-006](plans/006-windows-native-tsf-input-indicator.md) 草案 | 系统任务栏显示品牌、「中／英」两项。Shift 与点击模式项即时切换，原生右键打开设置与快速收词，菜单期间保留原文本框焦点。修复后打包在本机双宿主验收。 |
+| 接上快速收词 | [PLAN-003](plans/archived/003-personal-chinese-lexicon-and-tray-quick-add.md) 已归档 | 个人词库资源、读音判定、收词事务与托盘入口。一次粘贴保存「奥司他韦」，全拼、简拼、混输均召回，重启后仍有效。安装版 0.3.8 已从应用托盘菜单完成走查。 |
 | 完善输入内纠错 | [PLAN-076](plans/076-auto-input-segment-selection-learning.md) 草案 | 逐段选字、回到后缀候选、整词一次上屏和学习。忘记指定词与读音的个人学习时，保留系统词和其他读音。 |
 | 让个人短语可图形维护 | [PLAN-074](plans/074-auto-input-av-phrase-ui.md) 草案 | 复用已交付 CLI 的业务与部署事务，从 Windows 开始菜单打开可搜索、编辑和导入导出的短语管理器。个人中文词库与英文术语界面后续沿各自的数据接口接入。 |
 | 下一批 · 基础设置 | [PLAN-004](plans/archived/004-windows-input-preferences.md) 已归档 | 简繁、字宽与标点可独立调整并持久化，跨进程生效；程序员模式与 `5.4` 通过回归。安装版 0.3.8 已走查（设置窗读回、双宿主边界、只读失败、旧档案保留）。 |

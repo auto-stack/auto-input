@@ -96,6 +96,28 @@ local function learning_command(env, operation, code, text)
   return ok and "ok" or "-"
 end
 
+local function segment_boundary(context)
+  local candidate = context:get_selected_candidate()
+  if not script_phrase(candidate) then return nil end
+
+  local input_end = #context.input
+  if candidate._end < input_end then
+    -- A highlighted prefix can coexist with a complete native candidate.
+    -- The prefix alone does not prove that the remainder is pinyin.
+    local composition = context.composition
+    if composition:empty() then return nil end
+    candidate = composition:back():get_candidate_at(0)
+    if not script_phrase(candidate) then return nil end
+  end
+  if candidate._end ~= input_end then return nil end
+
+  local vertices = candidate:spans().vertices
+  if #vertices >= 3 and vertices[#vertices] == input_end then
+    return vertices[2]
+  end
+  return nil
+end
+
 function processor.func(key, env)
   if key:repr() ~= "Shift+Control+F13" then return 2 end
   local context = env.engine.context
@@ -109,30 +131,21 @@ function processor.func(key, env)
     context:set_property(result_property, learning_command(env, operation, reading, text))
     return 1
   end
-  local candidate
   if request == "boundary" then
-    candidate = context:get_selected_candidate()
-  else
-    local index = tonumber(request)
-    local composition = context.composition
-    if index and not composition:empty() then
-      candidate = composition:back():get_candidate_at(index)
-    end
+    local boundary = segment_boundary(context)
+    context:set_property(result_property, boundary and tostring(boundary) or "-")
+    return 1
   end
 
+  local index = tonumber(request)
+  local composition = context.composition
   local result = "-"
-  if script_phrase(candidate) then
-    if request == "boundary" then
-      local vertices = candidate:spans().vertices
-      if #vertices >= 2 and vertices[2] < #context.input then
-        result = tostring(vertices[2])
-      end
-    else
-      local code = readings(env, candidate)
-      if code then
-        result = table.concat({candidate._end, table.concat(code, " "),
-                               candidate:get_genuine().text}, "\t")
-      end
+  if index and not composition:empty() then
+    local candidate = composition:back():get_candidate_at(index)
+    local code = readings(env, candidate)
+    if code then
+      result = table.concat({candidate._end, table.concat(code, " "),
+                             candidate:get_genuine().text}, "\t")
     end
   end
   context:set_property(result_property, result)

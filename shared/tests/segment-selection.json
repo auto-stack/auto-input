@@ -130,6 +130,27 @@
       ]
     },
     {
+      "id": "invalid-spelling",
+      "events": [
+        {"op": "input", "text": "niuuuu"},
+        {"op": "check", "available": false, "local": false},
+        {"op": "key", "text": "Escape"},
+        {"op": "input", "text": "zhangv"},
+        {"op": "check", "available": false, "local": false},
+        {"op": "key", "text": "Tab"},
+        {"op": "check", "local": false},
+        {"op": "commit", "text": ""},
+        {"op": "key", "text": "Escape"},
+        {"op": "input", "text": "zhangvruo"},
+        {"op": "check", "available": false, "local": false},
+        {"op": "key", "text": "Escape"},
+        {"op": "input", "text": "zhangnv"},
+        {"op": "check", "available": true, "local": false},
+        {"op": "key", "text": "Escape"},
+        {"op": "commit", "text": ""}
+      ]
+    },
+    {
       "id": "undo-prefix",
       "events": [
         {"op": "input", "text": "shide"},

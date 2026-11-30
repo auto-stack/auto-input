@@ -120,11 +120,11 @@ struct PhraseResult {
   std::string after_version;
 };
 
-// Verifies a UTF-8 key/value request file and executes the phrase transaction.
+// Executes a parsed phrase transaction request.
 // `maintain` runs the Rime maintenance step while the lock is held; returning
 // false rolls the phrase file back and reports code 6.
 PhraseResult ApplyPhraseFile(
-    const std::string& request_path,
+    const PhraseRequest& req,
     const std::function<bool(std::string*)>& maintain);
 
 // Settles a transaction a previous process left pending (crash recovery).

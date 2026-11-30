@@ -109,6 +109,10 @@ Filename: "{sys}\regsvr32.exe"; Parameters: "/u /s ""{app}\autoime_ime.dll"""; \
 Filename: "powershell.exe"; \
     Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\disable-user-list.ps1"""; \
     RunOnceId: "RemoveAutoIMESwitcherEntry"
+; Stop the owner after revoking input registration so its mapped program files
+; can be removed and a newly opened host does not restart it during uninstall.
+Filename: "{sys}\taskkill.exe"; Parameters: "/IM autoime_engine.exe /F"; \
+    RunOnceId: "StopAutoIMEEngineOwner"; Flags: runhidden
 
 [UninstallDelete]
 ; Parked old DLLs are not Inno-owned; remove them with the program files

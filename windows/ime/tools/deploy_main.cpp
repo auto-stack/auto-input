@@ -56,17 +56,6 @@ std::string Utf8Of(const std::wstring& wide) {
   return out;
 }
 
-std::wstring WideOf(const std::string& utf8) {
-  if (utf8.empty()) return std::wstring();
-  const int n = MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(),
-                                    static_cast<int>(utf8.size()), nullptr, 0);
-  std::wstring out(static_cast<size_t>(n), L'\0');
-  if (n > 0)
-    MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(),
-                        static_cast<int>(utf8.size()), &out[0], n);
-  return out;
-}
-
 std::string ExeDir() {
   wchar_t path[32768]{};
   const DWORD n = GetModuleFileNameW(nullptr, path, 32768);
@@ -153,133 +142,61 @@ bool SamePath(const std::string& a, const std::string& b) {
   return normalize(a) == normalize(b);
 }
 
-bool ReadUtf8File(const std::string& path, std::string* out) {
-  const std::wstring wide = WideOf(path);
-  HANDLE h = CreateFileW(wide.c_str(), GENERIC_READ,
-                         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                         nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-  if (h == INVALID_HANDLE_VALUE) return false;
-  out->clear();
-  char buffer[4096];
-  DWORD n = 0;
-  while (ReadFile(h, buffer, sizeof(buffer), &n, nullptr) && n > 0)
-    out->append(buffer, n);
-  CloseHandle(h);
-  return true;
+[[noreturn]] void ExitPhraseApply(const deployment::PhraseResult& result) {
+  std::printf(
+      "{\"phrase_apply\": {\"code\": %d, \"conflict\": %d, \"busy\": %d, "
+      "\"rolled_back\": %d, \"recovered\": %d, \"before\": \"%s\", "
+      "\"after\": \"%s\", \"detail\": \"%s\"}}\n",
+      result.code, result.conflict ? 1 : 0, result.busy ? 1 : 0,
+      result.rolled_back ? 1 : 0, result.recovered ? 1 : 0,
+      JsonEscape(result.before_version).c_str(),
+      JsonEscape(result.after_version).c_str(),
+      JsonEscape(result.detail).c_str());
+  std::fflush(stdout);
+  std::_Exit(result.code);
 }
 
-// One verification row: ("present"|"absent") TAB code TAB text (UTF-8).
-struct VerifyRow {
-  bool present = true;
-  std::string code;
-  std::wstring text;
-};
-
-bool LoadVerifyRows(const std::string& path, std::vector<VerifyRow>* rows,
-                    std::string* error) {
-  std::string body;
-  if (!ReadUtf8File(path, &body)) {
-    *error = "verification file unreadable";
-    return false;
-  }
-  size_t pos = 0;
-  while (pos < body.size()) {
-    const size_t nl = body.find('\n', pos);
-    std::string line = body.substr(pos, nl == std::string::npos ? std::string::npos
-                                                               : nl - pos);
-    if (!line.empty() && line.back() == '\r') line.pop_back();
-    if (!line.empty()) {
-      const size_t t1 = line.find('\t');
-      const size_t t2 = t1 == std::string::npos ? std::string::npos
-                                                : line.find('\t', t1 + 1);
-      if (t1 == std::string::npos || t2 == std::string::npos) {
-        *error = "malformed verification row";
-        return false;
-      }
-      VerifyRow row;
-      const std::string mode = line.substr(0, t1);
-      row.present = mode == "present";
-      if (!row.present && mode != "absent") {
-        *error = "unknown verification mode";
-        return false;
-      }
-      row.code = line.substr(t1 + 1, t2 - t1 - 1);
-      row.text = WideOf(line.substr(t2 + 1));
-      if (row.code.empty() || row.text.empty()) {
-        *error = "empty verification row";
-        return false;
-      }
-      rows->push_back(row);
-    }
-    if (nl == std::string::npos) break;
-    pos = nl + 1;
-  }
-  return true;
-}
-
-// A NEW engine session must see (present) or not see (absent) the phrase after
-// typing its code. This is the "new session loaded the right schema and the
-// phrase is visible" oracle; fallback/disabled states never report success.
-bool VerifyCandidates(RimeEngine* engine, const std::string& verify_file,
-                      std::string* error) {
-  std::vector<VerifyRow> rows;
-  if (!LoadVerifyRows(verify_file, &rows, error)) return false;
-  if (rows.empty()) return true;
-  for (const VerifyRow& row : rows) {
-    const uintptr_t session = engine->CreateSession();
-    if (!session) {
-      *error = "cannot create verification session";
-      return false;
-    }
-    for (char c : row.code) {
-      engine->ProcessKey(session, static_cast<unsigned char>(c), 0);
-    }
-    // R-02 repair: the new-session oracle must cover EVERY page of the code's
-    // candidate list, not only the visible page. librime exposes one page per
-    // context read, so walk the pages with the Page_Down keysym (the IME routes
-    // VK_NEXT to 0xff56) and collect each page's candidates.
-    bool found = false;
-    bool cancelled = false;
-    for (int page = 0; page < 20 && !cancelled; ++page) {
-      RimeEngine::Snapshot snap;
-      if (!engine->GetContext(session, &snap)) break;
-      for (const std::wstring& candidate : snap.candidates) {
-        if (std::getenv("AUTOIME_DEBUG_VERIFY")) {
-          std::fprintf(stderr, "verify candidate p%d: %s\n", page,
-                       Utf8Of(candidate).c_str());
-        }
-        if (candidate == row.text) {
-          found = true;
-          cancelled = true;
-          break;
-        }
-      }
-      if (cancelled || snap.is_last_page) break;
-      if (!engine->ProcessKey(session, 0xff56, 0)) break;  // XK_Page_Down
-    }
-    engine->ClearComposition(session);
-    engine->DestroySession(session);
-    if (found != row.present) {
-      *error = row.present ? "verification failed: phrase not visible"
-                           : "verification failed: phrase still visible";
-      return false;
-    }
-  }
-  return true;
+[[noreturn]] void FailPhraseApply(int code, const std::string& detail) {
+  deployment::PhraseResult result;
+  result.code = code;
+  result.busy = code == 7;
+  result.detail = detail;
+  ExitPhraseApply(result);
 }
 
 int RunPhraseApply(const std::string& request_path) {
   deployment::PhraseRequest req;
   std::string error;
-  if (!deployment::ReadPhraseRequest(request_path, &req, &error)) {
-    std::printf("{\"phrase_apply\": {\"code\": 4, \"detail\": \"%s\"}}\n",
-                JsonEscape(error).c_str());
-    return 4;
+  if (!deployment::ReadPhraseRequest(request_path, &req, &error))
+    FailPhraseApply(4, error);
+
+  std::string instance;
+  std::wstring pipe_name, mutex_name;
+  if (!autoime::ProfileInstanceForUserDir(req.user_dir, &instance, &error) ||
+      !autoime::UserPipeName(instance, &pipe_name, &error) ||
+      !autoime::UserMutexName(instance, &mutex_name, &error))
+    FailPhraseApply(4, error);
+  autoime::EngineClient owner;
+  if (owner.Connect(&error, 200, pipe_name)) {
+    deployment::PhraseResult result;
+    if (!owner.Hello(&error)) FailPhraseApply(7, error);
+    if (!SamePath(owner.user_data_dir(), req.user_dir))
+      FailPhraseApply(4, "owner serves a different user data directory");
+    if (!owner.ApplyPhrases(request_path, &result, &error))
+      FailPhraseApply(7, error);
+    ExitPhraseApply(result);
   }
+
+  // Claim the same profile identity before using a local engine. If its owner
+  // is still starting or the pipe is busy, leave the source unchanged.
+  HANDLE profile = CreateMutexW(nullptr, FALSE, mutex_name.c_str());
+  if (!profile) FailPhraseApply(4, "cannot acquire the input engine identity");
+  if (GetLastError() == ERROR_ALREADY_EXISTS)
+    FailPhraseApply(7, "input engine is busy; retry");
   const std::string module_dir = ExeDir();
   const std::string resources_dir = deployment::ResolveResourcesDir(module_dir);
   deployment::PhraseResult result = deployment::ApplyPhraseFile(
-      request_path, [&](std::string* maintain_error) -> bool {
+      req, [&](std::string* maintain_error) -> bool {
         RimeEngine engine;
         engine.SetModuleDir(module_dir);
         engine.SetPaths(resources_dir, req.user_dir);
@@ -294,28 +211,13 @@ int RunPhraseApply(const std::string& request_path) {
           engine.Shutdown();
           return false;
         }
-        if (!req.verify_file.empty() && !req.verify_file.empty()) {
-          std::string verify_error;
-          if (!VerifyCandidates(&engine, req.verify_file, &verify_error)) {
-            *maintain_error = verify_error;
-            engine.Shutdown();
-            return false;
-          }
-        }
+        const bool verified = req.verify_file.empty() ||
+                              engine.VerifyPhrases(req.verify_file, maintain_error);
         engine.Shutdown();
-        return true;
+        return verified;
       });
-  std::printf(
-      "{\"phrase_apply\": {\"code\": %d, \"conflict\": %d, \"busy\": %d, "
-      "\"rolled_back\": %d, \"recovered\": %d, \"before\": \"%s\", "
-      "\"after\": \"%s\", \"detail\": \"%s\"}}\n",
-      result.code, result.conflict ? 1 : 0, result.busy ? 1 : 0,
-      result.rolled_back ? 1 : 0, result.recovered ? 1 : 0,
-      JsonEscape(result.before_version).c_str(),
-      JsonEscape(result.after_version).c_str(),
-      JsonEscape(result.detail).c_str());
-  std::fflush(stdout);
-  std::_Exit(result.code);
+  CloseHandle(profile);
+  ExitPhraseApply(result);
 }
 
 }  // namespace

@@ -636,16 +636,9 @@ bool ReadPhraseRequest(const std::string& request_path, PhraseRequest* out,
   return true;
 }
 
-PhraseResult ApplyPhraseFile(const std::string& request_path,
+PhraseResult ApplyPhraseFile(const PhraseRequest& req,
                              const std::function<bool(std::string*)>& maintain) {
   PhraseResult result;
-  PhraseRequest req;
-  std::string error;
-  if (!ReadPhraseRequest(request_path, &req, &error)) {
-    result.code = 4;
-    result.detail = error;
-    return result;
-  }
   if (!EnsureDir(req.user_dir)) {
     result.code = 4;
     result.detail = "cannot create user data dir";

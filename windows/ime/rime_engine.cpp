@@ -695,6 +695,126 @@ void RimeEngine::AttachClient(std::unique_ptr<autoime::EngineClient> client) {
   finished_.store(true);
 }
 
+namespace {
+
+bool ReadUtf8File(const std::string& path, std::string* out) {
+  const std::wstring wide = Utf8ToUtf16(path);
+  HANDLE h = CreateFileW(wide.c_str(), GENERIC_READ,
+                         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                         nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (h == INVALID_HANDLE_VALUE) return false;
+  out->clear();
+  char buffer[4096];
+  DWORD n = 0;
+  BOOL read = FALSE;
+  while ((read = ReadFile(h, buffer, sizeof(buffer), &n, nullptr)) && n > 0)
+    out->append(buffer, n);
+  CloseHandle(h);
+  return read != FALSE;
+}
+
+// One verification row: ("present"|"absent") TAB code TAB text (UTF-8).
+struct VerifyRow {
+  bool present = true;
+  std::string code;
+  std::wstring text;
+};
+
+bool LoadVerifyRows(const std::string& path, std::vector<VerifyRow>* rows,
+                    std::string* error) {
+  std::string body;
+  if (!ReadUtf8File(path, &body)) {
+    *error = "verification file unreadable";
+    return false;
+  }
+  size_t pos = 0;
+  while (pos < body.size()) {
+    const size_t nl = body.find('\n', pos);
+    std::string line = body.substr(pos, nl == std::string::npos ? std::string::npos
+                                                               : nl - pos);
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    if (!line.empty()) {
+      const size_t t1 = line.find('\t');
+      const size_t t2 = t1 == std::string::npos ? std::string::npos
+                                                : line.find('\t', t1 + 1);
+      if (t1 == std::string::npos || t2 == std::string::npos) {
+        *error = "malformed verification row";
+        return false;
+      }
+      VerifyRow row;
+      const std::string mode = line.substr(0, t1);
+      row.present = mode == "present";
+      if (!row.present && mode != "absent") {
+        *error = "unknown verification mode";
+        return false;
+      }
+      row.code = line.substr(t1 + 1, t2 - t1 - 1);
+      row.text = Utf8ToUtf16(line.substr(t2 + 1));
+      if (row.code.empty() || row.text.empty()) {
+        *error = "empty verification row";
+        return false;
+      }
+      rows->push_back(row);
+    }
+    if (nl == std::string::npos) break;
+    pos = nl + 1;
+  }
+  return true;
+}
+
+}  // namespace
+
+// A NEW engine session must see (present) or not see (absent) the phrase after
+// typing its code. This is the "new session loaded the right schema and the
+// phrase is visible" oracle; fallback/disabled states never report success.
+bool RimeEngine::VerifyPhrases(const std::string& verify_file,
+                               std::string* error) {
+  std::vector<VerifyRow> rows;
+  if (!LoadVerifyRows(verify_file, &rows, error)) return false;
+  if (rows.empty()) return true;
+  for (const VerifyRow& row : rows) {
+    const uintptr_t session = CreateSession();
+    if (!session) {
+      *error = "cannot create verification session";
+      return false;
+    }
+    for (char c : row.code) {
+      ProcessKey(session, static_cast<unsigned char>(c), 0);
+    }
+    // R-02 repair: the new-session oracle must cover EVERY page of the code's
+    // candidate list, not only the visible page. librime exposes one page per
+    // context read, so walk the pages with the Page_Down keysym (the IME routes
+    // VK_NEXT to 0xff56) and collect each page's candidates.
+    bool found = false;
+    bool cancelled = false;
+    for (int page = 0; page < 20 && !cancelled; ++page) {
+      RimeEngine::Snapshot snap;
+      if (!GetContext(session, &snap)) break;
+      for (const std::wstring& candidate : snap.candidates) {
+        if (std::getenv("AUTOIME_DEBUG_VERIFY")) {
+          std::fprintf(stderr, "verify candidate p%d: %s\n", page,
+                       Utf16ToUtf8(candidate).c_str());
+        }
+        if (candidate == row.text) {
+          found = true;
+          cancelled = true;
+          break;
+        }
+      }
+      if (cancelled || snap.is_last_page) break;
+      if (!ProcessKey(session, 0xff56, 0)) break;  // XK_Page_Down
+    }
+    ClearComposition(session);
+    DestroySession(session);
+    if (found != row.present) {
+      *error = row.present ? "verification failed: phrase not visible"
+                           : "verification failed: phrase still visible";
+      return false;
+    }
+  }
+  return true;
+}
+
 uintptr_t RimeEngine::CreateSession() {
   if (remote_) {
     std::lock_guard<std::mutex> guard(client_mutex_);

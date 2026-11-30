@@ -28,6 +28,7 @@ constexpr uint32_t kMagic = 0x41494D45;  // 'AIME'
 // transaction and the user settings read/write.
 constexpr uint16_t kProtocolVersion = 2;
 constexpr size_t kMaxPayload = 4u << 20;  // 4 MiB, one whole snapshot
+constexpr uint32_t kCapabilityPhraseApply = 1u << 0;
 constexpr wchar_t kPipePrefix[] = L"\\\\.\\pipe\\autoime-engine-";
 constexpr wchar_t kMutexPrefix[] = L"Local\\AutoIME.Engine.";
 
@@ -84,6 +85,8 @@ enum class Op : uint16_t {
   // The manager asks before it stops the owner for the directory copy/swap.
   kProfileBusy,      // client: {}; server: {i32 busy}
   kToggleProgrammerMode,  // client: {}; server: {i32 ok}
+  // Only sent to owners advertising kCapabilityPhraseApply in HELLO.
+  kPhraseApply,       // client: {str request path}; server: transaction result
 };
 
 #pragma pack(push, 1)

@@ -1,5 +1,6 @@
 // AutoIME shared-engine client implementation (PLAN-078 T-02 prototype).
 #include "engine_client.h"
+#include "../ime/deployment.h"
 
 #include <sddl.h>
 
@@ -166,6 +167,7 @@ bool ProfileInstanceForUserDir(const std::string& user_dir,
 EngineClient::~EngineClient() { Close(); }
 
 void EngineClient::Close() {
+  capabilities_ = 0;
   if (pipe_ != INVALID_HANDLE_VALUE) {
     CloseHandle(pipe_);
     pipe_ = INVALID_HANDLE_VALUE;
@@ -288,7 +290,39 @@ bool EngineClient::Hello(std::string* error) {
   engine_version_ = version;
   resources_version_ = resources;
   user_data_dir_ = user_dir;
+  capabilities_ = 0;
+  in.U32(&capabilities_);  // The optional tail is absent on older owners.
   server_protocol_ = ipc::kProtocolVersion;
+  return true;
+}
+
+bool EngineClient::ApplyPhrases(const std::string& request_path,
+                                deployment::PhraseResult* result,
+                                std::string* error) {
+  if ((capabilities_ & ipc::kCapabilityPhraseApply) == 0) {
+    *error = "restart the input engine to enable phrase updates";
+    return false;
+  }
+  ipc::Writer out;
+  out.Str(request_path);
+  std::string reply;
+  if (!Transact(ipc::Op::kPhraseApply, 0, out.data(), &reply, error))
+    return false;
+  ipc::Reader in(reply.data(), reply.size());
+  int32_t code = 0;
+  uint8_t conflict = 0, busy = 0, rolled_back = 0, recovered = 0;
+  if (!in.I32(&code) || !in.U8(&conflict) || !in.U8(&busy) ||
+      !in.U8(&rolled_back) || !in.U8(&recovered) ||
+      !in.Str(&result->before_version) || !in.Str(&result->after_version) ||
+      !in.Str(&result->detail)) {
+    *error = "malformed phrase transaction reply";
+    return false;
+  }
+  result->code = code;
+  result->conflict = conflict != 0;
+  result->busy = busy != 0;
+  result->rolled_back = rolled_back != 0;
+  result->recovered = recovered != 0;
   return true;
 }
 

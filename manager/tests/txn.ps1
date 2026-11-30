@@ -3,8 +3,9 @@
 # Exercises the NATIVE transaction surface (`autoime_deploy.exe phrases apply`)
 # against a real librime install: source re-check/conflict, lock busy, crash
 # recovery at both recovery-relevant points, rollback on a failed maintenance,
-# and new-session candidate verification. Explicit preparation: the deploy tool
-# and rime.dll/data must already exist; this script never builds.
+# and new-session candidate verification, including a running shared owner.
+# Explicit preparation: the deploy tool, shared owner and rime.dll/data
+# must already exist; this script never builds.
 #
 # Prerequisites (named, not guessed):
 #   -Exe        autoime_deploy.exe (windows/ime/build)
@@ -484,6 +485,47 @@ Add-Case 'T3.20-phrase-ui-stale-edit' {
     return (Assert-Equal $newer ([System.IO.File]::ReadAllText($target, $utf8)) 'concurrent editor bytes')
   } finally {
     $env:AUTOIME_RIME_USER_DATA_DIR = $oldUser
+  }
+}
+
+Add-Case 'T3.21-running-owner-publishes-phrase' {
+  $engine = Join-Path (Split-Path -Parent (Resolve-Path -LiteralPath $Exe)) 'autoime_engine.exe'
+  if (-not (Test-Path -LiteralPath $engine)) { return 'shared owner missing (preparation)' }
+  $user = Join-Path $Scratch 'live-phrase-owner'
+  Copy-Item -LiteralPath $primeAbsent -Destination $user -Recurse
+  $source = Join-Path $user 'custom_phrase.txt'
+  $out = Join-Path $user 'owner.out.log'
+  $err = Join-Path $user 'owner.err.log'
+  $owner = Start-Process -FilePath $engine -ArgumentList @(
+    '--serve', '--resources-dir', ('"{0}"' -f $Resources),
+    '--user-data-dir', ('"{0}"' -f $user)
+  ) -WindowStyle Hidden -RedirectStandardOutput $out -RedirectStandardError $err -PassThru
+  try {
+    $deadline = (Get-Date).AddSeconds(20)
+    do {
+      if ($owner.HasExited) { return "shared owner exited $($owner.ExitCode)" }
+      if (Select-String -LiteralPath $out -Pattern '"listening":true' -Quiet) { break }
+      Start-Sleep -Milliseconds 100
+    } while ((Get-Date) -lt $deadline)
+    if (-not (Select-String -LiteralPath $out -Pattern '"listening":true' -Quiet)) { return 'shared owner did not start' }
+
+    $keys = 'zqownwatch'
+    $phrase = '共享引擎短语'
+    $verify = Join-Path $user 'verify.txt'
+    $staged = Join-Path $user 'staged.txt'
+    $original = [IO.File]::ReadAllText($source, $utf8)
+    [IO.File]::WriteAllText($staged, ($original + "$phrase`t$keys`t701`n"), $utf8)
+    [IO.File]::WriteAllText($verify, "present`t$keys`t$phrase`n", $utf8)
+    $request = Write-Request $user $source $false $staged $verify 2000
+    $response = (& $Exe phrases apply --request $request) | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0) { return "owner add exited $LASTEXITCODE ($($response.phrase_apply.detail))" }
+    $observed = (& $engine --user-data-dir $user --type $keys) | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0 -or $observed.candidates[0] -cne $phrase -or $owner.HasExited) {
+      return 'new session of the running owner did not see the added phrase'
+    }
+  } finally {
+    if (-not $owner.HasExited) { $owner.Kill(); $owner.WaitForExit() }
+    $owner.Dispose()
   }
 }
 

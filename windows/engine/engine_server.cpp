@@ -567,6 +567,8 @@ bool OwnerPersonalDelete(const std::string& text, const std::string& reading,
   return ok;
 }
 
+deployment::PhraseResult ApplyOwnerPhrases(const std::string& request_path);
+
 void HandleConnection(HANDLE pipe) {
   g_clients.fetch_add(1);
   // The wire ID belongs to this connection, independent of librime recycling
@@ -647,8 +649,12 @@ void HandleConnection(HANDLE pipe) {
         hello_ok = true;
         out.I32(1);
         out.Str(kEngineVersion);
-        out.Str(g_engine.deployment_version());
-        out.Str(g_engine.user_data_dir());
+        {
+          std::lock_guard<std::mutex> lock(g_engine_mutex);
+          out.Str(g_engine.deployment_version());
+          out.Str(g_engine.user_data_dir());
+        }
+        out.U32(ipc::kCapabilityPhraseApply);
         WriteMessage(pipe, ipc::Op::kHelloReply, 0, out.data());
         break;
       }
@@ -976,6 +982,27 @@ void HandleConnection(HANDLE pipe) {
         out.Str(detail);
         out.Str(deploy_error);
         WriteMessage(pipe, ipc::Op::kDeploy, 0, out.data());
+        break;
+      }
+      case ipc::Op::kPhraseApply: {
+        ipc::Reader in(payload, payload_size);
+        std::string request_path;
+        deployment::PhraseResult result;
+        if (in.Str(&request_path)) {
+          result = ApplyOwnerPhrases(request_path);
+        } else {
+          result.code = 4;
+          result.detail = "invalid phrase request";
+        }
+        out.I32(result.code);
+        out.U8(result.conflict ? 1 : 0);
+        out.U8(result.busy ? 1 : 0);
+        out.U8(result.rolled_back ? 1 : 0);
+        out.U8(result.recovered ? 1 : 0);
+        out.Str(result.before_version);
+        out.Str(result.after_version);
+        out.Str(result.detail);
+        WriteMessage(pipe, ipc::Op::kPhraseApply, 0, out.data());
         break;
       }
       case ipc::Op::kOpenUi: {
@@ -1899,6 +1926,37 @@ bool OwnerHasComposition() {
   return false;
 }
 
+deployment::PhraseResult ApplyOwnerPhrases(const std::string& request_path) {
+  deployment::PhraseResult result;
+  deployment::PhraseRequest request;
+  if (!deployment::ReadPhraseRequest(request_path, &request, &result.detail)) {
+    result.code = 4;
+    return result;
+  }
+  std::lock_guard<std::mutex> lock(g_engine_mutex);
+  if (!SamePath(g_engine.user_data_dir(), request.user_dir)) {
+    result.code = 4;
+    result.detail = "owner serves a different user data directory";
+    return result;
+  }
+  if (OwnerHasComposition()) {
+    result.code = 7;
+    result.busy = true;
+    result.detail = "finish the active input composition and retry";
+    return result;
+  }
+  // This thread owns the deployment mutex across both publication and the
+  // reload. The new session below uses the engine that serves real hosts.
+  result = deployment::ApplyPhraseFile(request, [&](std::string* error) {
+    return RestartOwnerEngine(error) &&
+           (request.verify_file.empty() ||
+            g_engine.VerifyPhrases(request.verify_file, error));
+  });
+  if (result.rolled_back && !RestartOwnerEngine(nullptr))
+    result.detail += " (owner could not reload the restored file)";
+  return result;
+}
+
 bool OwnerProfileBackup(const std::string& file, std::string* detail) {
   std::lock_guard<std::mutex> lock(g_engine_mutex);
   if (OwnerHasComposition()) {
@@ -2767,6 +2825,9 @@ int main(int argc, char** argv) {
 
   g_engine.SetModuleDir(SelfDirUtf8());
   g_engine.SetPaths(options.resources_dir, options.user_data_dir);
+  std::string recovery_detail;
+  if (deployment::RecoverPendingPhrase(options.user_data_dir, &recovery_detail))
+    HostLog("phrase recovery: %s", recovery_detail.c_str());
   const long long deploy_start = static_cast<long long>(NowMs());
   if (!g_engine.EnsureReady(&error)) {
     PrintStatus(false, static_cast<long long>(NowMs()) - deploy_start, error);

@@ -13,6 +13,10 @@
 
 #include "protocol.h"
 
+namespace deployment {
+struct PhraseResult;
+}
+
 namespace autoime {
 
 // Mirror of RimeEngine::Snapshot over the wire. Keeping it separate lets the
@@ -77,6 +81,8 @@ class EngineClient {
   const std::string& user_data_dir() const { return user_data_dir_; }
 
   bool Hello(std::string* error);
+  bool ApplyPhrases(const std::string& request_path,
+                    deployment::PhraseResult* result, std::string* error);
   bool CreateSession(uint64_t* session, std::string* error);
   bool DestroySession(uint64_t session, std::string* error);
   bool Key(uint64_t session, int keysym, int modifiers, bool* consumed,
@@ -164,6 +170,7 @@ class EngineClient {
 
   HANDLE pipe_ = INVALID_HANDLE_VALUE;
   uint16_t server_protocol_ = 0;
+  uint32_t capabilities_ = 0;
   std::string engine_version_;
   std::string resources_version_;
   std::string user_data_dir_;

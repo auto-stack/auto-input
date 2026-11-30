@@ -1,12 +1,12 @@
 ---
 plan_id: PLAN-006
-status: executing
+status: reviewed
 feature_name: AutoInput Windows 原生 TSF 输入指示器与右键菜单
 author: [Codex]
 created_at: 2026-11-30
 updated_at: 2026-11-30
 plan_revision: 1
-current_step: 5
+current_step: 7
 total_steps: 7
 supersedes_spec_components: [docs/specs/autoime/windows-daily-use.md, docs/specs/autoime/input-preferences.md, docs/specs/autoime/personal-chinese-lexicon.md]
 new_spec_components: []
@@ -102,9 +102,9 @@ V-01–05 是实施期用例。先用 `windows/ime/test.cmd` 固定逻辑回归�
   - owner_stage=work。依赖 T-01、T-02。实现实际右键链，复用 `OpenSettings`、`OpenQuickAdd`；协调 `engine_ui.cpp` 的应用托盘默认入口。验证菜单保存焦点及真实禁用反例。V-03、V-04，AC-03、AC-04。
 - [x] T-05 跑隔离夹具和回归
   - owner_stage=work。依赖 T-02–04。沿 `windows/ime/test.cmd` 与专项回放验证注册生命周期、键鼠一致、迟到回调、敏感范围和设置。退出 0 并记录结果。V-01–04，AC-01–04。
-- [ ] T-06 打包安装与本机验收
+- [x] T-06 打包安装与本机验收
   - owner_stage=work。依赖 T-05。按安装器 README 准备并调用 `windows/installer/build.cmd`，运行 `run-t07.ps1`，安装冻结版本并用 `verify_registered.exe` 核对。实际记事本、WinForms 和任务栏复验 V-01–05，记录包、DLL、所有者哈希、当前 Windows Build、实载身份及截图。AC-01–05。
-- [ ] T-07 独立复核
+- [x] T-07 独立复核
   - owner_stage=review。依赖 T-06。在同一独立 clone 复核冻结提交、失败对照和规范增量。AC-06。
 
 ## 9. 复审记录
@@ -127,6 +127,17 @@ stage: review | review_scope: final | reviewer_limit: 同一 Codex 会话按冻�
 - AC-01–04：冻结的双宿主原始记录 53/53，核对了品牌与模式两项、两套往返切换、菜单展示期间的键盘焦点、组合续选和密码框直通。安装包回放 27/27，夹具 49 例、3910 项为本次复核复用证据。AC-05/06 因 F-006-01 暂缓。规范增量核对了三份已提交源文件，原生入口描述与实机证据一致。
 - **F-006-01（T-06，AC-05/06）**：新增的 `windows/ime/tests/host-acceptance.ps1 -NativeIndicator` 双宿主验收入口缺少逐例计时；`native-checks-0311.log` 单从创建到最后写入已为 26.5585168 秒，尚未包括完整准备和退出。该入口违反新增测试含准备、子流程和清理 ≤10 秒的规约。原日志 SHA-256 `788338105788493BDB27FEB9E0A019FBBDFE91D76919E68836822EDCAF84B630`。修复后用同一安装 DLL、相同 WinForms/记事本与双输入法配置保留原功能断言，单独计量测试入口、各用例及准备清理。无需重跑无关引擎全套作为修复判断。
 
+stage: review | review_scope: final | reviewer_limit: 同一会话以修复提交和实际安装版重验 | plan_id: PLAN-006 | plan_revision: 1 | outcome: pass | reviewed_commit: ab95b74504b774bb02d99926a492486bd1109870 | findings: F-006-01 closed | acceptance_results: AC-01–06 pass | next: merge
+
+修复将两个宿主各自变为完整有界测试入口，准备已编译的隔离档案和所有者单独计时（11.8269609 秒）。`host-acceptance.ps1 -NativeIndicator -NativeHost <WinForms|Notepad> -NativeProfile <profile>` 每个进程独立检查真实任务栏双图标、Shift 双向切换、点击双向切换、英文直通、右键不抢焦点和取消后原组合提交。WinForms 另检查设置窗口、收词窗口、四项缺省和密码框。收词保存及实际召回复用同一 v0.3.12 安装版的 PLAN-008 证据。
+
+| 安装版宿主 | 断言 | 用例 / 脚本 / 外部进程总耗时 | 原始日志 SHA-256 |
+|---|---:|---|---|
+| WinForms | 32/32 | 6.359354 / 6.971080 / 7.423618 秒 | `F5E5170B6889649C94FEDA29CDE4FE95FC97CD1B0503F34A96859DAE00195AA8` |
+| 记事本 | 25/25 | 3.441643 / 4.146120 / 4.466796 秒 | `761BA491300FCDF186B93A4CC17DA6F944363E1ACEBDDE5FA5F8043357B01E16` |
+
+两次修复试跑保留在证据目录。一次 WinForms 的重复菜单点击过早，调整回焦和等待后菜单选择通过。另一次实际用例 6.629263 秒、脚本 7.596127 秒，外部进程总计 24.0001069 秒，保留为慢启动对照。最终重验的进程、脚本、用例分别观察，限定入口均低于 10 秒。已安装 0.3.12 的注册、包 27/27 和 DLL/引擎身份复用 PLAN-008 同包证据。临时第二键盘已经恢复原设置。
+
 ## 10. 待澄清事项
 
-待修复 F-006-01 并重验 T-06/T-07。收词后的组字和三种拼法由用户授权的 [PLAN-008](archived/008-windows-quick-add-session-recovery.md) 承接。
+复核通过，待归档。收词后的组字和三种拼法见 [PLAN-008](archived/008-windows-quick-add-session-recovery.md)。

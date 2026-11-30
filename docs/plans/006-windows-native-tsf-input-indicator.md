@@ -1,12 +1,12 @@
 ---
 plan_id: PLAN-006
-status: drafting
+status: execution_done
 feature_name: AutoInput Windows 原生 TSF 输入指示器与右键菜单
 author: [Codex]
 created_at: 2026-11-30
 updated_at: 2026-11-30
 plan_revision: 1
-current_step: 0
+current_step: 6
 total_steps: 7
 supersedes_spec_components: [docs/specs/autoime/windows-daily-use.md, docs/specs/autoime/input-preferences.md, docs/specs/autoime/personal-chinese-lexicon.md]
 new_spec_components: []
@@ -61,7 +61,7 @@ Windows 11 x64、现有 C++17 TSF DLL、Win32、共享引擎与 librime、Inno S
 
 | delta_id | add/modify/retire | 规范目标 | 前后规则 | 理由 | 验收 |
 |---|---|---|---|---|---|
-| SD-01 | modify | `docs/specs/autoime/windows-daily-use.md` | 补原生两图标、引擎确认后刷新、焦点与实际安装验证。 | 固定系统入口和会话责任。 | AC-01–05 |
+| SD-01 | modify | `docs/specs/autoime/windows-daily-use.md` | 补原生两图标、引擎确认后刷新、焦点与实际安装验证；单输入法配置中系统收起品牌选择项。 | 固定系统入口和会话责任。 | AC-01–05 |
 | SD-02 | modify | `docs/specs/autoime/input-preferences.md` | 把目标 Windows 的设置入口绑定到原生模式项右键菜单。 | 用户能从任务栏稳定进入已有设置。 | AC-03、AC-05 |
 | SD-03 | modify | `docs/specs/autoime/personal-chinese-lexicon.md` | 通过同一原生菜单进入已有收词，记录独立应用托盘的兼容边界。 | 保留操作与已有数据。 | AC-03、AC-05 |
 
@@ -92,17 +92,17 @@ V-01–05 是实施期用例。先用 `windows/ime/test.cmd` 固定逻辑回归�
 
 实现前在可用任务面板登记任务 ID。T-01 可先在隔离目录补证。共享文件的产品写入在当前执行者完成后进行。
 
-- [ ] T-01 固定原生指示器与右键对照
+- [x] T-01 固定原生指示器与右键对照
   - owner_stage=work。复用隔离矩阵，固定 profile 图标材料、实际系统菜单回调、普通框与密码框的焦点轨迹。记录旧版 × 的已证实原因或剩余差异。V-01、V-03、V-04，AC-01、AC-03、AC-04。
-- [ ] T-02 注册品牌与原生模式项
+- [x] T-02 注册品牌与原生模式项
   - owner_stage=work。依赖 T-01。在 `lang_bar_item.*`、`textservice.cpp` 与必要的 `register.cpp`、资源处完善注册、`ITfSource` 及停用清理。让安装和注册测试核对原身份。V-01，AC-01。
-- [ ] T-03 统一中英文切换与刷新
+- [x] T-03 统一中英文切换与刷新
   - owner_stage=work。依赖 T-02。沿 `key_router.cpp`、`textservice.cpp` 和已有模式接口，绑定实际引擎状态、转换位及图标通知。V-02、V-04，AC-02、AC-04。
-- [ ] T-04 接入保焦点的原生右键菜单
+- [x] T-04 接入保焦点的原生右键菜单
   - owner_stage=work。依赖 T-01、T-02。实现实际右键链，复用 `OpenSettings`、`OpenQuickAdd`；协调 `engine_ui.cpp` 的应用托盘默认入口。验证菜单保存焦点及真实禁用反例。V-03、V-04，AC-03、AC-04。
-- [ ] T-05 跑隔离夹具和回归
+- [x] T-05 跑隔离夹具和回归
   - owner_stage=work。依赖 T-02–04。沿 `windows/ime/test.cmd` 与专项回放验证注册生命周期、键鼠一致、迟到回调、敏感范围和设置。退出 0 并记录结果。V-01–04，AC-01–04。
-- [ ] T-06 打包安装与本机验收
+- [x] T-06 打包安装与本机验收
   - owner_stage=work。依赖 T-05。按安装器 README 准备并调用 `windows/installer/build.cmd`，运行 `run-t07.ps1`，安装冻结版本并用 `verify_registered.exe` 核对。实际记事本、WinForms 和任务栏复验 V-01–05，记录包、DLL、所有者哈希、当前 Windows Build、实载身份及截图。AC-01–05。
 - [ ] T-07 独立复核
   - owner_stage=review。依赖 T-06。在同一独立 clone 复核冻结提交、失败对照和规范增量。AC-06。
@@ -113,6 +113,15 @@ stage: new | repository: auto-input | plan_id: PLAN-006 | plan_revision: 1 | out
 
 已核对本机探针、上游源码、计划范围与验收映射。真机双图标、菜单焦点、产品修复及打包安装是实施期任务。
 
+stage: work | plan_id: PLAN-006 | plan_revision: 1 | outcome: pass | worktree_path: D:/autostack/auto-input | branch: main | base_commit: d533c7047501b21d68ab400ab84b0762bd3a21b2 | code_commit: e534d1a4677ee811921c5a86f768303947003699 | dependency_revisions: windows/installer/bundle-manifest.json | task_ids: T-01–06 | next_responsible_role: review T-07
+
+- **T-01/T-02**　安装版在记事本和 WinForms 均收到 `AdviseSink`，`AddItem` 返回 `0x00000000`。先只启用 AutoInput，系统显示模式项；临时启用第二个键盘后，两个宿主各显示独立品牌与「中／英」项，验收后恢复原输入列表。旧独立托盘菜单激活引擎窗口的代码和旧版 × 截图已保留，旧版出现 × 的瞬时焦点尚无同步记录。新版直接观测了 Win32 前台、键盘焦点、TSF 上下文和输入指示器名称。
+- **T-03/T-04**　两个宿主分别用 Shift 和左键往返中英文，拉丁字母直通，取消带组合的右键菜单后仍可选「你好」。菜单期间两项可见，前台与键盘焦点不变，原生模式保持可用。两个命令打开并激活对应窗口。隔离档案的收词对话框保存「奥司他韦」并显示引擎确认，另开 WinForms 后可用 `astw` 和 `asitw` 召回。旧会话的即时恢复与真机全拼选词差异另记债务。 [收词会话验证缺口](DEBTS.md#autoime-quickadd-live-session)
+- **T-05**　`windows/ime/test.cmd` 49 例、3910 项通过，`run-plan004.ps1` 42 项通过。实际 WinForms 输入回归 26 项通过，包括 `5.`、`5.4`、`12.34`、英文标点和中文选词。标准 Win32 Edit 的 TSF 组合缓冲区读不到周边文字时，限于当前线程、前台普通 Edit 控件读取光标前一字符。安装版密码框的直接按键回归通过。
+- **T-06**　Windows 11 25H2 x64，Build 26200.9974。v0.3.11 离线包升级完成，`run-t07.ps1` 27 项通过，`verify_registered.exe` 确认原档案身份与启用状态。WinForms 和记事本加载该 DLL；设置窗与已安装 CLI 均确认 PLAN-007 的简体、半角、中文标点、程序员模式开启。读取前后无设置文件。
+
+证据目录 `D:/autostack/plan-artifacts/plan-006-auto-input/`。双宿主见 `native-checks-0311.log`（53 项通过）、`WinForms.png`、`Notepad.png`。独立 WinForms 召回见 `native-recall-checks-0311.log`（7 项通过）。安装与回放见 `install-0311.log`、`offline-package-0311.log`、`fixture-final-0311.log`、`winforms-regression-0311.log`、`settings-0311.log`、`fresh-installed-defaults-0311.log`。安装包 SHA-256 `F90909AE94DBB47D6ABEE5AC345A4EEF407A32AD0CF0757F1E4C748547295708`，安装的 DLL `AD37E1A11BA6A8DE2D7C8B38D3F6CDE79AFBE6358F40E660AA40FB1BA28E67C2`，引擎 `96A5E22CCFC976264662F7A1F925C645C630495AC3B507F365D871F5B097BC53`。
+
 ## 10. 待澄清事项
 
-T-01 固定当前 Windows 对原生右键的回调路径、普通托盘兼容边界与 × 的前台证据。T-06 使用用户已要求的本机安装验收路径，按实际 Windows UAC 完成安装后再取证。
+待 T-07 独立复核实现提交、安装包及实机证据。

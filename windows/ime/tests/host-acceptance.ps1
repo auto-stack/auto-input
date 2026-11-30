@@ -20,12 +20,20 @@
 #
 # Usage:
 #   pwsh -NoProfile -File ime\tests\host-acceptance.ps1 [-BuildDll PATH]
-#        [-SkipNotepad] [-KeepUserDir]
+#        [-SkipNotepad] [-KeepUserDir] [-NativeIndicator]
+# -NativeIndicator checks native taskbar controls and menus in place of typing
+# regressions. Enable a second keyboard to make the Windows brand item visible.
+# The Notepad check may reuse a running instance, using only its scratch tab.
+# -SavedTermProfile PATH checks recall in a fresh WinForms host against an
+# isolated directory kept by -NativeIndicator -KeepUserDir.
 # Exit: 0 all checks passed, 1 a check failed, 2 preparation failed.
 param(
   [string]$BuildDll = '',
   [switch]$SkipNotepad,
-  [switch]$KeepUserDir
+  [switch]$KeepUserDir,
+  [switch]$NativeIndicator,
+  [string]$IndicatorEvidence = '',
+  [string]$SavedTermProfile = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -38,6 +46,18 @@ using System.Text;
 using System.Runtime.InteropServices;
 using System.Collections.Generic;
 public static class HostAccept {
+  [ComImport, Guid("71C6E74C-0F28-11D8-A82A-00065B84435C"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface ProfileManager {
+    [PreserveSig] int ActivateProfile(uint type, ushort language, ref Guid cls, ref Guid profile, IntPtr layout, uint flags);
+  }
+  public static int ActivateAutoInput() {
+    var manager = (ProfileManager)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("33C53A50-F456-4884-B049-85FD643ECFED")));
+    try {
+      var cls = new Guid("02E1E367-4389-429E-B13C-483EB5555D37");
+      var profile = new Guid("E8713320-7AE4-40D8-9850-AF2EA17AFD00");
+      return manager.ActivateProfile(1, 0x0804, ref cls, ref profile, IntPtr.Zero, 0x10000004);
+    } finally { Marshal.ReleaseComObject(manager); }
+  }
   [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
@@ -50,6 +70,74 @@ public static class HostAccept {
   [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr h);
   [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string cls, string title);
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint x, uint y, uint data, UIntPtr extra);
+  [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr context);
+  [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr window, int id);
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+  [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr window, uint message, IntPtr wParam, IntPtr lParam, uint flags, uint timeout, out IntPtr result);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode, EntryPoint="SendMessageTimeoutW")] static extern IntPtr SendText(IntPtr window, uint message, IntPtr wParam, string text, uint flags, uint timeout, out IntPtr result);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode, EntryPoint="SendMessageTimeoutW")] static extern IntPtr ReadText(IntPtr window, uint message, IntPtr wParam, StringBuilder text, uint flags, uint timeout, out IntPtr result);
+  public static string QuickAddStatus(IntPtr dialog) {
+    IntPtr status = GetDlgItem(dialog, 104), result;
+    var text = new StringBuilder(300);
+    return status != IntPtr.Zero && ReadText(status, 0x000D, (IntPtr)text.Capacity, text, 2, 500, out result) != IntPtr.Zero
+      ? text.ToString() : String.Empty;
+  }
+  public static bool SubmitQuickAdd(IntPtr dialog, string term) {
+    IntPtr edit = GetDlgItem(dialog, 101), save = GetDlgItem(dialog, 110), result;
+    return dialog == GetForegroundWindow() && edit != IntPtr.Zero && save != IntPtr.Zero &&
+      SendText(edit, 0x000C, IntPtr.Zero, term, 2, 500, out result) != IntPtr.Zero &&
+      result != IntPtr.Zero && PostMessage(save, 0x00F5, IntPtr.Zero, IntPtr.Zero);
+  }
+  public static int ReadCheck(IntPtr window, int id) {
+    IntPtr control = GetDlgItem(window, id), result;
+    if (control == IntPtr.Zero || SendMessageTimeout(control, 0x00F0, IntPtr.Zero, IntPtr.Zero, 2, 500, out result) == IntPtr.Zero)
+      return -1;
+    return result.ToInt32();
+  }
+  [DllImport("user32.dll")] static extern int GetMenuItemCount(IntPtr menu);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetMenuString(IntPtr menu, uint index, StringBuilder text, int size, uint flags);
+  [StructLayout(LayoutKind.Sequential)] struct Rect { public int left, top, right, bottom; }
+  [DllImport("user32.dll")] static extern bool GetMenuItemRect(IntPtr window, IntPtr menu, uint index, out Rect rect);
+  static IntPtr PopupMenu(IntPtr popup) {
+    IntPtr menu;
+    return SendMessageTimeout(popup, 0x01E1, IntPtr.Zero, IntPtr.Zero, 2, 500, out menu) == IntPtr.Zero
+      ? IntPtr.Zero : menu;
+  }
+  public static string[] PopupLabels(IntPtr popup) {
+    IntPtr menu = PopupMenu(popup);
+    if (menu == IntPtr.Zero) return new string[0];
+    var labels = new List<string>();
+    for (uint index = 0; index < GetMenuItemCount(menu); index++) {
+      var text = new StringBuilder(180);
+      if (GetMenuString(menu, index, text, text.Capacity, 0x400) > 0) labels.Add(text.ToString());
+    }
+    return labels.ToArray();
+  }
+  public static bool ClickPopupItem(IntPtr popup, uint index) {
+    IntPtr menu = PopupMenu(popup);
+    Rect rect;
+    if (menu == IntPtr.Zero || !GetMenuItemRect(IntPtr.Zero, menu, index, out rect) ||
+        rect.right <= rect.left || rect.bottom <= rect.top ||
+        !SetCursorPos((rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2)) return false;
+    mouse_event(0x02, 0, 0, 0, UIntPtr.Zero);
+    mouse_event(0x04, 0, 0, 0, UIntPtr.Zero);
+    return true;
+  }
+  [StructLayout(LayoutKind.Sequential)] public struct GuiState {
+    public uint size, flags;
+    public IntPtr active, focus, capture, menuOwner, moveSize, caret;
+    public int left, top, right, bottom;
+  }
+  [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread, ref GuiState state);
+  public static GuiState Gui(IntPtr h) {
+    uint pid;
+    var s = new GuiState { size = (uint)Marshal.SizeOf(typeof(GuiState)) };
+    GetGUIThreadInfo(GetWindowThreadProcessId(h, out pid), ref s);
+    return s;
+  }
   public delegate bool EnumProc(IntPtr h, IntPtr l);
   [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr l);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
@@ -68,6 +156,10 @@ public static class HostAccept {
   }
 }
 "@
+
+if ($NativeIndicator) {
+  [void][HostAccept]::SetProcessDpiAwarenessContext([IntPtr](-4))
+}
 
 $KEYUP = 0x0002
 $script:checks = 0
@@ -158,10 +250,222 @@ function LogCount([string]$token) {
   if (-not (Test-Path $path)) { return 0 }
   return @(Select-String -Path $path -Pattern $token -SimpleMatch).Count
 }
+function Pump([int]$ms) {
+  $until = [Environment]::TickCount64 + $ms
+  do {
+    [System.Windows.Forms.Application]::DoEvents()
+    Start-Sleep -Milliseconds 35
+  } while ([Environment]::TickCount64 -lt $until)
+}
+function Get-InputIndicators {
+  $bar = [HostAccept]::FindWindow('Shell_TrayWnd', $null)
+  if ($bar -eq [IntPtr]::Zero) { return }
+  $root = [Windows.Automation.AutomationElement]::FromHandle($bar)
+  $condition = [Windows.Automation.PropertyCondition]::new(
+    [Windows.Automation.AutomationElement]::AutomationIdProperty, 'SystemTrayIcon')
+  foreach ($element in $root.FindAll([Windows.Automation.TreeScope]::Descendants, $condition)) {
+    $current = $element.Current
+    if ($current.Name -match 'AutoInput|输入指示|输入法已禁用|Input Indicator|IME (is )?disabled') {
+      [pscustomobject]@{ Name = $current.Name; Bounds = $current.BoundingRectangle }
+    }
+  }
+}
+function Click-Mode([string]$mode, [bool]$right = $false) {
+  $matches = @(Get-InputIndicators | Where-Object Name -Match "AutoInput.*$mode$")
+  if ($matches.Count -ne 1 -or $matches[0].Bounds.IsEmpty) { return $false }
+  $rect = $matches[0].Bounds
+  if (-not [HostAccept]::SetCursorPos([int]($rect.X + $rect.Width / 2), [int]($rect.Y + $rect.Height / 2))) {
+    return $false
+  }
+  $down = if ($right) { 0x08 } else { 0x02 }
+  [HostAccept]::mouse_event($down, 0, 0, 0, [UIntPtr]::Zero)
+  [HostAccept]::mouse_event($down * 2, 0, 0, 0, [UIntPtr]::Zero)
+  return $true
+}
+function Save-IndicatorImage([string]$name, $items) {
+  $rects = @($items | Where-Object Name -Match 'AutoInput' | ForEach-Object Bounds)
+  if (-not $IndicatorEvidence -or $rects.Count -ne 2) { return }
+  $left = [int]($rects.X | Measure-Object -Minimum).Minimum
+  $top = [int]($rects.Y | Measure-Object -Minimum).Minimum
+  $right = [int]($rects.Right | Measure-Object -Maximum).Maximum
+  $bottom = [int]($rects.Bottom | Measure-Object -Maximum).Maximum
+  $bitmap = [Drawing.Bitmap]::new($right - $left, $bottom - $top)
+  $drawing = [Drawing.Graphics]::FromImage($bitmap)
+  try {
+    $drawing.CopyFromScreen($left, $top, 0, 0, $bitmap.Size)
+    $bitmap.Save((Join-Path $IndicatorEvidence "$name.png"), [Drawing.Imaging.ImageFormat]::Png)
+  } finally {
+    $drawing.Dispose()
+    $bitmap.Dispose()
+  }
+}
+function Use-NativeMenu([IntPtr]$hostWindow, [IntPtr]$initial, [int]$choice = 0) {
+  $ready = [Threading.ManualResetEventSlim]::new($false)
+  $menuJob = Start-ThreadJob -ArgumentList $hostWindow,$initial,$ready,${function:Get-InputIndicators}.ToString(),$choice -ScriptBlock {
+    param($window,$focus,$ready,$indicatorFunction,$choice)
+    Set-Item Function:Get-InputIndicators ([scriptblock]::Create($indicatorFunction))
+    $settings = $false; $quick = $false; $foreground = $false; $keptFocus = $false
+    $activeIcon = $false; $disabled = $false
+    $ready.Set()
+    $deadline = [Environment]::TickCount64 + 3500
+    do {
+      Start-Sleep -Milliseconds 60
+      $popup = [HostAccept]::FindWindow('#32768', $null)
+      if ($popup -eq [IntPtr]::Zero -or -not [HostAccept]::IsWindowVisible($popup)) { continue }
+      $targetPid = 0; $popupPid = 0
+      [void][HostAccept]::GetWindowThreadProcessId($window, [ref]$targetPid)
+      [void][HostAccept]::GetWindowThreadProcessId($popup, [ref]$popupPid)
+      if ($popupPid -ne $targetPid) { continue }
+      $labels = @([HostAccept]::PopupLabels($popup))
+      $settings = @($labels -like '*输入设置*').Count -eq 1
+      $quick = @($labels -like '*添加到个人词库*').Count -eq 1
+      if (-not ($settings -and $quick)) { continue }
+      $foreground = [HostAccept]::GetForegroundWindow() -eq $window
+      $keptFocus = [HostAccept]::Gui($window).focus -eq $focus
+      if (-not $foreground) { break }
+      try {
+        $items = @(Get-InputIndicators)
+        $activeIcon = @($items | Where-Object Name -Match 'AutoInput.*中文$').Count -eq 1
+        $disabled = @($items | Where-Object Name -Match '输入法.*禁用|IME (is )?disabled').Count -gt 0
+      } finally {
+        if ([HostAccept]::GetForegroundWindow() -eq $window) {
+          if ($choice -eq 0 -or -not [HostAccept]::ClickPopupItem($popup, $choice - 1)) {
+            [HostAccept]::keybd_event(0x1B, 0, 0, [UIntPtr]::Zero)
+            [HostAccept]::keybd_event(0x1B, 0, 2, [UIntPtr]::Zero)
+          }
+        }
+      }
+      break
+    } while ([Environment]::TickCount64 -lt $deadline)
+    [pscustomobject]@{ labels=$labels; settings=$settings; quick=$quick; foreground=$foreground; focus=$keptFocus; activeIcon=$activeIcon; disabled=$disabled }
+  }
+  try {
+    if (-not $ready.Wait(2500) -or [HostAccept]::GetForegroundWindow() -ne $hostWindow) { return }
+    if (-not (Click-Mode '中文' $true)) { return }
+    Pump 700
+    # WinForms runs its own popup message loop inside Pump.
+    Receive-Job $menuJob -Wait
+  } finally {
+    Remove-Job $menuJob -Force
+    $ready.Dispose()
+  }
+}
+function Test-NativeIndicator([string]$name, [IntPtr]$hostWindow, [scriptblock]$readText,
+                              [scriptblock]$clearText) {
+  $initial = [HostAccept]::Gui($hostWindow).focus
+  if ([HostAccept]::GetForegroundWindow() -ne $hostWindow -or $initial -eq [IntPtr]::Zero) {
+    Check $false "$name guarded native indicator target"
+    return
+  }
+  $initialItems = @(Get-InputIndicators)
+  Save-IndicatorImage $name $initialItems
+  Write-Host "[indicator] $name items=[$($initialItems.Name -join ' | ')] focus=$initial"
+  Check (@($initialItems | Where-Object Name -Match 'AutoInput.*中文$').Count -eq 1) "$name native Chinese mode icon"
+  Check (@($initialItems | Where-Object Name -Match 'AutoInput' | Where-Object Name -NotMatch 'AutoInput.*(中文|英文)$').Count -eq 1) "$name separate native AutoInput brand icon"
+  & $clearText
+  foreach ($target in @('英文', '中文')) {
+    if ([HostAccept]::GetForegroundWindow() -ne $hostWindow -or [HostAccept]::Gui($hostWindow).focus -ne $initial) {
+      Check $false "$name retains edit focus for Shift"
+      return
+    }
+    Tap 0xA0
+    Pump 450
+    Check (@(Get-InputIndicators | Where-Object Name -Match "AutoInput.*$target$").Count -eq 1) "$name Shift refreshes $target icon"
+  }
+  foreach ($startMode in @('中文', '英文')) {
+    $target = if ($startMode -eq '中文') { '英文' } else { '中文' }
+    $clicked = Click-Mode $startMode
+    Check $clicked "$name clicks native $startMode icon"
+    if (-not $clicked) { return }
+    Pump 450
+    Check (@(Get-InputIndicators | Where-Object Name -Match "AutoInput.*$target$").Count -eq 1) "$name click refreshes $target icon"
+    $focused = [HostAccept]::GetForegroundWindow() -eq $hostWindow -and [HostAccept]::Gui($hostWindow).focus -eq $initial
+    Check $focused "$name left click retains edit focus"
+    if (-not $focused) { return }
+    if ($target -eq '英文') {
+      Tap 0x41
+      Pump 200
+      Check ((& $readText) -ceq 'a') "$name English mode inserts Latin immediately"
+      & $clearText
+    }
+  }
+  foreach ($ch in 'nihao'.ToCharArray()) {
+    if ([HostAccept]::GetForegroundWindow() -ne $hostWindow) { return }
+    Tap (Get-TestVk $ch)
+    Pump 55
+  }
+  $beforeText = & $readText
+  $result = Use-NativeMenu $hostWindow $initial
+  Write-Host "[indicator] $name menu=[$($result | ConvertTo-Json -Compress)]"
+  Check ($result.settings -and $result.quick) "$name menu shows input settings and quick add"
+  Check ($result.foreground -and $result.focus) "$name foreground and input focus are retained while menu is visible"
+  Check ($result.activeIcon -and -not $result.disabled) "$name mode icon stays enabled during menu"
+  Pump 220
+  $focused = [HostAccept]::GetForegroundWindow() -eq $hostWindow -and [HostAccept]::Gui($hostWindow).focus -eq $initial
+  Check $focused "$name edit focus persists after dismissal"
+  if (-not $focused) { return }
+  Check ((& $readText) -ceq $beforeText) "$name menu leaves the composition text intact"
+  Tap 0x31
+  Pump 360
+  Check ((& $readText) -ceq '你好') "$name composition commits after menu dismissal"
+  if ($name -ne 'WinForms') { return }
+
+  $term = '奥司他韦'
+  $termSaved = $false
+  foreach ($dialog in @(@{ Index=1; Class='AutoInputSettingsWindow'; Title='输入设置' },
+                       @{ Index=2; Class='AutoInputQuickAddWindow'; Title='添加到个人词库' })) {
+    if ([HostAccept]::FindWindow($dialog.Class, $dialog.Title) -ne [IntPtr]::Zero -or
+        -not (Assert-Foreground $hostWindow 'WinForms before opening dialog')) {
+      Check $false "WinForms scoped dialog preparation for $($dialog.Title)"
+      return
+    }
+    $result = Use-NativeMenu $hostWindow $initial $dialog.Index
+    Check ($result.settings -and $result.quick -and $result.focus) "WinForms menu was visible before selecting $($dialog.Title)"
+    $h = [IntPtr]::Zero
+    for ($i = 0; $i -lt 12 -and $h -eq [IntPtr]::Zero; $i++) {
+      Pump 100
+      $h = [HostAccept]::FindWindow($dialog.Class, $dialog.Title)
+    }
+    Check ($h -ne [IntPtr]::Zero -and [HostAccept]::GetForegroundWindow() -eq $h) "WinForms selected command opens and activates $($dialog.Title)"
+    if ($h -eq [IntPtr]::Zero) { continue }
+    try {
+      if ($dialog.Index -eq 1) {
+        $path = Join-Path $script:USER_DIR 'settings.ini'
+        Check (-not (Test-Path -LiteralPath $path)) 'WinForms isolated settings remains unsaved'
+        $states = (200..206 | ForEach-Object { [HostAccept]::ReadCheck($h, $_) }) -join ','
+        Check ($states -eq '1,0,1,0,1,0,1') "WinForms fresh settings show simplified, half-width, Chinese punctuation and programmer mode ($states)"
+      } elseif ([HostAccept]::GetForegroundWindow() -eq $h) {
+        Check ([HostAccept]::SubmitQuickAdd($h, $term)) 'WinForms enters and submits one test term in the quick-add dialog'
+        $terms = Join-Path $script:USER_DIR 'autoime_personal.dict.yaml'
+        for ($i = 0; $i -lt 55 -and -not $termSaved; $i++) {
+          Pump 100
+          if ([HostAccept]::QuickAddStatus($h) -like '已加入个人词库并核验召回*' -and (Test-Path -LiteralPath $terms)) {
+            $termSaved = @(Select-String -LiteralPath $terms -Pattern "^$term\s").Count -eq 1
+          }
+        }
+        Check $termSaved 'WinForms quick-add dialog saves one test term to the isolated dictionary'
+      }
+    } finally {
+      [void][HostAccept]::PostMessage($h, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)
+      Pump 180
+    }
+  }
+}
 $ZH_NIHAO = [string][char]0x4F60 + [char]0x597D
 $ZH_ROS = 'ROS 2'
 $ZH_SHI = [string][char]0x662F
 $SCRIPT:USER_DIR = Join-Path $env:TEMP ('autoime-host-user-' + [guid]::NewGuid().ToString('N'))
+if ($SavedTermProfile) {
+  $profile = (Resolve-Path -LiteralPath $SavedTermProfile).Path
+  $testPrefix = Join-Path $env:TEMP 'autoime-host-user-'
+  if (-not $profile.StartsWith($testPrefix, [StringComparison]::OrdinalIgnoreCase) -or
+      -not (Test-Path (Join-Path $profile 'autoime_personal.dict.yaml'))) {
+    throw 'SavedTermProfile must point to a retained isolated acceptance profile'
+  }
+  $SCRIPT:USER_DIR = $profile
+  $KeepUserDir = $true
+  $SkipNotepad = $true
+}
 
 # ---------------------------------------------------------------- preparation
 $installed = Join-Path $env:ProgramFiles 'AutoIME\autoime_ime.dll'
@@ -208,7 +512,9 @@ $termsSeed = @(
   "AutoScape`tAS`t1500",
   ''
 ) -join "`n"
-Set-Content -Path (Join-Path $SCRIPT:USER_DIR 'autoime_user_terms.dict.yaml') -Value $termsSeed -Encoding UTF8 -NoNewline
+if (-not $SavedTermProfile) {
+  Set-Content -Path (Join-Path $SCRIPT:USER_DIR 'autoime_user_terms.dict.yaml') -Value $termsSeed -Encoding UTF8 -NoNewline
+}
 $env:AUTOIME_RIME_USER_DATA_DIR = $SCRIPT:USER_DIR
 $env:AUTOIME_RESOURCES_DIR = $resources
 $env:AUTOIME_SETTINGS_FILE = Join-Path $SCRIPT:USER_DIR 'settings.ini'
@@ -229,6 +535,10 @@ function Run-SelfHostedChecks {
   [void]$form.Show()
   $form.Activate(); $box.Focus()
   for ($i = 0; $i -lt 10; $i++) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 80 }
+  if ($NativeIndicator -or $SavedTermProfile) {
+    Write-Host ('[host] WinForms TSF profile activation=0x{0:X8}' -f [HostAccept]::ActivateAutoInput())
+    Pump 200
+  }
 
   $formHwnd = $form.Handle
   # Every typing batch runs only while this form is the VERIFIED foreground
@@ -273,11 +583,51 @@ function Run-SelfHostedChecks {
     if ($got -eq $ZH_ROS) { $active = $true }
     else {
       $box.Clear(); Start-Sleep -Milliseconds 200
-      if (($t % 5) -eq 4) { ToggleIme; Start-Sleep -Milliseconds 200 }
+      if (-not ($NativeIndicator -or $SavedTermProfile) -and ($t % 5) -eq 4) { ToggleIme; Start-Sleep -Milliseconds 200 }
     }
   }
   Check $active 'self-host AutoIME active (probe ros -> ROS 2)'
   if (-not $active -or -not $safe) { $form.Close(); $form.Dispose(); return }
+  if ($SavedTermProfile) {
+    try {
+      foreach ($code in @('astw','asitw')) {
+        $got = Type-IntoForm $code 0x31
+        Check ($got -ceq '奥司他韦') "WinForms reopened host recalls $code (actual [$got])"
+      }
+    } finally { $form.Close(); $form.Dispose() }
+    return
+  }
+  if ($NativeIndicator) {
+    try {
+      if (-not (Assert-Foreground $formHwnd 'WinForms native indicator test')) { return }
+      [void]$box.Focus()
+      Pump 100
+      Test-NativeIndicator 'WinForms' $formHwnd { [string]$box.Text } { $box.Clear(); Pump 100 }
+      if (-not (Assert-Foreground $formHwnd 'WinForms password test')) { return }
+      $password = [System.Windows.Forms.TextBox]::new()
+      $password.UseSystemPasswordChar = $true
+      $password.Dock = 'Top'
+      $form.Controls.Add($password)
+      $password.BringToFront()
+      $password.Focus()
+      Pump 180
+      $validFocus = [HostAccept]::GetForegroundWindow() -eq $formHwnd -and [HostAccept]::GetFocus() -eq $password.Handle
+      Check $validFocus 'WinForms password control owns keyboard focus'
+      if (-not $validFocus) { return }
+      foreach ($ch in 'ni1'.ToCharArray()) {
+        if ([HostAccept]::GetForegroundWindow() -ne $formHwnd -or [HostAccept]::GetFocus() -ne $password.Handle) { return }
+        Tap (Get-TestVk $ch)
+        Pump 55
+      }
+      Check ($password.Text -ceq 'ni1') 'WinForms password field receives literal keys, with no Chinese candidate commit'
+      $password.Dispose()
+      $box.Focus()
+      Pump 220
+      Check (@(Get-InputIndicators | Where-Object Name -Match 'AutoInput.*中文$').Count -eq 1) 'WinForms normal text field restores enabled Chinese mode icon'
+    }
+    finally { $form.Close(); $form.Dispose() }
+    return
+  }
 
   $cases = @(
     @{ code = 'nihao'; label = 0x31; expect = '你好'; name = 'self-host nihao -> 你好' },
@@ -386,7 +736,7 @@ function Run-NotepadChecks {
   $file = Join-Path $env:TEMP ('autoime-host-' + [guid]::NewGuid().ToString('N') + '.txt')
   $existingNotepad = @(Get-Process -Name Notepad -ErrorAction SilentlyContinue |
                        Select-Object -ExpandProperty Id)
-  if ($existingNotepad.Count -gt 0) {
+  if ($existingNotepad.Count -gt 0 -and -not $NativeIndicator) {
     Check $false 'notepad preparation: save and close existing Notepad windows for isolated input'
     return
   }
@@ -442,6 +792,10 @@ function Run-NotepadChecks {
   }
   Check $active 'notepad AutoIME active (probe ros -> ROS 2)'
   if (-not $active) { return }
+  if ($NativeIndicator) {
+    Test-NativeIndicator 'Notepad' $hwnd { Read-NotepadText } { Clear-Notepad }
+    return
+  }
 
   foreach ($code in @('auto-shell', 'auto/shell', 'auto.at', '5.4', '12.34')) {
     if (-not (Test-NotepadTarget $hwnd $leaf)) {

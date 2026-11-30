@@ -12,9 +12,9 @@
 
 Windows 原生输入指示器、模式切换和菜单焦点。2026-11-27 起用户反馈，状态 open。原生修复由 [PLAN-006](006-windows-native-tsf-input-indicator.md) 承接。
 
-- **当前表现**　模式已切换，任务栏通知区域只看到 AutoInput 标识，缺少独立的「中 / 英」状态图标。切换时也没有类似 Caps Lock 的短时提示。源码中的语言栏按钮会按模式返回不同提示文字，`GetIcon` 始终复制同一个图标。 [语言栏实现](../../windows/ime/lang_bar_item.cpp)
+- **旧版表现**　任务栏通知区域只看到 AutoInput 标识，缺少独立的「中／英」状态图标。切换时也没有类似 Caps Lock 的短时提示。旧语言栏按钮会按模式返回不同提示文字，图标始终相同。 [当前原生实现](../../windows/ime/lang_bar_item.cpp)
 - **现象**　0.3.8 的品牌图标出现在普通应用通知区溢出菜单中，切换文字是灰色提示。用户右键打开该菜单时观察到系统「输入法已禁用」的 ×。菜单会尝试激活独立引擎窗口，右键瞬间的焦点和禁用提示仍需同步取证。 [应用托盘实现](../../windows/engine/engine_ui.cpp)
-- **注册复核（2026-11-30）**　本机 Windows 11 26200 同一 AutoInput profile 的八组对照表明，缺少 `ITfSource` 的四组均返回 `0x80004005`，提供接口的四组均注册成功并收到订阅。旧探针只更改样式，未检验这一接口。小狼毫在 TSF 层使用 `GUID_LBI_INPUTMODE` 和状态更新订阅。原生指示器的实际显示仍需在安装版验收。 [PLAN-006 证据](006-windows-native-tsf-input-indicator.md#4-需求分析与背景调查) · [小狼毫 TSF 实现](https://github.com/rime/weasel/blob/0.17.4/WeaselTSF/LanguageBar.cpp)
+- **安装版（2026-11-30）**　v0.3.11 已在 Windows 11 25H2 26200.9974 的记事本与 WinForms 验证双图标、Shift 和点击切换、原生右键菜单及焦点。系统在只启用一种输入法时收起用于切换输入法的品牌图标，仍显示模式。待 PLAN-006 独立复核。 [PLAN-006 证据](006-windows-native-tsf-input-indicator.md#9-复审记录)
 - **关闭条件**　用实际安装版在两个普通 Windows 文本窗口检查系统品牌与「中／英」两项。Shift 或点击模式图标各切换一次，图标与实际输入一致。原生右键菜单可进入设置和收词，打开与取消期间保持文本焦点，无虚假禁用 ×。密码和宿主真实禁用行为保持。 [PLAN-006 验收](006-windows-native-tsf-input-indicator.md#7-验收标准)
 
 ## AUTOIME-PROGRAMMER-PUNCTUATION
@@ -40,6 +40,7 @@ Windows 原生输入指示器、模式切换和菜单焦点。2026-11-27 起用�
 
 - **复现**　中文模式键入 `auto-shell`，连字符不显示，按 Enter 得到 `autoshell`。用户也观察到 `5.4` 变为 `5。4`。空词库实测 `auto` 已有只覆盖前缀 `a` 的「啊」「阿」候选。
 - **当前证据**　2026-11-28 本机注册并启用 v0.3.4.0，DLL 和共享引擎与当前本机构建一致。两者哈希均与此前归档的同版本安装包不同。隔离夹具通过，当前版本的实际宿主结果仍需与包和实载文件绑定。 [日用能力盘点](../design/05-auto-input-windows.md#8-日用能力盘点)
+- **补测（2026-11-30）**　v0.3.10 的 WinForms 普通文本框仍把小数点转换为中文句号。v0.3.11 在标准 Win32 Edit 无法通过 TSF 取得光标前一字符时读取当前控件中的该字符，重新验收 `5.`、`5.4` 与 `12.34` 通过。密码框继续直通。 [PLAN-006 证据](006-windows-native-tsf-input-indicator.md#9-复审记录)
 - **关闭条件**　已安装版本在中文模式且程序员模式关闭时能原样输入 `auto-shell`、`auto/shell`、`auto.at`、`5.4` 和 `12.34`，开档复验一致。用中文选词、普通标点、取消、切焦和移动光标做反例。
 
 ## AUTOIME-PACKAGING-PAYLOAD
@@ -49,6 +50,13 @@ Windows 原生输入指示器、模式切换和菜单焦点。2026-11-27 起用�
 - **事实**　本机已卸载小狼毫，`C:\Program Files\Rime\weasel-0.17.4\data` 为空（仅剩 `rime.dll`、`WeaselServer.exe`、`WinSparkle.dll`）。`windows/installer/build.cmd` 会先清空 `stage/`，因此在没有该数据目录时打包会中途失败，并同时删掉测试依赖的 `stage/rime`。
 - **本次恢复**　`D:/autostack/plan-artifacts/plan-079/weasel-payload` 留有完整的 15 个锁定文件，逐个 SHA-256 与 `bundle-manifest.json` 一致；出包时以 `AUTOIME_WEASEL_ROOT=<该目录>` 覆盖来源即可。该目录属于 plan-079 的证据范围，归档清理时会被删除。
 - **关闭条件**　重新安装小狼毫 0.17.4（或从官方发布包 `weasel-0.17.4.0-installer.exe`，SHA-256 `CF509534A8F5F8AF9C98ED7CBB8F135439F145A8CBE7E50EDE42BB5B5AB45C29` 核实后解包）恢复 `data/`，或把该载荷复制到一个稳定、不随计划归档删除的本地目录并在 `windows/installer/README.md` 记录路径。
+
+## AUTOIME-QUICKADD-LIVE-SESSION
+
+快速收词重部署后，已有宿主的会话恢复。2026-11-30 由 PLAN-006 实测登记，状态 open。
+
+- **复现**　在 v0.3.11 的 WinForms 文本框里，用原生模式菜单保存「奥司他韦」。收词窗口确认成功。关闭窗口后在原文本框立即输入全拼，原会话没有恢复组合。隔离档案保存一条，另开 WinForms 已用 `astw` 和 `asitw` 召回。另开宿主的一次全拼验收输入 `aositawei` 后按 `1` 只得到 `1`，引擎回放有全拼召回。需核对宿主的首键、组合与候选提交。 [PLAN-006 证据](006-windows-native-tsf-input-indicator.md#9-复审记录)
+- **关闭条件**　设置不变时，收词或删除成功重部署后，原文本框下一次按键即用新会话正常组字。真实宿主可用全拼、简拼和混合拼音召回；隔离测试覆盖焦点返回、首键和中英模式保留。 [日用基线](../specs/autoime/windows-daily-use.md)
 
 ## AUTOIME-PROFILE-EXTERNAL-WRITES
 

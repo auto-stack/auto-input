@@ -1,6 +1,6 @@
 ---
 plan_id: PLAN-001
-status: reviewed
+status: archived
 feature_name: AutoInput Windows x64 ACE AV librime 探针
 author: [Codex]
 created_at: 2026-11-26
@@ -17,13 +17,13 @@ touched_goals: []
 
 ## 0. 变更摘要
 
-在 Windows x64 下交付可复现的独立探针。ACE AV 执行 Auto 回放代码，通过薄 C provider 调用发行清单锁定的真实 librime 1.13.1。探针在隔离词库验证输入、候选、提交、资源释放和重开后的学习结果，为后续替换共享引擎所有者提供依据。 [Windows 优先设计](../design/auto-input-native-integration.md)
+在 Windows x64 下交付可复现的独立探针。ACE AV 执行 Auto 回放代码，通过薄 C provider 调用发行清单锁定的真实 librime 1.13.1。探针在隔离词库验证输入、候选、提交、资源释放和重开后的学习结果，为后续替换共享引擎所有者提供依据。 [Windows 优先设计](../../design/auto-input-native-integration.md)
 
 ## 1. 目标
 
 交付一个薄 C provider、一个由 ACE AV 执行的 Auto 探针，以及可选单例的回放入口。执行结果能追溯到实际装载的 x64 DLL、Rime 资源、ACE 快照与隔离档案。保留现有 C++ 探针作为差分对照，预期文本和学习判据由现行规范及固定用例给出。
 
-本期范围为本仓的探针、准备脚本、回放和探针使用规范。现有系统输入法仍使用已交付的 C++ TSF DLL 与共享引擎。AutoOS Windows 桌面直连由 [AutoOS PLAN-080](../../../auto-os/docs/plans/080-windows-desktop-autoinput-direct.md) 负责，沿现有 C++ 引擎 v1 协议开工。生产所有者替换、系统安装、TSF 注册、桌面集成与 Linux/macOS 适配各有后续阶段。
+本期范围为本仓的探针、准备脚本、回放和探针使用规范。现有系统输入法仍使用已交付的 C++ TSF DLL 与共享引擎。AutoOS Windows 桌面直连由 [AutoOS PLAN-080](../../../../auto-os/docs/plans/080-windows-desktop-autoinput-direct.md) 负责，沿现有 C++ 引擎 v1 协议开工。生产所有者替换、系统安装、TSF 注册、桌面集成与 Linux/macOS 适配各有后续阶段。
 
 ## 2. 架构方案
 
@@ -48,8 +48,8 @@ Windows 11 x64、MSVC x64 C ABI、当前 ACE AV、librime 1.13.1、`autoime_piny
 | 来源 | 已观察事实 |
 |---|---|
 | AutoInput `f8b192f747a4133d7e054c98f15081a5cf2ebc14` | 现有探针与资源固定在这条设计基线上。 `windows/installer/bundle-manifest.json` 锁定 `rime.dll` 及共享数据，DLL SHA-256 为 `2D8F1BC3737635A11D9FB1BFCA4DC9E70533633930A8A0142A81CA879C39C45B`。执行时重新绑定实际基线与全部材料。 |
-| [Windows 日用规范](../specs/autoime/windows-daily-use.md)与[拼音质量规范](../specs/autoime/pinyin-quality.md) | 空档案用于自然召回，独立学习档案用于名次变化及重开验证。现有 C++ 探针的 `t12_learning_persist` 已定义 `lixian` →「李显」的对照。 |
-| [英文准入语料](../../shared/tests/en-admission.json) | `ctl-nihao` 锁定「你好」，`en-SQ-explicit` 锁定「SQLite」，`en-s-single` 锁定「是」首选及「SQLite」整表缺席。大写输入使用大写 keysym 与 Shift 修饰。 |
+| [Windows 日用规范](../../specs/autoime/windows-daily-use.md)与[拼音质量规范](../../specs/autoime/pinyin-quality.md) | 空档案用于自然召回，独立学习档案用于名次变化及重开验证。现有 C++ 探针的 `t12_learning_persist` 已定义 `lixian` →「李显」的对照。 |
+| [英文准入语料](../../../shared/tests/en-admission.json) | `ctl-nihao` 锁定「你好」，`en-SQ-explicit` 锁定「SQLite」，`en-s-single` 锁定「是」首选及「SQLite」整表缺席。大写输入使用大写 keysym 与 Shift 修饰。 |
 | AutoLang `8fd9a357ee5911d76f50fed3f595fdfe92823835` | 已有显式准备的 C provider、AV 真实调用和有界输出缓冲。librime 的函数表和实际资源行为由本期探针核验。 [ACE C FFI 规范](https://github.com/auto-stack/auto-lang/blob/master/docs/specs/ace-migration/m2-host.md) |
 | [librime 1.13.1 API 实现](https://github.com/rime/librime/blob/1.13.1/src/rime_api_impl.h) | `get_commit` 读取后清空原生待提交文本，读取容量的重试需要由封装保留同一份结果。`get_context` 的预编辑偏移来自 UTF-8 字节位置。 [组合偏移实现](https://github.com/rime/librime/blob/1.13.1/src/rime/composition.cc) |
 
@@ -63,7 +63,7 @@ Windows 11 x64、MSVC x64 C ABI、当前 ACE AV、librime 1.13.1、`autoime_piny
 
 ### 档案与准备
 
-准备阶段复用 [资源锁定清单](../../windows/installer/bundle-manifest.json) 和 [stage-engine.ps1](../../windows/installer/stage-engine.ps1) 的来源校验。显式提供新测试根和经核对的资源目录。质量档从空用户目录初始化，学习档和未选词对照档各自独立。规范化实际路径，拒绝日常 `%LOCALAPPDATA%\AutoIME\rime`、其别名和指向档案外的重解析点。在初始化 DLL 前拒绝无效用户根，环境变量或注册表不能接管用户目录。清理只处理本次创建并通过目录边界检查的产物。
+准备阶段复用 [资源锁定清单](../../../windows/installer/bundle-manifest.json) 和 [stage-engine.ps1](../../../windows/installer/stage-engine.ps1) 的来源校验。显式提供新测试根和经核对的资源目录。质量档从空用户目录初始化，学习档和未选词对照档各自独立。规范化实际路径，拒绝日常 `%LOCALAPPDATA%\AutoIME\rime`、其别名和指向档案外的重解析点。在初始化 DLL 前拒绝无效用户根，环境变量或注册表不能接管用户目录。清理只处理本次创建并通过目录边界检查的产物。
 
 拟新增 `windows/av-probe/`（C provider、Auto 源与显式准备、运行脚本）及 `shared/tests/ace-av-librime.json`（独立行为回放）。T-01 固定 CLI 形态和依赖身份，T-03 提供按用例 ID 运行的入口。后续实现可复用等价、已交付的准备命令。
 
@@ -127,7 +127,7 @@ stage: new | repository: auto-input | plan_id: PLAN-001 | plan_revision: 1 | out
 
 stage: work | repository: auto-input | plan_id: PLAN-001 | plan_revision: 1 | outcome: partial | next: T-01 capability boundary | tasks: T-01 | acceptance: AC-01 partial
 
-从 AutoInput `09ffaa2` 开始，使用 AutoLang `97a31b99aa3de84988f905010fd22068b135c7dd` 的准备工具和 Windows x64 AV worker。 [版本探针](../../windows/av-probe/t01/run.ps1) 在 Auto 源中调用 `use.c autoime_rime_info` 的 `rime_version`。C provider 加载显式路径的 DLL，经 `rime_get_api` 检查表中 `get_version`，读取版本并释放模块。没有初始化用户档案。
+从 AutoInput `09ffaa2` 开始，使用 AutoLang `97a31b99aa3de84988f905010fd22068b135c7dd` 的准备工具和 Windows x64 AV worker。 [版本探针](../../../windows/av-probe/t01/run.ps1) 在 Auto 源中调用 `use.c autoime_rime_info` 的 `rime_version`。C provider 加载显式路径的 DLL，经 `rime_get_api` 检查表中 `get_version`，读取版本并释放模块。没有初始化用户档案。
 
 | 检查 | 结果 |
 |---|---|
@@ -185,7 +185,7 @@ stage: work | repository: auto-input | plan_id: PLAN-001 | plan_revision: 1 | ou
 | 回放清单 | `2713C98D10FD23ACBEDD6FD976C6DE5613436994A51FC29D6013CE1A54207176` |
 | 最终 14 例汇总 `final-frozen-summary.log` | `185E15C4C2FF623645F1A601A6431480307866B3B9C8C25E1B571AAECD518A9A` |
 
-SD-01 写入 [Windows x64 ACE AV librime 探针](../specs/autoime/ace-av-librime-probe.md)。按例入口、ABI 边界及隔离生命周期可从规范重现。
+SD-01 写入 [Windows x64 ACE AV librime 探针](../../specs/autoime/ace-av-librime-probe.md)。按例入口、ABI 边界及隔离生命周期可从规范重现。
 
 stage: goal | plan_id: PLAN-001 | plan_revision: 1 | round: 1 | from: work | to: review | status: execution_done | outcome: pass | checkout: D:/autostack/auto-input | commit: 461c1495dc86c6dc45009d9b8a06d79fe6f5fd98 | next: T-05
 
@@ -199,6 +199,10 @@ stage: review | repository: auto-input | plan_id: PLAN-001 | plan_revision: 1 | 
 
 stage: goal | plan_id: PLAN-001 | plan_revision: 1 | round: 2 | from: review | to: merge | status: reviewed | outcome: pass | checkout: D:/autostack/auto-input | commit: 461c1495dc86c6dc45009d9b8a06d79fe6f5fd98 | next: canonical verification and archive
 
+stage: merge | repository: auto-input | plan_id: PLAN-001 | plan_revision: 1 | completion_kind: delivered | checkpoint: archived | delivery_commit: 461c1495dc86c6dc45009d9b8a06d79fe6f5fd98 | review_commit: 9e97eb7aecca5de56d2494b51b3815b36673cc7d | archive: docs/plans/archived/001-windows-ace-av-librime-probe.md
+
+交付和规范在独立仓 `main` 的线性历史中。探针交付的规范 SHA-256 已核对。复用同一提交的 14 例最终回放及 T-05 新档案复核。产品安装、TSF 注册和 AutoOS 宿主集成由相应计划处理。证据已汇总，暂存区清理检查待完成。
+
 ## 10. 待澄清事项
 
-最终复核通过，待归档。
+探针的实施、复核与归档完成。Windows 系统输入法的生产所有者替换另行立项。

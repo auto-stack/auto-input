@@ -5,6 +5,7 @@
 #include <windows.h>
 
 #include <cstdio>
+#include <filesystem>
 #include <cstdlib>
 #include <cstring>
 #include <algorithm>
@@ -99,7 +100,8 @@ bool DirExists(const std::string& path) {
 
 bool EnsureDir(const std::string& path) {
   if (DirExists(path)) return true;
-  CreateDirectoryW(Wide(path).c_str(), nullptr);
+  std::error_code error;
+  std::filesystem::create_directories(Wide(path), error);
   return DirExists(path);
 }
 

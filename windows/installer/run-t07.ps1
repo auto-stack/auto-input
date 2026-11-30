@@ -14,8 +14,8 @@
 # The elevated clean-install / two-host TSF walkthrough is a separate manual
 # step (needs an admin prompt); this script never registers anything.
 #
-# Usage: pwsh -NoProfile -File windows/installer/run-t07.ps1 [-Keep]
-param([switch]$Keep)
+# Usage: pwsh -NoProfile -File windows/installer/run-t07.ps1 [-StagedOnly] [-Keep]
+param([switch]$StagedOnly, [switch]$Keep)
 
 $ErrorActionPreference = 'Stop'
 
@@ -97,8 +97,9 @@ Copy-Item -Path (Join-Path $stage '*') -Destination $install -Recurse -Force
 # only falls back to a registry WeaselRoot) cannot find the engine.
 Copy-Item -Path (Join-Path $stage 'rime/rime.dll') -Destination $install -Force
 Copy-Item -Path (Join-Path $stage 'rime/data') -Destination $install -Recurse -Force
-$user = Join-Path $root 'rime'
-New-Item -ItemType Directory -Force -Path $user | Out-Null
+$localAppData = Join-Path $root 'local-appdata'
+New-Item -ItemType Directory -Path $localAppData | Out-Null
+$user = Join-Path $localAppData 'AutoIME/rime'
 
 $deploy = Join-Path $install 'autoime_deploy.exe'
 $deployStart = Get-Date
@@ -142,7 +143,7 @@ Check ($upgradeCode -eq 0 -and $keptPhrase -and $keptTerms) "upgrade keeps custo
 # PLAN-078 review F-02: the package must be what the machine actually runs,
 # engine included (a restartreplace used to leave the previous engine in place).
 $installedRoot = 'C:\Program Files\AutoIME'
-if (Test-Path $installedRoot) {
+if (!$StagedOnly -and (Test-Path $installedRoot)) {
   foreach ($name in @('autoime_ime.dll', 'autoime_engine.exe', 'autoime_deploy.exe')) {
     $installedFile = Join-Path $installedRoot $name
     $stageFile = Join-Path $stage $name

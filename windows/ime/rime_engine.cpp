@@ -917,6 +917,12 @@ bool RimeEngine::StartLiteralComposition(uintptr_t session, int keysym) {
 
   RIME_STRUCT(RimeContext, ctx);
   if (!api_->get_context(session, &ctx)) return false;
+  // A later candidate page can highlight a Chinese prefix (e.g. 拟 in
+  // "nihao"). Let Rime's period-to-Page_Down binding continue paging it.
+  if (keysym == '.' && ctx.menu.page_no > 0) {
+    api_->free_context(&ctx);
+    return false;
+  }
   // The visible preedit can add spaces between syllables. A candidate can
   // cover a prefix only, e.g. "auto" -> "啊uto" with the selected span [0,1).
   // Keep compositions with already converted text in Rime.

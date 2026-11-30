@@ -2076,6 +2076,38 @@ void CaseEnglishPunctuationRealEngine() {
   CHECK(mismatches == 0);
   std::printf("ENGINE punct_matrix cells=%d\n", cells);
 
+  // Period and Page Down must reach the same candidates, including when the
+  // highlighted candidate covers only the first syllable of "nihao".
+  std::vector<RimeEngine::Snapshot> page_down;
+  for (const WPARAM page_key : {VK_NEXT, VK_OEM_PERIOD}) {
+    apply(false, false, false);
+    target.ascii = false;
+    target.programmer = true;
+    for (const char* p = "NIHAO"; *p; ++p) target.Press(&router, *p, false);
+    const size_t limit = page_key == VK_NEXT ? 64 : page_down.size();
+    for (size_t i = 0; i < limit; ++i) {
+      target.Press(&router, page_key, false);
+      CHECK(target.last().eat && target.document.empty() && target.composing);
+      RimeEngine::Snapshot snap;
+      CHECK(engine.GetContext(session, &snap) && !snap.candidates.empty());
+      if (page_key == VK_NEXT) {
+        const bool pressed_on_last_page =
+            !page_down.empty() && page_down.back().is_last_page;
+        page_down.push_back(std::move(snap));
+        if (pressed_on_last_page) break;
+      } else {
+        const RimeEngine::Snapshot& expected = page_down[i];
+        CHECK(snap.page_no == expected.page_no);
+        CHECK(snap.is_last_page == expected.is_last_page);
+        CHECK(snap.highlighted == expected.highlighted);
+        CHECK(snap.candidates == expected.candidates);
+        CHECK(snap.preedit_utf8 == expected.preedit_utf8);
+        CHECK(snap.commit_preview_utf8 == expected.commit_preview_utf8);
+      }
+    }
+  }
+  CHECK(page_down.size() > 2 && page_down[page_down.size() - 2].is_last_page);
+
   // F5, the whole symbol row: what each key produces idle and after a
   // composition, under the four width/punctuation settings, frozen from the
   // real engine. In the English-punctuation columns every key that is not a

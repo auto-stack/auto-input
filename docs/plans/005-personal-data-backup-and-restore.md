@@ -159,3 +159,8 @@ stage: review | review_scope: final | reviewer_identity: 同一独立只读子�
 - 004 设置字段与 003 自然拼音词层已按交付版本接入；旧档案缺个人中文词层时按缺省
   处理，带该层的档案由 0.3.9 及更新版本恢复。
 - 安装版 V-05 仍待用户授权管理员安装 0.3.9；这是当前唯一未完成的验收门。
+  包：`windows/installer/dist/AutoInput-Setup-x64.exe`，SHA-256
+  `6EB529CC1E69FE24EC2ABDC4E6ADE5CDD7C5D8AA0C94F542D3970C4B56939812`。
+  授权后执行 `Start-Process windows/installer/dist/AutoInput-Setup-x64.exe -Verb RunAs`，
+  再跑 `pwsh -NoProfile -File windows/installer/run-t07.ps1`（应 27/27），从设置窗口
+  完成一次备份→预览→恢复并核对安装版 DLL/引擎哈希，随后勾选 T-05/T-06 并归档。

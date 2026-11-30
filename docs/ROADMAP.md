@@ -7,7 +7,7 @@
 | 顺序 | 计划与状态 | 交付门槛 |
 |---|---|---|
 | Windows 标点与反馈基线 | [PLAN-002](plans/002-windows-programmer-mode-and-shift-feedback.md) | 上下文标点、CUAS 宿主 Shift、中文选词、普通标点与程序员模式。原生图标、切换及右键交互进入 PLAN-006。 |
-| 原生输入指示器 | [PLAN-006](plans/006-windows-native-tsf-input-indicator.md) 待复核修复 | v0.3.11 已通过本机双宿主功能验收。复核发现原生验收脚本超时，后续修复测试入口。 |
+| 原生输入指示器 | [PLAN-006](plans/archived/006-windows-native-tsf-input-indicator.md) 已归档 | 0.3.12 同包重验 WinForms、记事本均通过，原生双图标、Shift、点击与右键保焦点已验证。 |
 | 新档案默认值 | [PLAN-007](plans/archived/007-programmer-mode-default-on.md) 已归档 | 简体、半角、中文标点、程序员模式开启。显式关闭保留。 |
 | 收词后继续输入 | [PLAN-008](plans/archived/008-windows-quick-add-session-recovery.md) 已归档 | v0.3.12 原 WinForms 文本框从首键恢复，同一条「奥司他韦」用全拼、简拼和混输提交，重开宿主复验通过。 |
 | 接上快速收词 | [PLAN-003](plans/archived/003-personal-chinese-lexicon-and-tray-quick-add.md) 已归档 | 个人词库资源、读音判定、收词事务与托盘入口。一次粘贴保存「奥司他韦」，全拼、简拼、混输均召回，重启后仍有效。安装版 0.3.8 已从应用托盘菜单完成走查。 |

@@ -10,12 +10,12 @@
 
 ## AUTOIME-MODE-FEEDBACK
 
-Windows 原生输入指示器、模式切换和菜单焦点。2026-11-27 起用户反馈，状态 open。原生修复由 [PLAN-006](006-windows-native-tsf-input-indicator.md) 承接。
+Windows 原生输入指示器、模式切换和菜单焦点。2026-11-27 起用户反馈，原生指示器范围已关闭，Shift 短提示由 PLAN-002 验收。 [PLAN-006](archived/006-windows-native-tsf-input-indicator.md) 承接。
 
 - **旧版表现**　任务栏通知区域只看到 AutoInput 标识，缺少独立的「中／英」状态图标。切换时也没有类似 Caps Lock 的短时提示。旧语言栏按钮会按模式返回不同提示文字，图标始终相同。 [当前原生实现](../../windows/ime/lang_bar_item.cpp)
 - **现象**　0.3.8 的品牌图标出现在普通应用通知区溢出菜单中，切换文字是灰色提示。用户右键打开该菜单时观察到系统「输入法已禁用」的 ×。菜单会尝试激活独立引擎窗口，右键瞬间的焦点和禁用提示仍需同步取证。 [应用托盘实现](../../windows/engine/engine_ui.cpp)
-- **安装版（2026-11-30）**　v0.3.11 已在 Windows 11 25H2 26200.9974 的记事本与 WinForms 验证双图标、Shift 和点击切换、原生右键菜单及焦点。系统在只启用一种输入法时收起用于切换输入法的品牌图标，仍显示模式。待 PLAN-006 独立复核。 [PLAN-006 证据](006-windows-native-tsf-input-indicator.md#9-复审记录)
-- **关闭条件**　用实际安装版在两个普通 Windows 文本窗口检查系统品牌与「中／英」两项。Shift 或点击模式图标各切换一次，图标与实际输入一致。原生右键菜单可进入设置和收词，打开与取消期间保持文本焦点，无虚假禁用 ×。密码和宿主真实禁用行为保持。 [PLAN-006 验收](006-windows-native-tsf-input-indicator.md#7-验收标准)
+- **安装版（2026-11-30）**　v0.3.11 已在 Windows 11 25H2 26200.9974 的记事本与 WinForms 验证双图标、Shift 和点击切换、原生右键菜单及焦点。系统在只启用一种输入法时收起用于切换输入法的品牌图标，仍显示模式。v0.3.12 重验通过并归档。 [PLAN-006 证据](archived/006-windows-native-tsf-input-indicator.md#9-复审记录)
+- **关闭条件**　用实际安装版在两个普通 Windows 文本窗口检查系统品牌与「中／英」两项。Shift 或点击模式图标各切换一次，图标与实际输入一致。原生右键菜单可进入设置和收词，打开与取消期间保持文本焦点，无虚假禁用 ×。密码和宿主真实禁用行为保持。 [PLAN-006 验收](archived/006-windows-native-tsf-input-indicator.md#7-验收标准)
 
 ## AUTOIME-PROGRAMMER-PUNCTUATION
 
@@ -40,7 +40,7 @@ Windows 原生输入指示器、模式切换和菜单焦点。2026-11-27 起用�
 
 - **复现**　中文模式键入 `auto-shell`，连字符不显示，按 Enter 得到 `autoshell`。用户也观察到 `5.4` 变为 `5。4`。空词库实测 `auto` 已有只覆盖前缀 `a` 的「啊」「阿」候选。
 - **当前证据**　2026-11-28 本机注册并启用 v0.3.4.0，DLL 和共享引擎与当前本机构建一致。两者哈希均与此前归档的同版本安装包不同。隔离夹具通过，当前版本的实际宿主结果仍需与包和实载文件绑定。 [日用能力盘点](../design/05-auto-input-windows.md#8-日用能力盘点)
-- **补测（2026-11-30）**　v0.3.10 的 WinForms 普通文本框仍把小数点转换为中文句号。v0.3.11 在标准 Win32 Edit 无法通过 TSF 取得光标前一字符时读取当前控件中的该字符，重新验收 `5.`、`5.4` 与 `12.34` 通过。密码框继续直通。 [PLAN-006 证据](006-windows-native-tsf-input-indicator.md#9-复审记录)
+- **补测（2026-11-30）**　v0.3.10 的 WinForms 普通文本框仍把小数点转换为中文句号。v0.3.11 在标准 Win32 Edit 无法通过 TSF 取得光标前一字符时读取当前控件中的该字符，重新验收 `5.`、`5.4` 与 `12.34` 通过。密码框继续直通。 [PLAN-006 证据](archived/006-windows-native-tsf-input-indicator.md#9-复审记录)
 - **关闭条件**　已安装版本在中文模式且程序员模式关闭时能原样输入 `auto-shell`、`auto/shell`、`auto.at`、`5.4` 和 `12.34`，开档复验一致。用中文选词、普通标点、取消、切焦和移动光标做反例。
 
 ## AUTOIME-PACKAGING-PAYLOAD
@@ -55,7 +55,7 @@ Windows 原生输入指示器、模式切换和菜单焦点。2026-11-27 起用�
 
 快速收词重部署后，已有宿主的会话恢复。2026-11-30 由 PLAN-006 实测登记。v0.3.12 安装验收和复核均已完成，状态关闭。 [PLAN-008](archived/008-windows-quick-add-session-recovery.md)
 
-- **复现**　在 v0.3.11 的 WinForms 文本框里，用原生模式菜单保存「奥司他韦」。收词窗口确认成功。关闭窗口后在原文本框立即输入全拼，原会话没有恢复组合。隔离档案保存一条，另开 WinForms 已用 `astw` 和 `asitw` 召回。另开宿主的一次全拼验收输入 `aositawei` 后按 `1` 只得到 `1`，引擎回放有全拼召回。需核对宿主的首键、组合与候选提交。 [PLAN-006 证据](006-windows-native-tsf-input-indicator.md#9-复审记录)
+- **复现**　在 v0.3.11 的 WinForms 文本框里，用原生模式菜单保存「奥司他韦」。收词窗口确认成功。关闭窗口后在原文本框立即输入全拼，原会话没有恢复组合。隔离档案保存一条，另开 WinForms 已用 `astw` 和 `asitw` 召回。另开宿主的一次全拼验收输入 `aositawei` 后按 `1` 只得到 `1`，引擎回放有全拼召回。需核对宿主的首键、组合与候选提交。 [PLAN-006 证据](archived/006-windows-native-tsf-input-indicator.md#9-复审记录)
 - **关闭条件**　设置不变时，收词或删除成功重部署后，原文本框下一次按键即用新会话正常组字。真实宿主可用全拼、简拼和混合拼音召回；隔离测试覆盖焦点返回、首键和中英模式保留。 [日用基线](../specs/autoime/windows-daily-use.md)
 - **修复验收**　WinForms 一次保存，原文本框首键出现候选，三种拼法均提交「奥司他韦」。另开 WinForms 后三种拼法仍可提交。 [PLAN-008 实机结果](archived/008-windows-quick-add-session-recovery.md#9-复审记录)
 

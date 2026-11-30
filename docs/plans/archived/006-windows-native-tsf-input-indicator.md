@@ -1,6 +1,6 @@
 ---
 plan_id: PLAN-006
-status: reviewed
+status: archived
 feature_name: AutoInput Windows 原生 TSF 输入指示器与右键菜单
 author: [Codex]
 created_at: 2026-11-30
@@ -17,7 +17,7 @@ touched_goals: []
 
 ## 0. 变更摘要
 
-按小狼毫的原生 TSF 路径，让 Windows 输入指示器分别显示 AutoInput 品牌和「中／英」模式。按 Shift 或点击模式图标后即时刷新。原生右键菜单打开设置与快速收词，菜单打开、取消和关闭时保留普通文本框的焦点。修复完成后构建离线安装包并在本机验收。 [路线图](../ROADMAP.md) · [故障台账](DEBTS.md#autoime-mode-feedback)
+按小狼毫的原生 TSF 路径，让 Windows 输入指示器分别显示 AutoInput 品牌和「中／英」模式。按 Shift 或点击模式图标后即时刷新。原生右键菜单打开设置与快速收词，菜单打开、取消和关闭时保留普通文本框的焦点。修复完成后构建离线安装包并在本机验收。 [路线图](../../ROADMAP.md) · [故障台账](../DEBTS.md#autoime-mode-feedback)
 
 ## 1. 目标
 
@@ -44,11 +44,11 @@ Windows 11 x64、现有 C++17 TSF DLL、Win32、共享引擎与 librime、Inno S
 
 | 已查证事实 | 本案决策 |
 |---|---|
-| v0.3.8 的 TSF profile 已启用。已注册键盘、系统托盘及输入模式 compartment 类别。旧 `CLangBarItem` 使用私有 GUID，`QueryInterface` 缺少 `ITfSource`。菜单样式使用的 `0x2` 实际是 `SHOWNINTRAY`。 | 保留原 profile、CLSID、安装器 AppId 与用户数据目录，改用命名样式常量和系统模式项。 [现有注册](../../windows/ime/register.cpp) · [语言栏项](../../windows/ime/lang_bar_item.cpp) · [样式常量](https://learn.microsoft.com/en-us/windows/win32/tsf/tf-lbi-style--constants) |
+| v0.3.8 的 TSF profile 已启用。已注册键盘、系统托盘及输入模式 compartment 类别。旧 `CLangBarItem` 使用私有 GUID，`QueryInterface` 缺少 `ITfSource`。菜单样式使用的 `0x2` 实际是 `SHOWNINTRAY`。 | 保留原 profile、CLSID、安装器 AppId 与用户数据目录，改用命名样式常量和系统模式项。 [现有注册](../../../windows/ime/register.cpp) · [语言栏项](../../../windows/ime/lang_bar_item.cpp) · [样式常量](https://learn.microsoft.com/en-us/windows/win32/tsf/tf-lbi-style--constants) |
 | Windows 11 26200.9974 的同 profile 对照中，无 `ITfSource` 的四组均返回 `E_FAIL`，实现该接口的四组均成功，且收到 `AdviseSink`，`GetItem` 和 `OnUpdate` 均通过。 | 缺失的 COM 接口是现有注册失败的本机原因。探针只验证注册和订阅，T-01、T-06 还要观察系统实际渲染。证据副本 `D:/autostack/plan-artifacts/plan-006-auto-input/tsf-indicator-recheck/matrix.log`，SHA-256 `10F00302388ADB7962C82C52A81246B3B96DCF1FADEEA9957936A916157A2383`。 |
 | 小狼毫 0.17.4 在 TSF 层使用 `GUID_LBI_INPUTMODE`、`ITfSource`、`OnUpdate` 和转换模式 compartment。Microsoft 区分 profile 品牌图标与现代输入指示器的模式图标。 | 采用同一路径的新项，让 Windows 托管两个图标。 [小狼毫 TSF 模式项](https://github.com/rime/weasel/blob/0.17.4/WeaselTSF/LanguageBar.cpp) · [小狼毫 profile 注册](https://github.com/rime/weasel/blob/0.17.4/WeaselTSF/Register.cpp) · [Microsoft 输入指示器规范](https://learn.microsoft.com/en-us/windows/apps/design/input/input-method-editor-requirements) |
-| 0.3.8 的独立引擎通知图标由 `Shell_NotifyIconW` 创建，切换文字是灰色提示。菜单显式调用 `SetForegroundWindow` 激活另一个进程中的无文本控件窗口。截图记录了 ×，尚无右键瞬时焦点对照。 | 这条普通托盘路径解释了图标位置和菜单不可切换。T-01 同步捕获前台、TSF 文档焦点与 ×，检验失焦推断。 [应用托盘实现](../../windows/engine/engine_ui.cpp) |
-| 设置、收词和读回已有实现，当前独立仓另有 PLAN-005 正在改动共享引擎与安装器。 | 接续已提交的工作基线，产品实现与另一执行者顺序使用 main。纯探针可在隔离目录准备。 [设置规范](../specs/autoime/input-preferences.md) · [收词规范](../specs/autoime/personal-chinese-lexicon.md) |
+| 0.3.8 的独立引擎通知图标由 `Shell_NotifyIconW` 创建，切换文字是灰色提示。菜单显式调用 `SetForegroundWindow` 激活另一个进程中的无文本控件窗口。截图记录了 ×，尚无右键瞬时焦点对照。 | 这条普通托盘路径解释了图标位置和菜单不可切换。T-01 同步捕获前台、TSF 文档焦点与 ×，检验失焦推断。 [应用托盘实现](../../../windows/engine/engine_ui.cpp) |
+| 设置、收词和读回已有实现，当前独立仓另有 PLAN-005 正在改动共享引擎与安装器。 | 接续已提交的工作基线，产品实现与另一执行者顺序使用 main。纯探针可在隔离目录准备。 [设置规范](../../specs/autoime/input-preferences.md) · [收词规范](../../specs/autoime/personal-chinese-lexicon.md) |
 
 ## 5. 详细设计
 
@@ -116,7 +116,7 @@ stage: new | repository: auto-input | plan_id: PLAN-006 | plan_revision: 1 | out
 stage: work | plan_id: PLAN-006 | plan_revision: 1 | outcome: pass | worktree_path: D:/autostack/auto-input | branch: main | base_commit: d533c7047501b21d68ab400ab84b0762bd3a21b2 | code_commit: e534d1a4677ee811921c5a86f768303947003699 | dependency_revisions: windows/installer/bundle-manifest.json | task_ids: T-01–06 | next_responsible_role: review T-07
 
 - **T-01/T-02**　安装版在记事本和 WinForms 均收到 `AdviseSink`，`AddItem` 返回 `0x00000000`。先只启用 AutoInput，系统显示模式项；临时启用第二个键盘后，两个宿主各显示独立品牌与「中／英」项，验收后恢复原输入列表。旧独立托盘菜单激活引擎窗口的代码和旧版 × 截图已保留，旧版出现 × 的瞬时焦点尚无同步记录。新版直接观测了 Win32 前台、键盘焦点、TSF 上下文和输入指示器名称。
-- **T-03/T-04**　两个宿主分别用 Shift 和左键往返中英文，拉丁字母直通，取消带组合的右键菜单后仍可选「你好」。菜单期间两项可见，前台与键盘焦点不变，原生模式保持可用。两个命令打开并激活对应窗口。隔离档案的收词对话框保存「奥司他韦」并显示引擎确认，另开 WinForms 后可用 `astw` 和 `asitw` 召回。旧会话的即时恢复与真机全拼选词差异另记债务。 [收词会话验证缺口](DEBTS.md#autoime-quickadd-live-session)
+- **T-03/T-04**　两个宿主分别用 Shift 和左键往返中英文，拉丁字母直通，取消带组合的右键菜单后仍可选「你好」。菜单期间两项可见，前台与键盘焦点不变，原生模式保持可用。两个命令打开并激活对应窗口。隔离档案的收词对话框保存「奥司他韦」并显示引擎确认，另开 WinForms 后可用 `astw` 和 `asitw` 召回。旧会话的即时恢复与真机全拼选词差异另记债务。 [收词会话验证缺口](../DEBTS.md#autoime-quickadd-live-session)
 - **T-05**　`windows/ime/test.cmd` 49 例、3910 项通过，`run-plan004.ps1` 42 项通过。实际 WinForms 输入回归 26 项通过，包括 `5.`、`5.4`、`12.34`、英文标点和中文选词。标准 Win32 Edit 的 TSF 组合缓冲区读不到周边文字时，限于当前线程、前台普通 Edit 控件读取光标前一字符。安装版密码框的直接按键回归通过。
 - **T-06**　Windows 11 25H2 x64，Build 26200.9974。v0.3.11 离线包升级完成，`run-t07.ps1` 27 项通过，`verify_registered.exe` 确认原档案身份与启用状态。WinForms 和记事本加载该 DLL；设置窗与已安装 CLI 均确认 PLAN-007 的简体、半角、中文标点、程序员模式开启。读取前后无设置文件。
 
@@ -138,6 +138,10 @@ stage: review | review_scope: final | reviewer_limit: 同一会话以修复提�
 
 两次修复试跑保留在证据目录。一次 WinForms 的重复菜单点击过早，调整回焦和等待后菜单选择通过。另一次实际用例 6.629263 秒、脚本 7.596127 秒，外部进程总计 24.0001069 秒，保留为慢启动对照。最终重验的进程、脚本、用例分别观察，限定入口均低于 10 秒。已安装 0.3.12 的注册、包 27/27 和 DLL/引擎身份复用 PLAN-008 同包证据。临时第二键盘已经恢复原设置。
 
+stage: merge | plan_id: PLAN-006 | plan_revision: 1 | completion_kind: delivered | checkpoint: archived | delivery_commit: ab95b74504b774bb02d99926a492486bd1109870 | archive: docs/plans/archived/006-windows-native-tsf-input-indicator.md
+
+本仓使用产品主检出，交付提交已在线性祖先链中。未注册原始证据目录 `plan-006-auto-input` 保留待登记对账。
+
 ## 10. 待澄清事项
 
-复核通过，待归档。收词后的组字和三种拼法见 [PLAN-008](archived/008-windows-quick-add-session-recovery.md)。
+实施、复核与归档完成。收词后的组字和三种拼法见 [PLAN-008](008-windows-quick-add-session-recovery.md)。

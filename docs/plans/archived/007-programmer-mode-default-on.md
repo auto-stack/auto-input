@@ -76,7 +76,7 @@ stage: work | repository: auto-input | plan_id: PLAN-007 | plan_revision: 1 | ou
 
 Windows Release 构建退出 0。隔离的无文件 CLI 回读 `traditional=0, full_width=0, ascii_punct=0, programmer_mode=1, generation=0`，读后文件仍不存在。隔离夹具通过 49 例、3910 断言，`run-plan004.ps1` 通过 42 项，覆盖缺键和显式关闭。验收脚本现在指定隔离设置文件。证据目录 `D:/autostack/plan-artifacts/plan-007-auto-input/`，`fixture.log` SHA-256 `8F0B17210A0F9048C97972FB0AB5EA9E30E5A4FB83F9C843035107D977459234`，`settings.log` SHA-256 `A0CFB948E6CE852F31FDA1FEA3ABB1C5A6E17964B594B97BD99C87480BA24EE2`。
 
-随 [PLAN-006 v0.3.11](../006-windows-native-tsf-input-indicator.md#9-复审记录) 一起打包安装。已安装 CLI 在无设置文件的独立档案回读 `0/0/0/1`，前后均未生成设置文件；从 WinForms 的原生模式菜单进入另一隔离档案的设置窗，简体、半角、中文标点和程序员模式四项真实控件已勾选。证据见 PLAN-006 的 `fresh-installed-defaults-0311.log` 和 `native-checks-0311.log`。
+随 [PLAN-006 v0.3.11](006-windows-native-tsf-input-indicator.md#9-复审记录) 一起打包安装。已安装 CLI 在无设置文件的独立档案回读 `0/0/0/1`，前后均未生成设置文件；从 WinForms 的原生模式菜单进入另一隔离档案的设置窗，简体、半角、中文标点和程序员模式四项真实控件已勾选。证据见 PLAN-006 的 `fresh-installed-defaults-0311.log` 和 `native-checks-0311.log`。
 
 stage: review | review_scope: final | reviewer_limit: 同一 Codex 会话按冻结代码和已安装二进制重做缺省反例，无第二审查员 | plan_id: PLAN-007 | plan_revision: 1 | outcome: pass | reviewed_commit: 532f609383b19e74c3a30b756f7b59f951a1d2c3 | implementation_commit: d533c7047501b21d68ab400ab84b0762bd3a21b2 | base_commit: d105b3f | branch: main | acceptance_results: AC-01–03 pass | next: merge
 

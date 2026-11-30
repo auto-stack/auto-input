@@ -1,12 +1,12 @@
 ---
 plan_id: PLAN-001
-status: drafting
+status: executing
 feature_name: AutoInput Windows x64 ACE AV librime 探针
 author: [Codex]
 created_at: 2026-11-26
-updated_at: 2026-11-26
+updated_at: 2026-11-30
 plan_revision: 1
-current_step: 0
+current_step: 1
 total_steps: 5
 supersedes_spec_components: []
 new_spec_components: [docs/specs/autoime/ace-av-librime-probe.md]
@@ -121,6 +121,34 @@ stage: new | repository: auto-input | plan_id: PLAN-001 | plan_revision: 1 | out
 
 计划阶段完成合同和链接核对。产品探针及回放待执行。
 
+### 2026-11-30 T-01 首次实测
+
+stage: work | repository: auto-input | plan_id: PLAN-001 | plan_revision: 1 | outcome: partial | next: T-01 capability boundary | tasks: T-01 | acceptance: AC-01 partial
+
+从 AutoInput `09ffaa2` 开始，使用 AutoLang `97a31b99aa3de84988f905010fd22068b135c7dd` 的准备工具和 Windows x64 AV worker。 [版本探针](../../windows/av-probe/t01/run.ps1) 在 Auto 源中调用 `use.c autoime_rime_info` 的 `rime_version`。C provider 加载显式路径的 DLL，经 `rime_get_api` 检查表中 `get_version`，读取版本并释放模块。没有初始化用户档案。
+
+| 检查 | 结果 |
+|---|---|
+| 锁定 DLL | `C:/Program Files/AutoIME/rime.dll`，SHA-256 `2D8F1BC3737635A11D9FB1BFCA4DC9E70533633930A8A0142A81CA879C39C45B`，与安装包清单匹配。 |
+| `Version` | Auto 返回 `11301`，即真实库的 `1.13.1`。进程总用时 0.557 s，`Version.log`。 |
+| `MissingDll` | Auto 得到 DLL 加载失败状态 `-2`，无搜索回退，进程总用时 0.486 s，`MissingDll.log`。 |
+| C 结果缓冲对照 | 通用准备器成功构建带 `(ViewText, OutBytes)` 的 DLL。常规 `language-source-run-v1` 在调用前返回 `foreign.unsupported-shape`。原始 `outbytes-ordinary-av.json` 记录 admission 失败。 |
+
+准备工具 SHA-256 `BDB1E7A9F79D48ECC35E07129ED6D1ED263D88E1381A6248ECAB7CBBD15F8631`，运行 worker `CD5CCC3820E925F74918C95C5762D0C25FD9976DB829B945F6CA1A43CDDE162B`，版本探针 provider `C96A4EB98860DF5DFC0B6D810D2A14B87DAAD44F226DB66F7108162EEBF40FF2`。原始证据位于 `D:/autostack/plan-artifacts/plan-001-auto-input/`。
+
+复验入口（PowerShell 7，在 AutoInput 根执行）
+
+```powershell
+$out = 'D:/autostack/plan-artifacts/plan-001-auto-input'
+pwsh -NoProfile -File windows/av-probe/t01/run.ps1 -Prepare -Artifacts $out
+pwsh -NoProfile -File windows/av-probe/t01/run.ps1 -Case Version -Artifacts $out
+pwsh -NoProfile -File windows/av-probe/t01/run.ps1 -Case MissingDll -Artifacts $out
+```
+
+准备入口消费 AutoLang `experimental/ace` 已构建的 `prepare_foreign` 示例。可从该目录使用 `cargo build --locked -p ace-aac-bridge --example prepare_foreign` 准备工具，用 `cargo build --locked -p ace-av --bin av-worker` 准备运行器。测试每次启动独立 AV worker，构建和 C provider 准备单独执行。
+
 ## 10. 待澄清事项
 
 T-01 需固定 ACE FFI 的实际帧形状、缓冲容量和关闭路径。若探针所需能力超出现有 Windows AV provider 范围，提交最小反例并确定上游依赖后再推进对应任务。
+
+常规 AV C provider 装载器目前接受 `ViewText → i32/bool`。底层已有 `OutBytes` 帧守卫和直接调用覆盖。T-01 待核对把带帧、会话所有权和受控副作用的调用开放给常规 Auto 源码路径所需的最小上游边界。当前探针已证明真实 DLL 能被调用，候选、提交、会话和隔离学习验收尚未完成。

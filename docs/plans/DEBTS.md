@@ -50,6 +50,20 @@ Windows 原生输入指示器、模式切换和菜单焦点。2026-11-27 起用�
 - **本次恢复**　`D:/autostack/plan-artifacts/plan-079/weasel-payload` 留有完整的 15 个锁定文件，逐个 SHA-256 与 `bundle-manifest.json` 一致；出包时以 `AUTOIME_WEASEL_ROOT=<该目录>` 覆盖来源即可。该目录属于 plan-079 的证据范围，归档清理时会被删除。
 - **关闭条件**　重新安装小狼毫 0.17.4（或从官方发布包 `weasel-0.17.4.0-installer.exe`，SHA-256 `CF509534A8F5F8AF9C98ED7CBB8F135439F145A8CBE7E50EDE42BB5B5AB45C29` 核实后解包）恢复 `data/`，或把该载荷复制到一个稳定、不随计划归档删除的本地目录并在 `windows/installer/README.md` 记录路径。
 
+## AUTOIME-PROFILE-EXTERNAL-WRITES
+
+档案恢复与并行管理写入的互斥边界。2026-11-30 由 PLAN-005 复审登记，状态 open。
+
+- **事实**　恢复在目标用户数据根上持有每用户互斥量并替换整档；`autoime-config
+  phrases`/`terms` 的写事务只持有部署锁，不取得该档案互斥量。恢复进行中的一次
+  `phrases add` 可能写入即将改名为 `.restore-old` 的目录，命令报成功但恢复完成后
+  该写入随旧档删除。
+- **影响**　仅并发的手工命令与恢复；正常桌面输入仍由所有者单写者串行。恢复窗口
+  约数秒。
+- **关闭条件**　让 `autoime_deploy phrases apply`/术语写事务取得同一档案互斥量，
+  恢复期间返回 `7` 忙；或把管理器写操作转发给所有者，由所有者排队。补充并发
+  用例（恢复中执行 `phrases add`，断言二者不交叉且至少一方明确忙）。
+
 ## AUTOIME-DESKTOP-ENTRY-ACCEPTANCE
 
 安装版桌面入口与个人数据的真机验收。2026-11-29 由 [PLAN-003](archived/003-personal-chinese-lexicon-and-tray-quick-add.md)

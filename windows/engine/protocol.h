@@ -80,6 +80,9 @@ enum class Op : uint16_t {
   kSettingsSet,      // client: {i32 traditional, i32 full_width,
                      //          i32 ascii_punct, i32 programmer_mode}
                      // server: {i32 ok, str detail, u32 generation}
+  // PLAN-005: a profile backup/restore must not silently cancel a composition.
+  // The manager asks before it stops the owner for the directory copy/swap.
+  kProfileBusy,      // client: {}; server: {i32 busy}
 };
 
 #pragma pack(push, 1)

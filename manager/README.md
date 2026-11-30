@@ -45,7 +45,7 @@ autoime-config terms   import --file F [--user-data-dir D]
 autoime-config terms   export --file F [--user-data-dir D]
 autoime-config profile backup  --file F [--user-data-dir D]
 autoime-config profile preview --file F
-autoime-config profile restore --file F [--confirm DIGEST] [--snapshot F] [--user-data-dir D]
+autoime-config profile restore --file F [--confirm TOKEN] [--snapshot F] [--user-data-dir D]
 autoime-config deploy         [--user-data-dir D]
 ```
 
@@ -86,10 +86,14 @@ per-profile mutex, prints one JSON line, and returns the documented status
 (0 ok, 2 usage, 3 invalid archive, 4 I/O, 5 confirmation mismatch, 6 restore or
 verification failure with the old profile back, 7 busy).
 
-- `preview` is read-only and reports the format, source, digest and per-layer
-  file/byte/record counts.
-- `restore` requires `--confirm DIGEST` for a non-empty target (the digest from
-  `preview`). It validates the whole archive and a staging profile first, writes
+- `preview` is read-only and reports the format, source, archive digest and
+  per-layer file/byte/record counts. It also prints a `confirm` token binding
+  the archive to the requested target's canonical path and stable layers
+  (settings, phrases, terms, personal lexicon; the learning userdb changes when
+  the owner shuts down, so it is not part of the token).
+- `restore` requires `--confirm TOKEN` for a non-empty target (the `confirm`
+  value from a preview made for that same target). Editing a stable layer or
+  changing the target invalidates the token and requires a fresh preview. It validates the whole archive and a staging profile first, writes
   a pre-restore snapshot (`<user-data-dir>.pre-restore-<UTC>.aipb` by default or
   `--snapshot F`), swaps the profile under a journal, and rolls back on failure.
 - A serving owner is stopped and its sessions are invalidated before the files

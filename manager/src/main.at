@@ -253,7 +253,7 @@ fn usage() int {
     eprint("       autoime-config profile backup|preview|restore --file F [options]\n")
     eprint("       autoime-config deploy\n")
     eprint("options: --code C --text T --weight W --file F --user-data-dir D\n")
-    eprint("         --confirm DIGEST --snapshot F (profile restore)\n")
+    eprint("         --confirm TOKEN --snapshot F (profile restore)\n")
     return 2
 }
 
@@ -1092,16 +1092,18 @@ fn run_profile_cmd() int {
             if (exe.len() == 0 || exists(exe.clone()) == false) {
                 return fail(4, "engine tool not found (set AUTOIME_ENGINE_EXE)")
             }
+            let dir = user_dir()
+            if (dir.len() == 0) {
+                return fail(4, "no user data directory (LOCALAPPDATA unset); pass --user-data-dir")
+            }
             if (sub.clone() == "preview") {
-                let code = spawn5(exe, "--profile-preview", f, "", "", 180000)
+                // The preview token binds this target's stable layers, so a
+                // restore to another profile (or after an edit) is refused.
+                let code = spawn5(exe, "--profile-preview", f, "--user-data-dir", dir, 180000)
                 if (code < 0) {
                     return fail(4, "engine tool did not start")
                 }
                 return code
-            }
-            let dir = user_dir()
-            if (dir.len() == 0) {
-                return fail(4, "no user data directory (LOCALAPPDATA unset); pass --user-data-dir")
             }
             if (sub.clone() == "backup") {
                 let code = spawn5(exe, "--profile-backup", f, "--user-data-dir", dir, 300000)

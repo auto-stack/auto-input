@@ -14,6 +14,8 @@
 // to the profile so an interrupted directory swap is settled on the next run.
 #include "profile_backup.h"
 
+#include "engine_version.h"
+
 #include <windows.h>
 #include <bcrypt.h>
 
@@ -348,6 +350,25 @@ bool KnownLayer(const std::string& name) {
          name == kLearningLayer;
 }
 
+std::string AsciiLower(std::string value) {
+  for (char& c : value)
+    if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+  return value;
+}
+
+bool ReservedWindowsName(const std::string& part) {
+  const std::string lower = AsciiLower(part);
+  const size_t dot = lower.find('.');
+  const std::string base = lower.substr(0, dot);
+  if (base == "con" || base == "prn" || base == "aux" || base == "nul")
+    return true;
+  if (base.size() == 4 && (base.compare(0, 3, "com") == 0 ||
+                           base.compare(0, 3, "lpt") == 0) &&
+      base[3] >= '1' && base[3] <= '9')
+    return true;
+  return false;
+}
+
 bool ValidMemberPath(const std::string& name) {
   if (name.empty() || name.size() > kMaxMemberPath) return false;
   if (name[0] == '/' || name.find('\\') != std::string::npos ||
@@ -359,6 +380,11 @@ bool ValidMemberPath(const std::string& name) {
     const std::string part = name.substr(
         pos, slash == std::string::npos ? std::string::npos : slash - pos);
     if (part.empty() || part == "." || part == "..") return false;
+    // NTFS aliases trailing dots/spaces and device names; reject them instead
+    // of silently collapsing two validated members during extraction.
+    if (part.back() == '.' || part.back() == ' ' ||
+        ReservedWindowsName(part))
+      return false;
     if (slash == std::string::npos) break;
     pos = slash + 1;
   }
@@ -469,7 +495,8 @@ bool ListFiles(const std::string& dir, std::vector<std::string>* files,
 }
 
 bool GatherProfile(const ProfilePaths& paths, std::vector<Entry>* entries,
-                   std::vector<Layer>* layers, std::string* detail) {
+                   std::vector<Layer>* layers, std::string* detail,
+                   bool allow_empty = false) {
   if (paths.user_dir.empty()) {
     if (detail) *detail = "no user data directory";
     return false;
@@ -505,7 +532,7 @@ bool GatherProfile(const ProfilePaths& paths, std::vector<Entry>* entries,
         return false;
     }
   }
-  if (entries->empty()) {
+  if (entries->empty() && !allow_empty) {
     if (detail) *detail = "profile has no backup layers";
     return false;
   }
@@ -606,6 +633,48 @@ bool ProfilePathWithin(const std::string& dir, const std::string& path) {
          candidate.compare(0, base.size(), base) == 0;
 }
 
+namespace {
+
+std::string CanonicalPathText(std::string value) {
+  if (!value.empty()) {
+    const std::wstring wide = Wide(value);
+    std::vector<wchar_t> buffer(32768);
+    const DWORD n =
+        GetFullPathNameW(wide.c_str(), 32768, buffer.data(), nullptr);
+    if (n > 0 && n < 32768) value = Utf8(std::wstring(buffer.data(), n));
+  }
+  std::replace(value.begin(), value.end(), '/', '\\');
+  for (char& c : value)
+    if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+  while (!value.empty() && value.back() == '\\') value.pop_back();
+  return value;
+}
+
+}  // namespace
+
+bool ProfileStateDigest(const ProfilePaths& paths, std::string* digest,
+                        std::string* detail) {
+  std::vector<Entry> entries;
+  std::vector<Layer> layers;
+  if (!GatherProfile(paths, &entries, &layers, detail, true)) return false;
+  std::string stable;
+  for (const Layer& layer : layers) {
+    if (layer.name == kLearningLayer) continue;
+    stable += layer.name + "|" + (layer.present ? "1" : "0") + "|" +
+              std::to_string(layer.files) + "|" + std::to_string(layer.bytes) +
+              "|" + std::to_string(layer.records) + "|" + layer.sha256 + "\n";
+  }
+  *digest = Sha256Hex(stable);
+  return !digest->empty();
+}
+
+std::string ProfileConfirmToken(const std::string& archive_digest,
+                                const std::string& user_dir,
+                                const std::string& state_digest) {
+  return Sha256Hex("aipb-confirm-v1\n" + archive_digest + "\n" +
+                   CanonicalPathText(user_dir) + "\n" + state_digest);
+}
+
 bool WriteProfileBackup(const ProfilePaths& paths, const std::string& file,
                         ProfileSummary* summary, std::string* detail) {
   if (file.empty()) {
@@ -626,7 +695,7 @@ bool WriteProfileBackup(const ProfilePaths& paths, const std::string& file,
   manifest += "format=autoime-profile\n";
   manifest += "version=" + std::to_string(kFormatVersion) + "\n";
   manifest += "created=" + UtcStamp() + "\n";
-  manifest += "engine=0.3.9\n";
+  manifest += std::string("engine=") + AUTOIME_PRODUCT_VERSION + "\n";
   manifest += "schema=autoime_pinyin\n";
   manifest += "total_files=" + std::to_string(entries.size()) + "\n";
   manifest += "total_bytes=" + std::to_string(payload) + "\n";
@@ -669,14 +738,40 @@ bool WriteProfileBackup(const ProfilePaths& paths, const std::string& file,
     return false;
   }
   archive.append(reinterpret_cast<const char*>(trailer), sizeof(trailer));
+  if (archive.size() > kMaxArchiveBytes) {
+    if (detail) *detail = "profile exceeds the archive size limit";
+    return false;
+  }
 
-  if (!WriteWhole(file, archive, detail)) return false;
+  // Write a sibling staging file, read it back through the full validator, and
+// only then replace the destination; a failed write or read-back leaves the
+// previous output untouched.
+  const std::string staging = file + ".tmp";
+  if (!WriteWhole(staging, archive, detail)) return false;
+  autoime::ProfileSummary check;
+  std::string verify_detail;
+  if (!ReadProfileBackup(staging, "", &check, &verify_detail) ||
+      check.digest != Hex(trailer, sizeof(trailer))) {
+    DeleteFileW(Wide(staging).c_str());
+    if (detail)
+      *detail = verify_detail.empty() ? "archive read-back check failed"
+                                      : verify_detail;
+    return false;
+  }
+  if (!MoveFileExW(Wide(staging).c_str(), Wide(file).c_str(),
+                   MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+    const DWORD error = GetLastError();
+    DeleteFileW(Wide(staging).c_str());
+    if (detail)
+      *detail = "cannot publish the archive (" + std::to_string(error) + ")";
+    return false;
+  }
   if (summary) {
     summary->format = "autoime-profile";
     summary->version = kFormatVersion;
     summary->digest = Hex(trailer, sizeof(trailer));
     summary->created_at = UtcStamp();
-    summary->source_engine = "0.3.9";
+    summary->source_engine = AUTOIME_PRODUCT_VERSION;
     summary->source_schema = "autoime_pinyin";
     summary->total_files = static_cast<uint32_t>(entries.size());
     summary->total_bytes = payload;
@@ -861,7 +956,7 @@ bool ReadProfileBackup(const std::string& file, const std::string& extract_dir,
       if (detail) *detail = "member header is invalid";
       return false;
     }
-    if (!ValidMemberPath(name) || !names.insert(name).second) {
+    if (!ValidMemberPath(name) || !names.insert(AsciiLower(name)).second) {
       if (detail) *detail = "member path is not allowed";
       return false;
     }
@@ -1050,12 +1145,47 @@ bool ReadJournal(const std::string& user_dir, Journal* journal,
     if (detail) *detail = "restore journal is incomplete";
     return false;
   }
+  // The journal is a local file; never let a hand-edited one move/delete an
+  // arbitrary directory. Only the three derived siblings are accepted.
+  const std::string expected_staging_prefix =
+      user_dir + ".restore-staging-";
+  if (!SameFilePath(journal->target, user_dir) ||
+      !SameFilePath(journal->old, user_dir + ".restore-old") ||
+      journal->staging.compare(0, expected_staging_prefix.size(),
+                               expected_staging_prefix) != 0) {
+    if (detail) *detail = "restore journal paths are not derived from the profile";
+    return false;
+  }
   return true;
 }
 
 void DeleteJournalFiles(const std::string& user_dir) {
   DeleteFileW(Wide(JournalPath(user_dir)).c_str());
   DeleteFileW(Wide(OldSettingsPath(user_dir)).c_str());
+}
+
+// The restored settings were extracted as <target>\settings.ini; publish them
+// to the real settings path (which may be outside the profile itself).
+bool PublishSettingsFromTarget(const std::string& user_dir,
+                               const ProfilePaths& paths, std::string* detail) {
+  if (paths.settings_file.empty()) return true;
+  const std::string restored = Join(user_dir, kSettingsMember);
+  if (!Exists(restored)) {
+    DeleteFileW(Wide(paths.settings_file).c_str());
+    return true;
+  }
+  std::string bytes;
+  if (!ReadWhole(restored, 1u << 20, &bytes, detail)) {
+    if (detail) *detail = "cannot read restored settings";
+    return false;
+  }
+  if (!WriteWhole(paths.settings_file, bytes, detail)) {
+    if (detail) *detail = "cannot publish restored settings";
+    return false;
+  }
+  if (!SameFilePath(restored, paths.settings_file))
+    DeleteFileW(Wide(restored).c_str());
+  return true;
 }
 
 bool RestoreSettingsFromBackup(const std::string& user_dir,
@@ -1145,33 +1275,24 @@ bool PublishLocked(const std::string& user_dir, const std::string& staging_dir,
     if (target_exists) MoveDir(old_dir, user_dir);
     RestoreSettingsFromBackup(user_dir, paths, settings_existed, nullptr);
     DeleteJournalFiles(user_dir);
+    *rolled_back = true;
     if (detail) *detail = "cannot publish the restored profile";
     return false;
   }
+  // A crash exactly here (before the state is recorded) must still keep the
+// complete new target on recovery, not roll it back or restore old settings.
+  if (GetEnvironmentVariableW(L"AUTOIME_PROFILE_TEST_CRASH_AFTER_SWAP", seam, 8) ==
+          1 &&
+      seam[0] == L'1')
+    ExitProcess(0);
   journal.state = "published";
   WriteJournal(user_dir, journal, nullptr);
 
   // Settings live outside the profile directory. The restored copy was
   // extracted as <target>\settings.ini and is published only after the swap.
-  const std::string restored_settings = Join(user_dir, kSettingsMember);
-  if (Exists(restored_settings)) {
-    std::string bytes;
-    if (!ReadWhole(restored_settings, 1u << 20, &bytes, detail)) {
-      *rolled_back = RollbackProfileRestore(user_dir, paths, nullptr);
-      if (detail) *detail = "cannot read restored settings";
-      return false;
-    }
-    if (!WriteWhole(paths.settings_file, bytes, detail)) {
-      *rolled_back = RollbackProfileRestore(user_dir, paths, nullptr);
-      if (detail) *detail = "cannot publish restored settings";
-      return false;
-    }
-    // In tests the settings file may live inside the profile itself; do not
-    // delete the file that was just published.
-    if (!SameFilePath(restored_settings, paths.settings_file))
-      DeleteFileW(Wide(restored_settings).c_str());
-  } else {
-    DeleteFileW(Wide(paths.settings_file).c_str());
+  if (!PublishSettingsFromTarget(user_dir, paths, detail)) {
+    *rolled_back = RollbackProfileRestore(user_dir, paths, nullptr);
+    return false;
   }
   (void)SettingsPathFor(paths);
   return true;
@@ -1186,6 +1307,14 @@ bool RecoverProfileJournal(const std::string& user_dir,
   if (!ReadJournal(user_dir, &journal, detail)) return false;
   const bool have_old = IsDir(journal.old);
   const bool have_target = IsDir(user_dir);
+  // `old_moved` with a target present means the staging directory was already
+  // renamed (the crash landed between the rename and the `published` write).
+  // That target is the new profile and must be kept, not mistaken for the old
+  // one; the old settings must not be written back over it.
+  const bool target_is_new =
+      have_target && (journal.state == "old_moved" ||
+                      journal.state == "published" ||
+                      journal.state == "committed");
   if (!have_target && have_old) {
     if (!MoveDir(journal.old, user_dir)) {
       if (detail) *detail = "cannot restore the old profile";
@@ -1195,10 +1324,10 @@ bool RecoverProfileJournal(const std::string& user_dir,
     RemoveTree(journal.old);
   }
   if (!journal.staging.empty()) RemoveTree(journal.staging);
-  // The settings file is restored only when the target directory was rolled
-  // back; a published target keeps its restored settings.
-  if (journal.state != "published" && journal.state != "committed" &&
-      journal.settings_existed) {
+  if (target_is_new) {
+    if (!PublishSettingsFromTarget(user_dir, paths, detail)) return false;
+  } else if (!have_target && journal.settings_existed) {
+    // The old directory was restored; put its settings back too.
     std::string bytes;
     const std::string backup = OldSettingsPath(user_dir);
     if (Exists(backup) && ReadWhole(backup, 1u << 20, &bytes, nullptr) &&
@@ -1256,7 +1385,10 @@ bool RollbackProfileRestore(const std::string& user_dir,
                                  detail))
     ok = false;
   if (!journal.staging.empty()) RemoveTree(journal.staging);
-  DeleteJournalFiles(user_dir);
+  // Keep the journal and the old-settings copy when any step failed, so the
+  // next operation can settle it; deleting them would strand the old profile
+  // at <target>.restore-old with no recovery path.
+  if (ok) DeleteJournalFiles(user_dir);
   if (!ok && detail && detail->empty()) *detail = "rollback incomplete";
   return ok;
 }

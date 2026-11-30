@@ -76,10 +76,11 @@ function New-Profile([string]$Path, [string]$Phrase, [string]$Code, [string]$Set
   Invoke-Engine $Path $Settings @('--settings-set', "traditional=$Traditional,full_width=$FullWidth,ascii_punct=0,programmer_mode=0") | Out-Null
 }
 
-function Get-Digest([string]$File) {
-  $preview = Invoke-Engine '' '' @('--profile-preview', $File)
+function Get-Confirm([string]$File, [string]$User, [string]$Settings) {
+  $preview = Invoke-Engine $User $Settings @('--profile-preview', $File)
   if (-not $preview -or -not $preview.ok) { return '' }
-  return $preview.digest
+  if ($preview.confirm) { return $preview.confirm }
+  return ''
 }
 
 # --- archive mutation helpers (malformed inputs with a valid trailer) -------
@@ -145,6 +146,18 @@ function Copy-Archive([string]$Source, [string]$Destination) {
   return Read-Archive $Destination
 }
 
+function Get-StableHash([string]$User, [string]$Settings) {
+  $parts = @()
+  foreach ($file in @($Settings,
+                      (Join-Path $User 'custom_phrase.txt'),
+                      (Join-Path $User 'autoime_user_terms.dict.yaml'),
+                      (Join-Path $User 'autoime_personal.dict.yaml'))) {
+    if (Test-Path $file) { $parts += (Get-FileHash $file -Algorithm SHA256).Hash }
+    else { $parts += 'absent' }
+  }
+  return ($parts -join '|')
+}
+
 function Assert-Unchanged([string]$User, [string]$Settings, [string]$Label) {
   $rank = Invoke-Engine $User $Settings @('--personal-recall', '乙词', '--code', 'yici')
   $state = Invoke-Engine $User $Settings @('--settings-get')
@@ -161,6 +174,8 @@ try {
   # personal English term through the manager contract (real deploy + compile)
   & $manager/bin/autoime-config.exe terms add --code AS --text AutoScape --user-data-dir $source | Out-Null
   Check ($LASTEXITCODE -eq 0) 'source term add succeeds'
+  $baseline = Invoke-Engine $source $sourceSettings @('--personal-recall', '妳好', '--code', 'ni hao')
+  Check ($baseline -and $baseline.recall.full -gt 1) 'V-01 the trained candidate starts below rank 1 (distinguishing)'
   for ($i = 0; $i -lt 5; $i++) {
     Invoke-Engine $source $sourceSettings @('--type', 'nihao', '--select-text', '妳好') | Out-Null
   }
@@ -180,17 +195,19 @@ try {
   Check ($layers['personal'].records -eq 1) 'V-01 personal layer counts one entry'
   Check ($layers['learning'].files -gt 0) 'V-01 learning layer carries the userdb files'
 
-  $preview = Invoke-Engine '' '' @('--profile-preview', $backup)
+  $preview = Invoke-Engine $source $sourceSettings @('--profile-preview', $backup)
   Check ($script:lastExit -eq 0 -and $preview.ok) 'V-01 preview succeeds'
   Check ($preview.digest -eq $digest) 'V-01 preview digest matches the backup'
+  Check ($preview.source_engine -eq '0.3.9') 'V-01 archive source version matches the build'
   Check (($preview.layers | Measure-Object).Count -eq 5) 'V-01 preview lists all five layers'
 
   # ---- V-01: fresh-profile restore ----------------------------------------
   $fresh = Join-Path $root 'fresh'
   $freshSettings = Join-Path $root 'fresh-settings.ini'
   New-Item -ItemType Directory -Force -Path $fresh | Out-Null
+  $freshConfirm = Get-Confirm $backup $fresh $freshSettings
   $r = Invoke-Engine $fresh $freshSettings @('--profile-restore', $backup,
-                                             '--profile-confirm', $digest,
+                                             '--profile-confirm', $freshConfirm,
                                              '--profile-snapshot', (Join-Path $root 'fresh-snapshot.aipb'))
   Check ($script:lastExit -eq 0 -and $r.ok) 'V-01 fresh restore succeeds'
   $freshSettingsState = Invoke-Engine $fresh $freshSettings @('--settings-get')
@@ -208,6 +225,7 @@ try {
   $target = Join-Path $root 'target'
   $targetSettings = Join-Path $root 'target-settings.ini'
   New-Profile $target '乙词' 'yici' $targetSettings
+  $targetConfirm = Get-Confirm $backup $target $targetSettings
   Assert-Unchanged $target $targetSettings 'V-04 before restore'
   $missing = Invoke-Engine $target $targetSettings @('--profile-restore', $backup)
   Check ($script:lastExit -eq 5 -and -not $missing.ok) 'V-04 non-empty restore without the digest is refused'
@@ -215,24 +233,45 @@ try {
   $wrong = Invoke-Engine $target $targetSettings @('--profile-restore', $backup, '--profile-confirm', ('0' * 64))
   Check ($script:lastExit -eq 5 -and -not $wrong.ok) 'V-04 a stale digest is refused'
   Assert-Unchanged $target $targetSettings 'V-04 stale restore'
+  $other = Join-Path $root 'other-target'
+  $otherSettings = Join-Path $root 'other-settings.ini'
+  New-Profile $other '庚词' 'gengci' $otherSettings
+  $changed = Invoke-Engine $other $otherSettings @('--profile-restore', $backup, '--profile-confirm', $targetConfirm)
+  Check ($script:lastExit -eq 5 -and -not $changed.ok) 'V-04 a token previewed for another target is refused'
+  $otherPhrase = Invoke-Engine $other $otherSettings @('--personal-recall', '庚词', '--code', 'gengci')
+  Check ($otherPhrase.recall.full -eq 1) 'V-04 the other target keeps its own phrase'
   $snapshot = Join-Path $root 'target-before.aipb'
   $ok = Invoke-Engine $target $targetSettings @('--profile-restore', $backup,
-                                                '--profile-confirm', $digest,
+                                                '--profile-confirm', $targetConfirm,
                                                 '--profile-snapshot', $snapshot)
   Check ($script:lastExit -eq 0 -and $ok.ok -and $ok.snapshot -eq $snapshot) 'V-04 confirmed restore reports its snapshot'
   Check (Test-Path $snapshot) 'V-04 the pre-restore snapshot exists'
-  $oldPreview = Invoke-Engine '' '' @('--profile-preview', $snapshot)
+  $oldPreview = Invoke-Engine $target $targetSettings @('--profile-preview', $snapshot)
   Check ($oldPreview.ok -and $oldPreview.digest -ne $digest) 'V-04 the snapshot is an independent restore point'
   $targetPhrase = Invoke-Engine $target $targetSettings @('--personal-recall', '甲词', '--code', 'jiaci')
   Check ($targetPhrase.recall.full -eq 1) 'V-04 confirmed restore replaced the target'
-  $repeat = Invoke-Engine $target $targetSettings @('--profile-restore', $backup, '--profile-confirm', $digest)
+  $targetConfirm = Get-Confirm $backup $target $targetSettings
+  $beforeRepeat = Join-Path $root 'target-before-repeat.aipb'
+  Invoke-Engine $target $targetSettings @('--profile-backup', $beforeRepeat) | Out-Null
+  $repeat = Invoke-Engine $target $targetSettings @('--profile-restore', $backup, '--profile-confirm', $targetConfirm)
   Check ($script:lastExit -eq 0 -and $repeat.ok) 'V-04 the same backup restores again (idempotent)'
   $repeatPhrase = Invoke-Engine $target $targetSettings @('--personal-recall', '甲词', '--code', 'jiaci')
   $repeatLearned = Invoke-Engine $target $targetSettings @('--personal-recall', '妳好', '--code', 'ni hao')
   Check ($repeatPhrase.recall.full -eq 1 -and $repeatLearned.recall.full -eq 1) 'V-04 repeated restore keeps phrases and learning'
-  $snapPreview = Invoke-Engine '' '' @('--profile-preview', $snapshot)
+  $afterRepeat = Join-Path $root 'target-after-repeat.aipb'
+  $afterBackup = Invoke-Engine $target $targetSettings @('--profile-backup', $afterRepeat)
+  $beforeLayers = (Invoke-Engine $target $targetSettings @('--profile-preview', $beforeRepeat)).layers
+  $afterLayers = $afterBackup.layers
+  $sameCounts = $true
+  foreach ($name in @('settings', 'phrases', 'terms', 'personal', 'learning')) {
+    $a = $beforeLayers | Where-Object { $_.name -eq $name }
+    $b = $afterLayers | Where-Object { $_.name -eq $name }
+    if ($a.files -ne $b.files -or $a.bytes -ne $b.bytes -or $a.records -ne $b.records) { $sameCounts = $false }
+  }
+  Check ($sameCounts) 'V-04 repeated restore keeps layer file/byte/record counts'
+  $snapPreview = Invoke-Engine $target $targetSettings @('--profile-preview', $snapshot)
   $restoreSnap = Invoke-Engine $target $targetSettings @('--profile-restore', $snapshot,
-                                                         '--profile-confirm', $snapPreview.digest)
+                                                         '--profile-confirm', (Get-Confirm $snapshot $target $targetSettings))
   Check ($script:lastExit -eq 0 -and $restoreSnap.ok) 'V-04 the pre-restore snapshot restores the old profile'
   $oldPhrase = Invoke-Engine $target $targetSettings @('--personal-recall', '乙词', '--code', 'yici')
   Check ($oldPhrase.recall.full -eq 1) 'V-04 the restored snapshot returns the old phrase'
@@ -241,11 +280,14 @@ try {
   $badDir = Join-Path $root 'bad'
   New-Item -ItemType Directory -Force -Path $badDir | Out-Null
   function Reject([string]$File, [string]$Label) {
-    $p = Invoke-Engine '' '' @('--profile-preview', $File)
+    $before = Get-StableHash $target $targetSettings
+    $p = Invoke-Engine $target $targetSettings @('--profile-preview', $File)
     Check ($script:lastExit -eq 3 -and -not $p.ok) "V-02 preview rejects $Label"
-    $rr = Invoke-Engine $target $targetSettings @('--profile-restore', $File, '--profile-confirm', $digest)
+    Check ((Get-StableHash $target $targetSettings) -eq $before) "V-02 preview writes nothing for $Label"
+    $rr = Invoke-Engine $target $targetSettings @('--profile-restore', $File, '--profile-confirm', $targetConfirm)
     Check ($script:lastExit -eq 3 -and -not $rr.ok) "V-02 restore rejects $Label"
     Assert-Unchanged $target $targetSettings "V-02 after $Label"
+    Check ((Get-StableHash $target $targetSettings) -eq $before) "V-02 the target stays byte-identical after $Label"
   }
 
   $bad = Join-Path $badDir 'trailer.aipb'
@@ -307,15 +349,15 @@ try {
   Start-Sleep -Milliseconds 300
   $proc.Refresh()
   Check ($proc.HasExited) 'V-03 the owner is stopped before the snapshot is taken'
-  $ownerDigest = Get-Digest $ownerBackup
   $ownerTarget = Join-Path $root 'owner-target'
   $ownerTargetSettings = Join-Path $root 'owner-target-settings.ini'
   New-Profile $ownerTarget '丁词' 'dingci' $ownerTargetSettings
+  $ownerConfirm = Get-Confirm $ownerBackup $ownerTarget $ownerTargetSettings
   $proc2 = Start-Process -FilePath $engine -ArgumentList @('--serve', '--resources-dir', $resources,
       '--user-data-dir', $ownerTarget, '--idle-exit-ms', '600000') -PassThru -WindowStyle Hidden `
       -RedirectStandardOutput (Join-Path $root 'owner2.log') -RedirectStandardError (Join-Path $root 'owner2.err')
   Start-Sleep -Milliseconds 1200
-  $rr = Invoke-Engine $ownerTarget $ownerTargetSettings @('--profile-restore', $ownerBackup, '--profile-confirm', $ownerDigest)
+  $rr = Invoke-Engine $ownerTarget $ownerTargetSettings @('--profile-restore', $ownerBackup, '--profile-confirm', $ownerConfirm)
   Check ($script:lastExit -eq 0 -and $rr.ok) 'V-03 restore while an owner serves the target'
   Start-Sleep -Milliseconds 300
   $proc2.Refresh()
@@ -323,33 +365,49 @@ try {
   $ownerPhrase = Invoke-Engine $ownerTarget $ownerTargetSettings @('--personal-recall', '丙词', '--code', 'bingci')
   Check ($ownerPhrase.recall.full -eq 1) 'V-03 the restored target works after the owner restart'
 
+  # The settings-window callbacks run the same code in the owner process: stop
+  # librime, swap, restart and validate. Exercise that path without a UI.
+  $uiBackup = Join-Path $root 'ui-owner.aipb'
+  $ub = Invoke-Engine $ownerProfile $ownerSettings @('--profile-owner-backup', $uiBackup)
+  Check ($script:lastExit -eq 0 -and $ub.ok) 'V-03 owner-callback backup (settings-window path) succeeds'
+  $uiTarget = Join-Path $root 'ui-target'
+  $uiTargetSettings = Join-Path $root 'ui-target-settings.ini'
+  New-Profile $uiTarget '己词' 'jici' $uiTargetSettings
+  $uiConfirm = Get-Confirm $uiBackup $uiTarget $uiTargetSettings
+  $ur = Invoke-Engine $uiTarget $uiTargetSettings @('--profile-owner-restore', $uiBackup,
+                                                    '--profile-confirm', $uiConfirm)
+  Check ($script:lastExit -eq 0 -and $ur.ok) 'V-03 owner-callback restore (settings-window path) succeeds'
+  $uiPhrase = Invoke-Engine $uiTarget $uiTargetSettings @('--personal-recall', '丙词', '--code', 'bingci')
+  Check ($uiPhrase.recall.full -eq 1) 'V-03 owner-callback restore leaves the restored profile usable'
+
   # staging validation failure -> no write
   $f = Join-Path $root 'fail-target'
   $fSettings = Join-Path $root 'fail-settings.ini'
   New-Profile $f '乙词' 'yici' $fSettings
+  $fConfirm = Get-Confirm $backup $f $fSettings
   $env:AUTOIME_PROFILE_TEST_FAIL_STAGE = '1'
-  $sf = Invoke-Engine $f $fSettings @('--profile-restore', $backup, '--profile-confirm', $digest)
+  $sf = Invoke-Engine $f $fSettings @('--profile-restore', $backup, '--profile-confirm', $fConfirm)
   Remove-Item Env:AUTOIME_PROFILE_TEST_FAIL_STAGE
   Check ($script:lastExit -eq 6 -and -not $sf.ok) 'V-03 staging validation failure is reported'
   Assert-Unchanged $f $fSettings 'V-03 after staging failure'
 
   # publish failure -> old profile restored
   $env:AUTOIME_PROFILE_TEST_FAIL_PUBLISH = '1'
-  $pf = Invoke-Engine $f $fSettings @('--profile-restore', $backup, '--profile-confirm', $digest)
+  $pf = Invoke-Engine $f $fSettings @('--profile-restore', $backup, '--profile-confirm', $fConfirm)
   Remove-Item Env:AUTOIME_PROFILE_TEST_FAIL_PUBLISH
   Check ($script:lastExit -eq 6 -and $pf.rolled_back) 'V-03 publish failure rolls back'
   Assert-Unchanged $f $fSettings 'V-03 after publish failure'
 
   # post-publish verification failure -> rollback
   $env:AUTOIME_PROFILE_TEST_FAIL_VERIFY = '1'
-  $vf = Invoke-Engine $f $fSettings @('--profile-restore', $backup, '--profile-confirm', $digest)
+  $vf = Invoke-Engine $f $fSettings @('--profile-restore', $backup, '--profile-confirm', $fConfirm)
   Remove-Item Env:AUTOIME_PROFILE_TEST_FAIL_VERIFY
   Check ($script:lastExit -eq 6 -and $vf.rolled_back) 'V-03 post-publish verification failure rolls back'
   Assert-Unchanged $f $fSettings 'V-03 after verification failure'
 
   # crash between the directory swaps -> next operation settles the journal
   $env:AUTOIME_PROFILE_TEST_CRASH_PUBLISH = '1'
-  Invoke-Engine $f $fSettings @('--profile-restore', $backup, '--profile-confirm', $digest) | Out-Null
+  Invoke-Engine $f $fSettings @('--profile-restore', $backup, '--profile-confirm', $fConfirm) | Out-Null
   Remove-Item Env:AUTOIME_PROFILE_TEST_CRASH_PUBLISH
   Check (Test-Path ($f + '.restore-journal')) 'V-03 an interrupted publish leaves a journal'
   Check (-not (Test-Path $f) -and (Test-Path ($f + '.restore-old'))) 'V-03 the interrupted target is between swaps'
@@ -359,14 +417,55 @@ try {
   Check (-not (Test-Path ($f + '.restore-journal')) -and -not (Test-Path ($f + '.restore-old'))) 'V-03 recovery removes the journal and old tree'
   Assert-Unchanged $f $fSettings 'V-03 after crash recovery'
 
+  # A live composition must make export report busy, not cancel the user's input.
+  $busyProfile = Join-Path $root 'busy'
+  $busySettings = Join-Path $root 'busy-settings.ini'
+  New-Profile $busyProfile '戊词' 'wuci' $busySettings
+  $busyOwner = Start-Process -FilePath $engine -ArgumentList @('--serve', '--resources-dir', $resources,
+      '--user-data-dir', $busyProfile, '--idle-exit-ms', '600000') -PassThru -WindowStyle Hidden `
+      -RedirectStandardOutput (Join-Path $root 'busy-owner.log') -RedirectStandardError (Join-Path $root 'busy-owner.err')
+  Start-Sleep -Milliseconds 1200
+  $holder = Start-Process -FilePath $engine -ArgumentList @('--type', 'nihao', '--type-hold', '4000',
+      '--user-data-dir', $busyProfile) -PassThru -WindowStyle Hidden `
+      -RedirectStandardOutput (Join-Path $root 'holder.out') -RedirectStandardError (Join-Path $root 'holder.err')
+  Start-Sleep -Milliseconds 900
+  $busyBackup = Join-Path $root 'busy.aipb'
+  $busyResult = Invoke-Engine $busyProfile $busySettings @('--profile-backup', $busyBackup)
+  Check ($script:lastExit -eq 7 -and -not $busyResult.ok) 'V-03 backup during a composition reports busy'
+  $holder.WaitForExit()
+  $busyResult2 = Invoke-Engine $busyProfile $busySettings @('--profile-backup', $busyBackup)
+  Check ($script:lastExit -eq 0 -and $busyResult2.ok) 'V-03 backup succeeds after the composition ends'
+  $busyOwner.Refresh()
+  if (-not $busyOwner.HasExited) { Stop-Process -Id $busyOwner.Id -Force }
+
+  # A crash after the directory swap but before the journal says "published"
+  # must keep the complete new profile (not restore old settings over it).
+  $swap = Join-Path $root 'swap'
+  $swapSettings = Join-Path $root 'swap-settings.ini'
+  New-Profile $swap '乙词' 'yici' $swapSettings
+  $swapConfirm = Get-Confirm $backup $swap $swapSettings
+  $env:AUTOIME_SETTINGS_FILE = $swapSettings
+  $env:AUTOIME_PROFILE_TEST_CRASH_AFTER_SWAP = '1'
+  Invoke-Engine $swap $swapSettings @('--profile-restore', $backup, '--profile-confirm', $swapConfirm) | Out-Null
+  Remove-Item Env:AUTOIME_PROFILE_TEST_CRASH_AFTER_SWAP
+  Check ((Test-Path $swap) -and (Test-Path ($swap + '.restore-old'))) 'V-03 a post-swap crash keeps the new target and the old tree'
+  $swapJournal = Join-Path $root 'swap-recover.aipb'
+  $sv = Invoke-Engine $swap $swapSettings @('--profile-backup', $swapJournal)
+  Check ($script:lastExit -eq 0 -and $sv.ok) 'V-03 recovery after a post-swap crash succeeds'
+  $swapPhrase = Invoke-Engine $swap $swapSettings @('--personal-recall', '甲词', '--code', 'jiaci')
+  $swapSettingsState = Invoke-Engine $swap $swapSettings @('--settings-get')
+  Check ($swapPhrase.recall.full -eq 1 -and $swapSettingsState.traditional -eq 1) 'V-03 recovery keeps the new profile and its settings'
+  Check (-not (Test-Path ($swap + '.restore-old')) -and -not (Test-Path ($swap + '.restore-journal'))) 'V-03 post-swap recovery cleans the old tree and journal'
+
   # ---- V-03: two restores of the same profile do not interleave ------------
   $race = Join-Path $root 'race'
   $raceSettings = Join-Path $root 'race-settings.ini'
   New-Profile $race '乙词' 'yici' $raceSettings
+  $raceConfirm = Get-Confirm $backup $race $raceSettings
   $env:AUTOIME_SETTINGS_FILE = $raceSettings
   $race1out = Join-Path $root 'race-1.out'; $race1err = Join-Path $root 'race-1.err'
   $race2out = Join-Path $root 'race-2.out'; $race2err = Join-Path $root 'race-2.err'
-  $raceArgs = @('--profile-restore', $backup, '--profile-confirm', $digest,
+  $raceArgs = @('--profile-restore', $backup, '--profile-confirm', $raceConfirm,
                 '--user-data-dir', $race)
   $p1 = Start-Process -FilePath $engine -ArgumentList $raceArgs -PassThru -WindowStyle Hidden `
       -RedirectStandardOutput $race1out -RedirectStandardError $race1err
@@ -388,7 +487,8 @@ try {
   Check ($LASTEXITCODE -eq 0 -and (Select-String -Path $termExport -Pattern 'AutoScape').Count -eq 1) 'AC-05 terms export still works'
 } finally {
   foreach ($name in @('AUTOIME_PROFILE_TEST_FAIL_STAGE', 'AUTOIME_PROFILE_TEST_FAIL_PUBLISH',
-                      'AUTOIME_PROFILE_TEST_FAIL_VERIFY', 'AUTOIME_PROFILE_TEST_CRASH_PUBLISH')) {
+                      'AUTOIME_PROFILE_TEST_FAIL_VERIFY', 'AUTOIME_PROFILE_TEST_CRASH_PUBLISH',
+                      'AUTOIME_PROFILE_TEST_CRASH_AFTER_SWAP')) {
     Remove-Item ("Env:" + $name) -ErrorAction SilentlyContinue
   }
   if (-not $Keep) {

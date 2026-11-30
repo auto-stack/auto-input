@@ -508,6 +508,21 @@ bool EngineClient::Shutdown(std::string* error) {
   return ok;
 }
 
+bool EngineClient::ProfileBusy(bool* busy, std::string* error) {
+  if (busy) *busy = true;
+  std::string reply;
+  if (!Transact(ipc::Op::kProfileBusy, 0, std::string(), &reply, error))
+    return false;
+  ipc::Reader in(reply.data(), reply.size());
+  int32_t value = 1;
+  if (!in.I32(&value)) {
+    if (error) *error = "malformed profile busy reply";
+    return false;
+  }
+  if (busy) *busy = value != 0;
+  return true;
+}
+
 bool EngineClient::Deploy(const std::string& resources_dir,
                           const std::string& user_data_dir,
                           DeployResult* result, std::string* error) {

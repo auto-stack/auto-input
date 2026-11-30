@@ -40,6 +40,10 @@ struct ProfileSummary {
   std::string format;
   uint32_t version = 0;
   std::string digest;      // SHA-256 of the whole archive (lowercase hex)
+  // Preview only: a confirmation token binding archive digest, canonical
+  // target path and the target's stable layers. Empty when no target was
+  // supplied. Not stored in the archive.
+  std::string confirm;
   std::string created_at;  // UTC, "YYYY-MM-DDTHH:MM:SSZ"
   std::string source_engine;
   std::string source_schema;
@@ -55,6 +59,17 @@ std::string DefaultProfileSnapshotPath(const std::string& user_dir);
 // outside the profile they replace, otherwise the directory swap would delete
 // the very file being restored or the restore point itself.
 bool ProfilePathWithin(const std::string& dir, const std::string& path);
+
+// A digest of the target's stable layers (settings, phrases, terms, personal).
+// The learning userdb is excluded because a graceful engine shutdown rewrites
+// its LevelDB files; binding those would invalidate every preview taken while
+// the owner was running.
+bool ProfileStateDigest(const ProfilePaths& paths, std::string* digest,
+                        std::string* detail);
+// SHA-256 over archive digest + canonical target + stable state digest.
+std::string ProfileConfirmToken(const std::string& archive_digest,
+                                const std::string& user_dir,
+                                const std::string& state_digest);
 
 // Writes the archive through a sibling staging file and an atomic replace.
 // The caller must guarantee no engine holds the user dictionary open.

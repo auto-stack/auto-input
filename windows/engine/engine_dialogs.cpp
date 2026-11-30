@@ -817,8 +817,11 @@ void SettingsRestore(SettingsState* state) {
   std::string snapshot;
   bool rolled_back = false;
   std::string error;
-  if (state->host->restore_profile(Utf8(path), summary.digest, &snapshot,
+  if (state->host->restore_profile(Utf8(path), summary.confirm, &snapshot,
                                    &rolled_back, &error)) {
+    // The controls still showed the pre-restore values; a later 保存 would
+    // write them back over the restored settings.
+    SettingsLoadInto(state);
     std::wstring status = L"恢复完成。";
     if (!snapshot.empty()) status += L"旧档快照：" + Wide(snapshot);
     SetStatus(state->status, status);
@@ -1068,7 +1071,7 @@ void ShowSettingsDialog(HWND owner, const UiHost& host) {
   }
   if (!EnsureClass(kSettingsClass, SettingsProc)) return;
   HWND window = CreateSizedWindow(owner, kSettingsClass, L"输入设置",
-                                  S(owner, 468), S(owner, 292));
+                                  S(owner, 468), S(owner, 342));
   if (!window) return;
   g_settings = reinterpret_cast<SettingsState*>(
       GetWindowLongPtrW(window, GWLP_USERDATA));

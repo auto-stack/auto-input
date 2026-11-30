@@ -113,6 +113,9 @@ class EngineClient {
               DeployResult* result, std::string* error);
   bool Ping(uint64_t* server_ms, std::string* error);
   bool Shutdown(std::string* error);
+  // PLAN-005: true when any live owner session is composing, so a profile
+  // copy/swap must report busy instead of cancelling the user's input.
+  bool ProfileBusy(bool* busy, std::string* error);
 
   // PLAN-003/PLAN-004: desktop entry and user data, executed by the owner.
   // 1 = 添加到个人词库, 2 = 输入设置.

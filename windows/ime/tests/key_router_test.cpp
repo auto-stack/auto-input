@@ -3719,6 +3719,21 @@ void CaseSettingsWindowLoadError() {
   HWND traditional = GetDlgItem(window, kTraditional);
   HWND full_shape = GetDlgItem(window, kFullShape);
   CHECK(save && status && traditional && full_shape);
+  // PLAN-005: the backup row made the dialog taller; 保存/关闭 must stay in
+  // the client area or the user can only close via the title bar.
+  RECT client{};
+  GetClientRect(window, &client);
+  for (int id : {kSave, 221}) {
+    HWND control = GetDlgItem(window, id);
+    CHECK(control != nullptr);
+    if (!control) continue;
+    RECT rect{};
+    GetWindowRect(control, &rect);
+    MapWindowPoints(HWND_DESKTOP, window, reinterpret_cast<POINT*>(&rect), 2);
+    CHECK(rect.bottom <= client.bottom && rect.right <= client.right);
+  }
+  CHECK(GetDlgItem(window, 208) && GetDlgItem(window, 209) &&
+        GetDlgItem(window, 210));
   CHECK(WindowText(status).rfind(L"读取设置失败：settings file unreadable", 0) == 0);
   CHECK(!IsWindowEnabled(save));
   CHECK(!IsWindowEnabled(traditional));

@@ -21,8 +21,9 @@
 # Usage:
 #   pwsh -NoProfile -File ime\tests\host-acceptance.ps1 [-BuildDll PATH]
 #        [-SkipNotepad] [-KeepUserDir] [-NativeIndicator]
-# -NativeIndicator checks native taskbar controls and menus in place of typing
-# regressions. Enable a second keyboard to make the Windows brand item visible.
+# -NativeIndicator -NativeHost WinForms|Notepad -NativeProfile PATH runs one
+# complete host case against a prepared profile with an active owner. Enable
+# a second keyboard for the Windows brand item.
 # The Notepad check may reuse a running instance, using only its scratch tab.
 # -SavedTermProfile PATH checks recall in a fresh WinForms host against an
 # isolated directory kept by -NativeIndicator -KeepUserDir.
@@ -34,11 +35,15 @@ param(
   [switch]$SkipNotepad,
   [switch]$KeepUserDir,
   [switch]$NativeIndicator,
+  [ValidateSet('WinForms', 'Notepad')][string]$NativeHost,
+  [string]$NativeProfile = '',
   [switch]$QuickAddRecovery,
   [string]$QuickAddProfile = '',
   [string]$IndicatorEvidence = '',
   [string]$SavedTermProfile = ''
 )
+
+$suiteWatch = [Diagnostics.Stopwatch]::StartNew()
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
@@ -287,6 +292,14 @@ function Get-InputIndicators {
     }
   }
 }
+function Wait-NativeMode([string]$mode) {
+  $deadline = [Environment]::TickCount64 + 700
+  do {
+    Pump 45
+    if (@(Get-InputIndicators | Where-Object Name -Match "AutoInput.*$mode$").Count -eq 1) { return $true }
+  } while ([Environment]::TickCount64 -lt $deadline)
+  return $false
+}
 function Click-Mode([string]$mode, [bool]$right = $false) {
   $matches = @(Get-InputIndicators | Where-Object Name -Match "AutoInput.*$mode$")
   if ($matches.Count -ne 1 -or $matches[0].Bounds.IsEmpty) { return $false }
@@ -460,50 +473,48 @@ function Test-NativeIndicator([string]$name, [IntPtr]$hostWindow, [scriptblock]$
       Check $false "$name retains edit focus for Shift"
       return
     }
-    Tap 0xA0
-    Pump 450
-    Check (@(Get-InputIndicators | Where-Object Name -Match "AutoInput.*$target$").Count -eq 1) "$name Shift refreshes $target icon"
+    Tap 0xA0 -DelayMs 24
+    Check (Wait-NativeMode $target) "$name Shift refreshes $target icon"
   }
   foreach ($startMode in @('中文', '英文')) {
     $target = if ($startMode -eq '中文') { '英文' } else { '中文' }
     $clicked = Click-Mode $startMode
     Check $clicked "$name clicks native $startMode icon"
     if (-not $clicked) { return }
-    Pump 450
-    Check (@(Get-InputIndicators | Where-Object Name -Match "AutoInput.*$target$").Count -eq 1) "$name click refreshes $target icon"
+    Check (Wait-NativeMode $target) "$name click refreshes $target icon"
     $focused = [HostAccept]::GetForegroundWindow() -eq $hostWindow -and [HostAccept]::Gui($hostWindow).focus -eq $initial
     Check $focused "$name left click retains edit focus"
     if (-not $focused) { return }
     if ($target -eq '英文') {
-      Tap 0x41
-      Pump 200
+      Tap 0x41 -DelayMs 24
+      Pump 80
       Check ((& $readText) -ceq 'a') "$name English mode inserts Latin immediately"
       & $clearText
     }
   }
   foreach ($ch in 'nihao'.ToCharArray()) {
     if ([HostAccept]::GetForegroundWindow() -ne $hostWindow) { return }
-    Tap (Get-TestVk $ch)
-    Pump 55
+    Tap (Get-TestVk $ch) -DelayMs 24
+    [System.Windows.Forms.Application]::DoEvents()
   }
   $beforeText = & $readText
-  $result = Use-NativeMenu $hostWindow $initial
+  $result = Use-NativeMenu $hostWindow $initial 0 230
   Write-Host "[indicator] $name menu=[$($result | ConvertTo-Json -Compress)]"
   Check ($result.settings -and $result.quick) "$name menu shows input settings and quick add"
   Check ($result.foreground -and $result.focus) "$name foreground and input focus are retained while menu is visible"
   Check ($result.activeIcon -and -not $result.disabled) "$name mode icon stays enabled during menu"
-  Pump 220
+  Pump 65
   $focused = [HostAccept]::GetForegroundWindow() -eq $hostWindow -and [HostAccept]::Gui($hostWindow).focus -eq $initial
   Check $focused "$name edit focus persists after dismissal"
   if (-not $focused) { return }
   Check ((& $readText) -ceq $beforeText) "$name menu leaves the composition text intact"
-  Tap 0x31
-  Pump 360
+  Tap 0x31 -DelayMs 24
+  Pump 95
   Check ((& $readText) -ceq '你好') "$name composition commits after menu dismissal"
   if ($name -ne 'WinForms') { return }
 
-  $term = '奥司他韦'
-  $termSaved = $false
+  # Saving and recalling a term through this command is covered by the
+  # installed PLAN-008 walkthrough. This case verifies both dialog entries.
   foreach ($dialog in @(@{ Index=1; Class='AutoInputSettingsWindow'; Title='输入设置' },
                        @{ Index=2; Class='AutoInputQuickAddWindow'; Title='添加到个人词库' })) {
     if ([HostAccept]::FindWindow($dialog.Class, $dialog.Title) -ne [IntPtr]::Zero -or
@@ -511,11 +522,16 @@ function Test-NativeIndicator([string]$name, [IntPtr]$hostWindow, [scriptblock]$
       Check $false "WinForms scoped dialog preparation for $($dialog.Title)"
       return
     }
-    $result = Use-NativeMenu $hostWindow $initial $dialog.Index
+    [void][HostAccept]::SetFocus($initial)
+    if (-not (Wait-NativeMode '中文')) {
+      Check $false "WinForms mode is available for $($dialog.Title)"
+      return
+    }
+    $result = Use-NativeMenu $hostWindow $initial $dialog.Index 460
     Check ($result.settings -and $result.quick -and $result.focus) "WinForms menu was visible before selecting $($dialog.Title)"
     $h = [IntPtr]::Zero
     for ($i = 0; $i -lt 12 -and $h -eq [IntPtr]::Zero; $i++) {
-      Pump 100
+      Pump 45
       $h = [HostAccept]::FindWindow($dialog.Class, $dialog.Title)
     }
     Check ($h -ne [IntPtr]::Zero -and [HostAccept]::GetForegroundWindow() -eq $h) "WinForms selected command opens and activates $($dialog.Title)"
@@ -526,20 +542,10 @@ function Test-NativeIndicator([string]$name, [IntPtr]$hostWindow, [scriptblock]$
         Check (-not (Test-Path -LiteralPath $path)) 'WinForms isolated settings remains unsaved'
         $states = (200..206 | ForEach-Object { [HostAccept]::ReadCheck($h, $_) }) -join ','
         Check ($states -eq '1,0,1,0,1,0,1') "WinForms fresh settings show simplified, half-width, Chinese punctuation and programmer mode ($states)"
-      } elseif ([HostAccept]::GetForegroundWindow() -eq $h) {
-        Check ([HostAccept]::SubmitQuickAdd($h, $term)) 'WinForms enters and submits one test term in the quick-add dialog'
-        $terms = Join-Path $script:USER_DIR 'autoime_personal.dict.yaml'
-        for ($i = 0; $i -lt 55 -and -not $termSaved; $i++) {
-          Pump 100
-          if ([HostAccept]::QuickAddStatus($h) -like '已加入个人词库并核验召回*' -and (Test-Path -LiteralPath $terms)) {
-            $termSaved = @(Select-String -LiteralPath $terms -Pattern "^$term\s").Count -eq 1
-          }
-        }
-        Check $termSaved 'WinForms quick-add dialog saves one test term to the isolated dictionary'
       }
     } finally {
       [void][HostAccept]::PostMessage($h, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)
-      Pump 180
+      Pump 240
     }
   }
 }
@@ -547,6 +553,17 @@ $ZH_NIHAO = [string][char]0x4F60 + [char]0x597D
 $ZH_ROS = 'ROS 2'
 $ZH_SHI = [string][char]0x662F
 $SCRIPT:USER_DIR = Join-Path $env:TEMP ('autoime-host-user-' + [guid]::NewGuid().ToString('N'))
+if ($NativeIndicator) {
+  if (-not $NativeHost -or -not $NativeProfile -or $SavedTermProfile -or $QuickAddRecovery) { throw 'Native indicator requires NativeHost and a prepared isolated NativeProfile' }
+  $profile = (Resolve-Path -LiteralPath $NativeProfile).Path
+  if (-not $profile.StartsWith((Join-Path $env:TEMP 'autoime-host-user-'), [StringComparison]::OrdinalIgnoreCase) -or
+      -not (Test-Path -LiteralPath (Join-Path $profile 'build/autoime_pinyin.schema.yaml')) -or
+      (Test-Path -LiteralPath (Join-Path $profile 'settings.ini'))) {
+    throw 'NativeProfile must be an isolated compiled profile with fresh settings'
+  }
+  $SCRIPT:USER_DIR = $profile
+  $KeepUserDir = $true
+}
 if ($QuickAddRecovery) {
   if (-not $QuickAddProfile -or $SavedTermProfile) { throw 'Quick-add recovery requires a prepared isolated QuickAddProfile' }
   $profile = (Resolve-Path -LiteralPath $QuickAddProfile).Path
@@ -619,16 +636,16 @@ $termsSeed = @(
   "AutoScape`tAS`t1500",
   ''
 ) -join "`n"
-if (-not ($SavedTermProfile -or $QuickAddRecovery)) {
+if (-not ($SavedTermProfile -or $QuickAddRecovery -or $NativeIndicator)) {
   Set-Content -Path (Join-Path $SCRIPT:USER_DIR 'autoime_user_terms.dict.yaml') -Value $termsSeed -Encoding UTF8 -NoNewline
 }
 $env:AUTOIME_RIME_USER_DATA_DIR = $SCRIPT:USER_DIR
 $env:AUTOIME_RESOURCES_DIR = $resources
 $env:AUTOIME_SETTINGS_FILE = Join-Path $SCRIPT:USER_DIR 'settings.ini'
 Write-Host "[host] isolated user data dir: $SCRIPT:USER_DIR"
-if ($QuickAddRecovery) {
+if ($QuickAddRecovery -or $NativeIndicator) {
   $owner = & (Join-Path $env:ProgramFiles 'AutoIME/autoime_engine.exe') --settings-get | ConvertFrom-Json
-  if (-not $owner.ok -or $owner.via -ne 'owner') { throw 'Prepared quick-add owner is not serving the isolated profile' }
+  if (-not $owner.ok -or $owner.via -ne 'owner') { throw 'Prepared owner is not serving the isolated profile' }
 }
 
 # ------------------------------------------- 1. WinForms TSF client (real TSF)
@@ -645,7 +662,7 @@ function Run-SelfHostedChecks {
   $form.Add_Shown({ $form.Activate(); $box.Focus() })
   [void]$form.Show()
   $form.Activate(); $box.Focus()
-  if ($QuickAddRecovery -or $SavedTermProfile) {
+  if ($QuickAddRecovery -or $SavedTermProfile -or $NativeIndicator) {
     Pump 160
   } else {
     for ($i = 0; $i -lt 10; $i++) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 80 }
@@ -682,10 +699,10 @@ function Run-SelfHostedChecks {
       Tap (Get-TestVk $ch) -Shift:($casePreserving -and [char]::IsUpper($ch))
       [System.Windows.Forms.Application]::DoEvents()
     }
-    if ($QuickAddRecovery -or $SavedTermProfile) { Pump 90 } else { Start-Sleep -Milliseconds 420 }
+    if ($QuickAddRecovery -or $SavedTermProfile -or $NativeIndicator) { Pump 90 } else { Start-Sleep -Milliseconds 420 }
     if (-not (Force-Foreground $formHwnd)) { return $null }
     if ($label -ne 0) { Tap $label }
-    if ($QuickAddRecovery -or $SavedTermProfile) {
+    if ($QuickAddRecovery -or $SavedTermProfile -or $NativeIndicator) {
       Pump 120
     } else {
       for ($k = 0; $k -lt 14; $k++) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 50 }
@@ -696,7 +713,8 @@ function Run-SelfHostedChecks {
   # Readiness + identity probe: only AutoIME commits "ros" as "ROS 2".
   $active = $false
   $safe = $true
-  for ($t = 0; $t -lt 30 -and -not $active -and $safe; $t++) {
+  $attempts = if ($NativeIndicator) { 3 } else { 30 }
+  for ($t = 0; $t -lt $attempts -and -not $active -and $safe; $t++) {
     $got = Type-IntoForm 'ros' 0x31
     if ($null -eq $got) { $safe = $false; break }
     if ($got -eq $ZH_ROS) { $active = $true }
@@ -734,7 +752,7 @@ function Run-SelfHostedChecks {
       $form.Controls.Add($password)
       $password.BringToFront()
       $password.Focus()
-      Pump 180
+      Pump 100
       $validFocus = [HostAccept]::GetForegroundWindow() -eq $formHwnd -and [HostAccept]::GetFocus() -eq $password.Handle
       Check $validFocus 'WinForms password control owns keyboard focus'
       if (-not $validFocus) { return }
@@ -746,7 +764,7 @@ function Run-SelfHostedChecks {
       Check ($password.Text -ceq 'ni1') 'WinForms password field receives literal keys, with no Chinese candidate commit'
       $password.Dispose()
       $box.Focus()
-      Pump 220
+      Pump 110
       Check (@(Get-InputIndicators | Where-Object Name -Match 'AutoInput.*中文$').Count -eq 1) 'WinForms normal text field restores enabled Chinese mode icon'
     }
     finally { $form.Close(); $form.Dispose() }
@@ -850,6 +868,11 @@ function Read-NotepadText {
   return $raw
 }
 function Clear-Notepad {
+  if ($NativeIndicator) {
+    [System.Windows.Forms.SendKeys]::SendWait('^a{DEL}')
+    Pump 50
+    return
+  }
   [System.Windows.Forms.SendKeys]::SendWait('^a')
   Start-Sleep -Milliseconds 100
   [System.Windows.Forms.SendKeys]::SendWait('{DEL}')
@@ -900,15 +923,23 @@ function Run-NotepadChecks {
   # Readiness + identity probe (fresh user dir: first activation deploys).
   $active = $false
   $safe = $true
-  for ($t = 0; $t -lt 40 -and -not $active -and $safe; $t++) {
+  $attempts = if ($NativeIndicator) { 3 } else { 40 }
+  for ($t = 0; $t -lt $attempts -and -not $active -and $safe; $t++) {
     if (-not (Test-NotepadTarget $hwnd $leaf)) { $safe = $false; break }
     Clear-Notepad
-    Type-Letters 'ros'
-    Start-Sleep -Milliseconds 350
-    Tap 0x31
-    Start-Sleep -Milliseconds 350
+    if ($NativeIndicator) {
+      foreach ($ch in 'ros'.ToCharArray()) { Tap (Get-TestVk $ch) -DelayMs 24 }
+      Pump 90
+      Tap 0x31 -DelayMs 24
+      Pump 120
+    } else {
+      Type-Letters 'ros'
+      Start-Sleep -Milliseconds 350
+      Tap 0x31
+      Start-Sleep -Milliseconds 350
+    }
     if ((Read-NotepadText) -eq $ZH_ROS) { $active = $true }
-    if (($t % 8) -eq 7 -and -not $active) {
+    if (((($t % 8) -eq 7) -or ($NativeIndicator -and $t -eq 0)) -and -not $active) {
       ToggleIme
       Start-Sleep -Milliseconds 300
       if (-not (Test-NotepadTarget $hwnd $leaf)) { $safe = $false }
@@ -1004,18 +1035,34 @@ function Run-NotepadChecks {
     # Close only the scratch tab. Other tabs may share the same process and window.
     if (Test-NotepadTarget $hwnd $leaf) {
       [System.Windows.Forms.SendKeys]::SendWait('^s')
-      Start-Sleep -Milliseconds 220
+      Start-Sleep -Milliseconds $(if ($NativeIndicator) { 100 } else { 220 })
       if (Test-NotepadTarget $hwnd $leaf) {
         [System.Windows.Forms.SendKeys]::SendWait('^w')
-        Start-Sleep -Milliseconds 180
+        Start-Sleep -Milliseconds $(if ($NativeIndicator) { 80 } else { 180 })
         Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue
       }
     }
   }
 }
 
-Run-SelfHostedChecks
-if (-not $SkipNotepad) { Run-NotepadChecks }
+function Invoke-HostCase([string]$name, [scriptblock]$action) {
+  $watch = [Diagnostics.Stopwatch]::StartNew()
+  try { & $action }
+  finally {
+    $watch.Stop()
+    if ($NativeIndicator) {
+      Write-Host ('NATIVE_CASE {0} ms={1:F3}' -f $name, $watch.Elapsed.TotalMilliseconds)
+      Check ($watch.ElapsedMilliseconds -le 10000) "$name native case within 10 seconds"
+    }
+  }
+}
+
+if (-not $NativeIndicator -or $NativeHost -eq 'WinForms') {
+  Invoke-HostCase 'WinForms' { Run-SelfHostedChecks }
+}
+if (($NativeIndicator -and $NativeHost -eq 'Notepad') -or (-not $NativeIndicator -and -not $SkipNotepad)) {
+  Invoke-HostCase 'Notepad' { Run-NotepadChecks }
+}
 
 Write-Host ('SUMMARY {"suite": "host-acceptance", "checks": ' + $script:checks + ', "failures": ' + $script:failures + ', "user_data_dir": "' + ($SCRIPT:USER_DIR -replace '\\', '\\\\') + '"}')
 if ($KeepUserDir) {
@@ -1025,6 +1072,10 @@ if ($KeepUserDir) {
   Remove-Item Env:AUTOIME_RESOURCES_DIR -ErrorAction SilentlyContinue
   Remove-Item Env:AUTOIME_SETTINGS_FILE -ErrorAction SilentlyContinue
   Remove-Item -Recurse -Force $SCRIPT:USER_DIR -ErrorAction SilentlyContinue
+}
+if ($NativeIndicator) {
+  Write-Host ('NATIVE_TOTAL ms={0:F3}' -f $suiteWatch.Elapsed.TotalMilliseconds)
+  if ($suiteWatch.ElapsedMilliseconds -gt 10000) { exit 1 }
 }
 if ($script:failures -gt 0) { exit 1 }
 exit 0

@@ -76,6 +76,7 @@ struct Options {
   // PLAN-003 review F5/F13: replay only the shared cases (skip the built-in
   // behavioural suite) on a profile another process prepared and compiled.
   bool cases_only = false;
+  bool require_prepared = false;
 };
 
 // ---------------------------------------------------------------- utilities
@@ -747,7 +748,8 @@ int PrintUsageError(const char* msg) {
   std::printf("ERROR bad usage: %s\n", msg);
   std::printf("usage: rime_probe.exe [--rime-dll PATH] [--shared-data-dir DIR]"
               " [--user-data-dir DIR] [--schema SCHEMA_ID]"
-              " [--resources-dir DIR] [--cases FILE] [--cases-only] [--keep]\n");
+              " [--resources-dir DIR] [--cases FILE] [--cases-only]"
+              " [--require-prepared] [--keep]\n");
   return 2;
 }
 
@@ -803,12 +805,20 @@ int main(int argc, char** argv) {
       opt.cases_path = v;
     } else if (arg == "--cases-only") {
       opt.cases_only = true;
+    } else if (arg == "--require-prepared") {
+      opt.require_prepared = true;
     } else if (arg == "--keep") {
       opt.keep_user_dir = true;
     } else {
       std::printf("unknown arg: %s\n", arg.c_str());
       return PrintUsageError(arg.c_str());
     }
+  }
+  if (opt.require_prepared &&
+      (!opt.cases_only || opt.cases_path.empty() || opt.user_data_dir.empty() ||
+       !opt.resources_dir.empty())) {
+    return PrintUsageError("--require-prepared needs --cases-only, --cases and "
+                           "--user-data-dir, without --resources-dir");
   }
 
   // ------------------------------------------------- resolve dll + data dirs
@@ -848,7 +858,10 @@ int main(int argc, char** argv) {
   const bool schema_in_resources =
       !opt.resources_dir.empty() &&
       FileExists(JoinPath(opt.resources_dir, opt.schema + ".schema.yaml"));
-  if (!FileExists(schema_file) && !schema_in_resources) {
+  const bool schema_prepared = opt.require_prepared &&
+      FileExists(JoinPath(JoinPath(opt.user_data_dir, "build"),
+                          opt.schema + ".schema.yaml"));
+  if (!FileExists(schema_file) && !schema_in_resources && !schema_prepared) {
     std::printf(
         "ERROR [missing-schema] schema file not found: %s\n"
         "  fix: pass --shared-data-dir DIR containing %s.schema.yaml\n",
@@ -893,7 +906,7 @@ int main(int argc, char** argv) {
   // and, like it, only written when they differ: rewriting an identical file
   // gives it a new time, which librime's build info takes as "every schema
   // changed" and makes even a non-full maintenance rebuild every prism.
-  {
+  if (!opt.require_prepared) {
     std::string wanted =
         "# AutoIME (PLAN-070): pinned schema list with Luna fallback\n"
         "patch:\n"
@@ -981,6 +994,11 @@ int main(int argc, char** argv) {
                          deployment::BuildStampMatches(
                              opt.user_data_dir, opt.shared_data_dir,
                              rime_ver ? rime_ver : "");
+    if (opt.require_prepared && !stamped) {
+      std::printf("ERROR [stale-preparation] profile build stamp does not match\n");
+      rime.api->finalize();
+      return 4;
+    }
     TRACE("start_maintenance(%s)",
           stamped ? "skipped: build stamp matched, loading the engine's build"
                   : "full_check=True");

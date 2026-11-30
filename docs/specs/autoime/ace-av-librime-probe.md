@@ -21,4 +21,4 @@ pwsh -NoProfile -File windows/av-probe/run.ps1 -Case capacity -Artifacts $out
 pwsh -NoProfile -File windows/av-probe/run.ps1 -Case cpp-control -Artifacts $out
 ```
 
-按例入口读取固定语料，输出真实 AV 帧、外部调用数和 DLL 身份。`missing-dll`、`unsafe-profile` 和 `profile-escape` 的成功拒绝退出码为 2。其他用例成功退出码为 0。`recovery` 在同一临时档案先启动一个省略 librime 正常关闭的进程，再用新进程重新打开并提交。 [用例清单](../../../shared/tests/ace-av-librime.json) · [回放脚本](../../../windows/av-probe/run.ps1)
+按例入口读取固定语料，输出真实 AV 帧、外部调用数和 DLL 身份。`missing-dll`、`unsafe-profile` 和 `profile-escape` 的成功拒绝退出码为 2。其他用例成功退出码为 0。`recovery` 在同一临时档案先启动一个省略 librime 正常关闭的进程，再用新进程重新打开并提交。C++ 对照显式选择 `autoime_pinyin`，并启用 `--require-prepared`，构建戳失效时退出。 [用例清单](../../../shared/tests/ace-av-librime.json) · [回放脚本](../../../windows/av-probe/run.ps1)

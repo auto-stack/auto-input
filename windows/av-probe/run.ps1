@@ -188,8 +188,12 @@ try {
       $control.cases = @($control.cases | Where-Object id -In 'ctl-nihao','en-SQ-explicit','en-s-single')
       if ($control.cases.Count -ne 3) { throw 'Missing differential cases' }
       $control | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath "$runDir/control.json" -Encoding utf8
-      Invoke-Tool "$stage/cpp.exe" @('--rime-dll',$dll,'--shared-data-dir',"$runtime/data",
-        '--user-data-dir',$profile,'--resources-dir',"$repo/shared/resources",'--cases',"$runDir/control.json",'--cases-only','--keep')
+      $cppArgs = @('--rime-dll',$dll,'--shared-data-dir',"$runtime/data",'--user-data-dir',$profile,
+        '--schema','autoime_pinyin','--cases',"$runDir/control.json",'--cases-only','--require-prepared','--keep')
+      $cpp = & "$stage/cpp.exe" @cppArgs
+      $cppExit = $LASTEXITCODE
+      $cpp | Out-Host
+      if ($cppExit) { throw "C++ differential probe failed with code $cppExit" }
     }
     default { Replay $Case $dll $profile }
   }
@@ -213,7 +217,7 @@ try {
     }
     if ($result.dispatches -lt 1) { throw 'Replay did not dispatch a foreign call' }
     $result | ConvertTo-Json -Depth 4 -Compress
-  } else { $result | Write-Output }
+  }
 } finally {
   $casePath = (Resolve-Path -LiteralPath $runDir).Path
   Assert-OrdinaryPath $casePath

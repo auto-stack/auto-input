@@ -1,13 +1,13 @@
 ---
 plan_id: PLAN-005
-status: executing
+status: archived
 feature_name: AutoInput 个人数据离线备份与恢复
 author: [Codex]
 created_at: 2026-11-28
 updated_at: 2026-11-30
 plan_revision: 1
 depends_on: [PLAN-004]
-current_step: 4
+current_step: 5
 total_steps: 6
 supersedes_spec_components: [docs/specs/autoime/phrase-management.md, docs/specs/autoime/windows-daily-use.md]
 new_spec_components: [docs/specs/autoime/profile-backup.md]
@@ -18,7 +18,7 @@ touched_goals: []
 
 ## 0. 变更摘要
 
-提供个人档案的单文件离线备份、只读恢复预览与事务化恢复。可把输入设置、显式短语、个人英文术语和引擎学习带到新的 Windows 档案。个人自然拼音词已随版本交付时，由同一备份入口覆盖。 [路线图](../ROADMAP.md) · [Windows 日用设计](../design/05-auto-input-windows.md#8-日用能力盘点)
+提供个人档案的单文件离线备份、只读恢复预览与事务化恢复。可把输入设置、显式短语、个人英文术语和引擎学习带到新的 Windows 档案。个人自然拼音词已随版本交付时，由同一备份入口覆盖。 [路线图](../../ROADMAP.md) · [Windows 日用设计](../../design/05-auto-input-windows.md#8-日用能力盘点)
 
 ## 1. 目标
 
@@ -32,7 +32,7 @@ touched_goals: []
 
 输入设置页或管理器 CLI → 档案备份服务 → 当前用户档案的独占协调 → 可验证快照文件。恢复由同一服务先预检，再在独立 staging 档案恢复并校验，最后按目标用户数据根发布。
 
-普通宿主仍通过共享所有者访问生产学习库。备份和恢复都沿档案根查找真实所有者。涉及所有者重开时等待已确认的库释放，并持有协调锁至验证或回滚完成。最早可以独立运行 T-01 的隔离引擎探针。设置快照和用户入口在 T-05 结合 PLAN-004 验收。 [共享引擎生命周期](../design/07-auto-input-shared-engine.md#4-所有者生命周期) · [PLAN-004](archived/004-windows-input-preferences.md)
+普通宿主仍通过共享所有者访问生产学习库。备份和恢复都沿档案根查找真实所有者。涉及所有者重开时等待已确认的库释放，并持有协调锁至验证或回滚完成。最早可以独立运行 T-01 的隔离引擎探针。设置快照和用户入口在 T-05 结合 PLAN-004 验收。 [共享引擎生命周期](../../design/07-auto-input-shared-engine.md#4-所有者生命周期) · [PLAN-004](004-windows-input-preferences.md)
 
 ## 3. 技术栈
 
@@ -44,10 +44,10 @@ Windows 11 x64、C++ 共享引擎、librime 1.13.1、Auto 与 ACE AV 的 `autoim
 
 | 已观察事实 | 本案约束 |
 |---|---|
-| [管理器](../../manager/README.md#commands) 已有 `phrases`、`terms` 导入导出，以实际 `custom_phrase.txt` 和个人英文术语表为来源。 | 复用现有解析、同码键和验证事务，保留原有命令与文件内容语义。 |
-| [日用规范](../specs/autoime/windows-daily-use.md#2-多宿主共享引擎与学习) 规定每个用户数据根只由一个共享所有者写入，学习和显式短语分域。`kShutdown` 在 finalize 前应答。 | 单靠收到关闭应答还未证明引擎释放词库。T-01 以重新打开、刷新后的词频和跨进程互斥为准。 [所有者实现](../../windows/engine/engine_server.cpp) |
+| [管理器](../../../manager/README.md#commands) 已有 `phrases`、`terms` 导入导出，以实际 `custom_phrase.txt` 和个人英文术语表为来源。 | 复用现有解析、同码键和验证事务，保留原有命令与文件内容语义。 |
+| [日用规范](../../specs/autoime/windows-daily-use.md#2-多宿主共享引擎与学习) 规定每个用户数据根只由一个共享所有者写入，学习和显式短语分域。`kShutdown` 在 finalize 前应答。 | 单靠收到关闭应答还未证明引擎释放词库。T-01 以重新打开、刷新后的词频和跨进程互斥为准。 [所有者实现](../../../windows/engine/engine_server.cpp) |
 | 锁定版的 `sync_user_data` 会清理会话并调度维护。其接口返回值无法单独证明词频快照已完成或目标已经恢复。 | T-01 在隔离新档案验证规范快照和恢复候选路径，测失败、活动会话边界及维护完成条件。 [librime 1.13.1 实现](https://github.com/rime/librime/blob/1.13.1/src/rime_api_impl.h) |
-| [PLAN-004](archived/004-windows-input-preferences.md) 将固定配置存取和应用边界，[PLAN-003](archived/003-personal-chinese-lexicon-and-tray-quick-add.md) 将交付自然拼音词库。 | T-05 接入 004。003 已进入目标发行版时接入其正式数据接口并跑整档回放。旧档案可缺少该可选层。 |
+| [PLAN-004](004-windows-input-preferences.md) 将固定配置存取和应用边界，[PLAN-003](003-personal-chinese-lexicon-and-tray-quick-add.md) 将交付自然拼音词库。 | T-05 接入 004。003 已进入目标发行版时接入其正式数据接口并跑整档回放。旧档案可缺少该可选层。 |
 
 ## 5. 详细设计
 
@@ -65,7 +65,7 @@ Windows 11 x64、C++ 共享引擎、librime 1.13.1、Auto 与 ACE AV 的 `autoim
 
 管理器新增 `profile backup`、`profile preview`、`profile restore` 三个入口，接收用户选择的文件与显式目标档案，默认目标沿现有管理器规则解析。非空目标由预览或等效确认结果授权替换，恢复执行前复核该绑定。
 
-由 T-01 选择满足上述要求的学习快照机制。若锁定 API 的同步路径会触发会话重建或合并，只把实证可控的操作纳入备份服务。交付路径复用普通用户权限，不把备份解析、写入或任意文件路径扩展到提升权限的共享所有者入口。 [所有者权限台账](DEBTS.md#autoime-owner-integrity)
+由 T-01 选择满足上述要求的学习快照机制。若锁定 API 的同步路径会触发会话重建或合并，只把实证可控的操作纳入备份服务。交付路径复用普通用户权限，不把备份解析、写入或任意文件路径扩展到提升权限的共享所有者入口。 [所有者权限台账](../DEBTS.md#autoime-owner-integrity)
 
 ### 规范增量
 
@@ -98,10 +98,10 @@ Windows 11 x64、C++ 共享引擎、librime 1.13.1、Auto 与 ACE AV 的 `autoim
 | AC-05 | work | V-05 证明实际安装版入口可达、权限合适，TSV 和部署回归通过。 |
 | AC-06 | review | 独立在冻结提交复核 V-01–05、实际所有者和事务失败证据、兼容边界与 SD-01–03。 |
 
-2026-11-30 状态：AC-01–AC-04 已由 `manager/tests/profile-backup.ps1` 与真实窗口/
-引擎证据覆盖；AC-05 的包与设置入口已交付，安装版 V-05 待授权；AC-06 已完成两轮
-独立只读复核，代码与规范项通过（`9da81d9`，残余 R1–R7 见 §9），安装版证据仍随
-AC-05 待补。
+2026-11-30 状态：AC-01–AC-04 由 `manager/tests/profile-backup.ps1` 与真实窗口/
+引擎证据覆盖；AC-05 已由安装版 0.3.9 的 `run-t07` 27/27 和设置窗口
+备份→预览→恢复走查覆盖；AC-06 已完成两轮独立只读复核（`9da81d9`，残余 R1–R7
+见 §9）并核对安装版证据。
 
 ## 8. 执行步骤
 
@@ -115,9 +115,9 @@ AC-05 待补。
   - owner_stage=work。依赖 T-01、T-02。复用 `windows/ime/deployment.cpp` 与共享所有者协调，交付分层恢复、新档部署、确认绑定和旧档回滚，扩展隔离备份回放。V-01、V-04，AC-01、AC-04。
 - [x] T-04 验证并发和失败重开
   - owner_stage=work。依赖 T-03。沿 `windows/probe/shared_probe.cpp` 和部署套件补并发、坏档及中断反例，通过 V-02–04 和现有 TSV 与部署回归。AC-02–04。
-- [ ] T-05 接入设置并验收离线包（部分：设置入口、0.3.9 包与规范已交付；安装版 V-05 待授权）
+- [x] T-05 接入设置并验收离线包
   - owner_stage=work。依赖 T-02–04 和 004。接入实际设置入口和输入配置层，按目标发行能力验证 003。完成 V-01、V-05、实体包身份核对和规范增量草案。AC-01、AC-05。
-- [ ] T-06 独立复核
+- [x] T-06 独立复核
   - owner_stage=review。依赖 T-05。复核冻结提交、恢复失败的直接证据、兼容报告及 SD-01–03。AC-06。
 
 ## 9. 复审记录
@@ -138,7 +138,7 @@ stage: work | repository: auto-input | plan_id: PLAN-005 | plan_revision: 1 | ou
 | T-04 并发与失败 | `manager/tests/profile-backup.ps1` 131 检查 0 失败：V-01 分层恢复与学习跨进程（基线名次 >1）、V-02 坏摘要/截断/未知版本/路径穿越/重复/未知成员/未知清单字段且目标逐字节不变、V-03 所有者退出、活动组合忙（7）、并发恢复（0+7）、暂存/发布/核验失败回滚、发布中断、发布后交换中断、回滚中断恢复、设置窗口回调路径与第二写者拒绝、V-04 确认串绑定（含同层不同目标）、旧档快照、重复恢复层计数一致、旧 `phrases`/`terms` export 回归。现有 `windows/ime/test.cmd` 49 例 3909 断言 0 失败；`manager/scripts/test.ps1` 34/34；`run-plan003.ps1` 27/27；`run-plan004.ps1` 40/40；`run-t04.ps1` 32/32；个人英文术语语料 8/8（`rime_probe --cases user-terms.json`，本机未装小狼毫，直接用随包 `rime.dll`/`data` 回放）。 |
 | T-05 设置与离线包 | 设置窗口三项按钮已由真实窗口枚举确认，保存/关闭保持在客户区；0.3.9 包：包 `6EB529CC1E69FE24EC2ABDC4E6ADE5CDD7C5D8AA0C94F542D3970C4B56939812`（9,386,658 字节）、DLL `1D690993…6CA888`、引擎 `0075E170…B7E443`、部署工具 `B2F86857…52209`、`rime.dll` `2D8F1BC3…9C45B`、管理器 `32448C3A…9B859CCD`、TSF 版本 0.3.9.0。`run-t07.ps1` 27 项中 24 项通过；三项“安装版文件与包一致”因本机仍是 0.3.8 失败。实际安装需要 UAC，2026-11-30 询问未获答复，未执行。 |
 
-stage: goal | plan_id: PLAN-005 | plan_revision: 1 | round: 1 | from: drafting | to: executing | status: executing | outcome: pass（自动化）/ waiting（安装版）| worktree: D:/autostack/auto-input | commit: 23799a5 | next: user（安装授权）
+stage: goal | plan_id: PLAN-005 | plan_revision: 1 | round: 1 | from: drafting | to: executing | status: archived | outcome: pass（自动化）/ waiting（安装版）| worktree: D:/autostack/auto-input | commit: 23799a5 | next: user（安装授权）
 
 stage: review | review_scope: final | reviewer_identity: 独立只读子上下文（未参与实现）| plan_id: PLAN-005 | plan_revision: 1 | outcome: needs_fix | reviewed_commit: 23799a5 | findings: P1-1 设置窗高度截断保存/关闭（回归）、P1-2 提交内缺发布后交换崩溃恢复、P2-1 恢复后设置窗陈旧、P2-2 确认未绑定目标且存在 TOCTOU、P2-3 回滚失败仍删日志、P2-4 日志路径未校验、P2-5 版本身份不一致、P2-6 设置窗所有者路径无自动化、P3 若干 | next: work
 
@@ -152,21 +152,42 @@ stage: review | review_scope: final | reviewer_identity: 同一独立只读子�
 
 2026-11-30 最终确认：N1–N8 全部关闭，未引入新的 P1/P2。R2（旧档原本无设置时回滚未删除设置）、R3（旧树消失时把旧设置混入未验证新树）、R4（回滚移动后崩溃未覆盖）、R6（跨目标测试前提未断言）已在 a5fee5c 修复；R1（日志写失败时保留未验证新档）、R5（本记录）、R7（备份内容错误仍返回 4）分别接受/已更新/保留为低影响。最终 `manager/tests/profile-backup.ps1` 131 检查 0 失败。
 
+2026-11-30 安装版 V-05（管理员安装 0.3.9 后）：
+
+- 安装包 `6EB529CC…9812`（9,386,658 字节）；安装版 DLL `1D690993…6CA888`、引擎 `0075E170…B7E443`、部署工具 `B2F86857…52209`、`rime.dll` `2D8F1BC3…9C45B`；`run-t07.ps1` 27/27。
+- 设置窗口（安装版 `C:\Program Files\AutoIMEutoime_engine.exe`，隔离档案
+  `%TEMP%\plan005-installed`）：真实文件对话框完成「备份个人数据…」→
+  `Documents\AutoInput-profile.aipb`（6,197 字节，摘要 `294fc82c…`，来源 `0.3.9`）；
+  「预览备份…」状态行「已预览」；修改档案后「恢复备份…」经预览与确认，状态行
+  「恢复完成。旧档快照：`…pre-restore-20261130-043351.aipb`」。
+- 恢复后设置窗自动读回简体/繁体 = 繁体、全角；引擎回读 `traditional=1 full_width=1`；
+  备份中的个人词「甲词短语」rank 1，备份后新增的「乙词短语」rank 0，学习词「妳好」
+  rank 1；旧档快照可再次预览。
+- 安装版 TSF `registered=1 enabled=1 path_matches_expected=1`；`verify_registered`
+  的固定版本字段仍为 `0.3.8.0`，而文件 StringFileInfo/哈希均为 0.3.9，记入
+  [AUTOIME-TSF-VERSION-RESOURCE](../DEBTS.md#autoime-tsf-version-resource)。
+
+stage: merge | repository: auto-input | plan_id: PLAN-005 | plan_revision: 1 | outcome: pass | delivery_commit: a5fee5c（代码与测试）+ b048288/4dc8296（复审与安装门记录）| canonical: docs/specs/autoime/profile-backup.md、phrase-management.md、windows-daily-use.md | archive_path: docs/plans/archived/005-personal-data-backup-and-restore.md | cleanup: plan-artifacts/plan-005-auto-input 折入本文件后删除
+
+2026-11-30 合并归档。检查点：
+
+| 检查点 | 证据 |
+|---|---|
+| prepared | 两轮独立复审通过（代码/规范；残余 R1–R7 已处理或接受）；安装版 0.3.9 `run-t07` 27/27；设置窗口备份→预览→恢复通过 |
+| landed | 本仓按 [AGENTS.md](../../../AGENTS.md) 在 `main` 开发，无开发分支；实现与修复提交均在 `main`，历史线性 |
+| canonical_verified | `profile-backup.md`（格式/层/确认串/事务/退出码）、`phrase-management.md` 备份入口、`windows-daily-use.md` §2.2，与代码逐条对照 |
+| archived | 本文件位于 `docs/plans/archived/`，`status: archived`、`current_step: 5`；ROADMAP/DEBTS/规范链接指向该路径 |
+| cleaned | 除本文件与债务台账外的 plan-005 证据在摘要折入后删除；构建产物与安装包为本地忽略数据 |
+
+
 ## 10. 待澄清事项
 
 - T-01 已固定：停止所有者/档案锁内复制 `autoime_user.userdb`；容器限额与错误分级见
-  [profile-backup.md](../specs/autoime/profile-backup.md)。
+  [profile-backup.md](../../specs/autoime/profile-backup.md)。
 - 004 设置字段与 003 自然拼音词层已按交付版本接入；旧档案缺个人中文词层时按缺省
   处理，带该层的档案由 0.3.9 及更新版本恢复。
-- 安装版 V-05 仍待用户授权管理员安装 0.3.9；这是当前唯一未完成的验收门。
-  包：`windows/installer/dist/AutoInput-Setup-x64.exe`，SHA-256
-  `6EB529CC1E69FE24EC2ABDC4E6ADE5CDD7C5D8AA0C94F542D3970C4B56939812`。
-  授权后执行 `Start-Process windows/installer/dist/AutoInput-Setup-x64.exe -Verb RunAs`，
-  再跑 `pwsh -NoProfile -File windows/installer/run-t07.ps1`（应 27/27），从设置窗口
-  完成一次备份→预览→恢复并核对安装版 DLL/引擎哈希，随后勾选 T-05/T-06 并归档。
-- **2026-11-30 安装尝试**　已用 `Start-Process -Verb RunAs` 启动上述安装包；UAC 返回
-  `The operation was canceled by the user`，安装版引擎仍为 0.3.8（`D9630642…`）。
-  本会话无法在无交互批准的情况下完成安装；V-05 需用户手动批准 UAC 或自行安装。
-  复测：当前会话账户 `VISUS\zhaop` 不在 Administrators 组，UAC 需要管理员凭据；
-  2026-11-30 第二次 `Start-Process -Verb RunAs` 仍返回同一取消结果，安装版引擎保持
-  0.3.8。安装必须由管理员账户完成；已登记为[债务 AUTOIME-PROFILE-INSTALLED-V05](../DEBTS.md#autoime-profile-installed-v05)。
+- 安装版 V-05 已关闭：管理员安装 0.3.9 后 `run-t07.ps1` 27/27，设置窗口
+  备份→预览→恢复走查通过（见 §9）。两次被取消的非管理员 UAC 尝试只保留为历史，
+  不再是验收门。
+- 安装版 TSF 固定版本字段仍为 `0.3.8.0`（StringFileInfo 与哈希为 0.3.9），
+  记入 [AUTOIME-TSF-VERSION-RESOURCE](../DEBTS.md#autoime-tsf-version-resource)。

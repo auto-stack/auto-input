@@ -64,9 +64,24 @@ Windows 原生输入指示器、模式切换和菜单焦点。2026-11-27 起用�
   恢复期间返回 `7` 忙；或把管理器写操作转发给所有者，由所有者排队。补充并发
   用例（恢复中执行 `phrases add`，断言二者不交叉且至少一方明确忙）。
 
+## AUTOIME-TSF-VERSION-RESOURCE
+
+TSF DLL 的固定版本资源。2026-11-30 由 PLAN-005 安装版走查登记，状态 open。
+
+- **事实**　0.3.9 包内 `autoime_ime.dll` 的 StringFileInfo（`FileVersion`/
+  `ProductVersion`）为 `0.3.9.0`，文件哈希与安装包一致；但 `autoime.rc` 的
+  `FILEVERSION`/`PRODUCTVERSION` 数值仍是 `0,3,8,0`，`verify_registered.exe`
+  读取固定字段显示 `version=0.3.8.0`。
+- **影响**　只影响版本显示与依赖固定版本字段的检查；DLL 行为、包哈希、引擎与
+  档案身份均已按 0.3.9 核对。为保持本次已验收的安装包/安装版哈希一致，未在
+  归档前重建包。
+- **关闭条件**　把 `windows/ime/autoime.rc` 的 `FILEVERSION`/`PRODUCTVERSION`
+  改为 `0,3,9,0`（或下一版本号），重建 DLL 与安装包，`verify_registered`
+  返回对应版本，并重新走查安装版入口。
+
 ## AUTOIME-PROFILE-INSTALLED-V05
 
-PLAN-005 的安装版验收门。2026-11-30 登记，状态 open（环境权限）。
+PLAN-005 的安装版验收门。2026-11-30 登记，**同日管理员安装后关闭**。
 
 - **事实**　0.3.9 离线包已构建并通过包内容、payload、部署与候选检查；本机安装版
   仍是 0.3.8（引擎 `D9630642…`）。`run-t07.ps1` 因此有 3 项“安装版文件与包一致”
@@ -75,6 +90,11 @@ PLAN-005 的安装版验收门。2026-11-30 登记，状态 open（环境权限�
 - **包身份**　`windows/installer/dist/AutoInput-Setup-x64.exe`，SHA-256
   `6EB529CC1E69FE24EC2ABDC4E6ADE5CDD7C5D8AA0C94F542D3970C4B56939812`，
   9,386,658 字节；引擎 `0075E170…B7E443`、DLL `1D690993…6CA888`。
+- **关闭证据（2026-11-30）**　管理员安装该包后 `run-t07.ps1` 27/27；安装版 DLL
+  `1D690993…6CA888`、引擎 `0075E170…B7E443`、部署工具 `B2F86857…52209`，与包一致。
+  设置窗口真实文件对话框完成备份（6,197 字节）、预览与恢复；恢复后设置/个人词/
+  学习回读正确，旧档快照可预览。PLAN-005 已归档。TSF 固定版本字段的残留另见
+  [AUTOIME-TSF-VERSION-RESOURCE](#autoime-tsf-version-resource)。
 - **关闭条件**　管理员安装该包并批准 UAC；`run-t07.ps1` 27/27；在设置窗口完成
   备份→预览→恢复并核对安装版 DLL/引擎哈希与两个真实宿主。完成后勾选 PLAN-005
   T-05/T-06 并归档。

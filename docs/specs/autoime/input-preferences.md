@@ -31,7 +31,7 @@ Windows x64 上 AutoInput 的简繁、字宽与中英文标点设置：字段、
   无法解析的值）时整份文件拒收，调用方保留上一次有效设置，不按缺省猜测；没有该行视为
   同格式的旧档案。
 - 文件不在 rime 用户数据目录内：部署不重写它，备份按普通用户数据读取
-  （[PLAN-005](../../plans/005-personal-data-backup-and-restore.md)）。
+  （[PLAN-005](../../plans/archived/005-personal-data-backup-and-restore.md)）。
 
 ## 2. 入口与读回
 

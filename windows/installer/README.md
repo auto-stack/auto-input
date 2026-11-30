@@ -58,7 +58,7 @@ BSD-3-Clause；随包共享数据取自小狼毫（GPL-3.0）发行包原样再�
 
 ## 0.3.4 中文模式上下文标点
 
-识别英文原样组合时保留 `-`、`/`、`.`。中文空闲时，光标前紧邻数字则放行英文小数点。记事本和 WinForms 文本框的验收记录见 [PLAN-002](../../docs/plans/002-windows-programmer-mode-and-shift-feedback.md#9-复审记录)。
+识别英文原样组合时保留 `-`、`/`、`.`。中文空闲时，光标前紧邻数字则放行英文小数点。记事本和 WinForms 文本框的验收记录见 [PLAN-002](../../docs/plans/archived/002-windows-programmer-mode-and-shift-feedback.md#9-复审记录)。
 
 ## 0.3.3 引擎定位修复
 

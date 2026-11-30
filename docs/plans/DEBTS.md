@@ -10,18 +10,18 @@
 
 ## AUTOIME-MODE-FEEDBACK
 
-Windows 原生输入指示器、模式切换和菜单焦点。2026-11-27 起用户反馈，原生指示器范围已关闭，Shift 短提示由 PLAN-002 验收。 [PLAN-006](archived/006-windows-native-tsf-input-indicator.md) 承接。
+Windows 原生输入指示器、模式切换和菜单焦点。2026-11-27 起用户反馈，原生指示器和 Shift 短提示已关闭。 [PLAN-006](archived/006-windows-native-tsf-input-indicator.md) 承接。
 
 - **旧版表现**　任务栏通知区域只看到 AutoInput 标识，缺少独立的「中／英」状态图标。切换时也没有类似 Caps Lock 的短时提示。旧语言栏按钮会按模式返回不同提示文字，图标始终相同。 [当前原生实现](../../windows/ime/lang_bar_item.cpp)
 - **现象**　0.3.8 的品牌图标出现在普通应用通知区溢出菜单中，切换文字是灰色提示。用户右键打开该菜单时观察到系统「输入法已禁用」的 ×。菜单会尝试激活独立引擎窗口，右键瞬间的焦点和禁用提示仍需同步取证。 [应用托盘实现](../../windows/engine/engine_ui.cpp)
-- **安装版（2026-11-30）**　v0.3.11 已在 Windows 11 25H2 26200.9974 的记事本与 WinForms 验证双图标、Shift 和点击切换、原生右键菜单及焦点。系统在只启用一种输入法时收起用于切换输入法的品牌图标，仍显示模式。v0.3.12 重验通过并归档。 [PLAN-006 证据](archived/006-windows-native-tsf-input-indicator.md#9-复审记录)
+- **安装版（2026-11-30）**　v0.3.11 已在 Windows 11 25H2 26200.9974 的记事本与 WinForms 验证双图标、Shift 和点击切换、原生右键菜单及焦点。系统在只启用一种输入法时收起用于切换输入法的品牌图标，仍显示模式。v0.3.12 重验通过并归档。v0.3.14 在 WinForms 和记事本通过短提示切换、自动隐藏与焦点验收。 [PLAN-006 证据](archived/006-windows-native-tsf-input-indicator.md#9-复审记录)
 - **关闭条件**　用实际安装版在两个普通 Windows 文本窗口检查系统品牌与「中／英」两项。Shift 或点击模式图标各切换一次，图标与实际输入一致。原生右键菜单可进入设置和收词，打开与取消期间保持文本焦点，无虚假禁用 ×。密码和宿主真实禁用行为保持。 [PLAN-006 验收](archived/006-windows-native-tsf-input-indicator.md#7-验收标准)
 
 ## AUTOIME-PROGRAMMER-PUNCTUATION
 
-中文模式下的程序员标点预设与设置入口。2026-11-27 用户反馈，状态 open。由 [PLAN-002](002-windows-programmer-mode-and-shift-feedback.md) 承接。
+中文模式下的程序员标点预设与设置入口。2026-11-27 用户反馈，状态已关闭。由 [PLAN-002](archived/002-windows-programmer-mode-and-shift-feedback.md) 承接。
 
-- **当前表现**　用户输入 `/` 默认得到「、」，按 `Shift+-` 得到「——」。方括号、花括号和尖括号对应的符号入口会提供「」、『』或《》等中文标点。 [现行标点规范](../specs/autoime/pinyin-quality.md#shift-符号与按键所有权) · [当前方案](../../shared/resources/autoime_pinyin.schema.yaml)
+- **旧版表现**　用户输入 `/` 默认得到「、」，按 `Shift+-` 得到「——」。方括号、花括号和尖括号对应的符号入口会提供「」、『』或《》等中文标点。 [现行标点规范](../specs/autoime/pinyin-quality.md#shift-符号与按键所有权) · [当前方案](../../shared/resources/autoime_pinyin.schema.yaml)
 - **程序员模式**　开启后，中文模式使用下表规则。关闭后，使用普通中文标点行为和默认上下文规则。[PLAN-007](archived/007-programmer-mode-default-on.md) 将新档案与缺项档案的默认值改为开启，保留已有的显式关闭。
 
 | 开启时的输入 | 期望行为 |
@@ -30,17 +30,17 @@ Windows 原生输入指示器、模式切换和菜单焦点。2026-11-27 起用�
 | 方括号、花括号、尖括号对应按键 | 直接上屏按键产生的 ASCII 字符 `[`、`]`、`{`、`}`、`<`、`>`。 |
 | 连续输入 `--` | 可原样提交 `--`，也可选择「——」作为候选。 |
 
-- **0.3.14 安装版**　原生「中／英」右键菜单的「程序员模式」与设置窗共用持久项。WinForms 已验证默认勾选、显式关闭再开启、同一光标处 `--` 可选「——」和菜单「插入符号…」。独立 Shift 短提示已通过 WinForms，记事本需重开进程复验。 [设置规范](../specs/autoime/input-preferences.md#4-标点优先级)
+- **0.3.14 安装版**　原生「中／英」右键菜单的「程序员模式」与设置窗共用持久项。WinForms 已验证默认勾选、显式关闭再开启、同一光标处 `--` 可选「——」和菜单「插入符号…」。记事本与 WinForms 的显式候选、符号入口与 Shift 短提示均通过。 [设置规范](../specs/autoime/input-preferences.md#4-标点优先级)
 - **验收**　在已安装的 AutoInput 中保持中文模式，打开开关后回放路径、除法、带下划线的标识符、三类括号和 `--` 的两个提交分支。关闭后按普通中文规则复验。切换窗口和重开宿主后读回同一开关状态。`Shift+-` 仍按组合键处理。实施时核对现有 `/` 开头的符号入口，并按模式更新标点断言。
 
 ## AUTOIME-CONTEXTUAL-PUNCTUATION
 
-中文模式输入英文字面量及小数。2026-11-27 用户反馈，状态 open。由 [PLAN-002 T-07](002-windows-programmer-mode-and-shift-feedback.md#8-执行步骤) 承接。
+中文模式输入英文字面量及小数。2026-11-27 用户反馈，状态已关闭。由 [PLAN-002 T-07](archived/002-windows-programmer-mode-and-shift-feedback.md#8-执行步骤) 承接。
 
 - **复现**　中文模式键入 `auto-shell`，连字符不显示，按 Enter 得到 `autoshell`。用户也观察到 `5.4` 变为 `5。4`。空词库实测 `auto` 已有只覆盖前缀 `a` 的「啊」「阿」候选。
 - **当前证据**　2026-11-28 本机注册并启用 v0.3.4.0，DLL 和共享引擎与当前本机构建一致。两者哈希均与此前归档的同版本安装包不同。隔离夹具通过，当前版本的实际宿主结果仍需与包和实载文件绑定。 [日用能力盘点](../design/05-auto-input-windows.md#8-日用能力盘点)
 - **补测（2026-11-30）**　v0.3.10 的 WinForms 普通文本框仍把小数点转换为中文句号。v0.3.11 在标准 Win32 Edit 无法通过 TSF 取得光标前一字符时读取当前控件中的该字符，重新验收 `5.`、`5.4` 与 `12.34` 通过。密码框继续直通。 [PLAN-006 证据](archived/006-windows-native-tsf-input-indicator.md#9-复审记录)
-- **0.3.14 补测**　WinForms 在两档均通过三种英文原样组合、两个即时小数点及中文选词和句号。记事本补测待新版进程。
+- **0.3.14 补测**　WinForms 和记事本在两档均通过三种英文原样组合、两个即时小数点及中文选词和句号。
 - **关闭条件**　已安装版本在中文模式且程序员模式关闭时能原样输入 `auto-shell`、`auto/shell`、`auto.at`、`5.4` 和 `12.34`，开档复验一致。用中文选词、普通标点、取消、切焦和移动光标做反例。
 
 ## AUTOIME-PACKAGING-PAYLOAD

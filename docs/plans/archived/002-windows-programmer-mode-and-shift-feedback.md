@@ -1,6 +1,6 @@
 ---
 plan_id: PLAN-002
-status: reviewed
+status: archived
 feature_name: AutoInput Windows 程序员模式与中英文切换反馈
 author: [Codex]
 created_at: 2026-11-27
@@ -17,7 +17,7 @@ touched_goals: []
 
 ## 0. 变更摘要
 
-在 Windows x64 的 AutoInput 语言栏菜单增加一个「程序员模式」勾选项。开启后，中文模式使用明确列出的 ASCII 标点规则。中文模式默认也处理英文串内的连接符和数字后的小数点，其余标点继续按预设处理。单击 Shift 成功切换中英文时，独立的「中 / 英」状态图标随之刷新，并短时显示结果。 [上下文标点反馈](DEBTS.md#autoime-contextual-punctuation) · [程序员标点反馈](DEBTS.md#autoime-programmer-punctuation) · [模式反馈](DEBTS.md#autoime-mode-feedback)
+在 Windows x64 的 AutoInput 语言栏菜单增加一个「程序员模式」勾选项。开启后，中文模式使用明确列出的 ASCII 标点规则。中文模式默认也处理英文串内的连接符和数字后的小数点，其余标点继续按预设处理。单击 Shift 成功切换中英文时，独立的「中 / 英」状态图标随之刷新，并短时显示结果。 [上下文标点反馈](../DEBTS.md#autoime-contextual-punctuation) · [程序员标点反馈](../DEBTS.md#autoime-programmer-punctuation) · [模式反馈](../DEBTS.md#autoime-mode-feedback)
 
 ## 1. 目标
 
@@ -50,11 +50,11 @@ Windows 11 x64、C++17、TSF、Win32、当前 librime 1.13.1 和 `autoime_pinyin
 
 | 来源 | 已观察事实 |
 |---|---|
-| [语言栏按钮](../../windows/ime/lang_bar_item.h)与[实现](../../windows/ime/lang_bar_item.cpp) | 当前为普通点击按钮，`InitMenu`、`OnMenuSelect` 尚未实现，提示字样按模式变化但 `GetIcon` 复制品牌图标。 |
-| [TSF 文本服务](../../windows/ime/textservice.cpp) | 现有激活路径尝试注册语言栏项。代码记有 Windows 11 宿主可能返回 `E_FAIL`。模式切换和组合清理均有现成入口。 |
-| [KeyRouter](../../windows/ime/key_router.cpp)与[拼音质量规范](../specs/autoime/pinyin-quality.md#shift-符号与按键所有权) | 未移位数字由宿主接收，中文空闲标点交给引擎，Shift 组合键已有防误切断言。现行普通中文规则包括 `Shift+-` 提交「——」。 |
-| [当前 Rime 方案](../../shared/resources/autoime_pinyin.schema.yaml) | 标点导入 `symbols` 预设，方案含 `/` 开头的符号识别入口。数字小数点需要结合宿主已接收文本判断。 |
-| [Windows 日用规范](../specs/autoime/windows-daily-use.md) | 已定义产品品牌图标、候选版本、敏感范围、独立会话和共享所有者，作为模式切换和符号候选的兼容基线。 |
+| [语言栏按钮](../../../windows/ime/lang_bar_item.h)与[实现](../../../windows/ime/lang_bar_item.cpp) | 当前为普通点击按钮，`InitMenu`、`OnMenuSelect` 尚未实现，提示字样按模式变化但 `GetIcon` 复制品牌图标。 |
+| [TSF 文本服务](../../../windows/ime/textservice.cpp) | 现有激活路径尝试注册语言栏项。代码记有 Windows 11 宿主可能返回 `E_FAIL`。模式切换和组合清理均有现成入口。 |
+| [KeyRouter](../../../windows/ime/key_router.cpp)与[拼音质量规范](../../specs/autoime/pinyin-quality.md#shift-符号与按键所有权) | 未移位数字由宿主接收，中文空闲标点交给引擎，Shift 组合键已有防误切断言。现行普通中文规则包括 `Shift+-` 提交「——」。 |
+| [当前 Rime 方案](../../../shared/resources/autoime_pinyin.schema.yaml) | 标点导入 `symbols` 预设，方案含 `/` 开头的符号识别入口。数字小数点需要结合宿主已接收文本判断。 |
+| [Windows 日用规范](../../specs/autoime/windows-daily-use.md) | 已定义产品品牌图标、候选版本、敏感范围、独立会话和共享所有者，作为模式切换和符号候选的兼容基线。 |
 
 ## 5. 详细设计
 
@@ -201,6 +201,10 @@ stage: review | repository: auto-input | plan_id: PLAN-002 | plan_revision: 3 | 
 
 代码复核确认原生和兼容托盘的勾选共用单属性写入。候选替换核对当前上下文、光标与连续两个字面连字符，候选版本守卫拒绝过期点击。中英文短提示在共享引擎确认切换后显示，禁止激活窗口，失焦和禁用时清理。双宿主日志共 132 项通过，每次进程低于 10 秒。安装包日志 SHA-256 `3F345BB57E142397754E95B51D4EF86A292421E803FEA4F37EB7C1D5320E8737`，定向夹具日志 `6E4EA0D7D53B45C7C4DECB7494E20188E7835611955C3EF3ABA6B1AA8A54566D`。规范增量已写入日用、标点质量和输入设置三个现有规范。
 
+stage: merge | repository: auto-input | plan_id: PLAN-002 | plan_revision: 3 | completion_kind: delivered | checkpoint: archived | delivery_commit: 2fbc1aa47d395669062c5210d910cf8fb27affad | review_commit: f5a4303b7613ce9d61ccfea018c284605d88dcd2 | archive: docs/plans/archived/002-windows-programmer-mode-and-shift-feedback.md
+
+交付与复核都在独立仓主检出完成。原始 scope `plan-002-auto-input` 未在保留策略登记，文件留待对账。
+
 ## 10. 待澄清事项
 
-实施与复核完成，等待归档。
+实施、复核和归档完成。

@@ -6,7 +6,7 @@
 
 | 顺序 | 计划与状态 | 交付门槛 |
 |---|---|---|
-| Windows 标点与反馈基线 | [PLAN-002](plans/002-windows-programmer-mode-and-shift-feedback.md) 验收中 | 0.3.14 安装版。原生菜单勾选、显式符号、`--` 候选、Shift 短提示和双档上下文标点已通过 WinForms。记事本须重开进程复测。 |
+| Windows 标点与反馈基线 | [PLAN-002](plans/archived/002-windows-programmer-mode-and-shift-feedback.md) 已归档 | 0.3.14 安装版。原生菜单勾选、显式符号、`--` 候选、Shift 短提示与双档上下文标点已验收。 |
 | 原生输入指示器 | [PLAN-006](plans/archived/006-windows-native-tsf-input-indicator.md) 已归档 | 0.3.12 同包重验 WinForms、记事本均通过，原生双图标、Shift、点击与右键保焦点已验证。 |
 | 新档案默认值 | [PLAN-007](plans/archived/007-programmer-mode-default-on.md) 已归档 | 简体、半角、中文标点、程序员模式开启。显式关闭保留。 |
 | 收词后继续输入 | [PLAN-008](plans/archived/008-windows-quick-add-session-recovery.md) 已归档 | v0.3.12 原 WinForms 文本框从首键恢复，同一条「奥司他韦」用全拼、简拼和混输提交，重开宿主复验通过。 |

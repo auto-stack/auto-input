@@ -32,7 +32,7 @@ touched_goals: []
 
 语言栏或托盘的「输入设置」→ 用户配置的校验、写入与回读 → 每个活动会话在下一次安全边界应用实际生效的配置 → 现有 TSF 路由、librime 选词与提交。
 
-设置页只管理草稿和保存结果。PLAN-002 提供同一个用户设置来源，并支持旧配置的缺省值。会话层根据实际引擎能力应用输出偏好，TSF 继续负责宿主编辑范围、快捷键和敏感字段。 [PLAN-002 设置约定](../002-windows-programmer-mode-and-shift-feedback.md#5-详细设计)
+设置页只管理草稿和保存结果。PLAN-002 提供同一个用户设置来源，并支持旧配置的缺省值。会话层根据实际引擎能力应用输出偏好，TSF 继续负责宿主编辑范围、快捷键和敏感字段。 [PLAN-002 设置约定](002-windows-programmer-mode-and-shift-feedback.md#5-详细设计)
 
 ## 3. 技术栈
 
@@ -44,7 +44,7 @@ Windows 11 x64、C++17、TSF、librime 1.13.1、锁定的 `autoime_pinyin` 资�
 
 | 已观察事实 | 本案约束 |
 |---|---|
-| [PLAN-002](../002-windows-programmer-mode-and-shift-feedback.md) 正在执行。语言栏或托盘入口、程序员设置的持久化及宿主读回是它的交付项。 | T-01 的锁定资源验证可先开始。产品设置入口和共享配置的接入需等 002 的接口和运行证据。 |
+| [PLAN-002](002-windows-programmer-mode-and-shift-feedback.md) 正在执行。语言栏或托盘入口、程序员设置的持久化及宿主读回是它的交付项。 | T-01 的锁定资源验证可先开始。产品设置入口和共享配置的接入需等 002 的接口和运行证据。 |
 | [随包方案](../../../shared/resources/autoime_pinyin.schema.yaml) 声明 `simplification`、`full_shape`、`ascii_punct`，目前简化过滤配置为 `t2s.json`。 | 方案开关的存在只说明可探查的机制。T-01 必须验证候选与实提交，尤其是简繁双向切换、词表来源不同及各模式组合。 |
 | [共享协议](../../../windows/engine/protocol.h) 有 `kSetOption`，现有 [所有者分发](../../../windows/engine/engine_server.cpp) 的应答缺少所用配置版本和生效值。 | 以真实生效性为验收证据。先核对可复用的请求和回读能力，如果需扩展，保留未使用新能力的现有消费者。 |
 | [KeyRouter](../../../windows/ime/key_router.cpp) 区分候选、数字、快捷键和敏感上下文。默认小数点在当前宿主光标上下文决定。 | 设置切换保持当前按键所有权。字宽首版覆盖方案定义的字宽敏感符号，例如 `+`。普通未移位数字仍由宿主处理。 |

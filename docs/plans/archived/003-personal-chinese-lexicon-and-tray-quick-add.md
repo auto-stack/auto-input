@@ -44,7 +44,7 @@ AutoInput 托盘菜单 → 收词小窗 → 本地读音判定 → 当前用户�
 
 Windows 11 x64、现有 TSF/Win32 宿主、C++ 共享引擎、librime 1.13.1 和 `autoime_pinyin`。开发与独立复审依次使用 `D:/autostack/auto-input` 独立 clone 的 `main`。回放使用隔离词库，原始证据放 `D:/autostack/plan-artifacts/plan-003-auto-input/`。T-01 绑定实际 Git、DLL、资源及读音来源版本。
 
-托盘交互复用 PLAN-002 定义的单一用户桌面会话入口。T-01 和 T-02 的读音及词库验证可先做。T-03 与真机验收需要已能打开的真实托盘入口。如果 PLAN-002 只在部分宿主注册回退图标，T-01 确认如何在同一入口上提供本案的常规右键路径。图形管理器、ACE AV 所有者迁移与 AutoOS 桌面直连均非前置。 [PLAN-002 托盘边界](../002-windows-programmer-mode-and-shift-feedback.md#windows-菜单与设置边界)
+托盘交互复用 PLAN-002 定义的单一用户桌面会话入口。T-01 和 T-02 的读音及词库验证可先做。T-03 与真机验收需要已能打开的真实托盘入口。如果 PLAN-002 只在部分宿主注册回退图标，T-01 确认如何在同一入口上提供本案的常规右键路径。图形管理器、ACE AV 所有者迁移与 AutoOS 桌面直连均非前置。 [PLAN-002 托盘边界](002-windows-programmer-mode-and-shift-feedback.md#windows-菜单与设置边界)
 
 ## 4. 需求分析与背景调查
 

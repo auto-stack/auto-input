@@ -109,15 +109,15 @@ TSF DLL 经本机管道取得候选与提交，每个活动编辑目标持有自
 
 ## 8. 日用能力盘点
 
-2026-11-28 以 AutoInput `dde5c59`、仓库交付规范、本机注册和构建文件为基线。Windows 已注册并启用 v0.3.4.0，安装的 DLL 与共享引擎匹配本机当前构建，隔离夹具通过 31 例、484 项断言。PLAN-002 记录的首个 v0.3.4 安装包是同版本号的另一构建，需单独绑定安装包、宿主实载文件与交互验收记录。 [Windows 日用规范](../specs/autoime/windows-daily-use.md) · [PLAN-002 实测记录](../plans/002-windows-programmer-mode-and-shift-feedback.md#9-复审记录)
+2026-11-28 以 AutoInput `dde5c59`、仓库交付规范、本机注册和构建文件为基线。Windows 已注册并启用 v0.3.4.0，安装的 DLL 与共享引擎匹配本机当前构建，隔离夹具通过 31 例、484 项断言。PLAN-002 记录的首个 v0.3.4 安装包是同版本号的另一构建，需单独绑定安装包、宿主实载文件与交互验收记录。 [Windows 日用规范](../specs/autoime/windows-daily-use.md) · [PLAN-002 实测记录](../plans/archived/002-windows-programmer-mode-and-shift-feedback.md#9-复审记录)
 
 对照 Microsoft 拼音和 macOS 中文输入法公开提供的候选、设置、双拼、模糊音及查字入口，按 AutoInput 用户实际能否找到并使用来判定交付。 [Microsoft 简体中文输入法](https://support.microsoft.com/zh-cn/windows/hardware/input-devices/microsoft-simplified-chinese-ime) · [macOS 中文输入源设置](https://support.apple.com/en-vn/guide/chinese-input-method/cim21aa5fa50/mac)
 
 | 常用任务 | 现状 | 缺口和验收方向 |
 |---|---|---|
 | 打汉字、词、短句，翻页选词 | 全拼、首字母简拼、全简混输、基础组句和技术词表均有回放。横排候选按引擎顺序，数字与鼠标可按同一标签选词。 | 保留这组基线，继续用短句、常用新词、人名和中英混输核对冷词库与个人学习后的排序。 [拼音质量](../specs/autoime/pinyin-quality.md) |
-| 确认当前模式，找设置 | 单击 Shift 已接入，源码最新补了 CUAS/IMM32 宿主只发 Test 回调的路径。语言栏按钮可返回品牌图标。 | 托盘入口、独立「中 / 英」状态、短提示、程序员模式开关均待交付。本机曾拒绝注册语言栏项，独立托盘入口需要实证。 [PLAN-002](../plans/002-windows-programmer-mode-and-shift-feedback.md) |
-| 写混合文本、数值及常用标点 | 普通中文标点沿用 Rime 预设，`/` 有符号候选入口。中文模式的英文原样组合与数字前文判断已有实现。 | 给实际安装版做 `auto-shell`、`auto/shell`、`auto.at`、`5.4` 及「你好」和中文标点的正反例验收。固定程序员预设与普通标点的交互优先级。 [按键路由](../../windows/ime/key_router.cpp) · [PLAN-002 AC-07](../plans/002-windows-programmer-mode-and-shift-feedback.md#7-验收标准) |
+| 确认当前模式，找设置 | 0.3.14 原生模式图标支持 Shift 和点击切换。Shift 短提示及右键程序员模式开关均已验收。 | 后续宿主接入沿用同一模式状态、提示与设置行为。 [PLAN-002](../plans/archived/002-windows-programmer-mode-and-shift-feedback.md) |
+| 写混合文本、数值及常用标点 | 0.3.14 已在记事本和 WinForms 验收三种英文串、即时小数点、中文选词和程序员标点。模式图标菜单可插入常用符号。 | 将这组宿主语料用于后续适配回归。 [按键路由](../../windows/ime/key_router.cpp) · [PLAN-002 AC-07](../plans/archived/002-windows-programmer-mode-and-shift-feedback.md#7-验收标准) |
 | 调输入习惯和输出形态 | 默认方案已有简繁、全半角、ASCII 标点等 Rime 开关。拼音规则含拼写纠错。 | 缺普通用户可达且验收过的简繁、全半角和标点设置，缺可选双拼和按音对配置的模糊音。程序员模式仍有独立预设语义。 [随包方案](../../shared/resources/autoime_pinyin.schema.yaml) |
 | 学习、添加和找回个人词 | 跨应用本地学习和重启保留已交付。CLI 可增删、导入、导出显式短语和英文术语。 | 自然拼音词的粘贴收词由 003 承接，图形短语管理由 074 承接，分段选字、整词学习和忘记误学由 076 承接。还缺学习词库与个人配置的统一备份和恢复。 [词条管理接口](../../manager/README.md#commands) · [Rime 用户词典管理](https://github.com/rime/home/wiki/UserGuide) |
 | 找不认识的字及特殊字符 | 已有基础符号候选，使用锁定的 Rime 资源。 | 查字入口尚未作为产品交付。优先离线笔画反查及符号检索，日期、数字格式和 emoji 候选按需要扩充。 [当前方案](../../shared/resources/autoime_pinyin.schema.yaml) |

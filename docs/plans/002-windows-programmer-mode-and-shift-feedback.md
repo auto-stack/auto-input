@@ -1,12 +1,12 @@
 ---
 plan_id: PLAN-002
-status: executing
+status: execution_done
 feature_name: AutoInput Windows 程序员模式与中英文切换反馈
 author: [Codex]
 created_at: 2026-11-27
-updated_at: 2026-11-27
+updated_at: 2026-11-30
 plan_revision: 3
-current_step: 5
+current_step: 6
 total_steps: 7
 supersedes_spec_components: [docs/specs/autoime/pinyin-quality.md, docs/specs/autoime/windows-daily-use.md]
 new_spec_components: []
@@ -144,7 +144,7 @@ AutoInput 品牌图标与「中 / 英」分别表达输入法身份和当前模�
   - owner_stage=work。依赖 T-02。接入按键路由和编辑提交，覆盖 V-02–04。AC-02/03。
 - [x] T-04 实现模式图标与短提示
   - owner_stage=work。依赖 T-03。以实际模式刷新「中 / 英」状态，确保 Shift 单击的提示次数、焦点和清理。V-05、V-06，AC-04/05。
-- [ ] T-05 固定安装版验收证据
+- [x] T-05 固定安装版验收证据
   - owner_stage=work。依赖 T-02–04、T-07。提交冻结构建、实际装入的 DLL/引擎身份、宿主结果及 SD-01/02 草案。AC-01–05、AC-07。
 - [ ] T-06 独立复核 Windows 交付
   - owner_stage=review。依赖 T-05。在同一 clone 核验冻结提交与真实宿主证据，复核规范增量。AC-06。
@@ -188,11 +188,15 @@ stage: work | plan_id: PLAN-002 | plan_revision: 3 | outcome: reconciliation | n
 | WinForms `native-0314-Dash-WinForms.log` | 13/13，进程 4.647 s。`-` 和 `--` 立即可见，`2` 精确替换为「——」，`--help` 直接输入，Esc 取消，菜单可另选「√」。 |
 | WinForms `native-0314-re-Hint-WinForms.log` | 11/11，进程 5.671 s。两个切换提示匹配图标，保留焦点，自动隐藏，Shift 组合键无提示。 |
 | WinForms `native-0314-re-Context{On,Off}-WinForms.log` | 每档 15/15，进程分别 6.680 s 和 6.505 s。原样提交 `auto-shell`、`auto/shell`、`auto.at`、`5.4`、`12.34`，两处小数点即时可见，正常选词和中文句号通过。 |
+| 记事本 `native-0314-activated-Hint-Notepad.log` | 14/14，进程 5.604 s。新版进程复验短提示、图标一致、焦点、自动消失和组合键保护。 |
+| 记事本 `native-0314-activated-Dash-Notepad.log` | 16/16，进程 5.592 s。字面量、选择替换、`--help`、取消和单独符号入口通过。 |
+| 记事本 `native-0314-activated-ContextOn-Notepad.log`、`native-0314-re-ContextOff-Notepad.log` | 每档 18/18，进程 8.236 s 和 7.673 s。两档都通过上下文标点和普通中文。关闭档经过共享所有者重启仍有效。 |
+| `fixture-0314-pinned.log` | 15 个定向用例 360 项断言通过，包含标点预设、真实 Rime 中文标点、设置写入失败保留、Shift 组合与 CUAS、敏感字段、失焦、候选页版本与窗口点击。源码隐私审计通过。 |
 
 0.3.13 在 WinForms 首次实测发现 CUAS 的 TSF 提交和控件正文更新时机不同。0.3.14 在原线程、原前台标准 Edit 用同一控件验证并更新光标前的连字符，其他文本布局继续经 TSF 编辑。0.3.14 初次 WinForms Hint 重验遇到另一个窗口取焦，焦点守卫未再发键。单独重测通过。
 
-记事本复用 13:54 启动的旧进程，安装升级后磁盘里的 DLL 已替换，进程内仍保留旧 DLL。早期短提示失败不能作为 0.3.14 的结论。验收脚本现加入记事本启动时间检查。关闭旧窗口后还需在新进程中验证短提示与上下文标点。双宿主证据齐备前保持 `executing`。
+记事本早期试跑复用安装前的进程，磁盘 DLL 已升级而进程仍加载旧 DLL。验收脚本检查进程启动时间并在发送按键前确认专用标签、前台和原焦点。重开记事本后实载核对通过。首次关闭档检查遭到抢焦，脚本停止发送，随后单独重验通过。夹具第一次未指定 `AUTOIME_RIME_DLL`，所有者查找失败。显式绑定随包 DLL 后定向夹具通过。
 
 ## 10. 待澄清事项
 
-继续由 T-05 固定安装版勾选、双连字符候选和切换短提示证据。
+安装版双宿主证据齐备，等待 T-06 复核。

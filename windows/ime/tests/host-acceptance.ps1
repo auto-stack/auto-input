@@ -25,6 +25,9 @@
 # complete host case against a prepared profile with an active owner. Enable
 # a second keyboard for the Windows brand item.
 # The Notepad check may reuse a running instance, using only its scratch tab.
+# -ProgrammerCase Menu|Dash|Hint|ContextOn|ContextOff uses the same prepared
+# profile and host arguments. Menu requires WinForms and fresh settings.
+# Programmer cases require a Notepad process started after the verified build.
 # -SavedTermProfile PATH checks recall in a fresh WinForms host against an
 # isolated directory kept by -NativeIndicator -KeepUserDir.
 # -QuickAddRecovery -QuickAddProfile PATH exercises the installed WinForms
@@ -683,7 +686,7 @@ if ($NativeIndicator -or $ProgrammerCase) {
   $profile = (Resolve-Path -LiteralPath $NativeProfile).Path
   if (-not $profile.StartsWith((Join-Path $env:TEMP 'autoime-host-user-'), [StringComparison]::OrdinalIgnoreCase) -or
       -not (Test-Path -LiteralPath (Join-Path $profile 'build/autoime_pinyin.schema.yaml')) -or
-      ($ProgrammerCase -notin 'ContextOn','ContextOff' -and
+      (($NativeIndicator -or $ProgrammerCase -eq 'Menu') -and
        (Test-Path -LiteralPath (Join-Path $profile 'settings.ini')))) {
     throw 'NativeProfile must be an isolated compiled profile; native menu checks require fresh settings'
   }
@@ -1037,6 +1040,10 @@ function Run-NotepadChecks {
   $hwnd = [IntPtr][long]$parts[1]
   Write-Host "[host] notepad window pid=$winPid title=$($parts[2])"
   $freshImage = (Get-Process -Id $winPid).StartTime -ge (Get-Item $installed).LastWriteTime
+  if ($ProgrammerCase -and [HostAccept]::GetForegroundWindow() -ne $hwnd) {
+    $shell = New-Object -ComObject WScript.Shell
+    [void]$shell.AppActivate($winPid)
+  }
   $okFocus = Test-NotepadTarget $hwnd $leaf
   Check $okFocus 'notepad is the foreground window'
   if (-not $okFocus) {

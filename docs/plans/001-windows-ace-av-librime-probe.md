@@ -1,12 +1,12 @@
 ---
 plan_id: PLAN-001
-status: executing
+status: reviewed
 feature_name: AutoInput Windows x64 ACE AV librime 探针
 author: [Codex]
 created_at: 2026-11-26
 updated_at: 2026-11-30
 plan_revision: 1
-current_step: 1
+current_step: 5
 total_steps: 5
 supersedes_spec_components: []
 new_spec_components: [docs/specs/autoime/ace-av-librime-probe.md]
@@ -42,6 +42,8 @@ Windows 11 x64、MSVC x64 C ABI、当前 ACE AV、librime 1.13.1、`autoime_piny
 ## 4. 需求分析与背景调查
 
 用户要求新建第一阶段计划，并明确把 AutoOS 桌面路线单独立项。本次登记和文档验证在对应主检出完成。产品实现进入 work 后开展。
+
+2026-11-30 用户授权在 AutoInput 独立仓继续完成 PLAN-001，包含实现、复核与归档。按该仓约定在独立 clone 的 `main` 顺序执行。
 
 | 来源 | 已观察事实 |
 |---|---|
@@ -104,15 +106,15 @@ V-06 覆盖同一学习档案关闭后重新打开的生命周期。Windows TSF 
 
 实现前在可用的任务面板登记任务 ID。T-01 可直接开始，两个仓的计划互相链接但无实现依赖。
 
-- [ ] T-01 证明 AV 真实调用链
+- [x] T-01 证明 AV 真实调用链
   - owner_stage=work。依 §4 锁定材料，运行准备后真实调用和缺库对照，记录候选输出、实际 ABI 帧和容量。AC-01。
-- [ ] T-02 实现会话与快照
+- [x] T-02 实现会话与快照
   - owner_stage=work。依赖 T-01。实现 Auto 驱动、C 封装、缓冲和关闭行为，用目标回放做 V-03–05。AC-02–04。
-- [ ] T-03 建立隔离词库回放
+- [x] T-03 建立隔离词库回放
   - owner_stage=work。依赖 T-02。落盘回放和显式准备、运行命令，加入 V-02、V-06、V-07 与 C++ 同材料对照。AC-02/05。
-- [ ] T-04 固定证据与规范草案
+- [x] T-04 固定证据与规范草案
   - owner_stage=work。依赖 T-01–03。冻结产物来源，运行定向 oracle，记录每例时间并提交工作结果和 SD-01 草案。AC-01–05。
-- [ ] T-05 独立复核探针交付
+- [x] T-05 独立复核探针交付
   - owner_stage=review。依赖 T-04。在同一 clone 做独立复核，绑定提交、依赖哈希与实际回放。AC-06。
 
 ## 9. 复审记录
@@ -147,8 +149,56 @@ pwsh -NoProfile -File windows/av-probe/t01/run.ps1 -Case MissingDll -Artifacts $
 
 准备入口消费 AutoLang `experimental/ace` 已构建的 `prepare_foreign` 示例。可从该目录使用 `cargo build --locked -p ace-aac-bridge --example prepare_foreign` 准备工具，用 `cargo build --locked -p ace-av --bin av-worker` 准备运行器。测试每次启动独立 AV worker，构建和 C provider 准备单独执行。
 
+### 2026-11-30 完整隔离回放
+
+stage: work | repository: auto-input | plan_id: PLAN-001 | plan_revision: 1 | outcome: pass | checkout: D:/autostack/auto-input | branch: main | base_commit: 42702ce9fd12474b49b3b3ec944c0f29754e4534 | code_commit: 461c1495dc86c6dc45009d9b8a06d79fe6f5fd98 | auto_lang: cf81a500148268c78eb7c1c841332814310b5960 | tasks: T-01–04 | acceptance: AC-01–05 pass | next: review T-05
+
+专用宿主复用 ACE 的 `compile_foreign_program` 和 `execute_foreign_program`，把已准入 C 签名绑定到现有 AV 受检缓冲。常规装载器拒绝 `(ViewText, OutBytes)` 的边界仍适用。C 负责 DLL、会话和上下文释放，Auto 执行按键并检查实际候选、提交、偏移与重开结果。计划目标与验收条件沿用修订 1。
+
+冻结回放命令 `pwsh -NoProfile -File windows/av-probe/run.ps1 -Case <ID> -Artifacts <准备目录>`。显式 `-Prepare` 在 Debug 构建宿主和 C++ 对照，编译 C provider，校验 15 件发行材料，部署基线词库。准备阶段进程总耗时 23.073 秒。下表为每次 `pwsh` 进程的总耗时，含复制隔离档案、子进程及清理。三个负例的预期退出码为 2，其余为 0。
+
+| AC | 用例及实测断言 | 总耗时（秒） |
+|---|---|---:|
+| 01 | `admission` 读到真实模块路径、1.13.1、`autoime_pinyin`、首选「你好」 | 1.742 |
+| 01 | `missing-dll` 返回 `-2`，没有会话 | 1.246 |
+| 02 | `chinese` 首选、标签、上下翻页和提交「你好」通过 | 1.189 |
+| 02 | `alias` 用大写 `SQ` 召回并提交 `SQLite` | 2.095 |
+| 02 | `short` 小写 `s` 首选「是」，整表无 `SQLite` | 1.843 |
+| 02/03 | `dual` 清空并销毁 A，无提交。B 的 `SQ` 组合保留并提交 `SQLite` | 1.712 |
+| 03 | `capacity` 查询需要 6 字节，2 字节缓冲返回 `-5` 且未发布。足量恰好取一次 | 1.849 |
+| 04 | `offsets` 真库「你‘hao」的字节位置 `9,6,9` 独立切片为 UTF-16 `5,2,5`。合成 `你😀ha` 偏移 7 得到 3，跨字节中间位置被拒绝 | 1.560 |
+| 05 | `learning` 「李显」实际提交三次，重开同档后排名 2 → 1，旧句柄失效 | 1.606 |
+| 05 | `cancel-learning` 仅查看及取消，重开独立对照档排名 2 → 2 | 1.748 |
+| 05 | `unsafe-profile` 日常档在 DLL 初始化前拒绝，状态 `-7` | 0.863 |
+| 05 | `profile-escape` 越界路径在 DLL 初始化前拒绝，状态 `-7` | 1.272 |
+| 05 | `recovery` 打开真实会话后以 73 提前退出，新进程用同一临时档案成功提交「你好」 | 1.834 |
+| 02 | `cpp-control` 同一锁定材料和 `autoime_pinyin`，三个候选对照 3/3，部署戳匹配并跳过维护 | 1.959 |
+
+首次冻结验证为 13/14。C++ 探针默认使用朙月简化字，`SQ` 未召回。修复提交显式绑定 `autoime_pinyin`，新增 `--require-prepared` 防止对照端在测试体里重建资源。直接对照编译 3.378 秒，已编译档案用例 0.361 秒并通过 3/3，改动构建戳的对照 0.099 秒，退出 4 且未调用维护。首次基线日志、修复记录与最终 14/14 汇总在本计划暂存区。真实确认时 librime 有 `Error translating syllable_id` 日志，候选、实际提交及重开排名断言通过。
+
+| 冻结材料 | SHA-256 |
+|---|---|
+| librime DLL | `2D8F1BC3737635A11D9FB1BFCA4DC9E70533633930A8A0142A81CA879C39C45B` |
+| AV 宿主 | `B3CF29EA8893C8D24926C1296A8FE80B5553998867D3B779419895911E2A273A` |
+| C provider | `7E06D298CDF847A1AA3812C4B93F60DD5F259561765B4CF9334D97884A6EDA5B` |
+| C++ 对照 | `E56ACFE01AEF120925635384625961260E7088288BCF04A3AC16F32D8F7A3735` |
+| 回放清单 | `2713C98D10FD23ACBEDD6FD976C6DE5613436994A51FC29D6013CE1A54207176` |
+| 最终 14 例汇总 `final-frozen-summary.log` | `185E15C4C2FF623645F1A601A6431480307866B3B9C8C25E1B571AAECD518A9A` |
+
+SD-01 写入 [Windows x64 ACE AV librime 探针](../specs/autoime/ace-av-librime-probe.md)。按例入口、ABI 边界及隔离生命周期可从规范重现。
+
+stage: goal | plan_id: PLAN-001 | plan_revision: 1 | round: 1 | from: work | to: review | status: execution_done | outcome: pass | checkout: D:/autostack/auto-input | commit: 461c1495dc86c6dc45009d9b8a06d79fe6f5fd98 | next: T-05
+
+### T-05 最终复核
+
+stage: review | repository: auto-input | plan_id: PLAN-001 | plan_revision: 1 | review_scope: final | outcome: pass | reviewed_commit: 461c1495dc86c6dc45009d9b8a06d79fe6f5fd98 | dependency: auto-lang@cf81a500148268c78eb7c1c841332814310b5960 | reviewer_limit: 本会话以冻结代码、独立重放档案及复制后修改的负例重新核对 | acceptance: AC-01–06 pass | next: merge
+
+复核核对最终准备记录、源码和制品哈希、逐例日志及真实状态断言。按同一提交从已准备的干净基线创建新档案，执行真库准入 0.850 秒、缺库 0.664 秒、提交容量 0.717 秒、多字节偏移 0.771 秒、确认学习 0.845 秒、取消学习 0.827 秒、异常退出恢复 0.847 秒、C++ 对照 0.668 秒，均获得预期退出码与真实文本。对独立副本追加字节使 provider DLL 的摘要失配，0.046 秒内在加载前以 `foreign.artifact` 拒绝。其余六个最终用例复用上表的同一冻结提交证据。验收入口消费已准备材料，C++ 对照的改戳反例已验证无维护回退。
+
+复核摘要 SHA-256 `8BF8413BB2929A44AAEEDFC895AFE34ED92538A625BCE9E9B50325C2CA153BD5`。SD-01 在 `docs/specs/autoime/ace-av-librime-probe.md`，SHA-256 `37FA7F622EC0EAAC15D1482550008269B6164B68767A916586D2417A6744B275`，与落地命令、ABI 与隔离语义相符。
+
+stage: goal | plan_id: PLAN-001 | plan_revision: 1 | round: 2 | from: review | to: merge | status: reviewed | outcome: pass | checkout: D:/autostack/auto-input | commit: 461c1495dc86c6dc45009d9b8a06d79fe6f5fd98 | next: canonical verification and archive
+
 ## 10. 待澄清事项
 
-T-01 需固定 ACE FFI 的实际帧形状、缓冲容量和关闭路径。若探针所需能力超出现有 Windows AV provider 范围，提交最小反例并确定上游依赖后再推进对应任务。
-
-常规 AV C provider 装载器目前接受 `ViewText → i32/bool`。底层已有 `OutBytes` 帧守卫和直接调用覆盖。T-01 待核对把带帧、会话所有权和受控副作用的调用开放给常规 Auto 源码路径所需的最小上游边界。当前探针已证明真实 DLL 能被调用，候选、提交、会话和隔离学习验收尚未完成。
+最终复核通过，待归档。

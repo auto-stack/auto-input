@@ -51,10 +51,10 @@ widget PhraseManager {
                             col {
                                 style: "gap-1 w-full"
                                 for i, label in .rows {
-                                    button {
-                                        style: "w-full px-3 py-1"
-                                        onclick: .Select(i)
-                                        text label {}
+                                    row {
+                                        style: "w-full gap-3 items-center"
+                                        text label { style: "flex-1 text-foreground" }
+                                        button "编辑" { onclick: .Select(i), style: secondary }
                                     }
                                 }
                             }

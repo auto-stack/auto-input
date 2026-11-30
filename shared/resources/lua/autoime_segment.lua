@@ -1,5 +1,6 @@
 -- PLAN-010. Keep syllable geometry and dictionary decoding in librime.
 local local_option = "_autoime_local_segment"
+local active_option = "_autoime_segment_session"
 local request_property = "autoime_segment_request"
 local result_property = "autoime_segment_result"
 
@@ -51,12 +52,14 @@ local filter = {init = init_decoders, fini = close_decoders}
 function filter.func(translation, env)
   local context = env.engine.context
   local local_mode = context:get_option(local_option)
+  local active = context:get_option(active_option)
   for candidate in translation:iter() do
-    if not local_mode then
+    if not active then
       yield(candidate)
-    elseif candidate._end == context.caret_pos and utf8.len(candidate.text) == 1 then
+    elseif not local_mode or
+        (candidate._end == context.caret_pos and utf8.len(candidate.text) == 1) then
       local code = readings(env, candidate)
-      if code and #code == 1 then yield(candidate) end
+      if code and (not local_mode or #code == 1) then yield(candidate) end
     end
   end
 end

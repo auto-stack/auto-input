@@ -16,6 +16,7 @@
 namespace {
 
 constexpr char kLocalSegmentOption[] = "_autoime_local_segment";
+constexpr char kSegmentSessionOption[] = "_autoime_segment_session";
 constexpr char kSegmentRequest[] = "autoime_segment_request";
 constexpr char kSegmentResult[] = "autoime_segment_result";
 constexpr int kSegmentQueryKey = 0xffca;  // F13, issued only inside the owner.
@@ -1102,6 +1103,7 @@ bool RimeEngine::ToggleSegment(uintptr_t session, uint64_t version) {
   if (inserted) {
     it->second.auto_commit = api_->get_option(session, "_auto_commit") != False;
     api_->set_option(session, "_auto_commit", False);
+    api_->set_option(session, kSegmentSessionOption, True);
   }
   it->second.local_end = end;
   api_->set_option(session, kLocalSegmentOption, True);
@@ -1114,6 +1116,7 @@ void RimeEngine::EndSegment(uintptr_t session, bool clear) {
   if (found == segment_sessions_.end()) return;
   if (clear) api_->clear_composition(session);
   api_->set_option(session, kLocalSegmentOption, False);
+  api_->set_option(session, kSegmentSessionOption, False);
   api_->set_option(session, "_auto_commit", found->second.auto_commit ? True : False);
   segment_sessions_.erase(found);
 }

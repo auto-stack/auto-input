@@ -26,7 +26,7 @@ touched_goals: []
 - 只在有多个合理读音时请用户确认。正常流程无触发码输入框；由当前方案生成不同拼写的候选。
 - 个人词库可持久写入、复核和删除，保存失败有明确反馈，保留草稿与此前有效词库。
 
-首期交付 Windows 11 x64、现行 C++ TSF 和共享引擎。完整词库管理窗口、文本文件批量收词、全局快捷键和从其他应用自动读取选区留作后续。显式短码由现有短语管理器维护，输入时分段造词由 PLAN-010 承接。 [短语管理规范](../../specs/autoime/phrase-management.md) · [图形管理草案](../009-auto-input-av-phrase-ui.md) · [分段造词草案](../010-auto-input-segment-selection-learning.md)
+首期交付 Windows 11 x64、现行 C++ TSF 和共享引擎。完整词库管理窗口、文本文件批量收词、全局快捷键和从其他应用自动读取选区留作后续。显式短码由现有短语管理器维护，输入时分段造词由 PLAN-010 承接。 [短语管理规范](../../specs/autoime/phrase-management.md) · [图形管理草案](../009-auto-input-av-phrase-ui.md) · [分段造词计划](010-auto-input-segment-selection-learning.md)
 
 ## 2. 架构方案
 

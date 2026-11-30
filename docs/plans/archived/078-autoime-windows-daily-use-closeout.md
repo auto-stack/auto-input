@@ -57,7 +57,7 @@ librime 1.13.1、Rime YAML、C++17 TSF/Win32、Inno Setup、072 的新版 ACE AV
 | `windows/ime/rime_engine.cpp`、`textservice.cpp`、`deployment.cpp` | 现由各宿主使用进程内 Rime。部署锁保护资源准备，未解决长期打开的用户词库互斥。`TakeCommit` 与 TSF 编辑成功属于不同阶段 |
 | `windows/ime/candidate_window.cpp` | 当前按 Y 坐标算点击行。横排需同步布局、绘制、点击及高亮矩形，保留页版本和焦点保护 |
 | [072 短语规范](../../specs/autoime/phrase-management.md)、[073 拼音规范](../../specs/autoime/pinyin-quality.md) | 显式短语是精确小写短码，已有验证和部署事务。073 已冻结 Shift、一般中文、项目术语和 `是的` 五种输入 |
-| [PLAN-009 图形管理](../009-auto-input-av-phrase-ui.md)、[PLAN-010 分段选词](../010-auto-input-segment-selection-learning.md) | 本包提供术语配置、候选矩形和学习接口。后续两计划分别消费，避免同一文件并发修改 |
+| [PLAN-009 图形管理](../009-auto-input-av-phrase-ui.md)、[PLAN-010 分段选词](010-auto-input-segment-selection-learning.md) | 本包提供术语配置、候选矩形和学习接口。后续两计划分别消费，避免同一文件并发修改 |
 
 ## 5. 详细设计
 

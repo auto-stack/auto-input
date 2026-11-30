@@ -2838,6 +2838,79 @@ void CasePersonalHeadlessOwner() {
   RemoveTreeUtf8(user);
 }
 
+// The first character after a dictionary rebuild must be processed on the
+// existing connection, with no stale candidate or cross-host mode change.
+void CasePersonalLiveRecovery() {
+  if (!RequirePersonalResources("personal_live_recovery")) return;
+  const std::string user = CloneCompiledProfile("personal-live-recovery");
+  RimeEngine owner;
+  owner.SetModuleDir(ExeDir());
+  owner.SetRemote(true);
+  owner.SetPaths(ResourcesDirUtf8(), user);
+  std::string error;
+  if (!owner.EnsureReady(&error)) {
+    std::printf("FAIL personal_live_recovery: owner unavailable: %s\n", error.c_str());
+    CHECK(false);
+    owner.ShutdownOwner(&error);
+    RemoveTreeUtf8(user);
+    return;
+  }
+  {
+    std::string instance;
+    std::wstring pipe;
+    autoime::EngineClient client;
+    CHECK(autoime::ProfileInstanceForUserDir(user, &instance, &error));
+    CHECK(autoime::UserPipeName(instance, &pipe, &error));
+    CHECK(client.Connect(&error, 5000, pipe) && client.Hello(&error));
+    // Keep two hosts connected while the owner rebuilds the live dictionary.
+    autoime::EngineClient second;
+    CHECK(second.Connect(&error, 5000, pipe));
+    CHECK(second.Hello(&error));
+    uint64_t chinese = 0, english = 0;
+    CHECK(client.CreateSession(&chinese, &error));
+    CHECK(second.CreateSession(&english, &error));
+    bool applied = false;
+    CHECK(second.SetOption(english, "ascii_mode", true, &applied, &error) && applied);
+    bool consumed = false;
+    CHECK(client.Key(chinese, 'n', 0, &consumed, &error) && consumed);
+    autoime::RemoteSnapshot snapshot;
+    CHECK(client.Context(chinese, &snapshot, &error) && !snapshot.candidates.empty());
+    bool already = false;
+    std::string detail;
+    CHECK(second.PersonalAdd("奥司他韦", "ao si ta wei", &already, &detail, &error));
+    CHECK(!already);
+    bool selected = true;
+    CHECK(client.Select(chinese, 0, &selected, &error) && !selected);
+    CHECK(client.Context(chinese, &snapshot, &error) && snapshot.candidates.empty());
+    for (const char* spelling : {"aositawei", "astw", "asitw"}) {
+      for (const char* key = spelling; *key; ++key)
+        CHECK(client.Key(chinese, *key, 0, &consumed, &error) && consumed);
+      CHECK(client.Context(chinese, &snapshot, &error));
+      const auto candidate = std::find(snapshot.candidates.begin(), snapshot.candidates.end(), L"奥司他韦");
+      CHECK(candidate != snapshot.candidates.end());
+      if (candidate != snapshot.candidates.end()) {
+        CHECK(client.Select(chinese, static_cast<int>(candidate - snapshot.candidates.begin()), &selected, &error) && selected);
+        std::string commit;
+        bool committed = false;
+        CHECK(client.Commit(chinese, &commit, &committed, &error) && committed && commit == "奥司他韦");
+      }
+      CHECK(client.Clear(chinese, &error));
+    }
+    bool ascii = false, disabled = true;
+    CHECK(second.Status(english, &ascii, &disabled, &error) && ascii && !disabled);
+    CHECK(client.Status(chinese, &ascii, &disabled, &error) && !ascii && !disabled);
+    CHECK(client.Key(chinese, 'n', 0, &consumed, &error) && consumed);
+    CHECK(second.PersonalAdd("奥司他韦", "ao si ta wei", &already, &detail, &error) && already);
+    CHECK(client.Context(chinese, &snapshot, &error) && !snapshot.candidates.empty());
+    CHECK(second.DestroySession(english, &error));
+    CHECK(client.DestroySession(chinese, &error));
+  }
+  owner.ShutdownOwner(&error);
+  owner.Shutdown();
+  CHECK(WaitProfileReleased(user, 5000));
+  RemoveTreeUtf8(user);
+}
+
 // ---- PLAN-004 review F2/F3/F7/F10: settings through the owner's pipe -------
 
 // An environment override for one case; restores the previous value.
@@ -3859,6 +3932,7 @@ int main() {
       {"personal_transaction_restore", CasePersonalTransactionRestore},
       {"personal_headless_local", CasePersonalHeadlessLocal},
       {"personal_headless_owner", CasePersonalHeadlessOwner},
+      {"personal_live_recovery", CasePersonalLiveRecovery},
       {"settings_owner_pipe", CaseSettingsOwnerPipe},
       {"owner_start_failure_logged", CaseOwnerStartFailureLogged},
       {"personal_build_stamp", CasePersonalBuildStamp},

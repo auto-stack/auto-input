@@ -134,6 +134,8 @@ std::map<uint64_t, uint32_t> g_session_settings;
 // Every session this owner serves (PLAN-004 repair F3/F7: the settings page
 // reports how many of them still wait for the current generation).
 std::set<uint64_t> g_live_sessions;
+uint64_t g_session_epoch = 0;
+uint64_t g_next_session = 1;
 std::string g_module_dir;
 
 uint64_t NowMs() { return GetTickCount64(); }
@@ -529,14 +531,84 @@ bool ClientIsOwner(HANDLE pipe) {
   return same;
 }
 
+// All callers hold the engine lock. A failed or idempotent edit that never
+// finalized librime leaves existing sessions and applied settings intact.
+void SyncSessionEpoch() {
+  const uint64_t epoch = g_engine.session_epoch();
+  if (g_session_epoch == epoch) return;
+  g_session_epoch = epoch;
+  g_session_settings.clear();
+  g_live_sessions.clear();
+}
+
+bool OwnerPersonalAdd(const std::string& text, const std::string& reading,
+                      bool* already, std::string* detail) {
+  std::lock_guard<std::mutex> lock(g_engine_mutex);
+  const bool ok = autoime::PersonalAdd(g_engine, text, reading, already, detail);
+  SyncSessionEpoch();
+  return ok;
+}
+
+bool OwnerPersonalDelete(const std::string& text, const std::string& reading,
+                         int* removed, std::string* detail) {
+  std::lock_guard<std::mutex> lock(g_engine_mutex);
+  const bool ok = autoime::PersonalDelete(g_engine, text, reading, removed, detail);
+  SyncSessionEpoch();
+  return ok;
+}
+
 void HandleConnection(HANDLE pipe) {
   g_clients.fetch_add(1);
-  std::set<uint64_t> sessions;
+  // The wire ID belongs to this connection, independent of librime recycling
+  // native session IDs after maintenance.
+  struct Session {
+    uintptr_t native = 0;
+    uint64_t epoch = 0;
+    bool ascii = false;
+  };
+  std::map<uint64_t, Session> sessions;
   // PLAN-078 review F-01: the TSF side forgets a commit without repeating the
   // code, so remember the last confirmed (code, text) per session.
   struct Selected { std::string code; std::string text; };
   std::map<uint64_t, Selected> last_selected;
   std::map<uint64_t, std::string> last_code;
+  auto native_session = [&](uint64_t id, bool resume = false) -> uintptr_t {
+    const auto it = sessions.find(id);
+    if (it == sessions.end()) return 0;
+    Session& session = it->second;
+    const uint64_t epoch = g_engine.session_epoch();
+    if (session.native && session.epoch == epoch) return session.native;
+    if (!resume) return 0;
+    last_code.erase(id);
+    last_selected.erase(id);
+    const uintptr_t native = g_engine.CreateSession();
+    if (!native) return 0;
+    if (!g_engine.SetOption(native, "ascii_mode", session.ascii)) {
+      g_engine.DestroySession(native);
+      return 0;
+    }
+    g_live_sessions.insert(native);
+    SyncSettings(nullptr);
+    ApplySettingsToSession(native);
+    session.native = native;
+    session.epoch = epoch;
+    return native;
+  };
+  auto destroy_session = [&](uint64_t id) {
+    if (const uintptr_t native = native_session(id)) {
+      g_session_settings.erase(native);
+      g_live_sessions.erase(native);
+      g_engine.DestroySession(native);
+    }
+  };
+  auto close_connection = [&] {
+    {
+      std::lock_guard<std::mutex> lock(g_engine_mutex);
+      for (const auto& entry : sessions) destroy_session(entry.first);
+    }
+    CloseHandle(pipe);
+    g_clients.fetch_sub(1);
+  };
   bool hello_ok = false;
   std::vector<char> buffer;
   ipc::Header header{};
@@ -559,8 +631,7 @@ void HandleConnection(HANDLE pipe) {
           out.Str("client user does not match the engine owner");
           out.Str("");
           WriteMessage(pipe, ipc::Op::kHelloReply, 0, out.data());
-          CloseHandle(pipe);
-          g_clients.fetch_sub(1);
+          close_connection();
           return;
         }
         hello_ok = true;
@@ -573,30 +644,37 @@ void HandleConnection(HANDLE pipe) {
       }
       case ipc::Op::kCreateSession: {
         std::lock_guard<std::mutex> lock(g_engine_mutex);
-        const uintptr_t session = g_engine.CreateSession();
-        sessions.insert(static_cast<uint64_t>(session));
+        SyncSessionEpoch();
+        const uintptr_t native = g_engine.CreateSession();
+        uint64_t id = 0;
         // PLAN-004: a new session reads the persisted output preferences once,
         // so reopening a host never needs a settings visit. F2: from the file
         // as it is now, not as it was when the owner started.
-        if (session) {
-          g_live_sessions.insert(static_cast<uint64_t>(session));
+        if (native) {
+          Session session;
+          session.native = native;
+          session.epoch = g_engine.session_epoch();
+          bool disabled = false;
+          g_engine.GetStatus(native, &session.ascii, &disabled);
+          id = g_next_session++;
+          sessions.emplace(id, session);
+          g_live_sessions.insert(native);
           SyncSettings(nullptr);
-          ApplySettingsToSession(static_cast<uint64_t>(session));
+          ApplySettingsToSession(native);
         }
-        out.I32(session != 0 ? 1 : 0);
-        out.U64(static_cast<uint64_t>(session));
+        out.I32(id != 0 ? 1 : 0);
+        out.U64(id);
         WriteMessage(pipe, ipc::Op::kCreateSessionReply, 0, out.data());
         break;
       }
       case ipc::Op::kDestroySession: {
         last_selected.erase(header.session);
         last_code.erase(header.session);
-        if (sessions.erase(header.session) != 0) {
+        {
           std::lock_guard<std::mutex> lock(g_engine_mutex);
-          g_session_settings.erase(header.session);
-          g_live_sessions.erase(header.session);
-          g_engine.DestroySession(static_cast<uintptr_t>(header.session));
+          destroy_session(header.session);
         }
+        sessions.erase(header.session);
         out.I32(1);
         WriteMessage(pipe, ipc::Op::kDestroySession, header.session,
                      out.data());
@@ -606,24 +684,20 @@ void HandleConnection(HANDLE pipe) {
         ipc::Reader in(payload, payload_size);
         int32_t keysym = 0;
         int32_t modifiers = 0;
-        if (!in.I32(&keysym) || !in.I32(&modifiers) ||
-            sessions.count(header.session) == 0) {
-          out.I32(0);
-          WriteMessage(pipe, ipc::Op::kKey, header.session, out.data());
-          break;
-        }
         bool consumed = false;
-        const bool known = sessions.count(header.session) != 0;
-        if (known) {
+        bool known = false;
+        if (in.I32(&keysym) && in.I32(&modifiers)) {
           std::lock_guard<std::mutex> lock(g_engine_mutex);
           // PLAN-004: the next key after a settings save uses the new values -
           // unless a composition is running, which keeps its own configuration.
           // F2: a save made any other way (file written behind the owner's
           // back) converges here too, before the pending check.
-          SyncSettings(nullptr);
-          ApplyPendingSettings(header.session, false);
-          consumed = g_engine.ProcessKey(static_cast<uintptr_t>(header.session),
-                                        keysym, modifiers);
+          if (const uintptr_t native = native_session(header.session, true)) {
+            known = true;
+            SyncSettings(nullptr);
+            ApplyPendingSettings(native, false);
+            consumed = g_engine.ProcessKey(native, keysym, modifiers);
+          }
         }
         out.I32(consumed ? 1 : 0);
         out.U8(known ? 1 : 0);
@@ -636,8 +710,8 @@ void HandleConnection(HANDLE pipe) {
         bool ok = false;
         if (known) {
           std::lock_guard<std::mutex> lock(g_engine_mutex);
-          ok = g_engine.GetContext(static_cast<uintptr_t>(header.session),
-                                   &snapshot);
+          if (const uintptr_t native = native_session(header.session))
+            ok = g_engine.GetContext(native, &snapshot);
           if (ok) {
             // PLAN-078 review N-05: a key-driven commit (Space/Return) has no
             // select, so remember the composition code on every context read.
@@ -691,11 +765,15 @@ void HandleConnection(HANDLE pipe) {
       }
       case ipc::Op::kStatus: {
         bool ascii_mode = false;
-        bool disabled = false;
+        bool disabled = true;
         if (sessions.count(header.session) != 0) {
           std::lock_guard<std::mutex> lock(g_engine_mutex);
-          g_engine.GetStatus(static_cast<uintptr_t>(header.session), &ascii_mode,
-                            &disabled);
+          if (const uintptr_t native = native_session(header.session, true)) {
+            if (g_engine.GetStatus(native, &ascii_mode, &disabled))
+              sessions.at(header.session).ascii = ascii_mode;
+          } else {
+            disabled = true;
+          }
         }
         out.I32(ascii_mode ? 1 : 0);
         out.I32(disabled ? 1 : 0);
@@ -707,12 +785,14 @@ void HandleConnection(HANDLE pipe) {
         std::string name;
         int32_t value = 0;
         bool applied = false;
-        if (in.Str(&name) && in.I32(&value) &&
-            sessions.count(header.session) != 0) {
+        if (in.Str(&name) && in.I32(&value)) {
           std::lock_guard<std::mutex> lock(g_engine_mutex);
           // PLAN-004 repair F10: answer what the engine did, not "ok".
-          applied = g_engine.SetOption(static_cast<uintptr_t>(header.session),
-                                       name.c_str(), value != 0);
+          if (const uintptr_t native = native_session(header.session, true)) {
+            applied = g_engine.SetOption(native, name.c_str(), value != 0);
+            if (applied && name == "ascii_mode")
+              sessions.at(header.session).ascii = value != 0;
+          }
         }
         out.I32(applied ? 1 : 0);
         WriteMessage(pipe, ipc::Op::kSetOption, header.session, out.data());
@@ -722,27 +802,22 @@ void HandleConnection(HANDLE pipe) {
         ipc::Reader in(payload, payload_size);
         int32_t index = -1;
         bool selected = false;
-        if (in.I32(&index) && index >= 0 &&
-            sessions.count(header.session) != 0) {
+        if (in.I32(&index) && index >= 0) {
           std::lock_guard<std::mutex> lock(g_engine_mutex);
-          // Remember the code that produced the page so a later Forget can
-          // replay it without the client having to resend it.
-          RimeEngine::Snapshot before;
-          if (g_engine.GetContext(static_cast<uintptr_t>(header.session),
-                                  &before)) {
-            // librime's preedit separates syllables with spaces ("li xian");
-            // the replay types raw keys, so remember the code without them.
-            std::string code = before.preedit_utf8;
-            code.erase(std::remove_if(code.begin(), code.end(),
-                                      [](unsigned char c) {
-                                        return c == ' ' || c == '\t';
-                                      }),
-                       code.end());
-            last_code[header.session] = code;
+          if (const uintptr_t native = native_session(header.session)) {
+            // Remember the raw code for a possible learning rollback.
+            RimeEngine::Snapshot before;
+            if (g_engine.GetContext(native, &before)) {
+              std::string code = before.preedit_utf8;
+              code.erase(std::remove_if(code.begin(), code.end(),
+                                        [](unsigned char c) {
+                                          return c == ' ' || c == '\t';
+                                        }),
+                         code.end());
+              last_code[header.session] = code;
+            }
+            selected = g_engine.SelectCandidateOnPage(native, index);
           }
-          selected = g_engine.SelectCandidateOnPage(
-              static_cast<uintptr_t>(header.session),
-              static_cast<size_t>(index));
         }
         out.I32(selected ? 1 : 0);
         WriteMessage(pipe, ipc::Op::kSelect, header.session, out.data());
@@ -754,8 +829,8 @@ void HandleConnection(HANDLE pipe) {
         bool literal = false;
         if (sessions.count(header.session) != 0) {
           std::lock_guard<std::mutex> lock(g_engine_mutex);
-          text = g_engine.TakeCommit(static_cast<uintptr_t>(header.session),
-                                     &has, &literal);
+          if (const uintptr_t native = native_session(header.session))
+            text = g_engine.TakeCommit(native, &has, &literal);
         }
         if (literal) {
           // No Rime selection occurred, so a failed edit needs no learning
@@ -778,7 +853,8 @@ void HandleConnection(HANDLE pipe) {
         last_code.erase(header.session);
         if (sessions.count(header.session) != 0) {
           std::lock_guard<std::mutex> lock(g_engine_mutex);
-          g_engine.ClearComposition(static_cast<uintptr_t>(header.session));
+          if (const uintptr_t native = native_session(header.session))
+            g_engine.ClearComposition(native);
         }
         out.I32(1);
         WriteMessage(pipe, ipc::Op::kClear, header.session, out.data());
@@ -786,7 +862,10 @@ void HandleConnection(HANDLE pipe) {
       }
       case ipc::Op::kConfirm: {
         // The host applied the committed text: nothing to undo.
-        out.I32(sessions.count(header.session) != 0 ? 1 : 0);
+        {
+          std::lock_guard<std::mutex> lock(g_engine_mutex);
+          out.I32(native_session(header.session) ? 1 : 0);
+        }
         WriteMessage(pipe, ipc::Op::kConfirm, header.session, out.data());
         break;
       }
@@ -797,7 +876,6 @@ void HandleConnection(HANDLE pipe) {
         ipc::Reader in(payload, payload_size);
         std::string code, text;
         bool ok = in.Str(&code) && in.Str(&text);
-        if (ok && sessions.count(header.session) == 0) ok = false;
         if (ok && code.empty()) {
           const auto remembered = last_selected.find(header.session);
           if (remembered != last_selected.end()) {
@@ -808,9 +886,10 @@ void HandleConnection(HANDLE pipe) {
         // A forget that cannot find the entry is benign: the contract is
         // "do not count this learning", and librime may never have written it.
         bool deleted = false;
-        if (ok && !code.empty()) {
+        if (ok) {
           std::lock_guard<std::mutex> lock(g_engine_mutex);
-          const uintptr_t scratch = g_engine.CreateSession();
+          ok = native_session(header.session) != 0;
+          const uintptr_t scratch = ok && !code.empty() ? g_engine.CreateSession() : 0;
           if (scratch != 0) {
             for (char c : code) {
               const bool upper = c >= 'A' && c <= 'Z';
@@ -862,9 +941,7 @@ void HandleConnection(HANDLE pipe) {
           std::lock_guard<std::mutex> lock(g_engine_mutex);
           if (!resources.empty()) g_engine.SetPaths(resources, g_engine.user_data_dir());
           ok = g_engine.Redeploy(&deploy_error);
-          // The old session ids are gone with them; forget their settings state.
-          g_session_settings.clear();
-          g_live_sessions.clear();
+          SyncSessionEpoch();
         }
         // PLAN-078 review N-04: copy the deploy result under the engine lock;
         // another connection may be inside Redeploy while this reply is built.
@@ -913,12 +990,7 @@ void HandleConnection(HANDLE pipe) {
         if (!ok) {
           detail = "请求格式错误";
         } else {
-          std::lock_guard<std::mutex> lock(g_engine_mutex);
-          ok = autoime::PersonalAdd(g_engine, text, reading, &already, &detail);
-          // A redeploy drops every live session; forget the tracked ones so the
-          // next composition recreates them.
-          g_session_settings.clear();
-          g_live_sessions.clear();
+          ok = OwnerPersonalAdd(text, reading, &already, &detail);
         }
         out.I32(ok ? 1 : 0);
         out.I32(already ? 1 : 0);
@@ -935,10 +1007,7 @@ void HandleConnection(HANDLE pipe) {
         if (!ok) {
           detail = "请求格式错误";
         } else {
-          std::lock_guard<std::mutex> lock(g_engine_mutex);
-          ok = autoime::PersonalDelete(g_engine, text, reading, &removed, &detail);
-          g_session_settings.clear();
-          g_live_sessions.clear();
+          ok = OwnerPersonalDelete(text, reading, &removed, &detail);
         }
         out.I32(ok ? 1 : 0);
         out.I32(removed);
@@ -984,13 +1053,12 @@ void HandleConnection(HANDLE pipe) {
           std::lock_guard<std::mutex> lock(g_engine_mutex);
           SyncSettings(nullptr);
           pending = PendingSettingsSessions();
-          if (sessions.count(header.session) != 0) {
-            const uintptr_t session = static_cast<uintptr_t>(header.session);
+          if (const uintptr_t session = native_session(header.session)) {
             known = g_engine.GetOption(session, "simplification", &simplification) &&
                     g_engine.GetOption(session, "full_shape", &full_shape) &&
                     g_engine.GetOption(session, "ascii_punct", &ascii_punct);
             if (known) {
-              const auto applied = g_session_settings.find(header.session);
+              const auto applied = g_session_settings.find(session);
               if (applied != g_session_settings.end())
                 applied_generation = applied->second;
             }
@@ -1088,16 +1156,14 @@ void HandleConnection(HANDLE pipe) {
         ExitProcess(0);
       }
       case ipc::Op::kBye: {
-        CloseHandle(pipe);
-        g_clients.fetch_sub(1);
+        close_connection();
         return;
       }
       default:
         break;
     }
   }
-  CloseHandle(pipe);
-  g_clients.fetch_sub(1);
+  close_connection();
 }
 
 std::wstring Utf8ToWide(const std::string& utf8) {
@@ -1794,10 +1860,10 @@ int RunProfileRestore(const Options& options,
 // (releasing LevelDB), do the file work, and bring the owner back on the new
 // profile. Every live session is invalidated, as after a redeploy.
 bool RestartOwnerEngine(std::string* detail) {
-  g_session_settings.clear();
-  g_live_sessions.clear();
   std::string error;
-  if (!g_engine.Redeploy(&error)) {
+  const bool restarted = g_engine.Redeploy(&error);
+  SyncSessionEpoch();
+  if (!restarted) {
     if (detail) *detail = error.empty() ? "engine restart failed" : error;
     return false;
   }
@@ -2720,17 +2786,8 @@ int main(int argc, char** argv) {
       std::lock_guard<std::mutex> lock(g_engine_mutex);
       return autoime::ResolveReading(g_engine, g_readings, text);
     };
-    host.add_personal = [](const std::string& text, const std::string& reading,
-                           bool* already, std::string* detail) {
-      std::lock_guard<std::mutex> lock(g_engine_mutex);
-      return autoime::PersonalAdd(g_engine, text, reading, already, detail);
-    };
-    host.remove_personal = [](const std::string& text,
-                              const std::string& reading, int* removed,
-                              std::string* detail) {
-      std::lock_guard<std::mutex> lock(g_engine_mutex);
-      return autoime::PersonalDelete(g_engine, text, reading, removed, detail);
-    };
+    host.add_personal = OwnerPersonalAdd;
+    host.remove_personal = OwnerPersonalDelete;
     BindSettingsHost(&host);
     // PLAN-005: the settings window's 备份/预览/恢复 entry. The owner stops
     // librime while it copies or swaps the profile, then restarts it, so the

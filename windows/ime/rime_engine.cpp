@@ -239,7 +239,10 @@ std::string RimeEngine::RimeVersion() const {
 void RimeEngine::FinalizeEngine() {
   literal_compositions_.clear();
   adapter_commits_.clear();
-  if (api_) api_->finalize();
+  if (api_) {
+    ++session_epoch_;
+    api_->finalize();
+  }
 }
 
 bool RimeEngine::ValidateSchema(const std::string& expected,

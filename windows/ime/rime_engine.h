@@ -30,6 +30,9 @@ class RimeEngine {
   RimeEngine(const RimeEngine&) = delete;
   RimeEngine& operator=(const RimeEngine&) = delete;
 
+  // Read on the same serialized path as local maintenance and session calls.
+  uint64_t session_epoch() const { return session_epoch_; }
+
   struct Snapshot {
     std::string preedit_utf8;       // composition preedit
     std::wstring preedit_utf16;     // same text for the candidate window
@@ -197,6 +200,7 @@ class RimeEngine {
   std::atomic<int> last_maintenance_{0};
 
   RimeApi* api_ = nullptr;
+  uint64_t session_epoch_ = 0;
   std::unordered_map<uintptr_t, LiteralComposition> literal_compositions_;
   // Text the adapter committed itself for a session (English punctuation),
   // merged with the librime commit of the same key; served before librime's.

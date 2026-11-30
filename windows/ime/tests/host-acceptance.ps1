@@ -26,12 +26,16 @@
 # The Notepad check may reuse a running instance, using only its scratch tab.
 # -SavedTermProfile PATH checks recall in a fresh WinForms host against an
 # isolated directory kept by -NativeIndicator -KeepUserDir.
+# -QuickAddRecovery -QuickAddProfile PATH exercises the installed WinForms
+# save-and-continue flow against a prepared empty profile with its owner running.
 # Exit: 0 all checks passed, 1 a check failed, 2 preparation failed.
 param(
   [string]$BuildDll = '',
   [switch]$SkipNotepad,
   [switch]$KeepUserDir,
   [switch]$NativeIndicator,
+  [switch]$QuickAddRecovery,
+  [string]$QuickAddProfile = '',
   [string]$IndicatorEvidence = '',
   [string]$SavedTermProfile = ''
 )
@@ -141,6 +145,19 @@ public static class HostAccept {
   public delegate bool EnumProc(IntPtr h, IntPtr l);
   [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr l);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder name, int max);
+  public static bool HasVisibleCandidate(uint processId) {
+    bool found = false;
+    EnumWindows((h, _) => {
+      uint pid; GetWindowThreadProcessId(h, out pid);
+      if (pid != processId || !IsWindowVisible(h)) return true;
+      var name = new StringBuilder(80);
+      GetClassName(h, name, name.Capacity);
+      found = name.ToString() == "AutoIMECandidateWindow";
+      return !found;
+    }, IntPtr.Zero);
+    return found;
+  }
   public static List<string> VisibleWindows() {
     var r = new List<string>();
     EnumWindows((h, l) => {
@@ -157,7 +174,7 @@ public static class HostAccept {
 }
 "@
 
-if ($NativeIndicator) {
+if ($NativeIndicator -or $QuickAddRecovery) {
   [void][HostAccept]::SetProcessDpiAwarenessContext([IntPtr](-4))
 }
 
@@ -169,12 +186,12 @@ function Check([bool]$condition, [string]$name) {
   if ($condition) { Write-Host "PASS $name" }
   else { $script:failures++; Write-Host "FAIL $name" }
 }
-function Tap([byte]$vk, [bool]$shift = $false) {
+function Tap([byte]$vk, [bool]$shift = $false, [int]$delayMs = 60) {
   if ($shift) { [HostAccept]::keybd_event(0x10, 0, 0, [UIntPtr]::Zero) }
   [HostAccept]::keybd_event($vk, 0, 0, [UIntPtr]::Zero)
   [HostAccept]::keybd_event($vk, 0, $KEYUP, [UIntPtr]::Zero)
   if ($shift) { [HostAccept]::keybd_event(0x10, 0, $KEYUP, [UIntPtr]::Zero) }
-  Start-Sleep -Milliseconds 60
+  Start-Sleep -Milliseconds $delayMs
 }
 function Type-Letters([string]$text) {
   foreach ($ch in $text.ToCharArray()) {
@@ -299,7 +316,7 @@ function Save-IndicatorImage([string]$name, $items) {
     $bitmap.Dispose()
   }
 }
-function Use-NativeMenu([IntPtr]$hostWindow, [IntPtr]$initial, [int]$choice = 0) {
+function Use-NativeMenu([IntPtr]$hostWindow, [IntPtr]$initial, [int]$choice = 0, [int]$settleMs = 700) {
   $ready = [Threading.ManualResetEventSlim]::new($false)
   $menuJob = Start-ThreadJob -ArgumentList $hostWindow,$initial,$ready,${function:Get-InputIndicators}.ToString(),$choice -ScriptBlock {
     param($window,$focus,$ready,$indicatorFunction,$choice)
@@ -342,12 +359,87 @@ function Use-NativeMenu([IntPtr]$hostWindow, [IntPtr]$initial, [int]$choice = 0)
   try {
     if (-not $ready.Wait(2500) -or [HostAccept]::GetForegroundWindow() -ne $hostWindow) { return }
     if (-not (Click-Mode '中文' $true)) { return }
-    Pump 700
+    Pump $settleMs
     # WinForms runs its own popup message loop inside Pump.
     Receive-Job $menuJob -Wait
   } finally {
     Remove-Job $menuJob -Force
     $ready.Dispose()
+  }
+}
+function Test-QuickAddRecovery($form, $box) {
+  $term = '奥司他韦'
+  $prefix = '基线 '
+  $window = $form.Handle
+  $focus = $box.Handle
+  $box.Text = $prefix
+  $box.SelectionStart = $prefix.Length
+  if (-not (Assert-Foreground $window 'WinForms before quick add')) { return }
+  [void]$box.Focus()
+  if ([HostAccept]::GetFocus() -ne $focus -or
+      [HostAccept]::FindWindow('AutoInputQuickAddWindow', '添加到个人词库') -ne [IntPtr]::Zero) {
+    Check $false 'scoped quick-add target'
+    return
+  }
+  $menu = Use-NativeMenu $window $focus 2 230
+  $open = [Diagnostics.Stopwatch]::StartNew()
+  do {
+    $dialog = [HostAccept]::FindWindow('AutoInputQuickAddWindow', '添加到个人词库')
+    if ($dialog -ne [IntPtr]::Zero -and [HostAccept]::GetForegroundWindow() -eq $dialog) { break }
+    Pump 40
+  } while ($open.ElapsedMilliseconds -lt 800)
+  if (-not $menu.quick -or $dialog -eq [IntPtr]::Zero -or [HostAccept]::GetForegroundWindow() -ne $dialog) {
+    Check $false 'WinForms opens its quick-add dialog from the native menu'
+    return
+  }
+  $saved = $false
+  try {
+    Check ([HostAccept]::SubmitQuickAdd($dialog, $term)) 'WinForms submits one quick-add term'
+    $terms = Join-Path $script:USER_DIR 'autoime_personal.dict.yaml'
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    do {
+      Pump 40
+      $status = [HostAccept]::QuickAddStatus($dialog)
+    } while ($watch.ElapsedMilliseconds -lt 4500 -and $status -notlike '已加入个人词库并核验召回*')
+    Write-Host "[quick-add] save_ms=$($watch.ElapsedMilliseconds) status=[$status]"
+    $saved = $status -like '已加入个人词库并核验召回*' -and (Test-Path -LiteralPath $terms) -and
+        @(Select-String -LiteralPath $terms -Pattern "^$term\s").Count -eq 1
+    Check $saved 'WinForms save completes and stores exactly one entry'
+  } finally {
+    [void][HostAccept]::PostMessage($dialog, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)
+    Pump 120
+  }
+  if (-not $saved -or -not (Assert-Foreground $window 'same WinForms after quick add')) { return }
+  $same = [HostAccept]::GetFocus() -eq $focus -and $box.Text -ceq $prefix -and
+      $box.SelectionStart -eq $prefix.Length -and $box.SelectionLength -eq 0
+  Check $same "WinForms keeps the original text box, text and caret (HWND $focus)"
+  if (-not $same) { return }
+
+  foreach ($code in @('aositawei','astw','asitw')) {
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    for ($index = 0; $index -lt $code.Length; $index++) {
+      if ([HostAccept]::GetForegroundWindow() -ne $window -or [HostAccept]::GetFocus() -ne $focus) {
+        Check $false "WinForms keeps the text box before typing $code"
+        return
+      }
+      Tap (Get-TestVk $code[$index]) -DelayMs 24
+      [System.Windows.Forms.Application]::DoEvents()
+      if ($code -eq 'aositawei' -and $index -eq 0) {
+        Pump 45
+        Check ([HostAccept]::HasVisibleCandidate($PID)) 'first key immediately starts Chinese composition in the same box'
+      }
+    }
+    Pump 60
+    $preedit = $box.Text
+    if ([HostAccept]::GetForegroundWindow() -ne $window -or [HostAccept]::GetFocus() -ne $focus) {
+      Check $false "WinForms keeps the edit target before selecting $code"
+      return
+    }
+    Tap 0x31 -DelayMs 24
+    Pump 110
+    $expected = $prefix + $term
+    Check ($box.Text -ceq $expected) "WinForms same box $code -> [$($box.Text)] after preedit [$preedit] ($($watch.ElapsedMilliseconds) ms)"
+    $prefix = $expected
   }
 }
 function Test-NativeIndicator([string]$name, [IntPtr]$hostWindow, [scriptblock]$readText,
@@ -455,6 +547,21 @@ $ZH_NIHAO = [string][char]0x4F60 + [char]0x597D
 $ZH_ROS = 'ROS 2'
 $ZH_SHI = [string][char]0x662F
 $SCRIPT:USER_DIR = Join-Path $env:TEMP ('autoime-host-user-' + [guid]::NewGuid().ToString('N'))
+if ($QuickAddRecovery) {
+  if (-not $QuickAddProfile -or $SavedTermProfile) { throw 'Quick-add recovery requires a prepared isolated QuickAddProfile' }
+  $profile = (Resolve-Path -LiteralPath $QuickAddProfile).Path
+  $testPrefix = Join-Path $env:TEMP 'autoime-host-user-'
+  $terms = Join-Path $profile 'autoime_personal.dict.yaml'
+  if (-not $profile.StartsWith($testPrefix, [StringComparison]::OrdinalIgnoreCase) -or
+      -not (Test-Path -LiteralPath (Join-Path $profile 'build/autoime_pinyin.schema.yaml')) -or
+      -not (Test-Path -LiteralPath $terms) -or
+      (Select-String -LiteralPath $terms -Pattern '^奥司他韦\s')) {
+    throw 'QuickAddProfile must be a compiled isolated acceptance profile without the test term'
+  }
+  $SCRIPT:USER_DIR = $profile
+  $SkipNotepad = $true
+  $KeepUserDir = $true
+}
 if ($SavedTermProfile) {
   $profile = (Resolve-Path -LiteralPath $SavedTermProfile).Path
   $testPrefix = Join-Path $env:TEMP 'autoime-host-user-'
@@ -512,13 +619,17 @@ $termsSeed = @(
   "AutoScape`tAS`t1500",
   ''
 ) -join "`n"
-if (-not $SavedTermProfile) {
+if (-not ($SavedTermProfile -or $QuickAddRecovery)) {
   Set-Content -Path (Join-Path $SCRIPT:USER_DIR 'autoime_user_terms.dict.yaml') -Value $termsSeed -Encoding UTF8 -NoNewline
 }
 $env:AUTOIME_RIME_USER_DATA_DIR = $SCRIPT:USER_DIR
 $env:AUTOIME_RESOURCES_DIR = $resources
 $env:AUTOIME_SETTINGS_FILE = Join-Path $SCRIPT:USER_DIR 'settings.ini'
 Write-Host "[host] isolated user data dir: $SCRIPT:USER_DIR"
+if ($QuickAddRecovery) {
+  $owner = & (Join-Path $env:ProgramFiles 'AutoIME/autoime_engine.exe') --settings-get | ConvertFrom-Json
+  if (-not $owner.ok -or $owner.via -ne 'owner') { throw 'Prepared quick-add owner is not serving the isolated profile' }
+}
 
 # ------------------------------------------- 1. WinForms TSF client (real TSF)
 function Run-SelfHostedChecks {
@@ -534,8 +645,12 @@ function Run-SelfHostedChecks {
   $form.Add_Shown({ $form.Activate(); $box.Focus() })
   [void]$form.Show()
   $form.Activate(); $box.Focus()
-  for ($i = 0; $i -lt 10; $i++) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 80 }
-  if ($NativeIndicator -or $SavedTermProfile) {
+  if ($QuickAddRecovery -or $SavedTermProfile) {
+    Pump 160
+  } else {
+    for ($i = 0; $i -lt 10; $i++) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 80 }
+  }
+  if ($NativeIndicator -or $SavedTermProfile -or $QuickAddRecovery) {
     Write-Host ('[host] WinForms TSF profile activation=0x{0:X8}' -f [HostAccept]::ActivateAutoInput())
     Pump 200
   }
@@ -567,10 +682,14 @@ function Run-SelfHostedChecks {
       Tap (Get-TestVk $ch) -Shift:($casePreserving -and [char]::IsUpper($ch))
       [System.Windows.Forms.Application]::DoEvents()
     }
-    Start-Sleep -Milliseconds 420
+    if ($QuickAddRecovery -or $SavedTermProfile) { Pump 90 } else { Start-Sleep -Milliseconds 420 }
     if (-not (Force-Foreground $formHwnd)) { return $null }
     if ($label -ne 0) { Tap $label }
-    for ($k = 0; $k -lt 14; $k++) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 50 }
+    if ($QuickAddRecovery -or $SavedTermProfile) {
+      Pump 120
+    } else {
+      for ($k = 0; $k -lt 14; $k++) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 50 }
+    }
     return [string]$box.Text
   }
 
@@ -583,14 +702,19 @@ function Run-SelfHostedChecks {
     if ($got -eq $ZH_ROS) { $active = $true }
     else {
       $box.Clear(); Start-Sleep -Milliseconds 200
-      if (-not ($NativeIndicator -or $SavedTermProfile) -and ($t % 5) -eq 4) { ToggleIme; Start-Sleep -Milliseconds 200 }
+      if (-not ($NativeIndicator -or $SavedTermProfile -or $QuickAddRecovery) -and ($t % 5) -eq 4) { ToggleIme; Start-Sleep -Milliseconds 200 }
     }
   }
   Check $active 'self-host AutoIME active (probe ros -> ROS 2)'
   if (-not $active -or -not $safe) { $form.Close(); $form.Dispose(); return }
+  if ($QuickAddRecovery) {
+    try { Test-QuickAddRecovery $form $box }
+    finally { $form.Close(); $form.Dispose() }
+    return
+  }
   if ($SavedTermProfile) {
     try {
-      foreach ($code in @('astw','asitw')) {
+      foreach ($code in @('astw','asitw','aositawei')) {
         $got = Type-IntoForm $code 0x31
         Check ($got -ceq '奥司他韦') "WinForms reopened host recalls $code (actual [$got])"
       }

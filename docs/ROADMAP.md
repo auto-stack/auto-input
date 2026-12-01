@@ -9,6 +9,7 @@
 | Windows 英文候选 | [PLAN-014](plans/archived/014-windows-english-candidates-and-phrase-initials.md) 已归档 | v0.3.16 安装版。单词前缀和个人短语简写通过双宿主验收，英文直输、命令、路径和中文简拼通过回归。 |
 | Windows 表情面板与独立候选工具栏 | [PLAN-016](plans/archived/016-windows-emoji-panel-and-candidate-toolbar.md) 已归档 | v0.3.17 安装版。离线 Emoji 与颜文字、收藏、快捷键和独立图标工具栏已通过双宿主。 |
 | Windows 经典候选窗与表情原位展开 | [PLAN-017](plans/archived/017-windows-classic-candidate-emoji-morph.md) 已归档 | 经典蓝框、顶部工具栏、同窗表情展开，支持 F1 分词和 F2 切换。 |
+| Windows 用词和组句质量 | [PLAN-018](plans/archived/018-windows-word-and-sentence-quality.md) 已归档 | 五处词条缺口进入前五，「配置容器镜像」一次确认；空档、学习档与安装版 WinForms、记事本均已验证。 |
 | 候选窗视觉优化 | [PLAN-015](plans/archived/015-windows-candidate-window-visual-refresh.md) 已归档 | 默认样式对照、100% 与 200% 绘制命中、记事本与 WinForms 选词及页脚操作均已验收。 |
 | Windows 标点与反馈基线 | [PLAN-002](plans/archived/002-windows-programmer-mode-and-shift-feedback.md) 已归档 | 0.3.14 安装版。原生菜单勾选、显式符号、`--` 候选、Shift 短提示与双档上下文标点已验收。 |
 | 原生输入指示器 | [PLAN-006](plans/archived/006-windows-native-tsf-input-indicator.md) 已归档 | 0.3.12 同包重验 WinForms、记事本均通过，原生双图标、Shift、点击与右键保焦点已验证。 |
@@ -42,7 +43,6 @@
 | 随后 | **可配置模糊音**。首批支持少量高频音对，例如 `z/zh`、`n/l`、`en/eng`，默认关闭，逐项设置。 | 打开指定音对后补充召回。只开一项时其他音对保持原样，关闭时现有拼音质量用例通过。 |
 | 随后 | **候选窗易用性与无障碍**。先覆盖键盘浏览、字号、系统高对比及读屏，再按实测需要提供方向或主题选择。 | 不抢焦点。高亮、读出的候选与实际选中项一致，缩放和窄窗口下可完整操作。 |
 | 随后 | **笔画查字与符号检索**。复用可锁定的离线反查资源和现有 `/` 入口，保留程序员路径中的字面斜杠。 | 用户能找到读音未知的固定测试字、一个特殊标点和一个数学符号，常规拼音及 `auto/shell` 通过回归。 |
-| 按需要 | **常用词和组句质量**。沿 PLAN-073 的词表与回放补人名、地名、现代术语和中英混输短句。 | 同一词表、冷档案和学习档案分别比较召回与选词次数。可选语言模型在有质量及延迟证据后进入计划。 |
 
 文本文件批量收词留给管理器的后续扩展，先预览词条，再确认需要人工选择的读音。语音、手写、云同步及扩充五笔等输入方案按实际需求另议。
 

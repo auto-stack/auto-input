@@ -1653,28 +1653,29 @@ bool RimeEngine::SelectCandidateOnPage(uintptr_t session, size_t page_index,
   }
   if (!api_ || !session) return false;
   if (version && snapshot_versions_[session] != version) return false;
-  if (require_complete) {
-    RIME_STRUCT(RimeContext, ctx);
-    if (!RIME_PROVIDED(api_, get_input) || !api_->get_context(session, &ctx))
-      return false;
-    const bool valid = page_index < static_cast<size_t>(ctx.menu.num_candidates);
-    const size_t absolute = ctx.menu.page_size * ctx.menu.page_no + page_index;
-    api_->free_context(&ctx);
-    const auto segment = segment_sessions_.find(session);
-    if (!valid || (segment != segment_sessions_.end() && segment->second.local_end))
-      return false;
-    const char* input = api_->get_input(session);
-    const size_t length = input ? std::strlen(input) : 0;
-    const size_t candidate_end = ParseSize(
-        SegmentQuery(session, "candidate_end:" + std::to_string(absolute)));
-    if (length == 0 || candidate_end != length) return false;
-  }
+  if (require_complete && !CandidateCoversInput(session, page_index)) return false;
   if (segment_sessions_.count(session))
     return SelectSegmentCandidate(session, page_index);
   snapshot_versions_.erase(session);
   if (RIME_PROVIDED(api_, select_candidate_on_current_page))
     return api_->select_candidate_on_current_page(session, page_index) != 0;
   return false;
+}
+
+bool RimeEngine::CandidateCoversInput(uintptr_t session, size_t page_index) {
+  if (remote_ || !api_ || !session || !RIME_PROVIDED(api_, get_input)) return false;
+  const auto segment = segment_sessions_.find(session);
+  if (segment != segment_sessions_.end() && segment->second.local_end) return false;
+  RIME_STRUCT(RimeContext, ctx);
+  if (!api_->get_context(session, &ctx)) return false;
+  const bool valid = page_index < static_cast<size_t>(ctx.menu.num_candidates);
+  const size_t absolute = ctx.menu.page_size * ctx.menu.page_no + page_index;
+  api_->free_context(&ctx);
+  if (!valid) return false;
+  const char* input = api_->get_input(session);
+  const size_t length = input ? std::strlen(input) : 0;
+  return length != 0 &&
+      ParseSize(SegmentQuery(session, "candidate_end:" + std::to_string(absolute))) == length;
 }
 
 void RimeEngine::SelectCandidate(uintptr_t session, size_t index) {

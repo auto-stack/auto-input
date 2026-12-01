@@ -3,7 +3,7 @@ project(autoime_windows_probe CXX)
 
 # PLAN-003 review F5: --cases-only reads the engine's build stamp
 # (deployment.cpp) to skip a redundant full maintenance.
-add_executable(rime_probe rime_probe.cpp segment_cases.cpp
+add_executable(rime_probe rime_probe.cpp segment_cases.cpp quality_cases.cpp
   ../ime/deployment.cpp ../ime/diag.cpp ../ime/edit_model.cpp
   ../ime/rime_engine.cpp ../engine/engine_client.cpp)
 target_compile_features(rime_probe PRIVATE cxx_std_17)

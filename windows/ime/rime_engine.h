@@ -166,6 +166,8 @@ class RimeEngine {
   // Selects by PAGE-LOCAL index (candidate window click).
   bool SelectCandidateOnPage(uintptr_t session, size_t page_index,
                              uint64_t version = 0, bool require_complete = false);
+  // Read-only coverage of a candidate on the current native page.
+  bool CandidateCoversInput(uintptr_t session, size_t page_index);
   void SelectCandidate(uintptr_t session, size_t index);
   // Removes the user-dictionary entry behind a page candidate (PLAN-078 T-02:
   // the compensating action when the host failed to insert an already

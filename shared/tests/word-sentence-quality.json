@@ -1,0 +1,525 @@
+{
+  "format": "autoime-word-sentence-quality@1",
+  "baseline": "22a2b0422b9ae70081440a2fb83c650f11678f42",
+  "cases": [
+    {
+      "id": "name-zhang",
+      "keys": "zhangruolan",
+      "target": "张若兰",
+      "reading": "zhang ruo lan",
+      "form": "full"
+    },
+    {
+      "id": "name-lu",
+      "keys": "luqinghe",
+      "target": "陆清禾",
+      "reading": "lu qing he",
+      "form": "full"
+    },
+    {
+      "id": "name-shen",
+      "keys": "shenzhiyao",
+      "target": "沈知遥",
+      "reading": "shen zhi yao",
+      "form": "full"
+    },
+    {
+      "id": "name-cheng",
+      "keys": "chengyuan",
+      "target": "程予安",
+      "reading": "cheng yu an",
+      "form": "full"
+    },
+    {
+      "id": "place-daxinganling",
+      "keys": "daxinganling",
+      "target": "大兴安岭",
+      "reading": "da xing an ling",
+      "form": "full"
+    },
+    {
+      "id": "place-mohe-city",
+      "keys": "moheshi",
+      "target": "漠河市",
+      "reading": "mo he shi",
+      "form": "full"
+    },
+    {
+      "id": "place-jiagedaqi",
+      "keys": "jiagedaqi",
+      "target": "加格达奇",
+      "reading": "jia ge da qi",
+      "form": "full"
+    },
+    {
+      "id": "term-vector",
+      "keys": "xiangliangjiansuo",
+      "target": "向量检索",
+      "reading": "xiang liang jian suo",
+      "form": "full"
+    },
+    {
+      "id": "term-retrieval",
+      "keys": "jiansuozengqiang",
+      "target": "检索增强",
+      "reading": "jian suo zeng qiang",
+      "form": "full"
+    },
+    {
+      "id": "term-prompt",
+      "keys": "tishici",
+      "target": "提示词",
+      "reading": "ti shi ci",
+      "form": "full"
+    },
+    {
+      "id": "term-container",
+      "keys": "rongqijingxiang",
+      "target": "容器镜像",
+      "reading": "rong qi jing xiang",
+      "form": "full"
+    },
+    {
+      "id": "zh-vector",
+      "keys": "yongxiangliangjiansuo",
+      "target": "用向量检索",
+      "reading": "yong xiang liang jian suo",
+      "form": "full",
+      "steps": [
+        {
+          "keys": "yong",
+          "target": "用"
+        },
+        {
+          "keys": "xiangliangjiansuo",
+          "target": "向量检索"
+        }
+      ]
+    },
+    {
+      "id": "zh-container",
+      "keys": "peizhirongqijingxiang",
+      "target": "配置容器镜像",
+      "reading": "pei zhi rong qi jing xiang",
+      "form": "full",
+      "steps": [
+        {
+          "keys": "peizhi",
+          "target": "配置"
+        },
+        {
+          "keys": "rongqi",
+          "target": "容器"
+        },
+        {
+          "keys": "jingxiang",
+          "target": "镜像"
+        }
+      ]
+    },
+    {
+      "id": "zh-world",
+      "keys": "nihaoshijie",
+      "target": "你好世界",
+      "reading": "ni hao shi jie",
+      "form": "full",
+      "steps": [
+        {
+          "keys": "nihao",
+          "target": "你好"
+        },
+        {
+          "keys": "shijie",
+          "target": "世界"
+        }
+      ]
+    },
+    {
+      "id": "zh-update",
+      "keys": "baocunshezhi",
+      "target": "保存设置",
+      "reading": "bao cun she zhi",
+      "form": "full",
+      "steps": [
+        {
+          "keys": "baocun",
+          "target": "保存"
+        },
+        {
+          "keys": "shezhi",
+          "target": "设置"
+        }
+      ]
+    },
+    {
+      "id": "place-huzhong",
+      "keys": "huzhongqu",
+      "target": "呼中区",
+      "reading": "hu zhong qu",
+      "form": "full"
+    },
+    {
+      "id": "mixed-git",
+      "target": "用 Git 查看变更",
+      "form": "segmented",
+      "steps": [
+        {
+          "keys": "yong",
+          "target": "用"
+        },
+        {
+          "keys": " Git ",
+          "target": " Git ",
+          "op": "direct"
+        },
+        {
+          "keys": "chakanbiangeng",
+          "target": "查看变更"
+        }
+      ]
+    },
+    {
+      "id": "mixed-sqlite",
+      "target": "打开SQLite数据库",
+      "form": "segmented",
+      "steps": [
+        {
+          "keys": "dakai",
+          "target": "打开"
+        },
+        {
+          "keys": "SQLite",
+          "target": "SQLite"
+        },
+        {
+          "keys": "shujuku",
+          "target": "数据库"
+        }
+      ]
+    },
+    {
+      "id": "mixed-tsf",
+      "target": "检查TSF设置",
+      "form": "segmented",
+      "steps": [
+        {
+          "keys": "jiancha",
+          "target": "检查"
+        },
+        {
+          "keys": "tsf",
+          "target": "TSF"
+        },
+        {
+          "keys": "shezhi",
+          "target": "设置"
+        }
+      ]
+    },
+    {
+      "id": "mixed-ros",
+      "target": "测试ROS 2接口",
+      "form": "segmented",
+      "steps": [
+        {
+          "keys": "ceshi",
+          "target": "测试"
+        },
+        {
+          "keys": "ros",
+          "target": "ROS 2"
+        },
+        {
+          "keys": "jiekou",
+          "target": "接口"
+        }
+      ]
+    },
+    {
+      "id": "name-lu-abbr",
+      "keys": "lqh",
+      "target": "陆清禾",
+      "reading": "lu qing he",
+      "form": "abbreviation"
+    },
+    {
+      "id": "name-lu-mixed",
+      "keys": "luqh",
+      "target": "陆清禾",
+      "reading": "lu qing he",
+      "form": "hybrid"
+    },
+    {
+      "id": "term-container-abbr",
+      "keys": "rqjx",
+      "target": "容器镜像",
+      "reading": "rong qi jing xiang",
+      "form": "abbreviation"
+    },
+    {
+      "id": "term-container-mixed",
+      "keys": "rongqjx",
+      "target": "容器镜像",
+      "reading": "rong qi jing xiang",
+      "form": "hybrid"
+    },
+    {
+      "id": "place-jiagedaqi-abbr",
+      "keys": "jgdq",
+      "target": "加格达奇",
+      "reading": "jia ge da qi",
+      "form": "abbreviation"
+    },
+    {
+      "id": "place-jiagedaqi-mixed",
+      "keys": "jiagdq",
+      "target": "加格达奇",
+      "reading": "jia ge da qi",
+      "form": "hybrid"
+    },
+    {
+      "id": "ctl-li-xian",
+      "keys": "lixian",
+      "target": "李显",
+      "reading": "li xian",
+      "form": "full"
+    },
+    {
+      "id": "ctl-li-xian-peer",
+      "keys": "lixian",
+      "target": "离线",
+      "reading": "li xian",
+      "form": "full"
+    },
+    {
+      "id": "ctl-de",
+      "keys": "de",
+      "target": "的",
+      "reading": "de",
+      "form": "full"
+    },
+    {
+      "id": "ctl-di",
+      "keys": "di",
+      "target": "的",
+      "reading": "di",
+      "form": "full"
+    },
+    {
+      "id": "ctl-shide",
+      "keys": "shide",
+      "target": "使得",
+      "reading": "shi de",
+      "form": "full"
+    },
+    {
+      "id": "ctl-mohe",
+      "keys": "mohe",
+      "target": "磨合",
+      "reading": "mo he",
+      "form": "full"
+    },
+    {
+      "id": "ctl-partial",
+      "target": "你好世界",
+      "form": "partial",
+      "steps": [
+        {
+          "keys": "nihaoshi",
+          "target": "你好",
+          "op": "partial"
+        },
+        {
+          "keys": "jie",
+          "target": "世界",
+          "commit": "你好世界"
+        }
+      ]
+    },
+    {
+      "id": "ctl-cancel",
+      "target": "",
+      "form": "cancel",
+      "steps": [
+        {
+          "keys": "lixian",
+          "target": "",
+          "op": "cancel"
+        }
+      ]
+    },
+    {
+      "id": "ctl-raw",
+      "target": "Git",
+      "form": "raw",
+      "steps": [
+        {
+          "keys": "Git",
+          "target": "Git",
+          "op": "raw"
+        }
+      ]
+    },
+    {
+      "id": "ctl-mohe-place",
+      "keys": "mohe",
+      "target": "漠河",
+      "reading": "mo he",
+      "form": "full"
+    }
+  ],
+  "training": [
+    {
+      "id": "train-di",
+      "keys": "di",
+      "target": "的",
+      "reading": "di",
+      "times": 2
+    },
+    {
+      "id": "train-de",
+      "keys": "de",
+      "target": "的",
+      "reading": "de",
+      "times": 2
+    },
+    {
+      "id": "train-mohe-peer",
+      "keys": "mohe",
+      "target": "磨合",
+      "reading": "mo he",
+      "times": 1
+    },
+    {
+      "id": "train-mohe",
+      "keys": "mohe",
+      "target": "漠河",
+      "reading": "mo he",
+      "times": 3
+    },
+    {
+      "id": "train-li-xian",
+      "keys": "lixian",
+      "target": "李显",
+      "reading": "li xian",
+      "times": 3
+    },
+    {
+      "id": "train-cancel",
+      "target": "",
+      "times": 1,
+      "steps": [
+        {
+          "keys": "lixian",
+          "op": "cancel"
+        },
+        {
+          "keys": "mohe",
+          "op": "cancel"
+        }
+      ]
+    }
+  ],
+  "learning_checks": [
+    {
+      "id": "train-di",
+      "reading": "di",
+      "target": "的",
+      "expected": 2
+    },
+    {
+      "id": "train-de",
+      "reading": "de",
+      "target": "的",
+      "expected": 2
+    },
+    {
+      "id": "train-mohe-peer",
+      "reading": "mo he",
+      "target": "磨合",
+      "expected": 1
+    },
+    {
+      "id": "train-mohe",
+      "reading": "mo he",
+      "target": "漠河",
+      "expected": 3
+    },
+    {
+      "id": "train-li-xian",
+      "reading": "li xian",
+      "target": "李顯",
+      "expected": 3
+    },
+    {
+      "id": "cancel-peer",
+      "reading": "li xian",
+      "target": "離線",
+      "expected": -1
+    },
+    {
+      "id": "wrong-reading",
+      "reading": "a",
+      "target": "的",
+      "expected": -1
+    }
+  ],
+  "baseline_focus": {
+    "name-lu": {
+      "status": "absent",
+      "scanned": 252,
+      "first": "路清河"
+    },
+    "name-shen": {
+      "status": "absent",
+      "scanned": 182,
+      "first": "甚至要"
+    },
+    "name-cheng": {
+      "status": "absent",
+      "scanned": 184,
+      "first": "成员"
+    },
+    "place-mohe-city": {
+      "status": "absent",
+      "scanned": 221
+    },
+    "term-container": {
+      "status": "absent",
+      "scanned": 128,
+      "first": "容器景象"
+    },
+    "zh-container": {
+      "status": "absent",
+      "scanned": 98,
+      "first": "配置容器景象",
+      "confirmations": 3,
+      "flips": 4
+    }
+  },
+  "assertions": {
+    "top_five": [
+      "name-lu",
+      "place-mohe-city",
+      "term-container"
+    ],
+    "word_gains": [
+      "name-lu",
+      "name-shen",
+      "name-cheng",
+      "place-mohe-city",
+      "term-container"
+    ],
+    "sentence_gain": "zh-container",
+    "learning_gains": [
+      "ctl-mohe-place",
+      "ctl-li-xian",
+      "ctl-di"
+    ],
+    "retained_controls": [
+      "ctl-shide",
+      "ctl-mohe",
+      "ctl-li-xian-peer"
+    ]
+  }
+}

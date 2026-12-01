@@ -48,6 +48,7 @@
 #include "json_mini.h"
 #include "rime_api.h"
 #include "segment_cases.h"
+#include "quality_cases.h"
 #include "../ime/deployment.h"
 
 #include <windows.h>
@@ -74,6 +75,9 @@ struct Options {
   std::string cases_path;     // PLAN-071 T-01 shared candidate cases
   std::string segment_cases;
   std::string segment_case;
+  std::string quality_cases;
+  std::string quality_case;
+  std::string quality_phase;
   bool keep_user_dir = false;
   bool user_dir_from_temp = true;  // default user dir is probe-provided
   // PLAN-003 review F5/F13: replay only the shared cases (skip the built-in
@@ -759,6 +763,8 @@ int PrintUsageError(const char* msg) {
               " [--user-data-dir DIR] [--schema SCHEMA_ID]"
               " [--resources-dir DIR] [--cases FILE] [--cases-only]"
               " [--segment-cases FILE] [--segment-case ID]"
+              " [--quality-cases FILE --quality-phase rank|commit|train|counts"
+              " [--quality-case ID]]"
               " [--require-prepared] [--keep]\n");
   return 2;
 }
@@ -819,6 +825,13 @@ int main(int argc, char** argv) {
       const char* v = value();
       if (!v) return PrintUsageError("segment case option needs a value");
       (arg == "--segment-cases" ? opt.segment_cases : opt.segment_case) = v;
+    } else if (arg == "--quality-cases" || arg == "--quality-case" ||
+               arg == "--quality-phase") {
+      const char* v = value();
+      if (!v) return PrintUsageError("quality option needs a value");
+      if (arg == "--quality-cases") opt.quality_cases = v;
+      else if (arg == "--quality-case") opt.quality_case = v;
+      else opt.quality_phase = v;
     } else if (arg == "--require-prepared") {
       opt.require_prepared = true;
     } else if (arg == "--keep") {
@@ -834,6 +847,18 @@ int main(int argc, char** argv) {
     return PrintUsageError("--segment-cases needs --resources-dir and runs on its own");
   }
   if (!opt.segment_cases.empty()) opt.schema = "autoime_pinyin";
+  if (!opt.quality_cases.empty() || !opt.quality_phase.empty() ||
+      !opt.quality_case.empty()) {
+    if (opt.quality_cases.empty() || opt.quality_phase.empty() ||
+        opt.resources_dir.empty() || opt.user_data_dir.empty() ||
+        !opt.cases_path.empty() || opt.cases_only || !opt.segment_cases.empty())
+      return PrintUsageError("quality replay needs a corpus, phase, resources and isolated profile");
+    if (!opt.rime_dll.empty()) _putenv_s("AUTOIME_RIME_DLL", opt.rime_dll.c_str());
+    if (!opt.shared_data_dir.empty())
+      _putenv_s("AUTOIME_RIME_SHARED_DATA_DIR", opt.shared_data_dir.c_str());
+    return RunQualityCases(opt.quality_cases, opt.quality_case, opt.quality_phase,
+                           opt.resources_dir, opt.user_data_dir);
+  }
   if (opt.require_prepared &&
       (!opt.cases_only || opt.cases_path.empty() || opt.user_data_dir.empty() ||
        !opt.resources_dir.empty())) {

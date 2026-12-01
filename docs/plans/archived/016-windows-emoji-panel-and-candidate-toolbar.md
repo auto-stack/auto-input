@@ -202,9 +202,19 @@ touched_goals: []
 
 `stage: merge | plan_id: PLAN-016 | plan_revision: r1 | outcome: pass | checkpoint: prepared,landed,canonical_verified | delivery_commit: 5f97491b0d903bbba11c30736ccc3b1aaf9ae447 | next: archive and cleanup`
 
+### 清理检查点
+
+- 归档已提交为 `901238ab35a4c72ef1f31242d31b61d02a9edbdb`。对实际归档位置重验链接、三页及工具栏图稿引用、路线入口、状态和验收计数。两张计划设计图与归档同在 Git。
+- 已核对交付提交为 main 的祖先。工作树的受管理登记、文件和分支已移除。测试输出汇总后，验过无 reparse point 的计划暂存区按登记移入回收站，共 477 个文件、107,003,793 字节。独立离线包临时目录亦已清理。
+- 工作树路径 `D:/autostack/.wt/input-016/auto-input` 只剩空目录。Windows 报文件正在使用，诊断确认记事本 PID 26152 的工作目录仍指向它。该窗口含其他标签，等待用户保存并关闭。安装完成后的测试 PowerShell 持有的第二个句柄已释放。清理任务在空目录可删除后收口。实现、验收和归档记录均已提交。
+
+`stage: merge | plan_id: PLAN-016 | plan_revision: r1 | outcome: blocked | checkpoint: archived,worktree-deregistered,evidence-cleaned | archive_commit: 901238ab35a4c72ef1f31242d31b61d02a9edbdb | blocker: Notepad 26152 holds the now-empty directory | next: remove empty directory after Notepad closes`
+
+`stage: goal | plan_id: PLAN-016 | plan_revision: r1 | round: 3 | from: merge | to: merge | status: archived | outcome: blocked | worktree: D:/autostack/.wt/input-016/auto-input | commit: 5f97491b0d903bbba11c30736ccc3b1aaf9ae447 | next: user`
+
 ## 10. 待澄清事项
 
-默认热键和非激活窗内分离区域的做法已记录在 §4。本计划按同版本包交付。
+默认热键和非激活窗内分离区域的做法已记录在 §4。本计划按同版本包交付。仅剩记事本释放空目录后的清理，关闭条件见 §9。
 
 <details>
 <summary>GPT 图稿生成提示词</summary>

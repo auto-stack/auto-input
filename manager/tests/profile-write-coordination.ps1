@@ -101,8 +101,9 @@ function Source-Hashes([string]$Dir) {
 
 function Read-Candidate([string]$Dir, [string]$Settings, [string]$Code, [string]$Text) {
   $result = Invoke-Engine $Dir $Settings @("--type", $Code)
-  $json = Read-Json $result
   if ($result.Code -ne 0) { throw "recall exited $($result.Code): $($result.Out) $($result.Err)" }
+  $json = Read-Json $result
+  if (-not $json.ok -or $null -eq $json.candidates) { throw "recall did not return a candidate page" }
   return ($json.candidates -ccontains $Text)
 }
 
@@ -132,8 +133,11 @@ function Test-ContendedRestore {
   $resume = [Threading.EventWaitHandle]::new($false, "ManualReset", "$prefix-resume")
   $ownerPath = $Case -eq "owner-restore"
   $mode = if ($ownerPath) { "--profile-owner-restore" } else { "--profile-restore" }
-  $overrides = @{ AUTOIME_PROFILE_TEST_SWAP_EVENT = $prefix }
-  if ($ownerPath) { $overrides.AUTOIME_PROFILE_TEST_FAIL_VERIFY = "1" }
+  $overrides = if ($ownerPath) {
+    @{ AUTOIME_PROFILE_TEST_PUBLISHED_EVENT = $prefix; AUTOIME_PROFILE_TEST_FAIL_VERIFY = "1" }
+  } else {
+    @{ AUTOIME_PROFILE_TEST_SWAP_EVENT = $prefix }
+  }
   try {
     $restore = Start-Child $engine @($mode, $backup, "--profile-confirm", $confirm,
       "--user-data-dir", $target) $settings $overrides
@@ -148,7 +152,9 @@ function Test-ContendedRestore {
     $old = $target + ".restore-old"
     Check ((Source-Hashes $old) -eq $before) "old directory retains both source hashes"
     $alias = $target.ToLowerInvariant() + "\.\"
-    $phrase = Start-Child $ManagerExe @("phrases", "add", "--code", "jingtai", "--text", "竞态词",
+    $phraseCode = if ($ownerPath) { "jiaci" } else { "jingtai" }
+    $phraseText = if ($ownerPath) { "甲词" } else { "竞态词" }
+    $phrase = Start-Child $ManagerExe @("phrases", "add", "--code", $phraseCode, "--text", $phraseText,
       "--user-data-dir", $alias) $settings
     $term = Add-Term $alias $settings "ZXQA" "ContendedTerm"
     if (-not $ownerPath) {
@@ -158,9 +164,13 @@ function Test-ContendedRestore {
     }
     $p = Complete-Child $phrase
     $t = Complete-Child $term
-    $targetStillAbsent = -not (Test-Path -LiteralPath $target)
-    Check ($p.Code -eq 7 -and $t.Code -eq 7 -and $targetStillAbsent) (
-      "both writers report busy and leave no target (phrase=$($p.Code) term=$($t.Code) absent=$targetStillAbsent $($p.Err) $($t.Err))")
+    $unmodified = if ($ownerPath) {
+      (Source-Hashes $target) -eq (Source-Hashes $source)
+    } else {
+      -not (Test-Path -LiteralPath $target)
+    }
+    Check ($p.Code -eq 7 -and $t.Code -eq 7 -and $unmodified) (
+      "both commands report busy and leave the target untouched (phrase=$($p.Code) term=$($t.Code) unchanged=$unmodified $($p.Err) $($t.Err))")
     if (-not $ownerPath) {
       $b = Complete-Child $independent
       Check ($b.Code -eq 0) "independent write commits during swap ($($b.Code) $($b.Err))"
@@ -171,8 +181,11 @@ function Test-ContendedRestore {
     if ($ownerPath) {
       Check ($r.Code -eq 6 -and (Read-Json $r).rolled_back) "settings owner path rolls back after publish ($($r.Code) $($r.Out))"
       Check ((Source-Hashes $target) -eq $before) "settings owner rollback restores both hashes"
-      $retry = Complete-Child (Add-Term $target $settings "ZXQA" "ContendedTerm")
-      Check ($retry.Code -eq 0) "term retry succeeds after rollback ($($retry.Code) $($retry.Err))"
+      # Retry at the deployed CLI entry used by the manager. The separate
+      # term-rollback case replays the entire manager launch after rollback.
+      $request = New-TermRequest "ZXQA" "ContendedTerm" "ContendedTerm"
+      $retry = Complete-Child (Start-Child $deploy @("terms", "apply", "--request", $request) $settings)
+      Check ($retry.Code -eq 0) "term retry succeeds after rollback ($($retry.Code) $($retry.Out) $($retry.Err))"
       Check (Read-Candidate $target $settings "ZXQA" "ContendedTerm") "fresh session recalls retried term"
     } else {
       Check ($r.Code -eq 0) "CLI restore commits ($($r.Code) $($r.Out))"
@@ -186,30 +199,38 @@ function Test-ContendedRestore {
     $resume.Dispose()
   }
 }
-function Test-TermRollback {
+function New-TermRequest([string]$Code, [string]$Text, [string]$Expected) {
   $source = Join-Path $target "autoime_user_terms.dict.yaml"
   $snap = Join-Path $root "source.yaml"
   $staged = Join-Path $root "staged.yaml"
   Copy-Item -LiteralPath $source -Destination $snap
   Copy-Item -LiteralPath $snap -Destination $staged
-  Add-Content -LiteralPath $staged -Value "RecoveredTerm`tZXQR`t100" -Encoding utf8NoBOM
+  Add-Content -LiteralPath $staged -Value "$Text`t$Code`t100" -Encoding utf8NoBOM
   $verify = Join-Path $root "verify.tsv"
-  Set-Content -LiteralPath $verify -Value "present`tZXQR`tWrongTerm" -Encoding utf8NoBOM
+  Set-Content -LiteralPath $verify -Value "present`t$Code`t$Expected" -Encoding utf8NoBOM
   $request = Join-Path $root "terms.req"
   Set-Content -LiteralPath $request -Value @(
     "user=$target", "dictionary=terms", "source=$snap", "staged=$staged", "verify=$verify"
   ) -Encoding utf8NoBOM
+  return $request
+}
+
+function Test-TermRollback {
+  $text = "復核Term"
+  $request = New-TermRequest "ZXQR" $text "WrongTerm"
   $owner = Start-Child $engine @("--serve", "--user-data-dir", $target) $settings -Owner
   $apply = @("terms", "apply", "--request", $request)
   $failure = Complete-Child (Start-Child $deploy $apply $settings)
   Check ($failure.Code -eq 6 -and (Read-Json $failure).phrase_apply.rolled_back -eq 1) (
     "serving owner rolls back failed candidate check ($($failure.Code) $($failure.Out) $($failure.Err))")
   Check ((Source-Hashes $target) -eq $before) "term rollback restores both source hashes"
-  $absent = Read-Candidate $target $settings "ZXQR" "RecoveredTerm"
+  $preferences = Invoke-Engine $target $settings @("--settings-set", "traditional=1")
+  Check ($preferences.Code -eq 0) "owner enables traditional display"
+  $absent = Read-Candidate $target $settings "ZXQR" $text
   Check (-not $absent -and -not $owner.Proc.HasExited) "term is absent in a new session after rollback"
-  $retry = Complete-Child (Add-Term ($target + "\.\") $settings "ZXQR" "RecoveredTerm")
+  $retry = Complete-Child (Add-Term ($target + "\.\") $settings "ZXQR" $text)
   Check ($retry.Code -eq 0) "real CLI retries via the existing owner ($($retry.Code) $($retry.Err))"
-  $recall = Read-Candidate $target $settings "ZXQR" "RecoveredTerm"
+  $recall = Read-Candidate $target $settings "ZXQR" $text
   Check ($recall -and -not $owner.Proc.HasExited) "owner session recalls retried term"
   $stale = Complete-Child (Start-Child $deploy $apply $settings)
   Check ($stale.Code -eq 5 -and (Read-Json $stale).phrase_apply.conflict -eq 1) "stale term source snapshot returns 5"
@@ -228,6 +249,11 @@ try {
     $source = Join-Path $root "source"
     $backup = Join-Path $root "source.aipb"
     New-Profile $source "甲词" "jiaci"
+    if ($Case -eq "owner-restore") {
+      # Both add commands would be idempotent on the published draft. They
+      # must not report success based on sources the restore may roll back.
+      Add-Content -LiteralPath (Join-Path $source "autoime_user_terms.dict.yaml") -Value "ContendedTerm`tZXQA`t100" -Encoding utf8NoBOM
+    }
     $b = Invoke-Engine $source (Join-Path $root "source.ini") @("--profile-backup", $backup)
     Check ($b.Code -eq 0) "backup created"
     $confirm = (Read-Json (Invoke-Engine $target $settings @("--profile-preview", $backup))).confirm

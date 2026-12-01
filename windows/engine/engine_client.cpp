@@ -310,15 +310,17 @@ bool EngineClient::Hello(std::string* error) {
 }
 
 bool EngineClient::ApplyPhrases(const std::string& request_path,
-                                const std::string& profile, bool terms,
+                                const std::string& profile,
+                                bool requires_dictionary_apply,
                                 deployment::PhraseResult* result,
                                 std::string* error) {
   if ((capabilities_ & ipc::kCapabilityPhraseApply) == 0) {
     *error = "restart the input engine to enable phrase updates";
     return false;
   }
-  if (terms && (capabilities_ & ipc::kCapabilityTermsApply) == 0) {
-    *error = "restart the input engine to enable term updates";
+  if (requires_dictionary_apply &&
+      (capabilities_ & ipc::kCapabilityDictionaryApply) == 0) {
+    *error = "restart the input engine to enable this dictionary request";
     return false;
   }
   ipc::Writer out;

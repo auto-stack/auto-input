@@ -29,7 +29,7 @@ constexpr uint32_t kMagic = 0x41494D45;  // 'AIME'
 constexpr uint16_t kProtocolVersion = 3;  // PLAN-010 segment snapshot and actions.
 constexpr size_t kMaxPayload = 4u << 20;  // 4 MiB, one whole snapshot
 constexpr uint32_t kCapabilityPhraseApply = 1u << 0;
-constexpr uint32_t kCapabilityTermsApply = 1u << 1;
+constexpr uint32_t kCapabilityDictionaryApply = 1u << 1;
 constexpr wchar_t kPipePrefix[] = L"\\\\.\\pipe\\autoime-engine-";
 constexpr wchar_t kMutexPrefix[] = L"Local\\AutoIME.Engine.";
 

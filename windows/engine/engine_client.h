@@ -88,7 +88,7 @@ class EngineClient {
 
   bool Hello(std::string* error);
   bool ApplyPhrases(const std::string& request_path,
-                    const std::string& profile, bool terms,
+                    const std::string& profile, bool requires_dictionary_apply,
                     deployment::PhraseResult* result, std::string* error);
   bool CreateSession(uint64_t* session, std::string* error);
   bool DestroySession(uint64_t session, std::string* error);

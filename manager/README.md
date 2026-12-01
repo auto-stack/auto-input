@@ -214,11 +214,12 @@ identities, never phrase content.
 - Entry line: `<text><TAB><code><TAB><weight>`. `code` is 1..=64 lowercase
   ASCII letters; `text` is 1..=1024 scalars without TAB/CR/LF/NUL; `weight`
   is an integer in 1..=1000000 (the fixed supported range, SD-01).
-- Writes are staged next to the target (`.autoime-staged`), identity-checked
-  (FNV-1a over the staged bytes vs the computed content), then replaced
-  atomically; a failed write leaves the previous file untouched. `read_bytes`
-  (Option) distinguishes a missing file from an empty file and from an
-  unreadable/invalid-UTF-8 one — an error is never treated as empty data.
+- Dictionary requests stage the proposed update and source snapshot in a
+  per-call temporary directory. The deployment tool checks the snapshot and
+  publishes, verifies or rolls back the source under the profile's write gate.
+  Exports use a sibling temporary file and atomic replacement.
+- `read_bytes` (Option) distinguishes a missing file, an empty file, and
+  unreadable or invalid UTF-8 data.
 
 ## Preparation and run (development)
 

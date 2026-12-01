@@ -686,6 +686,7 @@ bool ReadPhraseRequest(const std::string& request_path, PhraseRequest* out,
         out->dictionary = DictionarySource::kTerms;
       } else if (key == "source") out->source_file = value;
       else if (key == "source_missing") out->source_missing = value == "1";
+      else if (key == "check_only") out->check_only = value == "1";
       else if (key == "staged") out->staged_file = value;
       else if (key == "verify") out->verify_file = value;
       else if (key == "timeout_ms") out->lock_timeout_ms = static_cast<unsigned>(std::atoi(value.c_str()));
@@ -693,7 +694,7 @@ bool ReadPhraseRequest(const std::string& request_path, PhraseRequest* out,
     if (nl == std::string::npos) break;
     pos = nl + 1;
   }
-  if (out->user_dir.empty() || out->staged_file.empty()) {
+  if (out->user_dir.empty() || (!out->check_only && out->staged_file.empty())) {
     if (error) *error = "request missing user/staged";
     return false;
   }
@@ -705,23 +706,20 @@ PhraseResult ApplyPhraseFile(const PhraseRequest& req,
                              const std::function<bool(std::string*)>& maintain,
                              const PhraseRecoveryHooks& recovery) {
   PhraseResult result;
-  if (!EnsureDir(req.user_dir)) {
+  if (!req.check_only && !EnsureDir(req.user_dir)) {
     result.code = 4;
     result.detail = "cannot create user data dir";
     return result;
   }
-  if (!FileExists(req.staged_file)) {
-    result.code = 4;
-    result.detail = "staged phrase file missing";
-    return result;
-  }
   std::string staged;
-  if (!ReadAll(req.staged_file, &staged)) {
-    result.code = 4;
-    result.detail = "staged phrase file unreadable";
-    return result;
+  if (!req.check_only) {
+    if (!ReadAll(req.staged_file, &staged)) {
+      result.code = 4;
+      result.detail = "staged dictionary source unreadable";
+      return result;
+    }
+    result.after_version = PhraseVersionOf(staged);
   }
-  result.after_version = PhraseVersionOf(staged);
 
   DeployLock lock(req.lock_timeout_ms);
   if (!lock.acquired()) {
@@ -769,6 +767,10 @@ PhraseResult ApplyPhraseFile(const PhraseRequest& req,
     result.conflict = true;
     result.detail += "; re-read the dictionary source and retry";
     diag::Event("phrase_txn", "conflict");
+    return result;
+  }
+  if (req.check_only) {
+    result.after_version = result.before_version;
     return result;
   }
 

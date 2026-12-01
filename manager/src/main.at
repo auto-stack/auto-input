@@ -394,7 +394,7 @@ fn write_txn_file(path Str, content Str) int {
     return append_txn_chunks(path, content, 0)
 }
 
-fn apply_content(user_dir Str, dictionary Str, missing int, raw Str, content Str, verify_body Str) int {
+fn apply_content(user_dir Str, dictionary Str, missing int, raw Str, content Str, verify_body Str, check_only bool) int {
     let deploy = deploy_exe()
     if (deploy.len() == 0) {
         return fail(4, "deploy tool not found (set AUTOIME_DEPLOY_EXE)")
@@ -414,10 +414,15 @@ fn apply_content(user_dir Str, dictionary Str, missing int, raw Str, content Str
     let source = join(scratch.clone(), "dictionary-source.txt")
     let verify = join(scratch.clone(), "dictionary-verify.txt")
     let req = join(scratch, "dictionary-apply.req")
-    if (write_txn_file(staged.clone(), content) != 0) {
-        return fail(4, "cannot stage dictionary source")
-    }
     let lines = List<Str>.new()
+    if (check_only) {
+        lines.push("check_only=1")
+    } else {
+        if (write_txn_file(staged.clone(), content) != 0) {
+            return fail(4, "cannot stage dictionary source")
+        }
+        lines.push("staged=" + staged.clone())
+    }
     lines.push("user=" + user_dir.clone())
     if (dictionary == "terms") {
         lines.push("dictionary=terms")
@@ -432,7 +437,6 @@ fn apply_content(user_dir Str, dictionary Str, missing int, raw Str, content Str
         lines.push("source=" + source.clone())
         lines.push("source_missing=0")
     }
-    lines.push("staged=" + staged.clone())
     if (verify_body.len() > 0) {
         if (write_txn_file(verify.clone(), verify_body) != 0) {
             let c1 = cleanup_txn(staged.clone(), source.clone(), "", req.clone())
@@ -477,11 +481,15 @@ fn commit_phrase(
 ) int {
     let changed = take_state(state)
     if (changed == 0) {
+        let check = apply_content(user_dir, "phrases", missing, raw, "", "", true)
+        if (check != 0) {
+            return check
+        }
         return phrase_request_success(false)
     }
     let next = snapshot(snap.lines, snap.kinds, entries, 1)
     let content = serialize(next)
-    let result = apply_content(user_dir, "phrases", missing, raw, content, verify_body)
+    let result = apply_content(user_dir, "phrases", missing, raw, content, verify_body, false)
     if (result == 0) {
         return phrase_request_success(true)
     }
@@ -742,7 +750,11 @@ fn take_cell(cell List<int>, i int) int {
 }
 
 fn commit_terms(dir Str, prev Loaded, content Str, verify_body Str) int {
-    return apply_content(dir, "terms", prev.kind, prev.raw, content, verify_body)
+    return apply_content(dir, "terms", prev.kind, prev.raw, content, verify_body, false)
+}
+
+fn check_terms(dir Str, prev Loaded) int {
+    return apply_content(dir, "terms", prev.kind, prev.raw, "", "", true)
 }
 
 fn term_import_probes(terms List<Term>, i int, remaining int, probes Str) Str {
@@ -852,7 +864,7 @@ fn run_terms_add(dir Str, code Str, text Str, weight int) int {
     let next = upsert_terms(terms, code.clone(), text.clone(), weight, state)
     let changed = take_cell(state, 1)
     if (changed == 0) {
-        return 0
+        return check_terms(dir, L)
     }
     return commit_terms(dir, L, serialize_terms(next), verify_body_one("present", code, text))
 }
@@ -876,7 +888,7 @@ fn run_terms_remove(dir Str, code Str, text Str) int {
     let next = remove_term(terms, code.clone(), text.clone(), state)
     let changed = take_cell(state, 1)
     if (changed == 0) {
-        return 0
+        return check_terms(dir, L)
     }
     // An identical candidate can still come from a built-in or phrase
     // dictionary. The transaction verifies the exact published source bytes.
@@ -924,7 +936,7 @@ fn run_terms_import(dir Str, file Str) int {
     let merged = merge_terms(incoming, terms, state, 0)
     let changed = take_cell(state, 1)
     if (changed == 0) {
-        return 0
+        return check_terms(dir, L)
     }
     return commit_terms(dir, L, serialize_terms(merged), probes)
 }

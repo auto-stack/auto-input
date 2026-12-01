@@ -811,7 +811,7 @@ bool LoadVerifyRows(const std::string& path, std::vector<VerifyRow>* rows,
 // typing its code. This is the "new session loaded the right schema and the
 // phrase is visible" oracle; fallback/disabled states never report success.
 bool RimeEngine::VerifyPhrases(const std::string& verify_file,
-                               std::string* error) {
+                               std::string* error, bool literal_text) {
   std::vector<VerifyRow> rows;
   if (!LoadVerifyRows(verify_file, &rows, error)) return false;
   if (rows.empty()) return true;
@@ -821,6 +821,9 @@ bool RimeEngine::VerifyPhrases(const std::string& verify_file,
       *error = "cannot create verification session";
       return false;
     }
+    // Terms allow any UTF-8 text. Inspect the compiled literal candidate
+    // before the display filter applies the user's simplification preference.
+    if (literal_text) SetOption(session, "simplification", false);
     for (char c : row.code) {
       ProcessKey(session, static_cast<unsigned char>(c), 0);
     }

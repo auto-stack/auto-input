@@ -175,7 +175,8 @@ int RunDictionaryApply(const std::string& path, bool terms) {
     if (!owner.Hello(&error)) FailPhraseApply(7, error);
     if (!autoime::SameProfilePath(owner.user_data_dir(), req.user_dir))
       FailPhraseApply(4, "owner serves a different user data directory");
-    if (!owner.ApplyPhrases(request_path, req.user_dir, terms, &result, &error))
+    if (!owner.ApplyPhrases(request_path, req.user_dir, terms || req.check_only,
+                            &result, &error))
       FailPhraseApply(7, error);
     ExitPhraseApply(result);
   }
@@ -208,7 +209,7 @@ int RunDictionaryApply(const std::string& path, bool terms) {
           return false;
         }
         const bool verified = req.verify_file.empty() ||
-                              engine.VerifyPhrases(req.verify_file, maintain_error);
+                              engine.VerifyPhrases(req.verify_file, maintain_error, terms);
         engine.Shutdown();
         return verified;
       });

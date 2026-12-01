@@ -104,6 +104,7 @@ struct PhraseRequest {
   DictionarySource dictionary = DictionarySource::kPhrases;
   std::string user_dir;
   std::string source_file;   // exact bytes the manager parsed
+  bool check_only = false;   // verify the snapshot for an idempotent command
   bool source_missing = false;  // the manager read a missing data file
   std::string staged_file;   // complete new dictionary source
   std::string verify_file;   // optional: present/absent candidate checks

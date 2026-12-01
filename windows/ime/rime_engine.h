@@ -134,7 +134,8 @@ class RimeEngine {
   const std::string& schema() const { return schema_; }
 
   uintptr_t CreateSession();
-  bool VerifyPhrases(const std::string& verify_file, std::string* error);
+  bool VerifyPhrases(const std::string& verify_file, std::string* error,
+                     bool literal_text = false);
   void DestroySession(uintptr_t session);
 
   // Sends one key with its modifier mask; returns true when Rime consumed it.

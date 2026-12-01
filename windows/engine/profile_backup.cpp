@@ -1211,6 +1211,22 @@ bool MoveDir(const std::string& from, const std::string& to) {
   return MoveFileExW(Wide(from).c_str(), Wide(to).c_str(), 0) != 0;
 }
 
+bool WaitForRestoreFixture(const wchar_t* variable) {
+  wchar_t event[128] = {};
+  const DWORD length = GetEnvironmentVariableW(variable, event, ARRAYSIZE(event));
+  if (length == 0) return true;
+  if (length >= ARRAYSIZE(event)) return false;
+  const std::wstring prefix(event, length);
+  HANDLE entered = OpenEventW(EVENT_MODIFY_STATE, FALSE,
+                              (prefix + L"-entered").c_str());
+  HANDLE resume = OpenEventW(SYNCHRONIZE, FALSE, (prefix + L"-resume").c_str());
+  const bool resumed = entered && resume && SetEvent(entered) &&
+                       WaitForSingleObject(resume, 8000) == WAIT_OBJECT_0;
+  if (entered) CloseHandle(entered);
+  if (resume) CloseHandle(resume);
+  return resumed;
+}
+
 bool PublishLocked(const std::string& user_dir, const std::string& staging_dir,
                    const ProfilePaths& paths, const std::string& snapshot_file,
                    bool* rolled_back, std::string* detail) {
@@ -1259,34 +1275,14 @@ bool PublishLocked(const std::string& user_dir, const std::string& staging_dir,
   // Test seams (PLAN-005 T-04): a publish failure or an abrupt exit between
   // the directory swaps must leave a journal the next run settles.
   wchar_t seam[8] = {};
-  bool fail_publish =
+  const bool fail_publish =
       GetEnvironmentVariableW(L"AUTOIME_PROFILE_TEST_FAIL_PUBLISH", seam, 8) == 1 &&
       seam[0] == L'1';
   const bool crash_publish =
       GetEnvironmentVariableW(L"AUTOIME_PROFILE_TEST_CRASH_PUBLISH", seam, 8) == 1 &&
       seam[0] == L'1';
   if (crash_publish) ExitProcess(0);
-  // Fixtures can stop here while the target name is absent and the old
-  // profile is intact. Opening existing events keeps the seam opt-in.
-  wchar_t event[128] = {};
-  const DWORD length = GetEnvironmentVariableW(
-      L"AUTOIME_PROFILE_TEST_SWAP_EVENT", event, ARRAYSIZE(event));
-  if (length > 0 && length < ARRAYSIZE(event)) {
-    const std::wstring prefix(event, length);
-    HANDLE entered = OpenEventW(EVENT_MODIFY_STATE, FALSE,
-                                (prefix + L"-entered").c_str());
-    HANDLE resume = OpenEventW(SYNCHRONIZE, FALSE, (prefix + L"-resume").c_str());
-    if (entered && resume) {
-      const bool signaled = SetEvent(entered) != 0;
-      const bool resumed = WaitForSingleObject(resume, 8000) == WAIT_OBJECT_0;
-      fail_publish = fail_publish || !signaled || !resumed;
-    } else {
-      fail_publish = true;
-    }
-    if (entered) CloseHandle(entered);
-    if (resume) CloseHandle(resume);
-  }
-  if (fail_publish) {
+  if (!WaitForRestoreFixture(L"AUTOIME_PROFILE_TEST_SWAP_EVENT") || fail_publish) {
     if (target_exists) MoveDir(old_dir, user_dir);
     RestoreSettingsFromBackup(user_dir, paths, settings_existed, nullptr);
     DeleteJournalFiles(user_dir);
@@ -1315,6 +1311,11 @@ bool PublishLocked(const std::string& user_dir, const std::string& staging_dir,
   // extracted as <target>\settings.ini and is published only after the swap.
   if (!PublishSettingsFromTarget(user_dir, paths, detail)) {
     *rolled_back = RollbackProfileRestore(user_dir, paths, nullptr);
+    return false;
+  }
+  if (!WaitForRestoreFixture(L"AUTOIME_PROFILE_TEST_PUBLISHED_EVENT")) {
+    *rolled_back = RollbackProfileRestore(user_dir, paths, nullptr);
+    if (detail) *detail = "fixture did not release published profile";
     return false;
   }
   (void)SettingsPathFor(paths);

@@ -643,7 +643,7 @@ void HandleConnection(HANDLE pipe) {
           out.Str(g_engine.deployment_version());
           out.Str(g_engine.user_data_dir());
         }
-        out.U32(ipc::kCapabilityPhraseApply | ipc::kCapabilityTermsApply);
+        out.U32(ipc::kCapabilityPhraseApply | ipc::kCapabilityDictionaryApply);
         WriteMessage(pipe, ipc::Op::kHelloReply, 0, out.data());
         break;
       }
@@ -2007,7 +2007,9 @@ deployment::PhraseResult ApplyOwnerPhrases(const std::string& request_path,
       [&](std::string* error) {
         return RestartOwnerEngine(error) &&
                (request.verify_file.empty() ||
-                g_engine.VerifyPhrases(request.verify_file, error));
+                g_engine.VerifyPhrases(
+                    request.verify_file, error,
+                    request.dictionary == deployment::DictionarySource::kTerms));
       },
       {StopOwnerPhraseEngine, RestartOwnerEngine});
 }

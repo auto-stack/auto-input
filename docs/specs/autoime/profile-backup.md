@@ -108,5 +108,7 @@ autoime-config profile restore --file F [--confirm TOKEN] [--snapshot F] [--user
 - 自动化：`manager/tests/profile-backup.ps1` 覆盖分层导出、预览摘要、新档恢复、
   学习跨进程保留、确认绑定、旧档快照、重复恢复、坏档/重复成员/越界成员拒收、
   所有者协调、暂存/发布/核验失败回滚、发布中断恢复和旧 TSV 命令回归。
+- `manager/tests/profile-write-coordination.ps1` 在目录交换前后同步暂停恢复，
+  验证同档短语与术语写命令、旧确认、独立档案提交及回滚后的候选召回。
 - 安装版：离线包内从设置窗口完成一次备份、预览和恢复，核对包、DLL、引擎与
   资源身份；恢复后两个真实宿主在下一次组合使用新档案。

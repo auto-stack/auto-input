@@ -9,7 +9,8 @@
 #
 # Prerequisites (named, never silently skipped): manager/bin/autoime-config.exe
 # (run manager/scripts/prepare.ps1), windows/ime/build/autoime_deploy.exe and
-# windows/probe/build/rime_probe.exe (build those trees first).
+# windows/probe/build/rime_probe.exe (build those trees first). Set
+# AUTOIME_RIME_DLL and AUTOIME_RIME_SHARED_DATA_DIR for a prepared Rime bundle.
 #
 # Usage: pwsh -NoProfile -File windows/ime/tests/run-t05.ps1 [-Keep]
 param([switch]$Keep)
@@ -44,8 +45,11 @@ if ($LASTEXITCODE -ne 0) { throw "[run-t05] terms add AS failed ($LASTEXITCODE)"
 if ($LASTEXITCODE -ne 0) { throw "[run-t05] terms add SQ failed ($LASTEXITCODE)" }
 
 $added = ((Get-Date) - $start).TotalSeconds
+$probeOptions = @()
+if ($env:AUTOIME_RIME_DLL) { $probeOptions += @('--rime-dll', $env:AUTOIME_RIME_DLL) }
+if ($env:AUTOIME_RIME_SHARED_DATA_DIR) { $probeOptions += @('--shared-data-dir', $env:AUTOIME_RIME_SHARED_DATA_DIR) }
 $start = Get-Date
-$output = & $probe --schema autoime_pinyin --resources-dir $resources --user-data-dir $user --cases $cases 2>&1
+$output = & $probe @probeOptions --schema autoime_pinyin --resources-dir $resources --user-data-dir $user --cases $cases 2>&1
 $code = $LASTEXITCODE
 $elapsed = ((Get-Date) - $start).TotalSeconds
 $output | Where-Object { $_ -match '^RESULT case-ut-|^RESULT case-en-|^SUMMARY' } | ForEach-Object { Write-Host $_ }
@@ -57,7 +61,10 @@ if (-not $Keep) {
   Write-Host "[run-t05] kept $root"
 }
 
-if ($code -ne 0) { throw "[run-t05] corpus failed (exit $code)" }
+if ($code -ne 0) {
+  $output | Select-Object -Last 20 | ForEach-Object { Write-Host $_ }
+  throw "[run-t05] corpus failed (exit $code)"
+}
 $failed = @($output | Where-Object { $_ -match '^RESULT case-ut-.*=FAIL' })
 if ($failed.Count -gt 0) { throw "[run-t05] $($failed.Count) personal-term case(s) failed" }
 Write-Host '[run-t05] OK'

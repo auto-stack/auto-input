@@ -9,7 +9,6 @@
 #include <msctf.h>
 
 #include "candidate_window.h"
-#include "emoji_panel.h"
 #include "lang_bar_item.h"
 #include "key_router.h"
 #include "rime_engine.h"
@@ -227,7 +226,6 @@ class CTextService final : public ITfTextInputProcessor,
   std::wstring composition_text_;
   CompositionOrigin origin_;
   CandidateWindow candidate_wnd_;
-  autoime::EmojiPanel emoji_panel_;
   ITfContext* emoji_context_ = nullptr;
   ITfRange* emoji_selection_ = nullptr;
   HWND emoji_owner_ = nullptr;

@@ -10,17 +10,21 @@
 
 namespace {
 constexpr wchar_t kWndClass[] = L"AutoIMECandidateWindow";
-constexpr COLORREF kBackground = RGB(0xFA, 0xFC, 0xFF);
-constexpr COLORREF kFrame = RGB(0xD9, 0xE3, 0xF1);
-constexpr COLORREF kSelection = RGB(0x28, 0x65, 0xDC);
+constexpr wchar_t kEmojiExpanded[] = L"AutoInputEmojiExpanded";
+constexpr COLORREF kBackground = RGB(0xE7, 0xEE, 0xF8);
+constexpr COLORREF kFrame = RGB(0x26, 0x63, 0xE8);
+constexpr COLORREF kSelection = kFrame;
 constexpr COLORREF kSelectedLabel = RGB(0xE2, 0xED, 0xFF);
 constexpr COLORREF kText = RGB(0x18, 0x25, 0x36);
 constexpr COLORREF kDetail = RGB(0x59, 0x6B, 0x80);
 constexpr COLORREF kAction = RGB(0x28, 0x59, 0xA8);
-constexpr COLORREF kActionBackground = RGB(0xE8, 0xF0, 0xFF);
+constexpr COLORREF kActionBackground = RGB(0xD7, 0xE5, 0xFE);
+constexpr COLORREF kSeparator = RGB(0xCD, 0xDC, 0xF0);
+constexpr COLORREF kDisabled = RGB(0x86, 0x98, 0xAF);
 constexpr UINT kRepositionTimer = 1;
 constexpr UINT kPostInputTimer = 2;
 constexpr UINT kRepositionMs = 250;
+wchar_t kEmojiLabel[] = L"表情（F2）";
 wchar_t kForgetLabel[] = L"忘记学习";
 
 int Scale(int value, UINT dpi) {
@@ -32,6 +36,12 @@ HFONT MakeFont(int size, UINT dpi) {
                      DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
                      CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE,
                      L"Microsoft YaHei UI");
+}
+
+void FillSolid(HDC dc, const RECT& rect, COLORREF color) {
+  const HBRUSH brush = CreateSolidBrush(color);
+  FillRect(dc, &rect, brush);
+  DeleteObject(brush);
 }
 
 void FillRounded(HDC dc, const RECT& rect, int diameter, COLORREF color) {
@@ -102,7 +112,7 @@ void CandidateWindow::Layout(const RimeEngine::Snapshot& snap,
   has_preedit_ = !snap.preedit_utf16.empty();
   preedit_ = snap.preedit_utf16;
   segment_label_ = snap.segment_available
-      ? (snap.segment_local ? L"取消分词" : L"分词") : L"";
+      ? (snap.segment_local ? L"取消分词（F1）" : L"分词（F1）") : L"";
   segment_active_ = snap.segment_local;
   show_forget_ = snap.can_forget_highlighted;
   const int length = static_cast<int>(preedit_.size());
@@ -172,97 +182,156 @@ void CandidateWindow::Layout(const RimeEngine::Snapshot& snap,
          "(%d,%d)",
          layout_.items.size(), layout_.row_count, has_preedit_ ? 1 : 0,
          page_no_, effective_dpi, layout_.width, layout_.height, x, y);
-  SetWindowPos(wnd_, HWND_TOPMOST, x, y, layout_.width, layout_.height,
-               SWP_NOACTIVATE | SWP_SHOWWINDOW);
-  // PLAN-078 follow-up: rounded popup corners (radius ~4 px, DPI scaled). The
-  // window owns the region after SetWindowRgn.
+  normal_bounds_ = {x, y, x + layout_.width, y + layout_.height};
+}
+
+void CandidateWindow::Resize(const RECT& bounds) {
+  const int width = bounds.right - bounds.left;
+  const int height = bounds.bottom - bounds.top;
   const int diameter = metrics_.corner_radius * 2;
-  auto rounded_region = [&](const RECT& r) {
-    return CreateRoundRectRgn(r.left, r.top, r.right + 1, r.bottom + 1,
-                               diameter, diameter);
-  };
-  HRGN region = rounded_region(layout_.card);
-  if (region && !IsRectEmpty(&layout_.toolbar)) {
-    HRGN toolbar = rounded_region(layout_.toolbar);
-    if (toolbar) {
-      CombineRgn(region, region, toolbar, RGN_OR);
-      DeleteObject(toolbar);
-    }
-  }
+  // The window owns the region after SetWindowRgn succeeds.
+  HRGN region = CreateRoundRectRgn(0, 0, width + 1, height + 1, diameter, diameter);
   if (region && !SetWindowRgn(wnd_, region, TRUE)) DeleteObject(region);
-  UpdateTooltips();
+  SetWindowPos(wnd_, HWND_TOPMOST, bounds.left, bounds.top, width, height,
+               SWP_NOACTIVATE | SWP_SHOWWINDOW);
   visible_ = true;
+  UpdateTooltips();
+  InvalidateRect(wnd_, nullptr, FALSE);
 }
 
 void CandidateWindow::Show(const RimeEngine::Snapshot& snap,
                            const RECT& caret) {
+  if (emoji_.visible()) return;
   if (!wnd_ || snap.candidates.empty()) {
     Hide();
     return;
   }
   version_ = snap.version;
   Layout(snap, caret);
+  Resize(normal_bounds_);
   SetTimer(wnd_, kRepositionTimer, kRepositionMs, nullptr);
-  InvalidateRect(wnd_, nullptr, TRUE);
+}
+
+bool CandidateWindow::OpenEmoji(HWND owner, const RECT& caret, std::string favorites) {
+  if (emoji_.visible() || !EnsureCreated(owner)) return false;
+  restore_candidate_ = visible_;
+  if (!restore_candidate_) Layout({}, caret);
+  const HMONITOR monitor =
+      MonitorFromRect(&normal_bounds_, MONITOR_DEFAULTTONEAREST);
+  MONITORINFO info{sizeof(info)};
+  if (!GetMonitorInfoW(monitor, &info)) return false;
+  RECT bounds = normal_bounds_;
+  const int min_height = layout_.body_top + Scale(82, font_dpi_);
+  // Two full rows plus the bottom tabs at the normal width.
+  const int desired_height = layout_.body_top + Scale(129, font_dpi_);
+  const LONG work_bottom = info.rcWork.bottom - metrics_.border;
+  if (bounds.top + min_height > work_bottom)
+    bounds.top = (std::max)(info.rcWork.top, work_bottom - min_height);
+  bounds.bottom = (std::min)(work_bottom, bounds.top + desired_height);
+  const RECT body{metrics_.border, layout_.body_top, layout_.width - metrics_.border,
+                  bounds.bottom - bounds.top - metrics_.border};
+  KillTimer(wnd_, kRepositionTimer);
+  KillTimer(wnd_, kPostInputTimer);
+  pressed_action_ = MouseAction::kNone;
+  pressed_version_ = 0;
+  emoji_.Show(wnd_, body, layout_.preedit, font_dpi_, std::move(favorites));
+  SetPropW(wnd_, kEmojiExpanded, reinterpret_cast<HANDLE>(1));
+  Resize(bounds);
+  return true;
+}
+
+void CandidateWindow::CloseEmoji(bool restore_candidate) {
+  if (!emoji_.visible()) return;
+  emoji_.Hide();
+  RemovePropW(wnd_, kEmojiExpanded);
+  pressed_action_ = MouseAction::kNone;
+  if (restore_candidate && restore_candidate_) {
+    Resize(normal_bounds_);
+    SetTimer(wnd_, kRepositionTimer, kRepositionMs, nullptr);
+  } else {
+    Hide();
+  }
+  restore_candidate_ = false;
 }
 
 void CandidateWindow::RefreshAfterInput() {
-  if (wnd_) SetTimer(wnd_, kPostInputTimer, 16, nullptr);
+  if (wnd_ && !emoji_.visible()) SetTimer(wnd_, kPostInputTimer, 16, nullptr);
 }
 
 void CandidateWindow::Hide() {
+  if (emoji_.visible()) {
+    emoji_.Hide();
+    RemovePropW(wnd_, kEmojiExpanded);
+  }
   if (wnd_) {
     KillTimer(wnd_, kRepositionTimer);
     KillTimer(wnd_, kPostInputTimer);
     if (visible_) ShowWindow(wnd_, SW_HIDE);
   }
   visible_ = false;
+  restore_candidate_ = false;
+  pressed_action_ = MouseAction::kNone;
   pressed_version_ = 0;
 }
 
 void CandidateWindow::Paint(HDC dc) {
   const int border = metrics_.border;
   const int diameter = metrics_.corner_radius * 2;
-  auto surface = [&](RECT rect) {
-    if (IsRectEmpty(&rect)) return;
-    FillRounded(dc, rect, diameter, kFrame);
-    InflateRect(&rect, -border, -border);
-    FillRounded(dc, rect, (std::max)(diameter - border * 2, 0), kBackground);
-  };
-  surface(layout_.card);
-  surface(layout_.toolbar);
+  const bool expanded = emoji_.visible();
+  RECT client{};
+  GetClientRect(wnd_, &client);
+  FillRounded(dc, client, diameter, kFrame);
+  InflateRect(&client, -border, -border);
+  FillRounded(dc, client, (std::max)(diameter - border * 2, 0), kBackground);
+  if (!IsRectEmpty(&layout_.toolbar)) {
+    const int y = layout_.toolbar.bottom;
+    FillSolid(dc, {client.left, y, client.right, y + border}, kSeparator);
+  }
+  if (expanded) {
+    const int y = layout_.body_top;
+    FillSolid(dc, {client.left, y, client.right, y + border}, kSeparator);
+  }
   SetBkMode(dc, TRANSPARENT);
-  const HGDIOBJ old_font = SelectObject(dc, detail_font_);
+  const HGDIOBJ old_font = SelectObject(dc, font_);
 
-  if (has_preedit_ && layout_.preedit.right > layout_.preedit.left) {
-    RECT clip = layout_.preedit;
+  if (!IsRectEmpty(&layout_.preedit) && (has_preedit_ || expanded)) {
+    const RECT clip = layout_.preedit;
     TEXTMETRICW tm = {};
     GetTextMetricsW(dc, &tm);
     const int text_y = clip.top + (metrics_.preedit_h - tm.tmHeight) / 2;
     int x = clip.left + metrics_.item_pad_x;
-    auto draw_span = [&](int start, int end, COLORREF color) {
-      if (start >= end) return;
+    auto draw_span = [&](const wchar_t* text, int length, COLORREF color) {
+      if (length <= 0) return;
       SetTextColor(dc, color);
-      const wchar_t* text = preedit_.data() + start;
-      ExtTextOutW(dc, x, text_y, ETO_CLIPPED, &clip, text, end - start, nullptr);
+      ExtTextOutW(dc, x, text_y, ETO_CLIPPED, &clip, text, length, nullptr);
       SIZE width{};
-      GetTextExtentPoint32W(dc, text, end - start, &width);
+      GetTextExtentPoint32W(dc, text, length, &width);
       x += width.cx;
     };
-    draw_span(0, segment_prefix_end_, kText);
-    const int local_start = (std::max)(segment_prefix_end_, segment_start_);
-    const int local_end = (std::max)(local_start, segment_end_);
-    draw_span(segment_prefix_end_, local_start, kDetail);
-    draw_span(local_start, local_end, kAction);
-    draw_span(local_end, static_cast<int>(preedit_.size()), kDetail);
+    const auto& query = emoji_.query();
+    if (expanded && !query.empty()) {
+      draw_span(query.data(), static_cast<int>(query.size()), kText);
+    } else if (has_preedit_) {
+      const int local_start = (std::max)(segment_prefix_end_, segment_start_);
+      const int local_end = (std::max)(local_start, segment_end_);
+      draw_span(preedit_.data(), segment_prefix_end_, kText);
+      draw_span(preedit_.data() + segment_prefix_end_, local_start - segment_prefix_end_, kDetail);
+      draw_span(preedit_.data() + local_start, local_end - local_start, kAction);
+      draw_span(preedit_.data() + local_end, static_cast<int>(preedit_.size()) - local_end, kDetail);
+    } else {
+      draw_span(L"搜索表情", 4, kDetail);
+    }
+    if (expanded && emoji_.FocusInInput() && (has_preedit_ || !query.empty()) &&
+        x + border < clip.right) {
+      FillSolid(dc, {x, text_y + border, x + border, text_y + tm.tmHeight - border}, kAction);
+    }
   }
 
-  const int item_diameter = metrics_.item_radius * 2;
   auto icon = [&](const RECT& button, MouseAction action, COLORREF color) {
     if (IsRectEmpty(&button)) return;
-    if ((action == MouseAction::kSegment && segment_active_) ||
-        action == MouseAction::kEmoji)
-      FillRounded(dc, button, item_diameter, kActionBackground);
+    if ((action == MouseAction::kSegment && segment_active_ && !expanded) ||
+        (action == MouseAction::kEmoji && expanded))
+      FillRounded(dc, button, diameter, kActionBackground);
     const int x = (button.left + button.right) / 2;
     const int y = (button.top + button.bottom) / 2;
     const int r = Scale(8, font_dpi_);
@@ -290,13 +359,19 @@ void CandidateWindow::Paint(HDC dc) {
     SelectObject(dc, old_pen);
     DeleteObject(pen);
   };
-  icon(layout_.segment_button, MouseAction::kSegment, segment_active_ ? kSelection : kText);
-  icon(layout_.forget_button, MouseAction::kForget, kDetail);
+  icon(layout_.segment_button, MouseAction::kSegment,
+       expanded || !can_segment() ? kDisabled : segment_active_ ? kSelection : kText);
+  icon(layout_.forget_button, MouseAction::kForget, expanded || !show_forget_ ? kDisabled : kText);
   icon(layout_.emoji_button, MouseAction::kEmoji, kSelection);
+  if (expanded) {
+    emoji_.Paint(dc);
+    SelectObject(dc, old_font);
+    return;
+  }
   for (size_t i = 0; i < layout_.items.size() && i < items_.size(); ++i) {
     const RECT rect = layout_.items[i];
     const bool selected = static_cast<int>(i) == highlighted_;
-    if (selected) FillRounded(dc, rect, item_diameter, kSelection);
+    if (selected) FillSolid(dc, rect, kSelection);
 
     RECT label = rect;
     label.left += metrics_.item_pad_x;
@@ -339,19 +414,25 @@ void CandidateWindow::UpdateTooltips() {
     SendMessageW(tooltip_, exists ? TTM_NEWTOOLRECTW : TTM_ADDTOOLW, 0,
                  reinterpret_cast<LPARAM>(&tool));
   };
-  update(1, layout_.segment_button);
-  update(2, layout_.forget_button);
+  update(1, !emoji_.visible() && can_segment() ? layout_.segment_button : RECT{});
+  update(2, !emoji_.visible() && show_forget_ ? layout_.forget_button : RECT{});
   update(3, layout_.emoji_button);
 }
 
 void CandidateWindow::OnPress(POINT pt) {
   pressed_version_ = version_;
+  pressed_index_ = -1;
+  if (emoji_.visible()) {
+    pressed_action_ = PtInRect(&layout_.emoji_button, pt) ? MouseAction::kEmoji : MouseAction::kNone;
+    if (pressed_action_ == MouseAction::kNone) emoji_.OnPress(pt);
+    return;
+  }
   pressed_index_ = HitTestCandidate(layout_, pt);
   if (PtInRect(&layout_.emoji_button, pt)) {
     pressed_action_ = MouseAction::kEmoji;
-  } else if (PtInRect(&layout_.forget_button, pt)) {
+  } else if (show_forget_ && PtInRect(&layout_.forget_button, pt)) {
     pressed_action_ = MouseAction::kForget;
-  } else if (PtInRect(&layout_.segment_button, pt)) {
+  } else if (can_segment() && PtInRect(&layout_.segment_button, pt)) {
     pressed_action_ = MouseAction::kSegment;
   } else {
     pressed_action_ = pressed_index_ >= 0 ? MouseAction::kCandidate : MouseAction::kNone;
@@ -359,19 +440,28 @@ void CandidateWindow::OnPress(POINT pt) {
 }
 
 void CandidateWindow::OnClick(POINT pt) {
+  const auto action = pressed_action_;
+  pressed_action_ = MouseAction::kNone;
   const uint64_t pressed = pressed_version_;
   pressed_version_ = 0;
+  if (emoji_.visible()) {
+    if (action == MouseAction::kEmoji && PtInRect(&layout_.emoji_button, pt))
+      emoji_.Cancel();
+    else
+      emoji_.OnRelease(pt);
+    return;
+  }
   if (!pressed || pressed != version_) return;
-  if (pressed_action_ == MouseAction::kEmoji && emoji_handler_ &&
+  if (action == MouseAction::kEmoji && emoji_handler_ &&
       PtInRect(&layout_.emoji_button, pt)) {
     emoji_handler_(pressed);
-  } else if (pressed_action_ == MouseAction::kForget && forget_handler_ &&
+  } else if (action == MouseAction::kForget && show_forget_ && forget_handler_ &&
       PtInRect(&layout_.forget_button, pt)) {
     forget_handler_(highlighted_, pressed);
-  } else if (pressed_action_ == MouseAction::kSegment && segment_handler_ &&
+  } else if (action == MouseAction::kSegment && can_segment() && segment_handler_ &&
              PtInRect(&layout_.segment_button, pt)) {
     segment_handler_(pressed);
-  } else if (pressed_action_ == MouseAction::kCandidate && handler_ &&
+  } else if (action == MouseAction::kCandidate && handler_ &&
              pressed_index_ == HitTestCandidate(layout_, pt)) {
     diag::Event("candidate", "click");
     handler_(pressed_index_, pressed);
@@ -412,12 +502,18 @@ LRESULT CALLBACK CandidateWindow::WndProc(HWND wnd, UINT msg, WPARAM wparam,
       if (self) self->OnPress(POINT{pts.x, pts.y});
       return 0;
     }
+    case WM_MOUSEWHEEL:
+      if (self && self->emoji_.visible()) {
+        self->emoji_.OnWheel(GET_WHEEL_DELTA_WPARAM(wparam));
+        return 0;
+      }
+      break;
     case WM_NOTIFY:
       if (self && reinterpret_cast<NMHDR*>(lparam)->code == TTN_GETDISPINFOW) {
         auto* tip = reinterpret_cast<NMTTDISPINFOW*>(lparam);
         if (tip->hdr.idFrom == 1) tip->lpszText = self->segment_label_.data();
         if (tip->hdr.idFrom == 2) tip->lpszText = kForgetLabel;
-        if (tip->hdr.idFrom == 3) tip->lpszText = self->emoji_tooltip_.data();
+        if (tip->hdr.idFrom == 3) tip->lpszText = kEmojiLabel;
         return 0;
       }
       break;
@@ -426,11 +522,11 @@ LRESULT CALLBACK CandidateWindow::WndProc(HWND wnd, UINT msg, WPARAM wparam,
     case WM_TIMER:
       if (wparam == kPostInputTimer) {
         KillTimer(wnd, wparam);
-        if (self && self->refresh_) self->refresh_();
+        if (self && !self->emoji_.visible() && self->refresh_) self->refresh_();
         return 0;
       }
       if (self && wparam == kRepositionTimer && self->visible_ &&
-          self->refresh_)
+          !self->emoji_.visible() && self->refresh_)
         self->refresh_();
       return 0;
     case WM_DPICHANGED:

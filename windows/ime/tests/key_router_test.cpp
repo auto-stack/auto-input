@@ -1207,14 +1207,15 @@ void CaseCandidateLayoutWrapNarrow() {
         true, true, true);
     CHECK(narrow.width == 120 * scale && narrow.row_count == 2);
     CHECK(narrow.items[0].bottom + metrics.wrap_gap == narrow.items[1].top);
-    CHECK(narrow.card.bottom + metrics.footer_gap == narrow.toolbar.top);
-    CHECK(narrow.toolbar.right == narrow.card.right);
+    CHECK(narrow.toolbar.top == metrics.border);
+    CHECK(narrow.toolbar.right == narrow.card.right - metrics.border);
+    CHECK(narrow.toolbar.bottom <= narrow.preedit.top);
+    CHECK(narrow.preedit.bottom + metrics.preedit_gap == narrow.body_top);
+    CHECK(narrow.items[0].top == narrow.body_top + metrics.preedit_gap);
     CHECK(narrow.segment_button.right == narrow.forget_button.left);
     CHECK(narrow.forget_button.right == narrow.emoji_button.left);
-    CHECK(narrow.segment_button.right - narrow.segment_button.left == 32 * scale);
+    CHECK(narrow.segment_button.right - narrow.segment_button.left == metrics.toolbar_h);
     CHECK(narrow.emoji_button.bottom < narrow.height);
-    const POINT gap{narrow.toolbar.right - 2, narrow.card.bottom + 1};
-    CHECK(!PtInRect(&narrow.card, gap) && !PtInRect(&narrow.toolbar, gap));
     CHECK(HitTestCandidate(narrow, {narrow.items[0].right - 1, narrow.items[0].top}) == 0);
     CHECK(HitTestCandidate(narrow, {narrow.items[1].left, narrow.items[1].bottom}) == -1);
     CHECK(HitTestCandidate(narrow, {narrow.forget_button.left, narrow.forget_button.top}) == -1);
@@ -1254,11 +1255,11 @@ void CaseCandidateMetricsScaleWithDpi() {
   const CandidateMetrics base = CandidateMetricsForDpi(96);
   const CandidateMetrics hidpi = CandidateMetricsForDpi(192);
   CHECK(base.row_h == 30);
-  CHECK(base.preedit_h < base.row_h && base.row_h < base.footer_h);
+  CHECK(base.preedit_h < base.toolbar_h && base.toolbar_h < base.row_h);
   CHECK(hidpi.row_h == base.row_h * 2);
   CHECK(hidpi.preedit_h == base.preedit_h * 2);
-  CHECK(hidpi.footer_h == base.footer_h * 2);
-  CHECK(hidpi.footer_gap == base.footer_gap * 2);
+  CHECK(hidpi.toolbar_h == base.toolbar_h * 2);
+  CHECK(hidpi.preedit_gap == base.preedit_gap * 2);
   CHECK(hidpi.item_gap == base.item_gap * 2);
   CHECK(hidpi.pad_x == base.pad_x * 2);
   CHECK(hidpi.border >= 1);
@@ -1370,8 +1371,8 @@ void CaseCandidateWindowRenderAndClick() {
                     (static_cast<size_t>(y) * layout.width + x) * 4;
     return RGB(p[2], p[1], p[0]);  // BGRA in memory
   };
-  constexpr COLORREF frame = RGB(0xD9, 0xE3, 0xF1);
-  constexpr COLORREF background = RGB(0xFA, 0xFC, 0xFF);
+  constexpr COLORREF frame = RGB(0x26, 0x63, 0xE8);
+  constexpr COLORREF background = RGB(0xE7, 0xEE, 0xF8);
   const auto metrics = CandidateMetricsForDpi(GetDpiForWindow(window.hwnd()));
   CHECK(pixel(layout.width / 2, 0) == frame);
   CHECK(pixel(layout.width / 2, metrics.border - 1) == frame);
@@ -1381,7 +1382,8 @@ void CaseCandidateWindowRenderAndClick() {
   CHECK(pixel(layout.width - 1 - metrics.border, layout.preedit.top + 2) == background);
   const RECT& highlighted = layout.items[2];
   CHECK(pixel(highlighted.left + 2, (highlighted.top + highlighted.bottom) / 2) ==
-        RGB(0x28, 0x65, 0xDC));  // selected item keeps its accent fill
+        frame);  // selected item keeps its accent fill
+  CHECK(pixel(highlighted.left, highlighted.top) == frame);
   const RECT& unselected = layout.items[3];
   CHECK(pixel(unselected.left + 2, (unselected.top + unselected.bottom) / 2) ==
         background);
@@ -1449,10 +1451,10 @@ void CaseCandidateWindowRenderAndClick() {
   release(press(window.layout().forget_button));
   release(press(window.layout().emoji_button));
   CHECK(split_clicks == 1 && forget_clicks == 1 && emoji_clicks == 1);
-  const POINT gap{window.layout().toolbar.right - 2, window.layout().card.bottom + 1};
+  const POINT gap{window.layout().width / 2, window.layout().toolbar.bottom};
   HRGN shape = CreateRectRgn(0, 0, 0, 0);
-  CHECK(GetWindowRgn(window.hwnd(), shape) == COMPLEXREGION);
-  CHECK(!PtInRegion(shape, gap.x, gap.y));
+  CHECK(GetWindowRgn(window.hwnd(), shape) != ERROR);
+  CHECK(PtInRegion(shape, gap.x, gap.y));
   DeleteObject(shape);
   click(gap);
   CHECK(split_clicks == 1 && forget_clicks == 1 && emoji_clicks == 1);
@@ -1484,32 +1486,103 @@ void CaseEmojiPanelCatalogAndKeys() {
   CHECK(owner != nullptr);
   if (!owner) return;
   {
-    autoime::EmojiPanel panel;
+    CandidateWindow window;
+    auto& panel = window.emoji();
+    const RECT caret{70, 70, 72, 90};
+    CHECK(window.EnsureCreated(owner));
+    int candidate_clicks = 0;
+    window.SetSelectHandler([&](int, uint64_t) { ++candidate_clicks; });
+    window.SetEmojiHandler([&](uint64_t version) {
+      CHECK(version == 42);
+      CHECK(window.OpenEmoji(owner, caret, {}));
+    });
+    RimeEngine::Snapshot snap;
+    snap.candidates = {L"可", L"课", L"克", L"科", L"客"};
+    snap.highlighted = 2;
+    snap.preedit_utf16 = L"ke";
+    snap.version = 42;
+    window.Show(snap, caret);
+    const HWND popup = window.hwnd();
+    const HWND focus = GetFocus();
+    const HWND foreground = GetForegroundWindow();
+    RECT normal{};
+    GetWindowRect(popup, &normal);
+    const RECT input = window.layout().preedit;
+    const RECT toolbar = window.layout().toolbar;
+    auto coords = [](const RECT& rect) {
+      return MAKELPARAM((rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2);
+    };
+    const LPARAM old_row = coords(window.layout().items.front());
+    const LPARAM smile = coords(window.layout().emoji_button);
     std::wstring output;
     std::string favorite;
     int confirmations = 0;
-    panel.SetCancel([&] { panel.Hide(); });
+    panel.SetCancel([&] { window.CloseEmoji(true); });
     panel.SetSubmit([&](std::wstring text) { output = std::move(text); ++confirmations; });
     panel.SetFavorite([&](const std::string& id, bool add, std::string* saved) {
       favorite = add ? id : std::string();
       *saved = favorite;
       return true;
     });
-    CHECK(panel.Show(owner, {70, 70, 72, 90}, {}));
+    SendMessageW(popup, WM_LBUTTONDOWN, 0, old_row);
+    CHECK(window.OpenEmoji(owner, caret, {}));
+    CHECK(panel.visible() && window.visible() && window.hwnd() == popup);
+    CHECK(EqualRect(&toolbar, &window.layout().toolbar));
+    CHECK(EqualRect(&input, &window.layout().preedit));
+    RECT expanded{};
+    GetWindowRect(popup, &expanded);
+    CHECK(expanded.left == normal.left && expanded.top == normal.top &&
+          expanded.right == normal.right && expanded.bottom > normal.bottom);
+    CHECK(window.version() == snap.version && GetFocus() == focus &&
+          GetForegroundWindow() == foreground);
+    SendMessageW(popup, WM_LBUTTONUP, 0, old_row);
+    CHECK(candidate_clicks == 0);
     CHECK(panel.HandleKey(Make(VK_RETURN), false));
     CHECK(confirmations == 0);
     for (const char ch : std::string("XIAOKU")) CHECK(panel.HandleKey(Make(ch), true));
+    CHECK(panel.query() == L"xiaoku");
     CHECK(panel.HandleKey(Make(VK_RETURN), true));
     CHECK(confirmations == 1 && output == L"😂");
     CHECK(panel.HandleKey(Make(VK_TAB, true), true));
     CHECK(panel.HandleKey(Make(VK_RETURN), true));
     CHECK(!favorite.empty() && confirmations == 1);
     CHECK(panel.HandleKey(Make(VK_ESCAPE), true));
-    CHECK(!panel.visible());
-    CHECK(panel.Show(owner, {70, 70, 72, 90}, favorite));
+    RECT restored{};
+    GetWindowRect(popup, &restored);
+    CHECK(!panel.visible() && window.visible() && EqualRect(&normal, &restored));
+    SendMessageW(popup, WM_LBUTTONUP, 0, old_row);
+    CHECK(candidate_clicks == 0);
+    SendMessageW(popup, WM_LBUTTONDOWN, 0, smile);
+    SendMessageW(popup, WM_LBUTTONUP, 0, smile);
+    CHECK(panel.visible());
+    CHECK(panel.query().empty());
+    SendMessageW(popup, WM_LBUTTONDOWN, 0, smile);
+    SendMessageW(popup, WM_LBUTTONUP, 0, smile);
+    CHECK(!panel.visible() && window.visible());
+    CHECK(window.OpenEmoji(owner, caret, favorite));
     CHECK(panel.HandleKey(Make(VK_RETURN), true));
     CHECK(confirmations == 2 && output == L"😂");
-    CHECK(GetForegroundWindow() != FindWindowW(L"AutoInputEmojiPanel", nullptr));
+    window.CloseEmoji(true);
+
+    MONITORINFO monitor{sizeof(monitor)};
+    CHECK(GetMonitorInfoW(MonitorFromWindow(popup, MONITOR_DEFAULTTONEAREST), &monitor));
+    const RECT edge{monitor.rcWork.left + 60, monitor.rcWork.bottom - 22,
+                    monitor.rcWork.left + 62, monitor.rcWork.bottom - 2};
+    window.Show(snap, edge);
+    GetWindowRect(popup, &normal);
+    CHECK(window.OpenEmoji(owner, edge, {}));
+    GetWindowRect(popup, &expanded);
+    CHECK(expanded.left == normal.left && expanded.right == normal.right);
+    CHECK(expanded.bottom <= monitor.rcWork.bottom && expanded.top >= monitor.rcWork.top);
+    window.CloseEmoji(true);
+    GetWindowRect(popup, &restored);
+    CHECK(EqualRect(&normal, &restored));
+
+    window.Hide();
+    CHECK(window.OpenEmoji(owner, caret, favorite));
+    CHECK(panel.visible() && window.hwnd() == popup);
+    window.CloseEmoji(true);
+    CHECK(!panel.visible() && !window.visible());
   }
   DestroyWindow(owner);
 }

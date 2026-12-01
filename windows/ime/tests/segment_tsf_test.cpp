@@ -158,6 +158,62 @@ bool TestSegmentTsfCommit(const std::string& resources, const std::string& profi
       return false;
     }
   }
+  // Exercise the production TSF key sink against the real segmented page.
+  EditHost shortcuts(false, false, false);
+  auto test_key = [&](WPARAM vk, bool expected) {
+    BOOL eaten = FALSE;
+    return service->OnTestKeyDown(&shortcuts, vk, 0, &eaten) == S_OK &&
+           (eaten != FALSE) == expected;
+  };
+  auto press_key = [&](WPARAM vk, bool repeat) {
+    BOOL eaten = FALSE;
+    return service->OnKeyDown(&shortcuts, vk, repeat ? (1L << 30) : 0, &eaten) == S_OK &&
+           eaten != FALSE;
+  };
+  if (!test_key(VK_F1, false) || !test_key(VK_F2, false)) return false;
+  engine.ClearComposition(session);
+  for (const unsigned char key : std::string("shide"))
+    if (!engine.ProcessKey(session, key, 0)) return false;
+  RimeEngine::Snapshot page;
+  if (!engine.GetContext(session, &page) || !page.segment_available || page.segment_local)
+    return false;
+  g_hInst = GetModuleHandleW(nullptr);
+  const RECT caret{70, 70, 72, 90};
+  auto& window = service->candidate_wnd_;
+  window.SetEmojiHandler([](uint64_t) {});
+  if (!window.EnsureCreated(nullptr)) return false;
+  window.Show(page, caret);
+  service->active_ctx_ = &shortcuts;
+  service->composition_ = &shortcuts;
+  shortcuts.AddRef();
+  shortcuts.AddRef();
+  service->candidate_version_ = page.version;
+  service->candidate_generation_ = service->generation_;
+  service->origin_.text = L"原选区";
+  auto segment_local = [&] {
+    RimeEngine::Snapshot current;
+    return engine.GetContext(session, &current) && current.segment_local;
+  };
+  bool ok = test_key(VK_F1, true) && !segment_local() &&
+            press_key(VK_F1, false) && segment_local() &&
+            press_key(VK_F1, true) && segment_local();
+  ok = ok && window.OpenEmoji(nullptr, caret, {});
+  if (window.emoji().visible()) {
+    service->emoji_context_ = &shortcuts;
+    shortcuts.AddRef();
+    service->emoji_owner_ = GetFocus();
+    service->emoji_generation_ = service->generation_;
+    ok = ok && test_key(VK_F1, false) && segment_local() &&
+         test_key(VK_F2, true) && window.emoji().visible() &&
+         press_key(VK_F2, true) && window.emoji().visible() &&
+         press_key(VK_F2, false) && !window.emoji().visible() &&
+         window.visible() && segment_local();
+  }
+  service->OnSetFocus(FALSE);
+  if (!ok) {
+    std::printf("FAIL candidate key scope or mode transition\n");
+    return false;
+  }
   engine.DestroySession(session);
   service->rime_session_ = 0;
   return true;

@@ -1,23 +1,20 @@
 #include "emoji_panel.h"
-#include "ime.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <cwchar>
 #include <d2d1.h>
 #include <dwrite.h>
 #include <string_view>
 #include <wrl/client.h>
-#include <windowsx.h>
 
 namespace autoime {
 namespace {
 using Microsoft::WRL::ComPtr;
-constexpr wchar_t kClass[] = L"AutoInputEmojiPanel";
-constexpr COLORREF kSurface = RGB(250, 252, 255);
-constexpr COLORREF kLine = RGB(217, 227, 241);
+constexpr COLORREF kLine = RGB(173, 194, 224);
 constexpr COLORREF kText = RGB(24, 37, 54);
 constexpr COLORREF kDetail = RGB(89, 107, 128);
-constexpr COLORREF kBlue = RGB(40, 101, 220);
+constexpr COLORREF kBlue = RGB(38, 99, 232);
 constexpr COLORREF kTint = RGB(232, 240, 255);
 constexpr COLORREF kGold = RGB(180, 113, 14);
 constexpr size_t kQueryLimit = 96;
@@ -167,31 +164,17 @@ std::vector<const EmojiEntry*> FindEmoji(int category, const std::wstring& query
 }
 
 EmojiPanel::~EmojiPanel() {
-  if (window_) DestroyWindow(window_);
   if (font_) DeleteObject(font_);
-  if (title_font_) DeleteObject(title_font_);
   if (emoji_font_) DeleteObject(emoji_font_);
 }
 
 int EmojiPanel::Scale(int value) const { return MulDiv(value, dpi_, 96); }
 
-bool EmojiPanel::Show(HWND owner, const RECT& anchor, std::string favorites) {
-  if (!owner) return false;
-  if (!window_) {
-    WNDCLASSW klass{};
-    klass.lpfnWndProc = WndProc;
-    klass.hInstance = g_hInst;
-    klass.lpszClassName = kClass;
-    klass.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-    RegisterClassW(&klass);
-    window_ = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
-        kClass, L"AutoInput 表情", WS_POPUP, 0, 0, 10, 10, owner, nullptr,
-        klass.hInstance, this);
-    if (!window_) return false;
-  } else {
-    SetWindowLongPtrW(window_, GWLP_HWNDPARENT, reinterpret_cast<LONG_PTR>(owner));
-  }
-  const UINT dpi = GetDpiForWindow(owner);
+void EmojiPanel::Show(HWND window, const RECT& body, const RECT& input, UINT dpi,
+                      std::string favorites) {
+  window_ = window;
+  body_ = body;
+  search_ = input;
   if (!font_ || (dpi && dpi != dpi_)) {
     dpi_ = dpi ? dpi : 96;
     auto make_font = [&](HFONT& font, int size, int weight, const wchar_t* face) {
@@ -201,85 +184,45 @@ bool EmojiPanel::Show(HWND owner, const RECT& anchor, std::string favorites) {
           CLEARTYPE_QUALITY, DEFAULT_PITCH, face);
     };
     make_font(font_, 14, FW_NORMAL, L"Microsoft YaHei UI");
-    make_font(title_font_, 16, FW_SEMIBOLD, L"Microsoft YaHei UI");
     make_font(emoji_font_, 24, FW_NORMAL, L"Segoe UI Emoji");
   }
-  MONITORINFO monitor{sizeof(monitor)};
-  if (!GetMonitorInfoW(MonitorFromRect(&anchor, MONITOR_DEFAULTTONEAREST), &monitor))
-    return false;
-  const RECT work = monitor.rcWork;
-  const int width = (std::min)(Scale(384), static_cast<int>(work.right - work.left));
-  const int height = (std::min)(Scale(354), static_cast<int>(work.bottom - work.top));
-  const int x = std::clamp(static_cast<int>(anchor.left), static_cast<int>(work.left),
-                           static_cast<int>(work.right) - width);
-  int y = anchor.bottom + Scale(4);
-  if (y + height > work.bottom) y = anchor.top - height - Scale(4);
-  y = std::clamp(y, static_cast<int>(work.top), static_cast<int>(work.bottom) - height);
-  SetWindowPos(window_, HWND_TOPMOST, x, y, width, height, SWP_NOACTIVATE);
-  HRGN region = CreateRoundRectRgn(0, 0, width + 1, height + 1, Scale(24), Scale(24));
-  if (region && !SetWindowRgn(window_, region, FALSE)) DeleteObject(region);
   favorites_ = std::move(favorites);
   query_.clear();
   status_.clear();
   focus_ = Focus::kSearch;
   SetPage(0);
   visible_ = true;
-  ShowWindow(window_, SW_SHOWNOACTIVATE);
   Refresh();
-  return true;
 }
 
 void EmojiPanel::Hide() {
   pressed_ = false;
   visible_ = false;
-  if (window_) ShowWindow(window_, SW_HIDE);
+  window_ = nullptr;
 }
 
 void EmojiPanel::Reflow() {
   pressed_ = false;
-  RECT client{};
-  GetClientRect(window_, &client);
-  const int pad = Scale(12);
-  close_ = {client.right - pad - Scale(32), Scale(4), client.right - pad, Scale(36)};
-  const int tab_width = (client.right - pad * 2) / 3;
+  const int pad = Scale(9);
+  const LONG tabs_top = (std::max)(body_.top, body_.bottom - Scale(32));
+  const int tab_width = (body_.right - body_.left) / 3;
   for (int i = 0; i < 3; ++i)
-    tabs_[i] = {pad + i * tab_width, Scale(42),
-                pad + (i + 1) * tab_width - Scale(4), Scale(74)};
-  search_ = {pad, Scale(82), client.right - pad, Scale(116)};
-  content_ = {pad, Scale(126), client.right - pad,
-              client.bottom - Scale(status_.empty() ? 12 : 34)};
+    tabs_[i] = {body_.left + i * tab_width, tabs_top,
+                i == 2 ? body_.right : body_.left + (i + 1) * tab_width, body_.bottom};
+  content_ = {body_.left + pad, body_.top + Scale(5), body_.right - pad,
+              (std::max)(body_.top + Scale(5), tabs_top - Scale(status_.empty() ? 5 : 25))};
   int y = content_.top;
   const int width = (std::max)(1L, content_.right - content_.left);
-  columns_ = std::clamp(width / Scale(50), 1, 6);
+  columns_ = std::clamp(width / Scale(34), 1, 8);
   const int cell_width = width / columns_;
   const int gap = Scale(4);
-  const int row = Scale(44);
+  const int row = Scale(41);
   const auto found = FindEmoji(page_, query_, favorites_);
   cells_.clear();
-  headings_.clear();
-  if (page_ == 0) {
-    for (const bool kaomoji : {false, true}) {
-      int col = 0;
-      for (const auto* entry : found) {
-        if (entry->kaomoji != kaomoji) continue;
-        if (col == 0 && (headings_.empty() || headings_.back().second != kaomoji)) {
-          headings_.emplace_back(y, kaomoji);
-          y += Scale(24);
-        }
-        const int x = content_.left + col * cell_width;
-        const int right = kaomoji ? content_.right : x + cell_width;
-        cells_.push_back({entry, {x, y, right - gap, y + row - gap}});
-        if (kaomoji || ++col == columns_) {
-          col = 0;
-          y += row;
-        }
-      }
-      if (col) y += row;
-    }
-  } else {
-    const bool kaomoji = page_ == 2;
+  for (const bool kaomoji : {false, true}) {
     int col = 0;
     for (const auto* entry : found) {
+      if (entry->kaomoji != kaomoji) continue;
       const int x = content_.left + col * cell_width;
       const int right = kaomoji ? content_.right : x + cell_width;
       cells_.push_back({entry, {x, y, right - gap, y + row - gap}});
@@ -296,7 +239,7 @@ void EmojiPanel::Reflow() {
       std::clamp(selection_, 0, static_cast<int>(cells_.size()) - 1);
 }
 
-void EmojiPanel::Refresh() { InvalidateRect(window_, nullptr, FALSE); }
+void EmojiPanel::Refresh() { if (window_) InvalidateRect(window_, nullptr, FALSE); }
 
 void EmojiPanel::SetPage(int page) {
   page_ = page;
@@ -413,7 +356,6 @@ bool EmojiPanel::HandleKey(const KeyEvent& key, bool apply) {
 }
 
 void EmojiPanel::Click(POINT point) {
-  if (PtInRect(&close_, point)) { if (cancel_) cancel_(); return; }
   for (int i = 0; i < 3; ++i) {
     if (PtInRect(&tabs_[i], point)) { focus_ = Focus::kTabs; SetPage(i); return; }
   }
@@ -435,44 +377,40 @@ void EmojiPanel::Click(POINT point) {
 }
 
 void EmojiPanel::Paint(HDC dc) {
-  RECT client{};
-  GetClientRect(window_, &client);
-  Box(dc, client, kSurface, kLine, Scale(24));
+  if (!visible_) return;
   SetBkMode(dc, TRANSPARENT);
-  const int pad = Scale(12);
-  HGDIOBJ old = SelectObject(dc, title_font_);
-  Label(dc, L"表情", {pad, Scale(4), close_.left, Scale(36)}, kText);
-  SelectObject(dc, font_);
-  Label(dc, L"×", close_, kDetail, DT_CENTER | DT_VCENTER);
-  constexpr const wchar_t* labels[] = {L"★  收藏", L"☺  Emoji", L"•ᴗ•  颜文字"};
+  const HGDIOBJ old = SelectObject(dc, font_);
+  const int pad = body_.left + Scale(9);
+  RECT rule{body_.left, tabs_[0].top, body_.right, tabs_[0].top + 1};
+  HBRUSH divider = CreateSolidBrush(kLine);
+  FillRect(dc, &rule, divider);
+  DeleteObject(divider);
+  constexpr const wchar_t* labels[] = {L"☆  收藏", L"☺  表情符号", L"•ᴗ•  颜文字"};
   for (int i = 0; i < 3; ++i) {
-    if (i == page_) Box(dc, tabs_[i], kTint, focus_ == Focus::kTabs ? kBlue : kTint, Scale(12));
+    if (i == page_) {
+      Box(dc, tabs_[i], kTint, focus_ == Focus::kTabs ? kBlue : kTint, Scale(4));
+      RECT active = tabs_[i];
+      active.top = active.bottom - Scale(2);
+      HBRUSH accent = CreateSolidBrush(kBlue);
+      FillRect(dc, &active, accent);
+      DeleteObject(accent);
+    }
     Label(dc, labels[i], tabs_[i], i == page_ ? kBlue : kText, DT_CENTER | DT_VCENTER);
   }
-  Box(dc, search_, kSurface, focus_ == Focus::kSearch ? kBlue : kLine, Scale(10));
-  RECT field = search_;
-  field.left += Scale(10);
-  const std::wstring search = L"⌕  " + (query_.empty() ? std::wstring(L"搜索表情") : query_);
-  Label(dc, search.c_str(), field, query_.empty() ? kDetail : kText);
   if (cells_.empty()) {
-    Label(dc, query_.empty() ? L"前往 Emoji 或颜文字页添加收藏" : L"没有匹配的表情",
+    Label(dc, query_.empty() ? L"前往表情符号或颜文字页添加收藏" : L"没有匹配的表情",
           {pad, content_.top, content_.right, content_.top + Scale(42)}, kDetail);
   }
   std::vector<EmojiDraw> glyphs;
   const int saved = SaveDC(dc);
   IntersectClipRect(dc, content_.left, content_.top, content_.right, content_.bottom);
-  for (const auto& heading : headings_) {
-    const int y = heading.first - scroll_;
-    Label(dc, heading.second ? L"颜文字" : L"Emoji",
-          {pad, y, content_.right, y + Scale(22)}, kText);
-  }
   for (size_t i = 0; i < cells_.size(); ++i) {
     const auto& cell = cells_[i];
     RECT rect = cell.rect;
     OffsetRect(&rect, 0, -scroll_);
     if (rect.bottom <= content_.top || rect.top >= content_.bottom) continue;
     const bool selected = static_cast<int>(i) == selection_;
-    Box(dc, rect, selected ? kTint : kSurface, selected ? kBlue : kLine, Scale(10));
+    if (selected) Box(dc, rect, kTint, kBlue, Scale(7));
     RECT star{rect.right - Scale(18), rect.top, rect.right, rect.top + Scale(18)};
     if (selected && focus_ == Focus::kStar) Box(dc, star, kTint, kBlue, Scale(6));
     const bool starred = IsFavorite(*cell.entry);
@@ -495,50 +433,26 @@ void EmojiPanel::Paint(HDC dc) {
   }
   RestoreDC(dc, saved);
   if (!status_.empty())
-    Label(dc, status_.c_str(), {pad, content_.bottom, client.right - pad, client.bottom}, kDetail);
+    Label(dc, status_.c_str(), {pad, content_.bottom, content_.right, tabs_[0].top}, kDetail);
   SelectObject(dc, old);
 }
 
-LRESULT CALLBACK EmojiPanel::WndProc(HWND window, UINT msg, WPARAM wparam, LPARAM lparam) {
-  auto* self = reinterpret_cast<EmojiPanel*>(GetWindowLongPtrW(window, GWLP_USERDATA));
-  if (msg == WM_NCCREATE) {
-    const auto* create = reinterpret_cast<const CREATESTRUCTW*>(lparam);
-    SetWindowLongPtrW(window, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(create->lpCreateParams));
-  }
-  if (msg == WM_MOUSEACTIVATE) return MA_NOACTIVATE;
-  if (self && msg == WM_PAINT) {
-    PAINTSTRUCT paint{};
-    HDC dc = BeginPaint(window, &paint);
-    self->Paint(dc);
-    EndPaint(window, &paint);
-    return 0;
-  }
-  if (self && msg == WM_PRINTCLIENT) {
-    self->Paint(reinterpret_cast<HDC>(wparam));
-    return 0;
-  }
-  if (self && msg == WM_LBUTTONDOWN && self->visible_) {
-    self->pressed_ = true;
-    self->pressed_point_ = {GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
-    return 0;
-  }
-  if (self && msg == WM_LBUTTONUP && self->visible_) {
-    const POINT point{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
-    const bool pressed = self->pressed_;
-    self->pressed_ = false;
-    if (pressed && std::abs(point.x - self->pressed_point_.x) <= self->Scale(4) &&
-        std::abs(point.y - self->pressed_point_.y) <= self->Scale(4)) self->Click(point);
-    return 0;
-  }
-  if (self && msg == WM_MOUSEWHEEL && self->visible_) {
-    self->pressed_ = false;
-    const int delta = GET_WHEEL_DELTA_WPARAM(wparam);
-    self->scroll_ = std::clamp(self->scroll_ - delta * self->Scale(88) / WHEEL_DELTA,
-                               0, self->max_scroll_);
-    self->Refresh();
-    return 0;
-  }
-  return DefWindowProcW(window, msg, wparam, lparam);
+void EmojiPanel::OnPress(POINT point) {
+  pressed_ = visible_;
+  pressed_point_ = point;
+}
+
+void EmojiPanel::OnRelease(POINT point) {
+  const bool pressed = pressed_;
+  pressed_ = false;
+  if (visible_ && pressed && std::abs(point.x - pressed_point_.x) <= Scale(4) &&
+      std::abs(point.y - pressed_point_.y) <= Scale(4)) Click(point);
+}
+
+void EmojiPanel::OnWheel(int delta) {
+  pressed_ = false;
+  scroll_ = std::clamp(scroll_ - delta * Scale(88) / WHEEL_DELTA, 0, max_scroll_);
+  Refresh();
 }
 
 }  // namespace autoime

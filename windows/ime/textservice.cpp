@@ -460,9 +460,9 @@ STDMETHODIMP CTextService::Activate(ITfThreadMgr* ptim, TfClientId tid) {
     focus.Attach(FocusedContext());
     OpenEmoji(focus.Get());
   });
-  emoji_panel_.SetSubmit([this](std::wstring text) { SubmitEmoji(std::move(text)); });
-  emoji_panel_.SetCancel([this] { CloseEmoji(true); });
-  emoji_panel_.SetFavorite([this](const std::string& id, bool add, std::string* save) {
+  candidate_wnd_.emoji().SetSubmit([this](std::wstring text) { SubmitEmoji(std::move(text)); });
+  candidate_wnd_.emoji().SetCancel([this] { CloseEmoji(true); });
+  candidate_wnd_.emoji().SetFavorite([this](const std::string& id, bool add, std::string* save) {
     return EnsureEngine() && engine_.SetEmojiFavorite(id, add, save);
   });
   // Caret-follow timer: re-query the host caret while the popup is visible so
@@ -1349,6 +1349,7 @@ bool CTextService::ShowChoices(ITfContext* context, bool dashes) {
 
 void CTextService::DismissChoices() {
   if (!choice_ctx_) return;
+  CloseEmoji();
   candidate_wnd_.Hide();
   choice_ctx_->Release();
   choice_ctx_ = nullptr;
@@ -1482,7 +1483,7 @@ bool CTextService::CanOpenEmoji(ITfContext* context) {
 }
 
 bool CTextService::OpenEmoji(ITfContext* context) {
-  if (!CanOpenEmoji(context)) return false;
+  if (candidate_wnd_.emoji().visible() || !CanOpenEmoji(context)) return false;
   CloseEmoji();
   const bool composing = composition_ && active_ctx_ == context;
   if (composition_ && !composing) return false;
@@ -1515,14 +1516,12 @@ bool CTextService::OpenEmoji(ITfContext* context) {
     caret = {pt.x, pt.y, pt.x + 1, pt.y + 20};
   }
   UpdateTextEditSink(context);
-  if (choice_ctx_) DismissChoices();
   emoji_context_ = context;
   emoji_context_->AddRef();
   emoji_owner_ = GetFocus();
   emoji_generation_ = generation_;
   emoji_candidate_version_ = composing ? candidate_version_ : 0;
-  candidate_wnd_.Hide();
-  if (!emoji_panel_.Show(emoji_owner_, caret, settings_.Get().emoji_favorites)) {
+  if (!candidate_wnd_.OpenEmoji(emoji_owner_, caret, settings_.Get().emoji_favorites)) {
     CloseEmoji(true);
     return false;
   }
@@ -1533,16 +1532,12 @@ void CTextService::CloseEmoji(bool restore_candidate) {
   ComPtr<ITfContext> saved;
   saved.Attach(emoji_context_);
   emoji_context_ = nullptr;
-  emoji_panel_.Hide();
+  candidate_wnd_.CloseEmoji(restore_candidate && saved && emoji_owner_ == GetFocus());
   if (emoji_selection_) { emoji_selection_->Release(); emoji_selection_ = nullptr; }
   emoji_owner_ = nullptr;
   emoji_classic_edit_ = nullptr;
   emoji_generation_ = 0;
   emoji_candidate_version_ = 0;
-  if (restore_candidate && saved) {
-    if (composition_ && active_ctx_ == saved.Get()) RefreshCandidateWindow(saved.Get());
-    else if (!english_prefix_.empty()) DrawEnglishPage();
-  }
 }
 
 bool CTextService::SameEmojiSelection(TfEditCookie ec) {
@@ -1570,15 +1565,34 @@ bool CTextService::EmojiKey(ITfContext* context, const KeyEvent& key, bool apply
     const int index = static_cast<int>(settings_.Get().emoji_shortcut) - 1;
     if (index >= 0 && key.vk == kEmojiKeys[index].uVKey && CanOpenEmoji(context)) {
       router_.ObserveExternalChord();
-      return !apply || key.repeat || emoji_panel_.visible() || OpenEmoji(context);
+      return !apply || key.repeat || candidate_wnd_.emoji().visible() || OpenEmoji(context);
     }
   }
-  if (!emoji_panel_.visible()) return false;
-  if (emoji_context_ != context || emoji_generation_ != generation_ || emoji_owner_ != GetFocus()) {
+  auto& emoji = candidate_wnd_.emoji();
+  const bool expanded = emoji.visible();
+  if (expanded && (emoji_context_ != context || emoji_generation_ != generation_ ||
+                   emoji_owner_ != GetFocus())) {
     if (apply) CloseEmoji();
     return false;
   }
-  const bool handled = emoji_panel_.HandleKey(key, apply);
+  const bool bare = !key.mods.shift && !key.mods.ctrl && !key.mods.alt && !key.mods.win;
+  if (bare) {
+    const bool current_page = candidate_wnd_.visible() && candidate_version_ != 0 &&
+                              candidate_generation_ == generation_;
+    if (key.vk == VK_F2 && (expanded || (current_page && CanOpenEmoji(context)))) {
+      if (!apply || key.repeat) return true;
+      if (!expanded) return OpenEmoji(context);
+      CloseEmoji(true);
+      return true;
+    }
+    if (!expanded && key.vk == VK_F1 && current_page && candidate_wnd_.can_segment() &&
+        composition_ && active_ctx_ == context && !ascii_mode_ && !IsSensitiveContext(context)) {
+      if (apply && !key.repeat) ToggleSegmentAt(candidate_version_);
+      return true;
+    }
+  }
+  if (!expanded) return false;
+  const bool handled = emoji.HandleKey(key, apply);
   if (handled && key.mods.shift) router_.ObserveExternalChord();
   if (handled && apply && key.vk == VK_RETURN) emoji_confirm_key_ = true;
   return handled;
@@ -1622,12 +1636,14 @@ void CTextService::SubmitEmoji(std::wstring text) {
   } else if (classic) {
     CloseEmoji();
     DismissEnglishPage();
+    DismissChoices();
     SendMessageW(classic, EM_REPLACESEL, TRUE, reinterpret_cast<LPARAM>(text.c_str()));
   } else {
     RunSyncEdit(context.Get(), client_id_, [&](TfEditCookie ec) {
       if (!SameEmojiSelection(ec)) return E_ABORT;
       CloseEmoji();
       DismissEnglishPage();
+      DismissChoices();
       return FinalizeComposition(context.Get(), text, &ec);
     });
     CloseEmoji();
@@ -1635,7 +1651,7 @@ void CTextService::SubmitEmoji(std::wstring text) {
 }
 
 void CTextService::RefreshCandidateWindow(ITfContext* pic) {
-  if (!pic || emoji_panel_.visible()) return;
+  if (!pic || candidate_wnd_.emoji().visible()) return;
   RimeEngine::Snapshot snap;
   const bool have_composition =
       engine_.GetContext(rime_session_, &snap) && !snap.candidates.empty();
@@ -1647,7 +1663,7 @@ void CTextService::RefreshCandidateWindow(ITfContext* pic) {
 }
 
 void CTextService::ShowCandidatePage(ITfContext* pic, const RimeEngine::Snapshot& snap) {
-  if (emoji_panel_.visible()) return;
+  if (candidate_wnd_.emoji().visible()) return;
   RECT caret = {0, 0, 0, 0};
   ITfContextView* view = nullptr;
   if (SUCCEEDED(pic->GetActiveView(&view)) && view) {
@@ -1693,10 +1709,6 @@ void CTextService::ShowCandidatePage(ITfContext* pic, const RimeEngine::Snapshot
     }
   }
   HWND focus_wnd = GetFocus();
-  const auto shortcut = settings_.Get().emoji_shortcut;
-  candidate_wnd_.SetEmojiTooltip(shortcut == autoime::EmojiShortcut::kDisabled
-      ? std::wstring(L"表情")
-      : std::wstring(L"表情（") + autoime::kEmojiShortcutLabels[static_cast<int>(shortcut)] + L"）");
   candidate_wnd_.EnsureCreated(focus_wnd);
   candidate_version_ = snap.version;
   candidate_generation_ = generation_;
@@ -2264,7 +2276,7 @@ STDMETHODIMP CTextService::OnPreservedKey(ITfContext* context, REFGUID command,
     *pfEaten = !(GetKeyState(VK_MENU) & 0x8000) &&
                !(GetKeyState(VK_LWIN) & 0x8000) &&
                !(GetKeyState(VK_RWIN) & 0x8000) &&
-               (emoji_panel_.visible() || OpenEmoji(context));
+               (candidate_wnd_.emoji().visible() || OpenEmoji(context));
     return S_OK;
   }
   *pfEaten = IsEqualGUID(command, kEnglishSelectionGuid) &&

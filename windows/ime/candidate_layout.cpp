@@ -21,7 +21,8 @@ CandidateMetrics CandidateMetricsForDpi(unsigned dpi) {
   CandidateMetrics m;
   m.row_h = ScaleMetric(m.row_h, dpi);
   m.preedit_h = ScaleMetric(m.preedit_h, dpi);
-  m.footer_h = ScaleMetric(m.footer_h, dpi);
+  m.toolbar_h = ScaleMetric(m.toolbar_h, dpi);
+  m.interactive_min_width = ScaleMetric(m.interactive_min_width, dpi);
   m.pad_x = ScaleMetric(m.pad_x, dpi);
   m.pad_y = ScaleMetric(m.pad_y, dpi);
   m.label_gap = ScaleMetric(m.label_gap, dpi);
@@ -29,9 +30,7 @@ CandidateMetrics CandidateMetricsForDpi(unsigned dpi) {
   m.item_pad_x = ScaleMetric(m.item_pad_x, dpi);
   m.border = ScaleMetric(m.border, dpi);
   m.corner_radius = ScaleMetric(m.corner_radius, dpi);
-  m.item_radius = ScaleMetric(m.item_radius, dpi);
   m.preedit_gap = ScaleMetric(m.preedit_gap, dpi);
-  m.footer_gap = ScaleMetric(m.footer_gap, dpi);
   m.wrap_gap = ScaleMetric(m.wrap_gap, dpi);
   m.margin = ScaleMetric(m.margin, dpi);
   return m;
@@ -99,51 +98,40 @@ CandidateLayout ComputeCandidateLayout(const std::vector<SIZE>& item_sizes,
   }
   if (content_w < 1) content_w = 1;
 
+  const int controls = show_emoji ? 3 : static_cast<int>(show_segment) +
+                                        static_cast<int>(show_forget);
+  const int tool_width = controls ? (std::min)(m.toolbar_h, inner / controls) : 0;
+  if (show_emoji) {
+    content_w = (std::max)(content_w, (std::min)(inner, m.interactive_min_width - frame_x));
+  }
+  content_w = (std::max)(content_w, controls * tool_width);
   out.width = content_w + frame_x;
   const int rows = static_cast<int>(row_widths.size());
   out.row_count = rows;
-  const int preedit_block = has_preedit ? m.preedit_h + m.preedit_gap : 0;
-  const int rows_height = rows * m.row_h + (std::max)(rows - 1, 0) * m.wrap_gap;
-  out.height = base_y * 2 + preedit_block + rows_height;
-
-  if (has_preedit) {
-    out.preedit.left = content_left;
-    out.preedit.top = base_y;
-    out.preedit.right = content_left + content_w;
-    out.preedit.bottom = base_y + m.preedit_h;
-  }
-
-  const int rows_top = base_y + preedit_block;
-  const int controls = static_cast<int>(show_segment) +
-                       static_cast<int>(show_forget) + static_cast<int>(show_emoji);
-  const int tool_pad = (std::min)(m.pad_y, (available - 1) / 2);
-  const int tool_w = (std::min)(m.footer_h, available - tool_pad * 2);
-  const int per_row = (std::max)(1, (available - tool_pad * 2) / tool_w);
-  out.card = {0, 0, out.width, out.height};
-  if (controls) {
-    const int columns = (std::min)(per_row, controls);
-    const int toolbar_w = columns * tool_w + tool_pad * 2;
-    const int toolbar_h = ((controls + columns - 1) / columns) * m.footer_h + tool_pad * 2;
-    out.width = (std::max)(out.width, toolbar_w);
-    OffsetRect(&out.card, out.width - out.card.right, 0);
-    const int toolbar_y = out.height + m.footer_gap;
-    out.toolbar = {out.width - toolbar_w, toolbar_y, out.width, toolbar_y + toolbar_h};
-    int index = 0;
-    auto place = [&](bool show, RECT* button) {
-      if (!show) return;
-      const int col = index % columns;
-      const int remaining = (std::min)(columns, controls - index + col);
-      const int x = out.toolbar.right - tool_pad - (remaining - col) * tool_w;
-      const int y = toolbar_y + tool_pad + (index / columns) * m.footer_h;
-      *button = {x, y, x + tool_w, y + m.footer_h};
-      ++index;
+  const int toolbar_height = controls ? m.toolbar_h : 0;
+  if (toolbar_height) {
+    out.toolbar = {m.border, m.border, out.width - m.border, m.border + toolbar_height};
+    int x = out.width - content_left;
+    const auto slot = [&]() {
+      x -= tool_width;
+      return RECT{x, m.border, x + tool_width, m.border + toolbar_height};
     };
-    place(show_segment, &out.segment_button);
-    place(show_forget, &out.forget_button);
-    place(show_emoji, &out.emoji_button);
-    out.height = out.toolbar.bottom;
+    if (show_emoji) out.emoji_button = slot();
+    if (show_forget || show_emoji) out.forget_button = slot();
+    if (show_segment || show_emoji) out.segment_button = slot();
   }
-  if (has_preedit) OffsetRect(&out.preedit, out.card.left, 0);
+
+  const bool show_input_line = has_preedit || show_emoji;
+  const int input_top = base_y + toolbar_height;
+  if (show_input_line) {
+    out.preedit = {content_left, input_top, content_left + content_w, input_top + m.preedit_h};
+  }
+  out.body_top = show_input_line ? out.preedit.bottom + m.preedit_gap : input_top;
+  const int rows_top = out.body_top + (show_input_line ? m.preedit_gap : 0);
+  const int rows_height = rows * m.row_h + (std::max)(rows - 1, 0) * m.wrap_gap;
+  out.height = rows_top + rows_height + base_y;
+  out.card = {0, 0, out.width, out.height};
+
   out.items.resize(widths.size());
   for (int r = 0; r < rows; ++r) {
     const int y = rows_top + r * (m.row_h + m.wrap_gap);

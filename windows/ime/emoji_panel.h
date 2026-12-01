@@ -24,7 +24,15 @@ std::string EmojiId(const EmojiEntry& entry);
 class EmojiPanel {
  public:
   ~EmojiPanel();
-  bool Show(HWND owner, const RECT& anchor, std::string favorites);
+  void Show(HWND window, const RECT& body, const RECT& input, UINT dpi,
+            std::string favorites);
+  bool FocusInInput() const { return focus_ == Focus::kSearch; }
+  const std::wstring& query() const { return query_; }
+  void Paint(HDC dc);
+  void OnPress(POINT point);
+  void OnRelease(POINT point);
+  void OnWheel(int delta);
+  void Cancel() { if (cancel_) cancel_(); }
   void Hide();
   bool visible() const { return visible_; }
   bool HandleKey(const KeyEvent& key, bool apply);
@@ -39,13 +47,11 @@ class EmojiPanel {
     const EmojiEntry* entry;
     RECT rect;
   };
-  static LRESULT CALLBACK WndProc(HWND window, UINT msg, WPARAM wparam, LPARAM lparam);
   int Scale(int value) const;
   void Reflow();
   void Refresh();
   void SetPage(int page);
   void Select(int index);
-  void Paint(HDC dc);
   void Click(POINT point);
   POINT pressed_point_{};
   bool pressed_ = false;
@@ -55,7 +61,6 @@ class EmojiPanel {
 
   HWND window_ = nullptr;
   HFONT font_ = nullptr;
-  HFONT title_font_ = nullptr;
   HFONT emoji_font_ = nullptr;
   UINT dpi_ = 96;
   bool visible_ = false;
@@ -68,13 +73,12 @@ class EmojiPanel {
   Focus focus_ = Focus::kSearch;
   RECT search_{};
   RECT content_{};
-  RECT close_{};
+  RECT body_{};
   RECT tabs_[3]{};
   std::wstring query_;
   std::wstring status_;
   std::string favorites_;
   std::vector<Cell> cells_;
-  std::vector<std::pair<int, bool>> headings_;
   std::function<void(std::wstring)> submit_;
   std::function<bool(const std::string&, bool, std::string*)> favorite_;
   std::function<void()> cancel_;

@@ -4,7 +4,7 @@
 // the editor keeps keyboard focus while candidates are visible. It renders the
 // pre-edit line on its own top row and the page's candidates left to right,
 // using the engine's real selection labels, per-monitor DPI metrics and
-// separate visual styles for the text, labels and footer actions. Geometry
+// a shared toolbar and frame for candidates and emoji. Geometry
 // comes from candidate_layout: measuring, painting, highlighting and
 // hit-testing share the same rectangles. A page version guards stale clicks. A
 // short timer asks the text service to re-query the caret so the popup follows
@@ -20,6 +20,7 @@
 #include <windows.h>
 
 #include "candidate_layout.h"
+#include "emoji_panel.h"
 #include "rime_engine.h"
 
 class CandidateWindow {
@@ -34,12 +35,15 @@ class CandidateWindow {
   // Shows the current page's candidates anchored at `caret` (screen coords).
   void Show(const RimeEngine::Snapshot& snap, const RECT& caret);
   void Hide();
+  bool OpenEmoji(HWND owner, const RECT& caret, std::string favorites);
+  void CloseEmoji(bool restore_candidate);
+  autoime::EmojiPanel& emoji() { return emoji_; }
+  bool can_segment() const { return !segment_label_.empty(); }
   void RefreshAfterInput();
   bool visible() const { return wnd_ != nullptr && visible_; }
   void SetSelectHandler(SelectHandler handler) { handler_ = std::move(handler); }
   void SetSegmentHandler(SegmentHandler handler) { segment_handler_ = std::move(handler); }
   void SetEmojiHandler(SegmentHandler handler) { emoji_handler_ = std::move(handler); }
-  void SetEmojiTooltip(std::wstring text) { emoji_tooltip_ = std::move(text); }
   void SetForgetHandler(SelectHandler handler) { forget_handler_ = std::move(handler); }
   // Called on the reposition timer while the popup is visible.
   void SetRefreshHandler(RefreshHandler handler) {
@@ -56,6 +60,7 @@ class CandidateWindow {
                                   LPARAM lparam);
   void EnsureFont(UINT dpi);
   void Layout(const RimeEngine::Snapshot& snap, const RECT& caret);
+  void Resize(const RECT& bounds);
   void Paint(HDC dc);
   void OnPress(POINT pt);
   void OnClick(POINT pt);
@@ -70,7 +75,6 @@ class CandidateWindow {
   bool has_preedit_ = false;
   std::wstring preedit_;
   std::wstring segment_label_;
-  std::wstring emoji_tooltip_ = L"表情";
   bool segment_active_ = false;
   int segment_prefix_end_ = 0;
   int segment_start_ = 0;
@@ -85,6 +89,9 @@ class CandidateWindow {
   std::vector<SIZE> item_sizes_;      // measured text extents
   CandidateMetrics metrics_;
   CandidateLayout layout_;
+  RECT normal_bounds_{};
+  autoime::EmojiPanel emoji_;
+  bool restore_candidate_ = false;
   int label_w_ = 0;  // widest measured label
   int highlighted_ = 0;
   bool last_page_ = true;

@@ -174,21 +174,23 @@ public static class HostAccept {
   [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr l);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder name, int max);
-  public static IntPtr VisiblePopup(uint processId, string windowClass) {
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr GetProp(IntPtr h, string name);
+  public static IntPtr VisibleCandidate(uint processId, bool expanded) {
     IntPtr found = IntPtr.Zero;
     EnumWindows((h, _) => {
       uint pid; GetWindowThreadProcessId(h, out pid);
       if (pid != processId || !IsWindowVisible(h)) return true;
       var name = new StringBuilder(80);
       GetClassName(h, name, name.Capacity);
-      if (name.ToString() != windowClass) return true;
+      if (name.ToString() != "AutoIMECandidateWindow" ||
+          (GetProp(h, "AutoInputEmojiExpanded") != IntPtr.Zero) != expanded) return true;
       found = h;
       return false;
     }, IntPtr.Zero);
     return found;
   }
   public static IntPtr VisibleCandidate(uint processId) {
-    return VisiblePopup(processId, "AutoIMECandidateWindow");
+    return VisibleCandidate(processId, false);
   }
   public static bool HasVisibleCandidate(uint processId) {
     return VisibleCandidate(processId) != IntPtr.Zero;
@@ -210,7 +212,7 @@ public static class HostAccept {
     Rect bounds;
     if (!ClientBounds(window, out bounds)) return false;
     uint dpi = GetDpiForWindow(window);
-    uint x = (uint)bounds.right - 20 * dpi / 96, y = (uint)bounds.bottom - 20 * dpi / 96;
+    uint x = (uint)bounds.right - 24 * dpi / 96, y = 14 * dpi / 96;
     IntPtr result;
     var coords = (IntPtr)(x | (y << 16));
     return SendMessageTimeout(window, 0x201u, IntPtr.Zero, coords, 2, 500, out result) != IntPtr.Zero &&
@@ -219,7 +221,7 @@ public static class HostAccept {
   public static bool CandidateMouse(IntPtr window, bool down) {
     if (window == IntPtr.Zero) return false;
     uint dpi = GetDpiForWindow(window);
-    uint x = 35 * dpi / 96, y = 17 * dpi / 96;
+    uint x = 35 * dpi / 96, y = 74 * dpi / 96;
     IntPtr result;
     return SendMessageTimeout(window, down ? 0x201u : 0x202u, IntPtr.Zero,
       (IntPtr)(x | (y << 16)), 2, 500, out result) != IntPtr.Zero;
@@ -1070,7 +1072,7 @@ function Open-TestEmoji([int]$hostPid, [scriptblock]$isTarget, [byte]$trigger = 
   try { Tap $trigger -Shift:$true -DelayMs 0 }
   finally { [HostAccept]::keybd_event(0x11, 0, $KEYUP, [UIntPtr]::Zero) }
   Pump 105
-  return [HostAccept]::VisiblePopup($hostPid, 'AutoInputEmojiPanel')
+  return [HostAccept]::VisibleCandidate($hostPid, $true)
 }
 
 function Save-TestEmojiImage([IntPtr]$popup, [string]$fileName) {
@@ -1103,7 +1105,7 @@ function Test-EmojiHost([int]$hostPid, [scriptblock]$read, [scriptblock]$clear,
     Check ($probe -ne [IntPtr]::Zero) 'diagnostic candidate remains reachable'
     [void][HostAccept]::ClickToolEmoji($probe)
     Pump 80
-    $clicked = [HostAccept]::VisiblePopup($hostPid, 'AutoInputEmojiPanel')
+    $clicked = [HostAccept]::VisibleCandidate($hostPid, $true)
     Check ($clicked -ne [IntPtr]::Zero) 'diagnostic toolbar can open the picker'
     Save-TestEmojiImage $clicked "$NativeHost-diagnostic.png"
     return
@@ -1151,17 +1153,23 @@ function Test-EmojiHost([int]$hostPid, [scriptblock]$read, [scriptblock]$clear,
   & $clear
   if (-not (Send-EnglishText 'jietu' $isTarget)) { return }
   $candidate = [HostAccept]::VisibleCandidate($hostPid)
-  Check ($candidate -ne [IntPtr]::Zero) 'Chinese composing input exposes the detached action bar'
+  Check ($candidate -ne [IntPtr]::Zero) 'Chinese composing input exposes the top toolbar'
   if ($candidate -eq [IntPtr]::Zero) { return }
   Save-TestEmojiImage $candidate "$NativeHost-candidate-toolbar.png"
   [void][HostAccept]::ClickToolEmoji($candidate)
   Pump 70
-  $popup = [HostAccept]::VisiblePopup($hostPid, 'AutoInputEmojiPanel')
-  Check ($popup -ne [IntPtr]::Zero -and (& $isTarget)) 'smile toolbar action opens the same popup'
+  $popup = [HostAccept]::VisibleCandidate($hostPid, $true)
+  Check ($popup -eq $candidate -and (& $isTarget)) 'smile toolbar action expands the same HWND'
   if ($popup -eq [IntPtr]::Zero) { return }
   Tap 0x1B -DelayMs 20
   Pump 50
-  Check ([HostAccept]::HasVisibleCandidate($hostPid) -and (& $isTarget)) 'Escape returns to the same composition'
+  Check ([HostAccept]::VisibleCandidate($hostPid) -eq $candidate -and (& $isTarget)) 'Escape returns to the same composition'
+  Tap 0x71 -DelayMs 20
+  Pump 40
+  Check ([HostAccept]::VisibleCandidate($hostPid, $true) -eq $candidate -and (& $isTarget)) 'bare F2 expands the same HWND'
+  Tap 0x71 -DelayMs 20
+  Pump 40
+  Check ([HostAccept]::VisibleCandidate($hostPid) -eq $candidate -and (& $isTarget)) 'bare F2 restores the same candidate view'
   $popup = Open-TestEmoji $hostPid $isTarget
   if ($popup -eq [IntPtr]::Zero) { Check $false 'Chinese combined confirmation opens picker'; return }
   Tap 0x0D -DelayMs 20
@@ -1186,13 +1194,13 @@ function Test-EmojiProtection([System.Windows.Forms.Form]$form,
   $picker = Open-TestEmoji $PID $inBox
   if ($picker -eq [IntPtr]::Zero) { Check $false 'editable target opens before stale click'; return }
   if (-not (Send-EnglishText 'xiaoku' $inBox)) { return }
-  Check ([HostAccept]::PopupMouse($picker, $true, 32, 168)) 'press old search item before selection changes'
+  Check ([HostAccept]::PopupMouse($picker, $true, 32, 78)) 'press old search item before selection changes'
   $box.SelectionStart = 0
   Pump 40
-  [void][HostAccept]::PopupMouse($picker, $false, 32, 168)
+  [void][HostAccept]::PopupMouse($picker, $false, 32, 78)
   Pump 45
   Check ($box.Text -ceq 'unchanged') 'stale mouse release leaves the new selection and document intact'
-  if ([HostAccept]::VisiblePopup($PID, 'AutoInputEmojiPanel') -ne [IntPtr]::Zero) { Tap 0x1B -DelayMs 10 }
+  if ([HostAccept]::VisibleCandidate($PID, $true) -ne [IntPtr]::Zero) { Tap 0x1B -DelayMs 10 }
   $box.ReadOnly = $true
   Check ((Open-TestEmoji $PID $inBox) -eq [IntPtr]::Zero -and $box.Text -ceq 'unchanged') 'read-only target refuses picker'
   $box.ReadOnly = $false

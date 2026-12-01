@@ -139,8 +139,8 @@ function Assert-Matrix($States) {
   foreach ($id in $contract.word_gains) {
     $before = (Find-Row $baseline.ranks $id).menus[0]
     $after = (Find-Row $candidate.ranks $id).menus[0]
-    if ($before.status -ceq 'absent' -and $after.rank -gt 0 -or
-        $before.rank -gt 0 -and $after.rank -gt 0 -and $after.rank -lt $before.rank) {
+    if (($before.status -ceq 'absent' -and $after.rank -gt 0) -or
+        ($before.rank -gt 0 -and $after.rank -gt 0 -and $after.rank -lt $before.rank)) {
       ++$gains
     }
   }

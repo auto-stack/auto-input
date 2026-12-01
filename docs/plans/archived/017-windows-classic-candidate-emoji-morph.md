@@ -134,7 +134,9 @@ Debug 定向复审 10 例、228 项检查，失败 0。词库准备 6.723 秒，
 
 `stage: merge | plan_id: PLAN-017 | plan_revision: r1 | checkpoint: prepared,landed,canonical_verified,archived | delivery_commit: 5fcaecda12d1ac2fdf03e65290bfd32547a05706 | next: cleanup and requested Windows deployment`
 
-复审提交快进合入 main，三份规范的实际 SHA-256 与冻结复审相同。已核对归档状态、6 个任务标记、路线和两个确认稿的相对链接。图稿是用户确认的设计输入，随归档保留。实施工作树和临时分支已删除。计划暂存清理结果见下方检查点。
+复审提交快进合入 main，三份规范的实际 SHA-256 与冻结复审相同。已核对归档状态、6 个任务标记、路线和两个确认稿的相对链接。图稿是用户确认的设计输入，随归档保留。实施工作树、临时分支和空组目录已移除。已核对计划暂存区所有权和 reparse point 检查结果，将 29 个文件（2,890,679 字节）的暂存区移入回收站。保留 Git 中的两张确认稿与部署所产安装包。
+
+`stage: merge | plan_id: PLAN-017 | plan_revision: r1 | outcome: pass | checkpoint: prepared,landed,canonical_verified,archived,cleaned | delivery_commit: 5fcaecda12d1ac2fdf03e65290bfd32547a05706 | archive_commit: 0d8ea65 | next: Windows deployment verification below`
 
 ### Windows 0.3.18 安装
 

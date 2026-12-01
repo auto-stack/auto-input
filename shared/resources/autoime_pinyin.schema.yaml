@@ -3,7 +3,7 @@
 #
 # Built on the installed Weasel 0.17.4 (librime 1.13.1) shared data:
 #   __include: luna_pinyin.schema:/        general pinyin engine settings
-#   dictionary: luna_pinyin                general Chinese characters/words
+#   dictionary: autoime_words              Luna vocabulary with AutoIME weights
 # AutoIME adds original resources only: project terms, mixed English aliases
 # and a user-editable explicit phrase table. No upstream file is modified.
 __include: luna_pinyin.schema:/
@@ -11,7 +11,7 @@ __include: luna_pinyin.schema:/
 schema:
   schema_id: autoime_pinyin
   name: AutoInput 拼音
-  version: "0.3.3"
+  version: "0.3.4"
   author:
     - AutoIME
   description: |
@@ -26,6 +26,8 @@ schema:
     确认「是的」这类词时按同一文字与读音写入并跨拼法生效。
     0.3.2（PLAN-003）：新增个人中文词库 autoime_personal（文本 + 标准拼音音节），
     全拼、简拼与全简混输召回同一条个人记录。
+    0.3.4（PLAN-011）：常用词和朙月词表在同一拼音译码器学习，避免用另一份
+    音节编号解释已选词。保留 autoime_user 中的有效个人学习和显式短码。
   dependencies:
     - autoime_terms
     - autoime_en
@@ -69,7 +71,6 @@ engine:
     - lua_translator@*autoime_segment*translator@autoime_personal
     - script_translator
     - lua_translator@*autoime_segment*translator@autoime_terms
-    - lua_translator@*autoime_segment*translator@autoime_words
     # PLAN-078 T-05: personal English terms (exact, case-sensitive codes) rank
     # before the built-in alias table so a personal entry can override it.
     - table_translator@autoime_user_terms
@@ -92,7 +93,9 @@ speller:
       - pinyin:/key_correction
 
 translator:
-  dictionary: luna_pinyin
+  # Independently compiled tables use different numeric syllable IDs. A
+  # single learning translator keeps all native commits in this table's IDs.
+  dictionary: autoime_words
   enable_user_dict: true
   user_dict: autoime_user
   preedit_format:
@@ -109,21 +112,6 @@ translator:
 autoime_terms:
   dictionary: autoime_terms
   enable_user_dict: false
-  enable_sentence: false
-  initial_quality: 1.0
-
-# Shared natural-pinyin word corrections (PLAN-073): ordinary words whose
-# preset-vocabulary weight is below their modern usage, e.g. 是的. They take
-# part in normal syllable/abbreviation competition.
-# PLAN-078 T-04 (AUTOIME-LEARNING-SHARING): this translator now writes to the
-# SAME user dictionary as the main pinyin translator (user_dict autoime_user),
-# so confirming a supplementary word learns it exactly like an ordinary word,
-# under the same text/reading key and visible from every spelling. Before this,
-# `enable_user_dict: false` silently dropped those confirmations.
-autoime_words:
-  dictionary: autoime_words
-  enable_user_dict: true
-  user_dict: autoime_user
   enable_sentence: false
   initial_quality: 1.0
 

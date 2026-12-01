@@ -9,12 +9,12 @@
 
 | 文件 | 作用 | 字节 | SHA-256 |
 |---|---|---|---|
-| `autoime_pinyin.schema.yaml` | 默认方案 `autoime_pinyin`（全拼/简拼/全简混输、术语、常用词修正、中英混输、简体输出） | 7133 | `C75145BBF049F220D6A81CBB82412D895575F8862E5BE0BC21E32BBB8601D26B` |
-| `lua/autoime_segment.lua` | 分段候选过滤、原生音节解码和个人词条更新 | 4880 | `3DE4DC3FBCF8D5944B137A658318C9CBA78643D305BC8699A02692944459BEB1` |
+| `autoime_pinyin.schema.yaml` | 默认方案 `autoime_pinyin`（全拼/简拼/全简混输、术语、常用词修正、中英混输、简体输出） | 6695 | `FF48A2A961B0A032CD8A576B8F8DD8BC263026E1913994CBDAC1BA16B0677D3C` |
+| `lua/autoime_segment.lua` | 分段与旧学习候选过滤、原生音节解码和个人词条更新 | 5970 | `CF743D34DE3129CB901D0FA7D2170E561B88B44BE61C3FD5933E6FF26A60BEF0` |
 | `autoime_terms.dict.yaml` | 项目术语词表（原创条目，逐字拼音码） | 775 | `BB08D34D11E31F87ECBB7D2E5FE235D576C72D01F1149289840A08AC506154DC` |
 | `autoime_terms.schema.yaml` | 术语表部署入口（依赖方案，不在切换器展示；含拼音代数） | 1412 | `38CFA81B07D9D166D08C78E3357C38555037736654BBECF24B52337EA303D62E` |
-| `autoime_words.dict.yaml` | 共享自然拼音常用词修正（如「是的」；标准读音+权重，非短码） | 1091 | `9CBC93749591567DF778B3DC9C2FFDB5179CD8AA9D51CD96662BED397C831C86` |
-| `autoime_words.schema.yaml` | 常用词修正词表部署入口（依赖方案，含拼音代数） | 967 | `D39D0CD191664EF69E833ED6A1273761277BE85E12C47ACE89C6C1F8F983AE52` |
+| `autoime_words.dict.yaml` | 导入朙月并补录常用词权重的主词表 | 1216 | `DA875EA23C9BA1E01BF9E4BB3DE2DEABC1246630C403042A5E7B46A524EC855F` |
+| `autoime_words.schema.yaml` | 主词表的依赖部署入口，含拼音代数 | 801 | `2D403DFDA3A88AB04D0CF1A00B48EC09415B116F2D675B55C41B808A991F695D` |
 | `autoime_en.dict.yaml` | 中英混输别名表（字母码，提交保留大小写/空格；含显式大小写触发码） | 703 | `7331D3EF93A3F37871B95229C4FF9558B498305637548F92169DFB2C1D2D186A` |
 | `autoime_en.schema.yaml` | 别名表部署入口（依赖方案，不在切换器展示） | 806 | `E0DC97CDDA323C239E31B8CABFCDC1DF0C37034F775111EE938F6CB5D9EBE112` |
 | `custom_phrase.txt` | 用户可编辑的显式短语模板（已存在时不覆盖） | 370 | `FB897BF717E34B5B4751D73E4878A87AF133F11133ED0D349AF77A2F0D3C0EB4` |
@@ -109,6 +109,8 @@ AutoIME 复用已安装的小狼毫 0.17.4 的 `rime.dll` 与共享数据；本�
 开关内；本阶段大写输入仍不产生候选，只是不再借小写码泄漏到别名表。
 
 ## 版本 0.3.1（PLAN-078 T-04）：补充词与主词库同一学习域
+
+以下为当时的实现与验收。当前实现见 [单键候选与个人学习](../../docs/specs/autoime/pinyin-quality.md#单键候选与个人学习plan-011)。
 
 `autoime_words` 的 translator 由 `enable_user_dict: false` 改为 true，并显式声明
 `user_dict: autoime_user`（与主拼音 translator 同一个用户词库）。原因：补充词

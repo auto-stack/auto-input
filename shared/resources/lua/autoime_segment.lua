@@ -23,7 +23,7 @@ end
 local function init_decoders(env)
   local engine, schema = env.engine, env.engine.schema
   env.decoders = {main = Memory(engine, schema, "translator")}
-  for _, source in ipairs({"words", "terms", "personal"}) do
+  for _, source in ipairs({"terms", "personal"}) do
     env.decoders[source] = Memory(engine, schema, "autoime_" .. source)
   end
 end
@@ -49,17 +49,30 @@ function translator.func(input, segment, env)
 end
 
 local filter = {init = init_decoders, fini = close_decoders}
+
+local function is_legacy_de_under_a(env, candidate)
+  if candidate.text ~= "的" then return false end
+  local genuine = candidate:get_genuine()
+  if genuine.type ~= "user_phrase" then return false end
+  -- Earlier builds wrote this exact reading using the supplemental table's
+  -- syllable IDs. Explicit short codes come from the table translator.
+  local code = readings(env, genuine)
+  return code and #code == 1 and code[1] == "a"
+end
+
 function filter.func(translation, env)
   local context = env.engine.context
   local local_mode = context:get_option(local_option)
   local active = context:get_option(active_option)
   for candidate in translation:iter() do
-    if not active then
-      yield(candidate)
-    elseif not local_mode or
-        (candidate._end == context.caret_pos and utf8.len(candidate.text) == 1) then
-      local code = readings(env, candidate)
-      if code and (not local_mode or #code == 1) then yield(candidate) end
+    if not is_legacy_de_under_a(env, candidate) then
+      if not active then
+        yield(candidate)
+      elseif not local_mode or
+          (candidate._end == context.caret_pos and utf8.len(candidate.text) == 1) then
+        local code = readings(env, candidate)
+        if code and (not local_mode or #code == 1) then yield(candidate) end
+      end
     end
   end
 end

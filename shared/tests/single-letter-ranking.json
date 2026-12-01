@@ -1,0 +1,42 @@
+{
+  "cases": [
+    {
+      "id": "single-a-after-learning-de",
+      "events": [
+        { "op": "input", "text": "a" },
+        { "op": "check", "preedit": "a", "first": "啊" },
+        { "op": "key", "text": "Escape" },
+        { "op": "input", "text": "de" },
+        { "op": "select", "text": "的" },
+        { "op": "commit", "text": "的" },
+        { "op": "input", "text": "de" },
+        { "op": "select", "text": "的" },
+        { "op": "commit", "text": "的" },
+        { "op": "input", "text": "de" },
+        { "op": "select", "text": "的" },
+        { "op": "commit", "text": "的" },
+        { "op": "input", "text": "a" },
+        { "op": "count", "reading": "de", "text": "的", "value": 3 },
+        { "op": "count", "reading": "a", "text": "的", "value": -1 },
+        { "op": "check", "preedit": "a", "first": "啊" },
+        { "op": "key", "text": "Space" },
+        { "op": "commit", "text": "啊" }
+      ]
+    },
+    {
+      "id": "single-s-keeps-reading-based-learning",
+      "events": [
+        { "op": "input", "text": "s" },
+        { "op": "check", "preedit": "s", "first": "是" },
+        { "op": "rank", "text": "时", "value": 4 },
+        { "op": "select", "text": "时" },
+        { "op": "commit", "text": "时" },
+        { "op": "input", "text": "s" },
+        { "op": "count", "reading": "shi", "text": "時", "value": 1 },
+        { "op": "check", "preedit": "s", "first": "时" },
+        { "op": "key", "text": "Space" },
+        { "op": "commit", "text": "时" }
+      ]
+    }
+  ]
+}

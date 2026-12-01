@@ -1,18 +1,16 @@
-# Rime dependency schema - AutoIME shared natural-pinyin word corrections.
+# Rime dependency schema - shared Luna and AutoIME natural-pinyin table.
 # encoding: utf-8
 #
-# PLAN-073: makes autoime_words.dict.yaml deployable. Like autoime_terms, the
-# compiled .prism.bin is built from THIS schema's speller algebra, so the
-# abbreviation algebra must match the main schema or pure-initial input would
-# not reach these words (see autoime_terms.schema.yaml).
+# PLAN-011: keep the shared table deployable independently. The active
+# autoime_pinyin schema uses the same table and builds its own prism.
 schema:
   schema_id: autoime_words
   name: AutoIME 常用词（依赖）
-  version: "0.1.0"
+  version: "0.2.0"
   author:
     - AutoIME
   description: |
-    AutoIME 共享自然拼音常用词修正词表的部署入口（不作为可选方案展示）。
+    AutoIME 全拼主词表的依赖部署入口（不作为可选方案展示）。
 
 speller:
   alphabet: zyxwvutsrqponmlkjihgfedcba

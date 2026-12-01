@@ -1,7 +1,8 @@
 # Rime dictionary - AutoIME shared natural-pinyin word corrections (PLAN-073).
 # encoding: utf-8
 #
-# Ordinary natural-pinyin words whose weight in the Weasel 0.17.4 preset
+# The main pinyin table imports Luna and overrides the weights of ordinary
+# natural-pinyin words whose weight in the Weasel 0.17.4 preset
 # vocabulary (essay.txt) is far below their modern usage frequency. They stay
 # in the normal pinyin path: standard readings, no explicit short codes, and
 # they compete with the preset vocabulary on the same syllable/abbreviation
@@ -16,8 +17,11 @@
 # were frozen.
 ---
 name: autoime_words
-version: "0.1.0"
+version: "0.2.0"
 sort: by_weight
+use_preset_vocabulary: true
+import_tables:
+  - luna_pinyin
 columns:
   - text
   - code

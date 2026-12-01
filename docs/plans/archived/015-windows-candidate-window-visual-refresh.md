@@ -7,7 +7,7 @@ author: [Codex]
 created_at: 2026-12-01
 updated_at: 2026-12-01
 plan_revision: 1
-current_step: 3
+current_step: 4
 total_steps: 4
 supersedes_spec_components: [docs/specs/autoime/windows-daily-use.md]
 new_spec_components: []
@@ -81,7 +81,7 @@ Win32、GDI、C++ 布局和仓内 `autoime_fixture`。实机视觉验证使用 W
   - owner_stage: work。依赖 T-01。在候选绘制和布局中落地视觉层级，执行 V-01 至 V-03。保存对照截图与可重放的编辑验证。对应 AC-01、AC-02。
 - [x] T-03 独立复审视觉与交互
   - owner_stage: review。依赖 T-02。对照冻结提交、截图和夹具复放，验证规范增量。对应 AC-03。
-- [ ] T-04 合入、归档与清理
+- [x] T-04 合入、归档与清理
   - owner_stage: merge。依赖 T-03。完成受影响检查、规范合入、归档与工作树安全清理。对应 AC-04。
 
 ## 9. 复审记录
@@ -122,6 +122,12 @@ stage: merge | plan_id: PLAN-015 | plan_revision: r1 | checkpoint: canonical_ver
 
 - 合入前无竞争编译或测试进程。显式准备 Debug `rime_probe` 3.295 秒，`run-t07.ps1 -Keep` 33/33 项通过，脚本 33.3 秒、外层 33.669 秒。隔离档部署 8.479 秒，冻结候选回放 17.906 秒。升级保留短语及个人术语，安装三组件与包文件身份一致。
 - 复审工作树路径和 reparse point 守门通过，rebase 未改变提交。main 以 `git merge --ff-only codex/plan-015-dev` 合入，Windows 日用规范摘要与复审一致，`git diff --check` 通过。主检出验证已安装 v0.3.16.0：registered=1、enabled=1、path_matches_expected=1，退出 0；DLL SHA-256 读回同包。
+
+stage: merge | plan_id: PLAN-015 | plan_revision: r1 | outcome: pass | checkpoints: archived, cleaned | delivery_commit: 3cb2c2771f6465116693c12d1010376de16caa9b | archive_commit: a0a316d325bad05eb090c77671e92f2ff3fc9b6c | acceptance: AC-04 | task: T-04 | next: complete
+
+- 已核对归档路径、路线条目和本地链接。临时 Git 工作树、已合入的开发分支和空目录组已移除。计划暂存范围通过所有权与 reparse point 核验，723 个文件、533,421,952 字节已送入回收站，留存注册表回读 `deleted-at-merge`。验收数据和引用摘要已折入本归档。
+
+stage: goal | plan_id: PLAN-015 | plan_revision: r1 | round: 3 | from: merge | to: done | status: archived | outcome: pass | commit: 3cb2c2771f6465116693c12d1010376de16caa9b | next: complete
 
 ## 10. 待澄清事项
 

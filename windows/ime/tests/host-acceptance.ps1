@@ -890,7 +890,7 @@ function Test-EnglishLiteralKeys([uint32]$hostPid, [scriptblock]$read, [scriptbl
   if (-not (& $isTarget)) { Check $false 'Tab retains editing focus'; return }
   Tap 0x0D -DelayMs 10
   if (-not (Send-EnglishText '2' $isTarget)) { return }
-  $actual = (& $read) -replace '\r\n', [string][char]10
+  $actual = (& $read) -replace '\r\n?', [string][char]10
   $expected = 'enviro' + [char]9 + [char]10 + '2'
   Check ($actual -ceq $expected) ('Tab, Enter and digit reach the host (actual ' + (ConvertTo-Json -Compress $actual) + ')')
 

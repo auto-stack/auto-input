@@ -5,9 +5,9 @@ completion_kind: delivered
 feature_name: Windows 用词和组句质量
 author: [Codex]
 created_at: 2026-12-01
-updated_at: 2026-12-01
+updated_at: 2026-12-02
 plan_revision: 1
-current_step: 5
+current_step: 6
 total_steps: 6
 supersedes_spec_components: [docs/specs/autoime/pinyin-quality.md]
 new_spec_components: []
@@ -95,7 +95,7 @@ T-01 在改动产品资源前冻结首批 20 个主样例，人名、地名、�
   - owner_stage: work。依赖 T-02、T-03。运行 V-01–04，固定包与宿主身份，记录失败、跳过和实际结果。对应 AC-02–04。
 - [x] T-05 独立复审指标与回归
   - owner_stage: review。复放冻结样例、同码竞争、升级与正式安装版宿主轨迹，核对统计能由原始证据重算。对应 AC-04。
-- [ ] T-06 合入规范、更新路线并归档
+- [x] T-06 合入规范、更新路线并归档
   - owner_stage: merge。检查受影响回归和新规范证据，核对主线与归档链接。对应 AC-05。
 
 ## 9. 复审记录
@@ -206,6 +206,13 @@ stage: review | review_scope: final | reviewer_identity/limitations: same-sessio
 
 stage: merge | plan_id: PLAN-018 | plan_revision: r1 | checkpoint: prepared,landed,canonical_verified | delivery_commit: feda718eda3c709f302faa4dd6abce632362639c | next: archive link gate and cleanup
 
+- 已校验归档任务、相对链接和路线导航，并确认归档材料由提交 `a8a174a613b3a6d198b3a6b0a62f261c350dbc38` 签入。路线中本计划的改动已单独暂存提交，既有的 PLAN-013 和其他路线编辑保留在工作目录。
+- 两个隔离测试窗口已关闭。工作树和临时分支已移除，空组目录已清理。工作树和证据目录均通过重解析点检查；4,313 个计划临时文件（2,512,696,462 字节）移入回收站，原证据目录已不存在。证据摘要、命令、结果和哈希已纳入归档。
+- 已安装的候选程序和词表与主线核验结果一致。AC-05 通过，六项任务全部完成。
+
+stage: merge | plan_id: PLAN-018 | plan_revision: r1 | outcome: pass | checkpoint: archived,cleaned | delivery_commit: feda718eda3c709f302faa4dd6abce632362639c | archive_commit: a8a174a613b3a6d198b3a6b0a62f261c350dbc38 | acceptance_results: AC-05 pass
+
+stage: goal | plan_id: PLAN-018 | plan_revision: r1 | from: reviewed | to: archived | outcome: pass | next: done
 ## 10. 结项说明
 
 实机验收、回归和复审已通过。安装前的等待与两宿主结果保留在 §9。

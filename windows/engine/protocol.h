@@ -30,6 +30,7 @@ constexpr uint16_t kProtocolVersion = 3;  // PLAN-010 segment snapshot and actio
 constexpr size_t kMaxPayload = 4u << 20;  // 4 MiB, one whole snapshot
 constexpr uint32_t kCapabilityPhraseApply = 1u << 0;
 constexpr uint32_t kCapabilityDictionaryApply = 1u << 1;
+constexpr uint32_t kCapabilityEnglishCandidates = 1u << 2;
 constexpr wchar_t kPipePrefix[] = L"\\\\.\\pipe\\autoime-engine-";
 constexpr wchar_t kMutexPrefix[] = L"Local\\AutoIME.Engine.";
 
@@ -64,7 +65,7 @@ enum class Op : uint16_t {
   // dialogs (it also owns the personal tables), so a host only forwards the
   // request.
   kOpenUi,           // client: {i32 kind}; server: {i32 ok}
-                     // kind: 1 = 添加到个人词库, 2 = 输入设置
+                     // kind: 1 = 添加到个人词库, 2 = 输入设置, 3 = 英文短语管理器
                      // ok=0: the owner has no UI thread/window to show it
   kPersonalAdd,      // client: {str text, str reading}
                      // server: {i32 ok, i32 already, str detail}
@@ -90,6 +91,7 @@ enum class Op : uint16_t {
   kPhraseApply,       // client: {str request path, optional str absolute profile}; server: transaction result
   kToggleSegment,     // client: {u64 version}; server: {i32 toggled}
   kForgetLearnedCandidate,  // client: {u64 version, i32 index}; server: {i32 ok}
+  kEnglishCandidates,  // client: {str prefix}; server: {u32 count, {wstr text}*}
 };
 
 #pragma pack(push, 1)

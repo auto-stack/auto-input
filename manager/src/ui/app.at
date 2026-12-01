@@ -5,7 +5,7 @@ style secondary = "bg-muted text-foreground rounded-md px-3 py-2"
 widget PhraseManager {
     msg {
         SetCode(str), SetText(str), SetWeight(str), SetQuery(str), SetPath(str),
-        Save, Delete, NewPhrase, Cancel, Reload, Import, Export, PickImport, PickExport,
+        Save, Delete, NewPhrase, Cancel, Reload, Import, Export, PickImport, PickExport, EnglishPhrases,
         Select(int), PrevPage, NextPage, AskClose, KeepDraft, Confirm,
         Directory(str), ClearRows(str, int, int), AddRow(str), Picked(str), Selected(str, str, str),
         Saved(int, str, str, str), Deleted(int), Completed(str)
@@ -69,6 +69,7 @@ widget PhraseManager {
                             style: "gap-2"
                             button "新增" { style: primary, onclick: .NewPhrase }
                             button "重新加载" { style: secondary, onclick: .Reload }
+                            button "英文短语…" { style: secondary, onclick: .EnglishPhrases }
                         }
                     }
                     col {
@@ -180,6 +181,14 @@ widget PhraseManager {
                 .request = .request + 1
                 .busy = true
                 .status = "正在加载短语…"
+            }
+        }
+        .EnglishPhrases -> {
+            if (!.busy) {
+                .op = "english-phrases"
+                .request = .request + 1
+                .busy = true
+                .status = "正在打开英文短语管理器…"
             }
         }
         .PickImport -> {

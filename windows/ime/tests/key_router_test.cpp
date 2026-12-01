@@ -17,6 +17,7 @@
 #include "../deployment.h"
 #include "../diag.h"
 #include "../edit_model.h"
+#include "../english_candidates.h"
 #include "../key_router.h"
 #include "../rime_engine.h"
 #include "../user_settings.h"
@@ -25,6 +26,7 @@
 #include "../../engine/personal_service.h"
 #include "../../engine/engine_dialogs.h"
 #include "../../engine/engine_ui.h"
+#include "../../engine/profile_backup.h"
 
 #include <windows.h>
 
@@ -1022,6 +1024,136 @@ void CaseCandidateLayoutHorizontal() {
 
 // A narrow work area (small window, high DPI, many candidates) wraps the page
 // into rows while keeping the page order and the one-rect-per-candidate map.
+void CaseEnglishPrefixAndLookup() {
+  CHECK(autoime::EnglishPrefix(L"before enviro", false, L' ') == "enviro");
+  CHECK(autoime::EnglishPrefix(L"Enviro", true, L'\0') == "Enviro");
+  CHECK(autoime::EnglishPrefix(L"enviro", false, L'\0').empty());
+  CHECK(autoime::EnglishPrefix(L"C:\\src\\enviro", true, L'\0').empty());
+  CHECK(autoime::EnglishPrefix(L"--help", true, L'\0').empty());
+  CHECK(autoime::EnglishPrefix(L"x_hello", true, L'\0').empty());
+  CHECK(autoime::EnglishPrefix(L"enviro", true, L'n').empty());
+  CHECK(autoime::EnglishPrefix(L"enviro", true, L'.').empty());
+  CHECK(autoime::EnglishPrefix(L"z", true, L'\0').empty());
+
+  const std::vector<std::string> words{"environment", "environmental"};
+  const std::vector<autoime::EnglishPhrase> phrases{
+      {"lmk", "let me know"}, {"lmk", "leave me keys"}};
+  CHECK((autoime::MatchEnglishCandidates("Enviro", phrases, words) ==
+         std::vector<std::string>{"Environment", "Environmental"}));
+  CHECK((autoime::MatchEnglishCandidates("lmk", phrases, words) ==
+         std::vector<std::string>{"let me know", "leave me keys"}));
+  CHECK(autoime::MatchEnglishCandidates("lm", phrases, words).empty());
+}
+
+void CaseEnglishInitialsAndRecords() {
+  CHECK(autoime::EnglishInitials("Let me know!") == "lmk");
+  CHECK(autoime::EnglishInitials("  Leave  me keys ") == "lmk");
+  CHECK(autoime::EnglishInitials("Single").empty());
+  CHECK(autoime::EnglishInitials("123 test").empty());
+  std::vector<autoime::EnglishPhrase> rows;
+  const std::string contents = "lmk\tLet me know!\nlmk\tleave me keys\n";
+  CHECK(autoime::ParseEnglishPhrases(contents, &rows));
+  CHECK(rows.size() == 2u);
+  CHECK(autoime::SerializeEnglishPhrases(rows) == contents);
+  CHECK(!autoime::ParseEnglishPhrases("lmk\tgood\nx2\tbad\n", &rows));
+  CHECK(autoime::SerializeEnglishPhrases(rows) == contents);
+  CHECK(!autoime::ParseEnglishPhrases("LMK\tuppercase code\n", &rows));
+}
+
+void CaseEnglishPhraseProfile() {
+  const std::string root = TempDirUtf8() + "autoime-english-phrase-fixture-" +
+                           std::to_string(GetCurrentProcessId());
+  CHECK(CreateDirectoryW(U8ToWide(root).c_str(), nullptr));
+  const std::string profile = root + "\\profile";
+  CHECK(CreateDirectoryW(U8ToWide(profile).c_str(), nullptr));
+  const std::string words = profile + "\\" + autoime::kEnglishPhraseFile;
+  const autoime::ProfilePaths paths{profile, profile + "\\settings.ini"};
+  WriteTextFile(paths.settings_file, "version=1\nprogrammer_mode=1\n");
+  std::string detail;
+  autoime::ProfileSummary summary;
+  const std::string legacy = root + "\\legacy.aipb";
+  CHECK(autoime::WriteProfileBackup(paths, legacy, &summary, &detail));
+  CHECK(summary.version == 1);
+  CHECK(autoime::ReadProfileBackup(legacy, "", &summary, &detail));
+  CHECK(summary.version == 1);
+
+  const autoime::EnglishPhrase first{"LMK", "Let me know!"};
+  const autoime::EnglishPhrase second{"lmk", "leave me keys"};
+  const autoime::EnglishPhrase edited{"lmka", "Let me know!"};
+  CHECK(autoime::UpdateEnglishPhrase(words, nullptr, &first, &detail));
+  CHECK(autoime::UpdateEnglishPhrase(words, nullptr, &second, &detail));
+  std::vector<autoime::EnglishPhrase> phrases;
+  CHECK(autoime::LoadEnglishPhrases(words, &phrases));
+  CHECK((autoime::MatchEnglishCandidates("lmk", phrases, {}) ==
+         std::vector<std::string>{first.text, second.text}));
+  CHECK(autoime::UpdateEnglishPhrase(words, &first, &edited, &detail));
+  CHECK(autoime::UpdateEnglishPhrase(words, &second, nullptr, &detail));
+  const std::string stable = ReadFileUtf8(words);
+  CHECK(stable == "lmka\tLet me know!\n");
+
+  // A destination handle opened without FILE_SHARE_DELETE rejects the rename.
+  const HANDLE hold = CreateFileW(U8ToWide(words).c_str(), GENERIC_READ,
+                                   FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+  CHECK(hold != INVALID_HANDLE_VALUE);
+  if (hold != INVALID_HANDLE_VALUE) {
+    CHECK(!autoime::UpdateEnglishPhrase(words, nullptr, &second, &detail));
+    CloseHandle(hold);
+  }
+  CHECK(ReadFileUtf8(words) == stable);
+  CHECK(!ExistsUtf8(words + ".tmp"));
+
+  const std::string archive = root + "\\english.aipb";
+  CHECK(autoime::WriteProfileBackup(paths, archive, &summary, &detail));
+  CHECK(summary.version == 2);
+  const std::string fresh = root + "\\restored";
+  CHECK(CreateDirectoryW(U8ToWide(fresh).c_str(), nullptr));
+  CHECK(autoime::ReadProfileBackup(archive, fresh, &summary, &detail));
+  CHECK(summary.version == 2);
+  CHECK(autoime::LoadEnglishPhrases(fresh + "\\" + autoime::kEnglishPhraseFile, &phrases));
+  CHECK((autoime::MatchEnglishCandidates("lmka", phrases, {}) ==
+         std::vector<std::string>{edited.text}));
+  CHECK(autoime::MatchEnglishCandidates("lmk", phrases, {}).empty());
+  RemoveTreeUtf8(root);
+}
+
+void CaseEnglishPhraseManager() {
+  const std::string path = TempDirUtf8() + "autoime-english-dialog-" +
+                           std::to_string(GetCurrentProcessId()) + ".tsv";
+  DeleteFileW(U8ToWide(path).c_str());
+  autoime::UiHost host;
+  host.list_english_phrases = [&](auto* rows, std::string*) {
+    return autoime::LoadEnglishPhrases(path, rows);
+  };
+  host.update_english_phrase = [&](const auto* old_row, const auto* next,
+                                   std::string* detail) {
+    return autoime::UpdateEnglishPhrase(path, old_row, next, detail);
+  };
+  autoime::ShowEnglishPhrasesDialog(nullptr, host);
+  const HWND dialog = FindWindowW(L"AutoInputEnglishPhraseManager", nullptr);
+  CHECK(dialog != nullptr);
+  if (dialog) {
+    const HWND text = GetDlgItem(dialog, 301);
+    const HWND code = GetDlgItem(dialog, 302);
+    const HWND list = GetDlgItem(dialog, 300);
+    CHECK(SetWindowTextW(text, L"Let me know!"));
+    wchar_t code_text[40]{};
+    GetWindowTextW(code, code_text, 40);
+    CHECK(std::wstring(code_text) == L"lmk");
+    CHECK(SetWindowTextW(code, L"lmn"));
+    SendMessageW(GetDlgItem(dialog, 304), BM_CLICK, 0, 0);
+    CHECK(ReadFileUtf8(path) == "lmn\tLet me know!\n");
+    CHECK(SendMessageW(list, LB_GETCOUNT, 0, 0) == 1);
+    SendMessageW(list, LB_SETCURSEL, 0, 0);
+    SendMessageW(dialog, WM_COMMAND, MAKEWPARAM(300, LBN_SELCHANGE),
+                 reinterpret_cast<LPARAM>(list));
+    SendMessageW(GetDlgItem(dialog, 305), BM_CLICK, 0, 0);
+    CHECK(ReadFileUtf8(path).empty());
+    CHECK(SendMessageW(list, LB_GETCOUNT, 0, 0) == 0);
+  }
+  autoime::CloseDialogs();
+  DeleteFileW(U8ToWide(path).c_str());
+}
+
 void CaseCandidateLayoutWrapNarrow() {
   CandidateMetrics m;
   std::vector<SIZE> sizes;
@@ -1633,11 +1765,13 @@ void CaseUserSettingsStore() {
   CHECK(!settings.full_width);
   CHECK(!settings.ascii_punct);
   CHECK(settings.programmer_mode);
+  CHECK(!settings.english_candidates);
   CHECK(settings.generation == 0);
   // 2. Saving persists and bumps the generation.
   settings.traditional = true;
   settings.ascii_punct = true;
   settings.programmer_mode = false;
+  settings.english_candidates = true;
   CHECK(autoime::SaveUserSettings(path, &settings, &error));
   CHECK(settings.generation == 1);
   autoime::UserSettings reloaded;
@@ -1646,6 +1780,7 @@ void CaseUserSettingsStore() {
   CHECK(!reloaded.full_width);
   CHECK(reloaded.ascii_punct);
   CHECK(!reloaded.programmer_mode);
+  CHECK(reloaded.english_candidates);
   CHECK(reloaded.generation == 1);
   // 3. A profile written by an older version keeps the keys it carries and
   //    takes defaults for the rest (no reset of existing choices).
@@ -1660,6 +1795,7 @@ void CaseUserSettingsStore() {
   autoime::UserSettings legacy;
   CHECK(autoime::LoadUserSettings(path, &legacy, &error));
   CHECK(legacy.programmer_mode);
+  CHECK(!legacy.english_candidates);
   CHECK(!legacy.traditional);
   CHECK(!legacy.full_width);
   CHECK(!legacy.ascii_punct);
@@ -3353,6 +3489,43 @@ void WaitForLaterStamp(const std::string& path) {
 // the owner's settings pipe: a save through kSettingsSet, an out-of-band write
 // of the file, the command line through the serving owner, and what the option
 // calls really answer.
+void CaseEnglishOwnerCandidates() {
+  const std::string resources = ResourcesDirUtf8();
+  CHECK(ExistsUtf8(resources + "\\" + autoime::kEnglishWordList));
+  const std::string user = CloneCompiledProfile("english-owner");
+  const std::string phrases = user + "\\" + autoime::kEnglishPhraseFile;
+  WriteTextFile(phrases, "lmk\tlet me know\nlmk\tleave me keys\nnh\tnever hesitate\n");
+  EnvOverride settings_env("AUTOIME_SETTINGS_FILE", user + "\\settings.ini");
+  EnvOverride log_env("AUTOIME_HOST_LOG", user + "\\host.log");
+  RimeEngine owner;
+  owner.SetRemote(true);
+  owner.SetModuleDir(ExeDir());
+  owner.SetPaths(resources, user);
+  std::string error;
+  const bool ready = owner.EnsureReady(&error);
+  CHECK(ready);
+  if (ready) {
+    std::vector<std::wstring> english;
+    CHECK(owner.EnglishCandidates("enviro", &english) && !english.empty() &&
+          english.front() == L"environment");
+    CHECK(owner.EnglishCandidates("lmk", &english) &&
+          (english == std::vector<std::wstring>{L"let me know", L"leave me keys"}));
+    const uintptr_t session = owner.CreateSession();
+    CHECK(session != 0);
+    CHECK(owner.ProcessKey(session, 'n', 0));
+    CHECK(owner.ProcessKey(session, 'h', 0));
+    RimeEngine::Snapshot chinese;
+    CHECK(owner.GetContext(session, &chinese));
+    CHECK(std::find(chinese.candidates.begin(), chinese.candidates.end(), L"你好") !=
+          chinese.candidates.end());
+    CHECK(std::find(chinese.candidates.begin(), chinese.candidates.end(), L"never hesitate") ==
+          chinese.candidates.end());
+    owner.DestroySession(session);
+  }
+  owner.ShutdownOwner(&error);
+  RemoveTreeUtf8(user);
+}
+
 void CaseSettingsOwnerPipe() {
   if (!RequirePersonalResources("settings_owner_pipe")) return;
   if (!ExistsUtf8(EngineExePathUtf8())) {
@@ -4305,6 +4478,11 @@ int main() {
       {"emoji_conversion", CaseEmojiConversionKeepsPrefixAndSuffix},
       {"offset_mapping", CaseOffsetMapping},
       {"candidate_layout_horizontal", CaseCandidateLayoutHorizontal},
+      {"english_prefix_lookup", CaseEnglishPrefixAndLookup},
+      {"english_initials_records", CaseEnglishInitialsAndRecords},
+      {"english_phrase_profile", CaseEnglishPhraseProfile},
+      {"english_phrase_manager", CaseEnglishPhraseManager},
+      {"english_owner_candidates", CaseEnglishOwnerCandidates},
       {"candidate_layout_wrap_narrow", CaseCandidateLayoutWrapNarrow},
       {"candidate_click_version", CaseCandidateClickVersionGuard},
       {"candidate_metrics_dpi", CaseCandidateMetricsScaleWithDpi},
@@ -4352,12 +4530,13 @@ int main() {
       selected = name == entry.name;
     }
     if (!selected) continue;
-    const bool uses_segment_base = entry.run == CaseSegmentSelectionRealEngine ||
-        entry.run == CaseTsfSegmentCommit || entry.run == CaseSegmentLearningReopen;
-    if (uses_segment_base && g_profile_base.empty()) {
+    const bool uses_precompiled_profile = entry.run == CaseSegmentSelectionRealEngine ||
+        entry.run == CaseTsfSegmentCommit || entry.run == CaseSegmentLearningReopen ||
+        entry.run == CaseEnglishOwnerCandidates;
+    if (uses_precompiled_profile && g_profile_base.empty()) {
       const long long start = NowUs();
       const bool prepared = EnsureProfileBase();
-      std::printf("PREPARE segment_profile_base ms=%.3f ok=%d\n",
+      std::printf("PREPARE compiled_profile_base ms=%.3f ok=%d\n",
                   (NowUs() - start) / 1000.0, prepared ? 1 : 0);
       if (!prepared) return 5;
     }

@@ -36,6 +36,8 @@
 #include "../ime/deployment.h"
 #include "../ime/rime_engine.h"
 #include "../ime/user_settings.h"
+#include "../ime/english_candidates.h"
+#include "../ime/edit_model.h"
 #include "../ime/key_router.h"
 #include "engine_ui.h"
 #include "personal_lexicon.h"
@@ -643,7 +645,8 @@ void HandleConnection(HANDLE pipe) {
           out.Str(g_engine.deployment_version());
           out.Str(g_engine.user_data_dir());
         }
-        out.U32(ipc::kCapabilityPhraseApply | ipc::kCapabilityDictionaryApply);
+        out.U32(ipc::kCapabilityPhraseApply | ipc::kCapabilityDictionaryApply |
+                ipc::kCapabilityEnglishCandidates);
         WriteMessage(pipe, ipc::Op::kHelloReply, 0, out.data());
         break;
       }
@@ -1047,10 +1050,10 @@ void HandleConnection(HANDLE pipe) {
         int32_t kind = 0;
         const bool parsed = in.I32(&kind);
         // P003-F12: answer ok=0 when no UI thread/window can show it.
-        const bool opened =
-            parsed &&
-            autoime::RequestUi(kind == 1 ? autoime::UiKind::kQuickAdd
-                                         : autoime::UiKind::kSettings);
+        const bool valid = kind >= static_cast<int>(autoime::UiKind::kQuickAdd) &&
+                           kind <= static_cast<int>(autoime::UiKind::kEnglishPhrases);
+        const bool opened = parsed && valid &&
+            autoime::RequestUi(static_cast<autoime::UiKind>(kind));
         out.I32(opened ? 1 : 0);
         WriteMessage(pipe, ipc::Op::kOpenUi, 0, out.data());
         break;
@@ -1194,6 +1197,37 @@ void HandleConnection(HANDLE pipe) {
         // input; the settings page reports that instead of a constant line.
         out.U32(pending_sessions);
         WriteMessage(pipe, ipc::Op::kSettingsSet, 0, out.data());
+        break;
+      }
+      case ipc::Op::kEnglishCandidates: {
+        ipc::Reader in(payload, payload_size);
+        std::string prefix;
+        std::vector<std::string> matches;
+        if (in.Str(&prefix) && autoime::IsEnglishCode(prefix)) {
+          std::unique_lock<std::mutex> lock(g_engine_mutex, std::try_to_lock);
+          if (!lock.owns_lock()) {
+            out.U32(0);
+            WriteMessage(pipe, ipc::Op::kEnglishCandidates, 0, out.data());
+            break;
+          }
+          const std::string path = g_engine.resources_dir() + "\\" +
+                                   autoime::kEnglishWordList;
+          static std::string loaded_path;
+          static std::vector<std::string> words;
+          static const std::vector<std::string> no_words;
+          if (loaded_path != path && autoime::LoadEnglishWords(path, &words))
+            loaded_path = path;
+          std::vector<autoime::EnglishPhrase> phrases;
+          autoime::LoadEnglishPhrases(g_engine.user_data_dir() + "\\" +
+                                     autoime::kEnglishPhraseFile, &phrases);
+          matches = autoime::MatchEnglishCandidates(prefix, phrases,
+                                                    loaded_path == path
+                                                        ? words
+                                                        : no_words);
+        }
+        out.U32(static_cast<uint32_t>(matches.size()));
+        for (const auto& text : matches) out.WStr(autoime::Utf8ToUtf16(text));
+        WriteMessage(pipe, ipc::Op::kEnglishCandidates, 0, out.data());
         break;
       }
       case ipc::Op::kToggleProgrammerMode: {
@@ -2806,7 +2840,7 @@ int main(int argc, char** argv) {
         "       --settings-get\n"
         "       --settings-set traditional=1,full_width=0,ascii_punct=1,"
         "programmer_mode=0\n"
-        "       --open-ui quickadd|settings\n"
+        "       --open-ui quickadd|settings|englishphrases\n"
         "       --profile-backup FILE | --profile-preview FILE\n"
         "       --profile-restore FILE [--profile-confirm DIGEST]\n"
         "           [--profile-snapshot FILE]\n");
@@ -2831,6 +2865,16 @@ int main(int argc, char** argv) {
   if (options.resources_dir.empty()) {
     const std::string module_dir = SelfDirUtf8();
     options.resources_dir = deployment::ResolveResourcesDir(module_dir);
+  }
+  if (!options.serve && options.open_ui == "englishphrases") {
+    RimeEngine owner;
+    owner.SetRemote(true);
+    owner.SetModuleDir(SelfDirUtf8());
+    owner.SetPaths(options.resources_dir, options.user_data_dir);
+    const bool opened = owner.EnsureReady(&error) &&
+        owner.OpenUi(static_cast<int>(autoime::UiKind::kEnglishPhrases));
+    std::printf("{\"ok\":%s}\n", opened ? "true" : "false");
+    return opened ? 0 : 5;
   }
   if (!options.serve) return RunHeadless(options, options.instance, "");
   // A directly started owner for an alternate user-data root must use that
@@ -2951,6 +2995,27 @@ int main(int argc, char** argv) {
     };
     host.add_personal = OwnerPersonalAdd;
     host.remove_personal = OwnerPersonalDelete;
+    host.list_english_phrases = [](std::vector<autoime::EnglishPhrase>* rows,
+                                   std::string* detail) {
+      std::lock_guard<std::mutex> lock(g_engine_mutex);
+      if (autoime::LoadEnglishPhrases(g_engine.user_data_dir() + "\\" +
+                                     autoime::kEnglishPhraseFile, rows))
+        return true;
+      *detail = "无法读取英文短语档案";
+      return false;
+    };
+    host.update_english_phrase = [](const autoime::EnglishPhrase* previous,
+                                    const autoime::EnglishPhrase* replacement,
+                                    std::string* detail) {
+      std::lock_guard<std::mutex> lock(g_engine_mutex);
+      if (autoime::ProfileRestorePending(g_engine.user_data_dir())) {
+        *detail = "档案恢复尚未完成，请稍后重试";
+        return false;
+      }
+      return autoime::UpdateEnglishPhrase(g_engine.user_data_dir() + "\\" +
+                                          autoime::kEnglishPhraseFile,
+                                          previous, replacement, detail);
+    };
     BindSettingsHost(&host);
     // PLAN-005: the settings window's 备份/预览/恢复 entry. The owner stops
     // librime while it copies or swaps the profile, then restarts it, so the

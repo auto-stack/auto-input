@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "../ime/user_settings.h"
+#include "../ime/english_candidates.h"
 #include "personal_lexicon.h"
 #include "personal_reading.h"
 #include "profile_backup.h"
@@ -38,6 +39,9 @@ struct UiHost {
   std::function<bool(UserSettings*, std::string*)> load_settings;
   std::function<bool(UserSettings*, std::string*)> save_settings;
   std::function<bool()> toggle_programmer_mode;
+  std::function<bool(std::vector<EnglishPhrase>*, std::string*)> list_english_phrases;
+  std::function<bool(const EnglishPhrase*, const EnglishPhrase*, std::string*)>
+      update_english_phrase;
   // Live sessions that do not run the saved settings yet (busy with a
   // composition that started under other values). Optional.
   std::function<uint32_t()> pending_settings_sessions;
@@ -54,7 +58,7 @@ struct UiHost {
   std::string reading_source;  // frozen reading-source identity
 };
 
-enum class UiKind { kQuickAdd = 1, kSettings = 2 };
+enum class UiKind { kQuickAdd = 1, kSettings = 2, kEnglishPhrases = 3 };
 
 // Starts the settings/quick-add message loop. The compatibility tray icon is
 // opt-in. Its 退出 command calls on_quit.

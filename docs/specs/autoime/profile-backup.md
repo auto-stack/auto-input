@@ -1,7 +1,7 @@
 # AutoInput 个人档案离线备份与恢复（PLAN-005）
 
 个人档案的单文件离线备份、只读预览与事务化恢复。覆盖输入设置、显式短语、
-个人英文术语、个人中文词库和引擎学习。图形管理器的批量收词、云同步、跨平台
+个人英文术语、个人英文词组简写、个人中文词库和引擎学习。图形管理器的批量收词、云同步、跨平台
 迁移和词频合并不在本规范内。共享所有者与学习域见
 [windows-daily-use.md](windows-daily-use.md#2-多宿主共享引擎与学习)，短语与术语的
 数据合同见 [phrase-management.md](phrase-management.md)。
@@ -18,6 +18,7 @@
   - 成员：`u32` 名称长度、名称、`u32` 标志（必须为 0）、`u64` 数据长度、
     32 字节 SHA-256、数据；
   - 尾部：覆盖此前全部字节的 32 字节 SHA-256。
+- 清单 `version=1` 支持原有成员，`version=2` 另支持个人英文词组成员。新版能读取两版，档案含该成员时写入第 2 版。档案中缺少成员时，整档恢复后该成员为空。
 - 层摘要为该层成员 SHA-256 按成员名排序后的 SHA-256；整体摘要为尾部的十六进制值，
   用于标识备份本身。恢复确认另用预览生成的确认串（见 §3），它把整体摘要、目标
   档案的规范路径和目标稳定层摘要绑在一起。
@@ -31,6 +32,7 @@
 |---|---|---|
 | `settings` | `settings.ini` | `%LOCALAPPDATA%\AutoIME\settings.ini`（`AUTOIME_SETTINGS_FILE` 覆盖） |
 | `phrases` | `custom_phrase.txt` | 显式短语（[短语合同](phrase-management.md)） |
+| `phrases` | `autoime_english_phrases.tsv` | 英文候选的个人词组（仅第 2 版） |
 | `terms` | `autoime_user_terms.dict.yaml` | 个人英文术语 |
 | `personal` | `autoime_personal.dict.yaml` | 个人中文词库 |
 | `learning` | `autoime_user.userdb/<文件>` | 引擎学习（LevelDB 平铺文件） |

@@ -180,6 +180,7 @@ bool LoadUserSettings(const std::string& path, UserSettings* out,
     else if (key == "full_width") ParseSwitch(value, &s.full_width);
     else if (key == "ascii_punct") ParseSwitch(value, &s.ascii_punct);
     else if (key == "programmer_mode") ParseSwitch(value, &s.programmer_mode);
+    else if (key == "english_candidates") ParseSwitch(value, &s.english_candidates);
     else if (key == "generation") {
       const long long v = std::atoll(value.c_str());
       if (v > 0 && v < 0x7fffffffLL) s.generation = static_cast<uint32_t>(v);
@@ -229,6 +230,7 @@ bool SaveUserSettings(const std::string& path, UserSettings* in,
   body += std::string("programmer_mode=") + (next.programmer_mode ? "1" : "0") +
           "\n";
   body += "generation=" + std::to_string(next.generation) + "\n";
+  body += std::string("english_candidates=") + (next.english_candidates ? "1\n" : "0\n");
   if (!WriteAllAtomic(path, body)) {
     if (error) *error = "cannot write settings file";
     return false;

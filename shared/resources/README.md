@@ -29,6 +29,18 @@
 的词典文件由管理者写入用户目录（模板只在缺失时复制），部署器编译用户目录里的
 那一份。
 
+## 英文候选离线词表（PLAN-014）
+
+英文候选从 en-wl 的 SCOWL/Hunspell 美国英语标准包提取。上游版本为 [2026.02.25](https://github.com/en-wl/wordlist/releases/tag/rel-2026.02.25)，发布提交为 7e99eda。上游 en_US ZIP 的 SHA-256 为
+ac8e73310e951d88c52c2cf2ba54ceaca34f8486a81630ac8a75dc5f931179f9。
+
+提取 en_US.dic 的原词条，保留 3 至 32 字母的小写 ASCII 单词，跳过
+NOSUGGEST 和 ONLYINCOMPOUND 标记，去重后按字母排序。共 36,190 个词条，
+autoime_english_words.txt 的 SHA-256 为
+c2bc3709953c8bfff9972d9859d014ce6ae6c9edaddb31328f38e0910066411d。
+随包提供 [上游声明](autoime_english_words.NOTICE.txt)。共享所有者只在英文
+候选请求上读取这份资源。
+
 ## 版本 0.2.0（PLAN-073）：术语简拼召回
 
 `autoime_terms.schema.yaml` 的 `speller/algebra` 与主方案保持一致

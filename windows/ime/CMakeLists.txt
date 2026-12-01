@@ -19,6 +19,7 @@ add_library(autoime_ime SHARED
   autoime.rc
   autoime_ime.def
 )
+target_sources(autoime_ime PRIVATE english_candidates.cpp)
 target_compile_features(autoime_ime PRIVATE cxx_std_17)
 target_compile_definitions(autoime_ime PRIVATE _CRT_SECURE_NO_WARNINGS
                                             UNICODE _UNICODE)
@@ -55,10 +56,11 @@ add_executable(autoime_fixture
   ../engine/engine_dialogs.cpp
   ../engine/engine_ui.cpp
 )
+target_sources(autoime_fixture PRIVATE english_candidates.cpp ../engine/profile_backup.cpp)
 target_compile_features(autoime_fixture PRIVATE cxx_std_17)
 target_compile_definitions(autoime_fixture PRIVATE _CRT_SECURE_NO_WARNINGS
                                                 UNICODE _UNICODE)
-target_link_libraries(autoime_fixture PRIVATE advapi32 user32 shell32 comdlg32 uuid ole32)
+target_link_libraries(autoime_fixture PRIVATE advapi32 user32 shell32 comdlg32 uuid ole32 bcrypt)
 
 # PLAN-070 T-04 deployment CLI: synchronous deploy + schema validation with
 # rollback/fallback, first-deploy timing and key-to-candidate latency.
@@ -72,6 +74,7 @@ add_executable(autoime_deploy
   ../engine/engine_client.cpp
   ../engine/profile_backup.cpp
 )
+target_sources(autoime_deploy PRIVATE english_candidates.cpp)
 target_compile_features(autoime_deploy PRIVATE cxx_std_17)
 target_compile_definitions(autoime_deploy PRIVATE _CRT_SECURE_NO_WARNINGS
                                                UNICODE _UNICODE)
@@ -96,6 +99,7 @@ add_executable(autoime_engine
   edit_model.cpp
   rime_engine.cpp
 )
+target_sources(autoime_engine PRIVATE english_candidates.cpp)
 target_compile_features(autoime_engine PRIVATE cxx_std_17)
 target_compile_definitions(autoime_engine PRIVATE _CRT_SECURE_NO_WARNINGS
                                                  UNICODE _UNICODE)

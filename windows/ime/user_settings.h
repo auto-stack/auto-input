@@ -40,15 +40,17 @@ struct UserSettings {
   // Programmer preset: ASCII punctuation for idle Chinese input.
   // Read by the TSF host only (a routing preference, not a rime option).
   bool programmer_mode = true;
+  bool english_candidates = false;
   // Bumped on every successful save; 0 means "never saved".
   uint32_t generation = 0;
 };
 
-// True when the two records carry the same four choices (generation excluded).
+// Compares the input preferences, with generation excluded.
 inline bool SameSettingsValues(const UserSettings& a, const UserSettings& b) {
   return a.traditional == b.traditional && a.full_width == b.full_width &&
          a.ascii_punct == b.ascii_punct &&
-         a.programmer_mode == b.programmer_mode;
+         a.programmer_mode == b.programmer_mode &&
+         a.english_candidates == b.english_candidates;
 }
 
 // %LOCALAPPDATA%\AutoIME\settings.ini (AUTOIME_SETTINGS_FILE overrides).

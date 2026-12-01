@@ -45,6 +45,8 @@ enum SettingsId : int {
   kIdSettingsBackup = 208,
   kIdSettingsPreview = 209,
   kIdSettingsRestore = 210,
+  kIdEnglishCandidates = 211,
+  kIdEnglishPhraseManager = 212,
   kIdSettingsSave = 220,
   kIdSettingsClose = 221,
 };
@@ -610,6 +612,7 @@ struct SettingsState {
   HWND cn_punct = nullptr;
   HWND en_punct = nullptr;
   HWND programmer = nullptr;
+  HWND english_candidates = nullptr;
   HWND status = nullptr;
   HWND save = nullptr;
   HWND backup = nullptr;
@@ -642,7 +645,7 @@ bool SettingsLoadInto(SettingsState* state) {
     for (HWND control :
          {state->simplified, state->traditional, state->half_shape,
           state->full_shape, state->cn_punct, state->en_punct,
-          state->programmer, state->save}) {
+          state->programmer, state->english_candidates, state->save}) {
       if (control) EnableWindow(control, FALSE);
     }
     return false;
@@ -662,10 +665,12 @@ bool SettingsLoadInto(SettingsState* state) {
                state->settings.ascii_punct ? BST_UNCHECKED : BST_CHECKED, 0);
   SendMessageW(state->programmer, BM_SETCHECK,
                state->settings.programmer_mode ? BST_CHECKED : BST_UNCHECKED, 0);
+  SendMessageW(state->english_candidates, BM_SETCHECK,
+               state->settings.english_candidates ? BST_CHECKED : BST_UNCHECKED, 0);
   for (HWND control :
        {state->simplified, state->traditional, state->half_shape,
         state->full_shape, state->cn_punct, state->en_punct,
-        state->programmer, state->save}) {
+        state->programmer, state->english_candidates, state->save}) {
     if (control) EnableWindow(control, TRUE);
   }
   // A retry after a failed read replaces the error line.
@@ -697,6 +702,7 @@ void SettingsSave(SettingsState* state) {
   next.full_width = IsChecked(state->full_shape) != 0;
   next.ascii_punct = IsChecked(state->en_punct) != 0;
   next.programmer_mode = IsChecked(state->programmer) != 0;
+  next.english_candidates = IsChecked(state->english_candidates);
   std::string error;
   if (!state->host || !state->host->save_settings) {
     SetStatus(state->status, L"保存不可用");
@@ -899,6 +905,20 @@ LRESULT CALLBACK SettingsProc(HWND window, UINT message, WPARAM wparam,
           reinterpret_cast<HMENU>(static_cast<INT_PTR>(kIdProgrammer)),
           GetModuleHandleW(nullptr), nullptr);
       ApplyFont(created->programmer, created->font);
+      y += row;
+      created->english_candidates = CreateWindowExW(
+          0, L"BUTTON", L"英文候选（Ctrl+Alt+Shift+空格选词）",
+          WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX, pad, y,
+          width - pad * 2 - S(window, 110), S(window, 22), window,
+          reinterpret_cast<HMENU>(static_cast<INT_PTR>(kIdEnglishCandidates)),
+          GetModuleHandleW(nullptr), nullptr);
+      ApplyFont(created->english_candidates, created->font);
+      HWND english_phrases = CreateWindowExW(
+          0, L"BUTTON", L"英文短语…", WS_CHILD | WS_VISIBLE | WS_TABSTOP,
+          width - pad - S(window, 104), y, S(window, 104), S(window, 24),
+          window, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kIdEnglishPhraseManager)),
+          GetModuleHandleW(nullptr), nullptr);
+      ApplyFont(english_phrases, created->font);
       y += row + S(window, 4);
       // PLAN-005: offline personal-data entry, next to the settings it backs
       // up. The three buttons share one row; the native profile service does
@@ -956,6 +976,10 @@ LRESULT CALLBACK SettingsProc(HWND window, UINT message, WPARAM wparam,
     case WM_COMMAND: {
       if (!state) break;
       const int id = LOWORD(wparam);
+      if (id == kIdEnglishPhraseManager && state->host) {
+        ShowEnglishPhrasesDialog(window, *state->host);
+        return 0;
+      }
       if (id == kIdSettingsSave) {
         SettingsSave(state);
         return 0;
@@ -1043,6 +1067,158 @@ HWND CreateSizedWindow(HWND owner, const wchar_t* class_name,
   return window;
 }
 
+struct EnglishPhraseDialog {
+  const UiHost* host = nullptr;
+  HWND window = nullptr;
+  HWND list = nullptr;
+  HWND text = nullptr;
+  HWND code = nullptr;
+  HWND status = nullptr;
+  HWND save = nullptr;
+  HWND remove = nullptr;
+  HFONT font = nullptr;
+  std::vector<EnglishPhrase> entries;
+  int selected = -1;
+  bool auto_code = true;
+  bool filling = false;
+};
+
+enum : int {
+  kIdEnglishList = 300,
+  kIdEnglishText,
+  kIdEnglishCode,
+  kIdEnglishNew,
+  kIdEnglishSave,
+  kIdEnglishRemove,
+  kIdEnglishReload
+};
+constexpr wchar_t kEnglishPhraseClass[] = L"AutoInputEnglishPhraseManager";
+EnglishPhraseDialog* g_english_phrases = nullptr;
+
+std::wstring ReadDialogText(HWND control) {
+  const int length = GetWindowTextLengthW(control);
+  std::wstring text(static_cast<size_t>(length) + 1, L'\0');
+  text.resize(GetWindowTextW(control, text.data(), length + 1));
+  return text;
+}
+
+void SelectEnglishRow(EnglishPhraseDialog* state, int index) {
+  if (index >= static_cast<int>(state->entries.size())) index = -1;
+  state->selected = index;
+  state->auto_code = index < 0;
+  state->filling = true;
+  SendMessageW(state->list, LB_SETCURSEL, index, 0);
+  const EnglishPhrase row = index < 0 ? EnglishPhrase{} : state->entries[index];
+  SetWindowTextW(state->text, Wide(row.text).c_str());
+  SetWindowTextW(state->code, Wide(row.code).c_str());
+  state->filling = false;
+  EnableWindow(state->remove, index >= 0);
+}
+
+bool ReloadEnglishRows(EnglishPhraseDialog* state) {
+  std::vector<EnglishPhrase> rows;
+  std::string detail;
+  if (!state->host || !state->host->list_english_phrases ||
+      !state->host->list_english_phrases(&rows, &detail)) {
+    SetStatus(state->status, detail.empty() ? L"无法读取英文短语" : Wide(detail));
+    EnableWindow(state->save, FALSE);
+    EnableWindow(state->remove, FALSE);
+    return false;
+  }
+  state->entries = std::move(rows);
+  SendMessageW(state->list, LB_RESETCONTENT, 0, 0);
+  for (const auto& row : state->entries) {
+    const std::wstring label = Wide(row.code) + L"  " + Wide(row.text);
+    SendMessageW(state->list, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(label.c_str()));
+  }
+  SelectEnglishRow(state, -1);
+  EnableWindow(state->save, TRUE);
+  SetStatus(state->status, L"");
+  return true;
+}
+
+void ApplyEnglishRow(EnglishPhraseDialog* state, bool remove) {
+  const auto* previous = state->selected < 0 ? nullptr : &state->entries[state->selected];
+  if (remove && !previous) return;
+  EnglishPhrase edited{Utf8(ReadDialogText(state->code)), Utf8(ReadDialogText(state->text))};
+  std::string detail;
+  if (!state->host || !state->host->update_english_phrase ||
+      !state->host->update_english_phrase(previous, remove ? nullptr : &edited, &detail)) {
+    SetStatus(state->status, detail.empty() ? L"英文短语保存失败" : Wide(detail));
+    return;
+  }
+  if (ReloadEnglishRows(state))
+    SetStatus(state->status, remove ? L"已删除所选短语" : L"已保存，下次查询即可使用");
+}
+
+LRESULT CALLBACK EnglishPhraseProc(HWND window, UINT message, WPARAM wparam,
+                                    LPARAM lparam) {
+  auto* state = reinterpret_cast<EnglishPhraseDialog*>(
+      GetWindowLongPtrW(window, GWLP_USERDATA));
+  if (message == WM_CREATE) {
+    auto* created = new EnglishPhraseDialog();
+    created->window = window;
+    created->font = DialogFont(window);
+    SetWindowLongPtrW(window, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(created));
+    auto control = [=](const wchar_t* type, const wchar_t* text, DWORD style,
+                      int x, int y, int width, int height, int id = 0) {
+      HWND child = CreateWindowExW(0, type, text, WS_CHILD | WS_VISIBLE | style,
+          S(window, x), S(window, y), S(window, width), S(window, height),
+          window, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
+          GetModuleHandleW(nullptr), nullptr);
+      ApplyFont(child, created->font);
+      return child;
+    };
+    created->list = control(L"LISTBOX", L"", WS_TABSTOP | WS_BORDER | WS_VSCROLL | LBS_NOTIFY,
+                            16, 16, 448, 112, kIdEnglishList);
+    control(L"STATIC", L"英文词组", 0, 16, 144, 70, 24);
+    created->text = control(L"EDIT", L"", WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL,
+                            90, 142, 374, 24, kIdEnglishText);
+    control(L"STATIC", L"首字母短码", 0, 16, 178, 70, 24);
+    created->code = control(L"EDIT", L"", WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL,
+                            90, 176, 374, 24, kIdEnglishCode);
+    SendMessageW(created->code, EM_SETLIMITTEXT, kEnglishCodeMax, 0);
+    SendMessageW(created->text, EM_SETLIMITTEXT, 4096, 0);
+    control(L"BUTTON", L"新增", WS_TABSTOP, 16, 214, 80, 26, kIdEnglishNew);
+    created->save = control(L"BUTTON", L"保存", WS_TABSTOP, 106, 214, 80, 26, kIdEnglishSave);
+    created->remove = control(L"BUTTON", L"删除所选", WS_TABSTOP, 196, 214, 96, 26, kIdEnglishRemove);
+    control(L"BUTTON", L"重新加载", WS_TABSTOP, 302, 214, 96, 26, kIdEnglishReload);
+    created->status = control(L"STATIC", L"", 0, 16, 252, 448, 36);
+    return 0;
+  }
+  if (state && message == WM_COMMAND) {
+    const int id = LOWORD(wparam);
+    const int notice = HIWORD(wparam);
+    if (id == kIdEnglishList && notice == LBN_SELCHANGE) {
+      SelectEnglishRow(state, static_cast<int>(SendMessageW(state->list, LB_GETCURSEL, 0, 0)));
+    } else if (id == kIdEnglishText && notice == EN_CHANGE && !state->filling && state->auto_code) {
+      state->filling = true;
+      const auto code = EnglishInitials(Utf8(ReadDialogText(state->text)));
+      SetWindowTextW(state->code, Wide(code).c_str());
+      state->filling = false;
+    } else if (id == kIdEnglishCode && notice == EN_CHANGE && !state->filling) {
+      state->auto_code = false;
+    } else if (id == kIdEnglishNew) {
+      SelectEnglishRow(state, -1);
+      SetFocus(state->text);
+    } else if (id == kIdEnglishSave || id == kIdEnglishRemove) {
+      ApplyEnglishRow(state, id == kIdEnglishRemove);
+    } else if (id == kIdEnglishReload) {
+      ReloadEnglishRows(state);
+    }
+    return 0;
+  }
+  if (state && message == WM_DESTROY) {
+    if (state->font && state->font != GetStockObject(DEFAULT_GUI_FONT))
+      DeleteObject(state->font);
+    if (g_english_phrases == state) g_english_phrases = nullptr;
+    SetWindowLongPtrW(window, GWLP_USERDATA, 0);
+    delete state;
+    return 0;
+  }
+  return DefWindowProcW(window, message, wparam, lparam);
+}
+
 }  // namespace
 
 void ShowQuickAddDialog(HWND owner, const UiHost& host) {
@@ -1071,7 +1247,7 @@ void ShowSettingsDialog(HWND owner, const UiHost& host) {
   }
   if (!EnsureClass(kSettingsClass, SettingsProc)) return;
   HWND window = CreateSizedWindow(owner, kSettingsClass, L"输入设置",
-                                  S(owner, 468), S(owner, 342));
+                                  S(owner, 468), S(owner, 372));
   if (!window) return;
   g_settings = reinterpret_cast<SettingsState*>(
       GetWindowLongPtrW(window, GWLP_USERDATA));
@@ -1082,7 +1258,30 @@ void ShowSettingsDialog(HWND owner, const UiHost& host) {
   SetForegroundWindow(window);
 }
 
+void ShowEnglishPhrasesDialog(HWND owner, const UiHost& host) {
+  if (g_english_phrases) {
+    SetForegroundWindow(g_english_phrases->window);
+    return;
+  }
+  if (!EnsureClass(kEnglishPhraseClass, EnglishPhraseProc)) return;
+  HWND window = CreateSizedWindow(owner, kEnglishPhraseClass, L"英文短语管理器",
+                                  S(owner, 480), S(owner, 304));
+  if (!window) return;
+  g_english_phrases = reinterpret_cast<EnglishPhraseDialog*>(
+      GetWindowLongPtrW(window, GWLP_USERDATA));
+  g_english_phrases->host = &host;
+  ReloadEnglishRows(g_english_phrases);
+  SetForegroundWindow(window);
+  SetFocus(g_english_phrases->text);
+}
+
+bool RouteEnglishPhraseDialogMessage(MSG* message) {
+  return g_english_phrases &&
+         IsDialogMessageW(g_english_phrases->window, message) != FALSE;
+}
+
 void CloseDialogs() {
+  if (g_english_phrases) DestroyWindow(g_english_phrases->window);
   if (g_quick_add && g_quick_add->window) DestroyWindow(g_quick_add->window);
   if (g_settings && g_settings->window) DestroyWindow(g_settings->window);
 }

@@ -166,6 +166,8 @@ LRESULT CALLBACK TrayWndProc(HWND window, UINT message, WPARAM wparam,
     case kOpenUiMessage:
       if (wparam == static_cast<WPARAM>(UiKind::kQuickAdd))
         ShowQuickAddDialog(window, g_host);
+      else if (wparam == static_cast<WPARAM>(UiKind::kEnglishPhrases))
+        ShowEnglishPhrasesDialog(window, g_host);
       else
         ShowSettingsDialog(window, g_host);
       return 0;
@@ -217,6 +219,7 @@ void UiThreadMain(std::string module_dir, bool show_tray) {
 
   MSG msg;
   while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
+    if (RouteEnglishPhraseDialogMessage(&msg)) continue;
     TranslateMessage(&msg);
     DispatchMessageW(&msg);
   }

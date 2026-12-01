@@ -28,6 +28,8 @@
 # -ProgrammerCase Menu|Dash|Hint|ContextOn|ContextOff uses the same prepared
 # profile and host arguments. Menu requires WinForms and fresh settings.
 # Programmer cases require a Notepad process started after the verified build.
+# -EnglishCase -NativeHost WinForms|Notepad -NativeProfile PATH runs one
+# prepared host with English suggestions enabled and two lmk records.
 # -SavedTermProfile PATH checks recall in a fresh WinForms host against an
 # isolated directory kept by -NativeIndicator -KeepUserDir.
 # -QuickAddRecovery -QuickAddProfile PATH exercises the installed WinForms
@@ -38,6 +40,7 @@ param(
   [switch]$SkipNotepad,
   [switch]$KeepUserDir,
   [switch]$NativeIndicator,
+  [switch]$EnglishCase,
   [ValidateSet('WinForms', 'Notepad')][string]$NativeHost,
   [string]$NativeProfile = '',
   [ValidateSet('Menu','Dash','Hint','ContextOn','ContextOff')][string]$ProgrammerCase,
@@ -161,17 +164,30 @@ public static class HostAccept {
   [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr l);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder name, int max);
-  public static bool HasVisibleCandidate(uint processId) {
-    bool found = false;
+  public static IntPtr VisibleCandidate(uint processId) {
+    IntPtr found = IntPtr.Zero;
     EnumWindows((h, _) => {
       uint pid; GetWindowThreadProcessId(h, out pid);
       if (pid != processId || !IsWindowVisible(h)) return true;
       var name = new StringBuilder(80);
       GetClassName(h, name, name.Capacity);
-      found = name.ToString() == "AutoIMECandidateWindow";
-      return !found;
+      if (name.ToString() != "AutoIMECandidateWindow") return true;
+      found = h;
+      return false;
     }, IntPtr.Zero);
     return found;
+  }
+  public static bool HasVisibleCandidate(uint processId) {
+    return VisibleCandidate(processId) != IntPtr.Zero;
+  }
+  [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr window);
+  public static bool CandidateMouse(IntPtr window, bool down) {
+    if (window == IntPtr.Zero) return false;
+    uint dpi = GetDpiForWindow(window);
+    uint x = 35 * dpi / 96, y = 17 * dpi / 96;
+    IntPtr result;
+    return SendMessageTimeout(window, down ? 0x201u : 0x202u, IntPtr.Zero,
+      (IntPtr)(x | (y << 16)), 2, 500, out result) != IntPtr.Zero;
   }
   public static bool HasModeHint(uint processId, string title) {
     bool found = false;
@@ -678,7 +694,10 @@ $ZH_NIHAO = [string][char]0x4F60 + [char]0x597D
 $ZH_ROS = 'ROS 2'
 $ZH_SHI = [string][char]0x662F
 $SCRIPT:USER_DIR = Join-Path $env:TEMP ('autoime-host-user-' + [guid]::NewGuid().ToString('N'))
-if ($NativeIndicator -or $ProgrammerCase) {
+if ($EnglishCase -and ($NativeIndicator -or $ProgrammerCase)) {
+  throw 'EnglishCase must run independently'
+}
+if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase) {
   if (-not $NativeHost -or -not $NativeProfile -or $SavedTermProfile -or $QuickAddRecovery -or ($NativeIndicator -and $ProgrammerCase)) {
     throw 'Native checks require NativeHost and a prepared isolated NativeProfile'
   }
@@ -686,9 +705,14 @@ if ($NativeIndicator -or $ProgrammerCase) {
   $profile = (Resolve-Path -LiteralPath $NativeProfile).Path
   if (-not $profile.StartsWith((Join-Path $env:TEMP 'autoime-host-user-'), [StringComparison]::OrdinalIgnoreCase) -or
       -not (Test-Path -LiteralPath (Join-Path $profile 'build/autoime_pinyin.schema.yaml')) -or
-      (($NativeIndicator -or $ProgrammerCase -eq 'Menu') -and
+      (($NativeIndicator -or $ProgrammerCase -or $EnglishCase -eq 'Menu') -and
        (Test-Path -LiteralPath (Join-Path $profile 'settings.ini')))) {
     throw 'NativeProfile must be an isolated compiled profile; native menu checks require fresh settings'
+  }
+  if ($EnglishCase -and
+      ((Get-Content -LiteralPath (Join-Path $profile 'settings.ini') -Raw) -notmatch '(?m)^english_candidates=1\r?$' -or
+       (Get-Content -LiteralPath (Join-Path $profile 'autoime_english_phrases.tsv') -Raw) -notmatch '(?m)^lmk\tleave me keys\r?$')) {
+    throw 'EnglishCase needs english_candidates=1 and the prepared lmk records'
   }
   $SCRIPT:USER_DIR = $profile
   $KeepUserDir = $true
@@ -765,19 +789,99 @@ $termsSeed = @(
   "AutoScape`tAS`t1500",
   ''
 ) -join "`n"
-if (-not ($SavedTermProfile -or $QuickAddRecovery -or $NativeIndicator -or $ProgrammerCase)) {
+if (-not ($SavedTermProfile -or $QuickAddRecovery -or $NativeIndicator -or $ProgrammerCase -or $EnglishCase)) {
   Set-Content -Path (Join-Path $SCRIPT:USER_DIR 'autoime_user_terms.dict.yaml') -Value $termsSeed -Encoding UTF8 -NoNewline
 }
 $env:AUTOIME_RIME_USER_DATA_DIR = $SCRIPT:USER_DIR
 $env:AUTOIME_RESOURCES_DIR = $resources
 $env:AUTOIME_SETTINGS_FILE = Join-Path $SCRIPT:USER_DIR 'settings.ini'
 Write-Host "[host] isolated user data dir: $SCRIPT:USER_DIR"
-if ($QuickAddRecovery -or $NativeIndicator -or $ProgrammerCase) {
+if ($QuickAddRecovery -or $NativeIndicator -or $ProgrammerCase -or $EnglishCase) {
   $owner = & (Join-Path $env:ProgramFiles 'AutoIME/autoime_engine.exe') --settings-get | ConvertFrom-Json
   if (-not $owner.ok -or $owner.via -ne 'owner') { throw 'Prepared owner is not serving the isolated profile' }
 }
 
 # ------------------------------------------- 1. WinForms TSF client (real TSF)
+function Send-EnglishText([string]$sample, [scriptblock]$isTarget) {
+  foreach ($ch in $sample.ToCharArray()) {
+    if (-not (& $isTarget)) { Check $false 'English input retains its target'; return $false }
+    $shift = [char]::IsUpper($ch) -or $ch -in @(':', '_')
+    $vk = switch ([string]$ch) {
+      ' ' { 0x20 }
+      '\' { 0xDC }
+      ':' { 0xBA }
+      '_' { 0xBD }
+      default { Get-TestVk $ch }
+    }
+    Tap $vk -Shift:$shift -DelayMs 13
+    Pump 8
+  }
+  Pump 68
+  return $true
+}
+
+function Enter-EnglishSelection([scriptblock]$isTarget) {
+  if (-not (& $isTarget)) { Check $false 'English selection retains its target'; return $false }
+  $modifiers = @(0x11, 0x10, 0x12)
+  foreach ($vk in $modifiers) { [HostAccept]::keybd_event($vk, 0, 0, [UIntPtr]::Zero) }
+  try { Tap 0x20 -DelayMs 25 }
+  finally {
+    [array]::Reverse($modifiers)
+    foreach ($vk in $modifiers) { [HostAccept]::keybd_event($vk, 0, $KEYUP, [UIntPtr]::Zero) }
+  }
+  Pump 44
+  return (& $isTarget)
+}
+
+function Test-EnglishHost([uint32]$hostPid, [scriptblock]$read, [scriptblock]$clear,
+                          [scriptblock]$isTarget) {
+  if (-not (& $isTarget)) { Check $false 'English test host is focused'; return }
+  & $clear
+  Tap 0x10 -DelayMs 26
+  Pump 58
+  if (-not (Send-EnglishText 'enviro' $isTarget)) { return }
+  Check ((& $read) -ceq 'enviro') 'the host writes the literal prefix before selection'
+  Check ([HostAccept]::HasVisibleCandidate($hostPid)) 'the prefix opens English candidates'
+  if (-not (Enter-EnglishSelection $isTarget)) { return }
+  Tap 0x0D -DelayMs 17
+  Pump 67
+  Check ((& $read) -ceq 'environment') 'explicit keyboard selection replaces the prefix'
+
+  if (-not (& $isTarget)) { Check $false 'selection kept editing focus'; return }
+  & $clear
+  if (-not (Send-EnglishText 'enviro' $isTarget)) { return }
+  $candidate = [HostAccept]::VisibleCandidate($hostPid)
+  Check ([HostAccept]::CandidateMouse($candidate, $true) -and
+         [HostAccept]::CandidateMouse($candidate, $false)) 'mouse events reach the popup'
+  Pump 50
+  Check ((& $read) -ceq 'environment' -and (& $isTarget)) 'mouse selection produces the same text and keeps focus'
+
+  if (-not (& $isTarget)) { return }
+  & $clear
+  if (-not (Send-EnglishText 'lmk' $isTarget) -or -not (Enter-EnglishSelection $isTarget)) { return }
+  Tap 0x32 -DelayMs 18
+  Pump 62
+  Check ((& $read) -ceq 'leave me keys') 'both same-code phrases are individually selectable'
+
+  if (-not (& $isTarget)) { return }
+  & $clear
+  if (-not (Send-EnglishText 'enviro' $isTarget)) { return }
+  $candidate = [HostAccept]::VisibleCandidate($hostPid)
+  Check ([HostAccept]::CandidateMouse($candidate, $true)) 'mouse press captured on the old page'
+  Tap 0x24 -DelayMs 20
+  Pump 37
+  [void][HostAccept]::CandidateMouse($candidate, $false)
+  Pump 37
+  Check ((& $read) -ceq 'enviro' -and (& $isTarget)) 'caret motion invalidates the old press'
+
+  foreach ($literal in @('git status','--help','C:\src\main.cpp','auto/shell','x_2')) {
+    if (-not (& $isTarget)) { Check $false 'literal test retains its target'; return }
+    & $clear
+    if (-not (Send-EnglishText $literal $isTarget)) { return }
+    Check ((& $read) -ceq $literal) "literal input remains $literal"
+  }
+}
+
 function Run-SelfHostedChecks {
   $form = New-Object System.Windows.Forms.Form
   $form.Text = 'AutoIME host acceptance'
@@ -791,12 +895,12 @@ function Run-SelfHostedChecks {
   $form.Add_Shown({ $form.Activate(); $box.Focus() })
   [void]$form.Show()
   $form.Activate(); $box.Focus()
-  if ($QuickAddRecovery -or $SavedTermProfile -or $NativeIndicator -or $ProgrammerCase) {
+  if ($QuickAddRecovery -or $SavedTermProfile -or $NativeIndicator -or $ProgrammerCase -or $EnglishCase) {
     Pump 160
   } else {
     for ($i = 0; $i -lt 10; $i++) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 80 }
   }
-  if ($NativeIndicator -or $SavedTermProfile -or $QuickAddRecovery -or $ProgrammerCase) {
+  if ($NativeIndicator -or $SavedTermProfile -or $QuickAddRecovery -or $ProgrammerCase -or $EnglishCase) {
     Write-Host ('[host] WinForms TSF profile activation=0x{0:X8}' -f [HostAccept]::ActivateAutoInput())
     Pump 200
   }
@@ -828,10 +932,10 @@ function Run-SelfHostedChecks {
       Tap (Get-TestVk $ch) -Shift:($casePreserving -and [char]::IsUpper($ch))
       [System.Windows.Forms.Application]::DoEvents()
     }
-    if ($QuickAddRecovery -or $SavedTermProfile -or $NativeIndicator -or $ProgrammerCase) { Pump 90 } else { Start-Sleep -Milliseconds 420 }
+    if ($QuickAddRecovery -or $SavedTermProfile -or $NativeIndicator -or $ProgrammerCase -or $EnglishCase) { Pump 90 } else { Start-Sleep -Milliseconds 420 }
     if (-not (Force-Foreground $formHwnd)) { return $null }
     if ($label -ne 0) { Tap $label }
-    if ($QuickAddRecovery -or $SavedTermProfile -or $NativeIndicator -or $ProgrammerCase) {
+    if ($QuickAddRecovery -or $SavedTermProfile -or $NativeIndicator -or $ProgrammerCase -or $EnglishCase) {
       Pump 120
     } else {
       for ($k = 0; $k -lt 14; $k++) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 50 }
@@ -842,7 +946,7 @@ function Run-SelfHostedChecks {
   # Readiness + identity probe: only AutoIME commits "ros" as "ROS 2".
   $active = $false
   $safe = $true
-  $attempts = if ($NativeIndicator -or $ProgrammerCase) { 3 } else { 30 }
+  $attempts = if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase) { 3 } else { 30 }
   for ($t = 0; $t -lt $attempts -and -not $active -and $safe; $t++) {
     $got = Type-IntoForm 'ros' 0x31
     if ($null -eq $got) { $safe = $false; break }
@@ -854,6 +958,30 @@ function Run-SelfHostedChecks {
   }
   Check $active 'self-host AutoIME active (probe ros -> ROS 2)'
   if (-not $active -or -not $safe) { $form.Close(); $form.Dispose(); return }
+
+  if ($EnglishCase) {
+    try {
+      $boxHwnd = $box.Handle
+      Test-EnglishHost $PID { [string]$box.Text } { $box.Clear(); Pump 35 } {
+        [HostAccept]::GetForegroundWindow() -eq $formHwnd -and [HostAccept]::GetFocus() -eq $boxHwnd
+      }
+      $password = [System.Windows.Forms.TextBox]::new()
+      $password.UseSystemPasswordChar = $true
+      $password.Dock = 'Top'
+      $form.Controls.Add($password)
+      $password.BringToFront()
+      $password.Focus()
+      Pump 55
+      if (Send-EnglishText 'enviro' {
+        [HostAccept]::GetForegroundWindow() -eq $formHwnd -and
+          [HostAccept]::GetFocus() -eq $password.Handle
+      }) {
+        Check ($password.Text -ceq 'enviro' -and -not [HostAccept]::HasVisibleCandidate($PID)) 'password literal without candidates'
+      }
+      $password.Dispose()
+    } finally { $form.Close(); $form.Dispose() }
+    return
+  }
   if ($ProgrammerCase) {
     try { Test-ProgrammerCase $formHwnd { [string]$box.Text } { $box.Clear(); Pump 45 } }
     finally { $form.Close(); $form.Dispose() }
@@ -1002,7 +1130,7 @@ function Read-NotepadText {
   return $raw
 }
 function Clear-Notepad {
-  if ($NativeIndicator -or $ProgrammerCase) {
+  if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase) {
     [System.Windows.Forms.SendKeys]::SendWait('^a{DEL}')
     Pump 50
     return
@@ -1017,7 +1145,7 @@ function Run-NotepadChecks {
   $file = Join-Path $env:TEMP ('autoime-host-' + [guid]::NewGuid().ToString('N') + '.txt')
   $existingNotepad = @(Get-Process -Name Notepad -ErrorAction SilentlyContinue |
                        Select-Object -ExpandProperty Id)
-  if ($existingNotepad.Count -gt 0 -and -not ($NativeIndicator -or $ProgrammerCase)) {
+  if ($existingNotepad.Count -gt 0 -and -not ($NativeIndicator -or $ProgrammerCase -or $EnglishCase)) {
     Check $false 'notepad preparation: save and close existing Notepad windows for isolated input'
     return
   }
@@ -1040,7 +1168,7 @@ function Run-NotepadChecks {
   $hwnd = [IntPtr][long]$parts[1]
   Write-Host "[host] notepad window pid=$winPid title=$($parts[2])"
   $freshImage = (Get-Process -Id $winPid).StartTime -ge (Get-Item $installed).LastWriteTime
-  if ($ProgrammerCase -and [HostAccept]::GetForegroundWindow() -ne $hwnd) {
+  if (($ProgrammerCase -or $EnglishCase) -and [HostAccept]::GetForegroundWindow() -ne $hwnd) {
     $shell = New-Object -ComObject WScript.Shell
     [void]$shell.AppActivate($winPid)
   }
@@ -1050,7 +1178,7 @@ function Run-NotepadChecks {
     return
   }
   try {
-    if ($ProgrammerCase) {
+    if ($ProgrammerCase -or $EnglishCase) {
       Check $freshImage 'notepad was launched after the installed TSF DLL was built'
       if (-not $freshImage) { return }
     }
@@ -1066,11 +1194,11 @@ function Run-NotepadChecks {
   # Readiness + identity probe (fresh user dir: first activation deploys).
   $active = $false
   $safe = $true
-  $attempts = if ($NativeIndicator -or $ProgrammerCase) { 3 } else { 40 }
+  $attempts = if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase) { 3 } else { 40 }
   for ($t = 0; $t -lt $attempts -and -not $active -and $safe; $t++) {
     if (-not (Test-NotepadTarget $hwnd $leaf)) { $safe = $false; break }
     Clear-Notepad
-    if ($NativeIndicator -or $ProgrammerCase) {
+    if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase) {
       foreach ($ch in 'ros'.ToCharArray()) { Tap (Get-TestVk $ch) -DelayMs 24 }
       Pump 90
       Tap 0x31 -DelayMs 24
@@ -1082,7 +1210,7 @@ function Run-NotepadChecks {
       Start-Sleep -Milliseconds 350
     }
     if ((Read-NotepadText) -eq $ZH_ROS) { $active = $true }
-    if (((($t % 8) -eq 7) -or ($NativeIndicator -and $t -eq 0)) -and -not $active) {
+    if (((($t % 8) -eq 7) -or (($NativeIndicator -or $EnglishCase) -and $t -eq 0)) -and -not $active) {
       ToggleIme
       Start-Sleep -Milliseconds 300
       if (-not (Test-NotepadTarget $hwnd $leaf)) { $safe = $false }
@@ -1090,6 +1218,16 @@ function Run-NotepadChecks {
   }
   Check $active 'notepad AutoIME active (probe ros -> ROS 2)'
   if (-not $active) { return }
+
+  if ($EnglishCase) {
+    Test-EnglishHost $winPid { Read-NotepadText } { Clear-Notepad } {
+      if ([HostAccept]::GetForegroundWindow() -ne $hwnd) { return $false }
+      $title = [System.Text.StringBuilder]::new(512)
+      [void][HostAccept]::GetWindowText($hwnd, $title, $title.Capacity)
+      return $title.ToString().Contains($leaf, [StringComparison]::OrdinalIgnoreCase)
+    }
+    return
+  }
   if ($ProgrammerCase) {
     Test-ProgrammerCase $hwnd { Read-NotepadText } { Clear-Notepad }
     return
@@ -1197,17 +1335,17 @@ function Invoke-HostCase([string]$name, [scriptblock]$action) {
   try { & $action }
   finally {
     $watch.Stop()
-    if ($NativeIndicator -or $ProgrammerCase) {
+    if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase) {
       Write-Host ('NATIVE_CASE {0} ms={1:F3}' -f $name, $watch.Elapsed.TotalMilliseconds)
       Check ($watch.ElapsedMilliseconds -le 10000) "$name native case within 10 seconds"
     }
   }
 }
 
-if (-not ($NativeIndicator -or $ProgrammerCase) -or $NativeHost -eq 'WinForms') {
+if (-not ($NativeIndicator -or $ProgrammerCase -or $EnglishCase) -or $NativeHost -eq 'WinForms') {
   Invoke-HostCase 'WinForms' { Run-SelfHostedChecks }
 }
-if ((($NativeIndicator -or $ProgrammerCase) -and $NativeHost -eq 'Notepad') -or (-not ($NativeIndicator -or $ProgrammerCase) -and -not $SkipNotepad)) {
+if ((($NativeIndicator -or $ProgrammerCase -or $EnglishCase) -and $NativeHost -eq 'Notepad') -or (-not ($NativeIndicator -or $ProgrammerCase -or $EnglishCase) -and -not $SkipNotepad)) {
   Invoke-HostCase 'Notepad' { Run-NotepadChecks }
 }
 
@@ -1220,7 +1358,7 @@ if ($KeepUserDir) {
   Remove-Item Env:AUTOIME_SETTINGS_FILE -ErrorAction SilentlyContinue
   Remove-Item -Recurse -Force $SCRIPT:USER_DIR -ErrorAction SilentlyContinue
 }
-if ($NativeIndicator -or $ProgrammerCase) {
+if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase) {
   Write-Host ('NATIVE_TOTAL ms={0:F3}' -f $suiteWatch.Elapsed.TotalMilliseconds)
   if ($suiteWatch.ElapsedMilliseconds -gt 10000) { exit 1 }
 }

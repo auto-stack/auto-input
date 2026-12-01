@@ -17,6 +17,7 @@ constexpr COLORREF kAccent = RGB(0x2B, 0x6C, 0xF0);
 constexpr COLORREF kText = RGB(0x20, 0x20, 0x20);
 constexpr COLORREF kPreeditText = RGB(0x50, 0x50, 0x50);
 constexpr UINT kRepositionTimer = 1;
+constexpr UINT kPostInputTimer = 2;
 constexpr UINT kRepositionMs = 250;
 constexpr wchar_t kForgetLabel[] = L"忘记学习";
 
@@ -171,9 +172,14 @@ void CandidateWindow::Show(const RimeEngine::Snapshot& snap,
   InvalidateRect(wnd_, nullptr, TRUE);
 }
 
+void CandidateWindow::RefreshAfterInput() {
+  if (wnd_) SetTimer(wnd_, kPostInputTimer, 16, nullptr);
+}
+
 void CandidateWindow::Hide() {
   if (wnd_) {
     KillTimer(wnd_, kRepositionTimer);
+    KillTimer(wnd_, kPostInputTimer);
     if (visible_) ShowWindow(wnd_, SW_HIDE);
   }
   visible_ = false;
@@ -333,6 +339,11 @@ LRESULT CALLBACK CandidateWindow::WndProc(HWND wnd, UINT msg, WPARAM wparam,
     case WM_MOUSEACTIVATE:
       return MA_NOACTIVATE;  // never steal editor focus
     case WM_TIMER:
+      if (wparam == kPostInputTimer) {
+        KillTimer(wnd, wparam);
+        if (self && self->refresh_) self->refresh_();
+        return 0;
+      }
       if (self && wparam == kRepositionTimer && self->visible_ &&
           self->refresh_)
         self->refresh_();

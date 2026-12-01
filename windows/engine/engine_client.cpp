@@ -1,5 +1,7 @@
 // AutoIME shared-engine client implementation (PLAN-078 T-02 prototype).
 #include "engine_client.h"
+
+#include "../ime/english_candidates.h"
 #include "../ime/deployment.h"
 
 #include <sddl.h>
@@ -647,7 +649,33 @@ bool EngineClient::Deploy(const std::string& resources_dir,
   return true;
 }
 
+bool EngineClient::EnglishCandidates(const std::string& prefix,
+                                     std::vector<std::wstring>* words,
+                                     std::string* error) {
+  if (!(capabilities_ & ipc::kCapabilityEnglishCandidates)) return false;
+  ipc::Writer out;
+  out.Str(prefix);
+  std::string reply;
+  if (!Transact(ipc::Op::kEnglishCandidates, 0, out.data(), &reply, error))
+    return false;
+  ipc::Reader in(reply.data(), reply.size());
+  uint32_t count = 0;
+  std::vector<std::wstring> result;
+  if (!in.U32(&count) || count > kEnglishPageSize) return false;
+  while (count--) {
+    std::wstring word;
+    if (!in.WStr(&word) || word.empty()) return false;
+    result.push_back(std::move(word));
+  }
+  *words = std::move(result);
+  return true;
+}
+
 bool EngineClient::OpenUi(int kind, std::string* error) {
+  if (kind == 3 && !(capabilities_ & ipc::kCapabilityEnglishCandidates)) {
+    *error = "installed owner has no English phrase manager";
+    return false;
+  }
   // Only a chosen dialog command hands foreground permission to the owner.
   // Opening or dismissing the TSF menu does not use this request.
   ULONG owner = 0;

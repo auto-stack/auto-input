@@ -66,6 +66,7 @@ class CTextService final : public ITfTextInputProcessor,
                            public ITfKeyEventSink,
                            public ITfCompositionSink,
                            public ITfThreadMgrEventSink,
+                           public ITfTextEditSink,
                            private IKeyTarget {
  public:
   CTextService() : ref_(1) { AutoIMEAddRefObject(); }
@@ -109,6 +110,7 @@ class CTextService final : public ITfTextInputProcessor,
                            ITfDocumentMgr* previous) override;
   STDMETHODIMP OnPushContext(ITfContext*) override;
   STDMETHODIMP OnPopContext(ITfContext*) override;
+  STDMETHODIMP OnEndEdit(ITfContext*, TfEditCookie, ITfEditRecord*) override;
 
  private:
   friend bool TestSegmentTsfCommit(const std::string&, const std::string&);
@@ -180,6 +182,15 @@ class CTextService final : public ITfTextInputProcessor,
   wchar_t CharacterBeforeCaret() const;
   void SelectCandidate(int page_index, uint64_t version);
   void ToggleSegmentAt(uint64_t version);
+  void UpdateTextEditSink(ITfContext* context);
+  bool CanOfferEnglish(ITfContext* context);
+  bool EnglishSelectionKey(ITfContext* context, const KeyEvent& key, bool apply);
+  void ObserveEnglishKey(ITfContext* context, const KeyEvent& key);
+  void ScheduleEnglishQuery(ITfContext* context);
+  void RefreshEnglishPage();
+  void DrawEnglishPage();
+  void DismissEnglishPage();
+  void SelectEnglishCandidate(int index, uint64_t version);
   // Confirm a candidate directly from the current page.
   bool TrySelectCandidateByKey(int keysym, int rime_modifiers);
   void ApplySelectedCandidate(int page_index, uint64_t version);
@@ -211,6 +222,17 @@ class CTextService final : public ITfTextInputProcessor,
   HWND choice_edit_ = nullptr;
   DWORD choice_offset_ = 0;
   bool dash_choices_ = false;
+  ITfContext* text_edit_context_ = nullptr;
+  DWORD text_edit_cookie_ = TF_INVALID_COOKIE;
+  ITfRange* english_caret_ = nullptr;
+  HWND english_edit_ = nullptr;
+  DWORD english_offset_ = 0;
+  std::string english_prefix_;
+  RimeEngine::Snapshot english_page_;
+  uint64_t english_version_ = uint64_t{1} << 62;
+  bool english_query_pending_ = false;
+  bool english_selecting_ = false;
+  bool english_applying_ = false;
   bool programmer_flag_ = false;
   uint64_t choice_version_ = uint64_t{1} << 63;
   // PLAN-004: cached per-user preferences; Get() re-reads the file when its

@@ -34,6 +34,7 @@ class CandidateWindow {
   // Shows the current page's candidates anchored at `caret` (screen coords).
   void Show(const RimeEngine::Snapshot& snap, const RECT& caret);
   void Hide();
+  void RefreshAfterInput();
   bool visible() const { return wnd_ != nullptr && visible_; }
   void SetSelectHandler(SelectHandler handler) { handler_ = std::move(handler); }
   void SetSegmentHandler(SegmentHandler handler) { segment_handler_ = std::move(handler); }

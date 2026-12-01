@@ -12,6 +12,8 @@ namespace autoime {
 void ShowQuickAddDialog(HWND owner, const UiHost& host);
 // Opens (or re-focuses) the input settings window; created on the UI thread.
 void ShowSettingsDialog(HWND owner, const UiHost& host);
+void ShowEnglishPhrasesDialog(HWND owner, const UiHost& host);
+bool RouteEnglishPhraseDialogMessage(MSG* message);
 // Closes every dialog (owner shutdown).
 void CloseDialogs();
 

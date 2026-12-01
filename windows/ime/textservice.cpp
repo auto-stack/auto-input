@@ -23,6 +23,7 @@
 
 #include "diag.h"
 #include "edit_model.h"
+#include "english_candidates.h"
 
 using Microsoft::WRL::ComPtr;
 
@@ -148,10 +149,9 @@ bool ReadRangeText(TfEditCookie ec, ITfRange* range, std::wstring* out) {
   }
 }
 
-// Classic Edit controls (including WinForms TextBox) can expose a TSF
-// composition buffer with no surrounding text. Query only the focused local
-// control in that case, and never read from a password or another window.
-HWND FocusedClassicEdit() {
+// Classic Edit controls (including WinForms TextBox) may expose only a TSF
+// composition buffer. Their HWND belongs to the active document thread.
+HWND FocusedClassicEditWindow() {
   const HWND edit = GetFocus();
   const HWND foreground = GetForegroundWindow();
   if (!edit || !foreground || GetAncestor(edit, GA_ROOT) != foreground ||
@@ -163,10 +163,17 @@ HWND FocusedClassicEdit() {
       (_wcsicmp(name, L"Edit") != 0 &&
        _wcsnicmp(name, kFormsEdit, ARRAYSIZE(kFormsEdit) - 1) != 0))
     return nullptr;
-  if ((GetWindowLongPtrW(edit, GWL_STYLE) & ES_PASSWORD) ||
-      SendMessageW(edit, EM_GETPASSWORDCHAR, 0, 0))
-    return nullptr;
   return edit;
+}
+
+bool ClassicPassword(HWND edit) {
+  return edit && ((GetWindowLongPtrW(edit, GWL_STYLE) & ES_PASSWORD) ||
+                  SendMessageW(edit, EM_GETPASSWORDCHAR, 0, 0));
+}
+
+HWND FocusedClassicEdit() {
+  HWND edit = FocusedClassicEditWindow();
+  return ClassicPassword(edit) ? nullptr : edit;
 }
 
 bool ReadClassicSuffix(HWND edit, DWORD size, DWORD* caret, std::wstring* text) {
@@ -221,6 +228,68 @@ ComPtr<ITfRange> RangeBeforeCaret(ITfContext* ctx, TfEditCookie ec, LONG size) {
   return range;
 }
 
+// The committed English token must have a visible boundary on both sides.
+std::string TsfEnglishPrefix(ITfContext* context, TfEditCookie cookie,
+                             ComPtr<ITfRange>* caret) {
+  *caret = RangeBeforeCaret(context, cookie, 0);
+  if (!*caret) return {};
+  ComPtr<ITfRange> left, right;
+  if (FAILED((*caret)->Clone(left.GetAddressOf())) ||
+      FAILED((*caret)->Clone(right.GetAddressOf()))) return {};
+  constexpr LONG limit = static_cast<LONG>(autoime::kEnglishCodeMax + 1);
+  LONG before = 0, after = 0;
+  if (FAILED(left->ShiftStart(cookie, -limit, &before, nullptr)) ||
+      FAILED(right->ShiftEnd(cookie, 1, &after, nullptr)) ||
+      before < -limit || before >= 0 || after < 0 || after > 1)
+    return {};
+  wchar_t text[limit]{};
+  wchar_t next = L'\0';
+  ULONG read = 0;
+  if (FAILED(left->GetText(cookie, 0, text, -before, &read)) ||
+      read != static_cast<ULONG>(-before))
+    return {};
+  if (after && (FAILED(right->GetText(cookie, 0, &next, 1, &read)) || read != 1))
+    return {};
+  return autoime::EnglishPrefix(std::wstring_view(text, -before),
+                                before > -limit, next);
+}
+
+std::string ClassicEnglishPrefix(HWND edit, DWORD* offset) {
+  if (!edit || (GetWindowLongPtrW(edit, GWL_STYLE) & ES_READONLY)) return {};
+  DWORD start = 0, end = 0;
+  SendMessageW(edit, EM_GETSEL, reinterpret_cast<WPARAM>(&start),
+               reinterpret_cast<LPARAM>(&end));
+  if (start != end || !start) return {};
+  const LRESULT line = SendMessageW(edit, EM_LINEFROMCHAR, start, 0);
+  if (line < 0) return {};
+  const LRESULT first = SendMessageW(edit, EM_LINEINDEX, line, 0);
+  const LRESULT length = SendMessageW(edit, EM_LINELENGTH, start, 0);
+  if (first < 0 || length <= 0 || length > MAXWORD) return {};
+  const DWORD column = start - static_cast<DWORD>(first);
+  if (first > start || column > static_cast<DWORD>(length)) return {};
+  std::wstring text(static_cast<size_t>(length), L'\0');
+  text.front() = static_cast<wchar_t>(length);
+  if (SendMessageW(edit, EM_GETLINE, line, reinterpret_cast<LPARAM>(text.data())) != length)
+    return {};
+  *offset = start;
+  if (column == text.size() && SendMessageW(edit, EM_LINEINDEX, line + 1, 0) == start)
+    return {};  // the word may continue on a wrapped display line
+  bool starts_at_boundary = first == 0;
+  if (first > 0 && column <= autoime::kEnglishCodeMax) {
+    const auto previous = SendMessageW(edit, EM_LINEFROMCHAR, first - 1, 0);
+    if (previous >= 0 && previous < line) {
+      const auto previous_start = SendMessageW(edit, EM_LINEINDEX, previous, 0);
+      if (previous_start >= 0 &&
+          previous_start + SendMessageW(edit, EM_LINELENGTH, previous_start, 0) < first) {
+        starts_at_boundary = true;
+      }
+    }
+  }
+  return autoime::EnglishPrefix(std::wstring_view(text).substr(0, column),
+                                starts_at_boundary,
+                                column < text.size() ? text[column] : L'\0');
+}
+
 constexpr const wchar_t* kDashChoices[] = {L"--", L"——"};
 constexpr const wchar_t* kSymbolChoices[] = {L"、", L"——", L"√", L"《", L"》"};
 
@@ -244,6 +313,8 @@ STDMETHODIMP CTextService::QueryInterface(REFIID riid, void** ppv) {
     *ppv = static_cast<ITfCompositionSink*>(this);
   } else if (IsEqualIID(riid, IID_ITfThreadMgrEventSink)) {
     *ppv = static_cast<ITfThreadMgrEventSink*>(this);
+  } else if (IsEqualIID(riid, IID_ITfTextEditSink)) {
+    *ppv = static_cast<ITfTextEditSink*>(this);
   } else {
     return E_NOINTERFACE;
   }
@@ -354,6 +425,10 @@ STDMETHODIMP CTextService::Activate(ITfThreadMgr* ptim, TfClientId tid) {
   // Caret-follow timer: re-query the host caret while the popup is visible so
   // window moves/zoom are picked up without another keypress.
   candidate_wnd_.SetRefreshHandler([this] {
+    if (english_query_pending_ || !english_prefix_.empty()) {
+      RefreshEnglishPage();
+      return;
+    }
     if (!composition_) return;
     ITfContext* ctx = active_ctx_ ? active_ctx_ : current_ctx_;
     if (ctx) RefreshCandidateWindow(ctx);
@@ -411,6 +486,7 @@ STDMETHODIMP CTextService::Deactivate() {
   candidate_wnd_.SetForgetHandler(nullptr);
   candidate_wnd_.SetRefreshHandler(nullptr);
   UnadviseThreadFocus();
+  UpdateTextEditSink(nullptr);
   if (lang_bar_) {
     ITfLangBarItemMgr* mgr = nullptr;
     if (thread_mgr_ &&
@@ -460,6 +536,7 @@ STDMETHODIMP CTextService::Deactivate() {
 
 bool CTextService::IsSensitiveContext(ITfContext* pic) {
   if (!pic || !thread_mgr_) return false;
+  if (ClassicPassword(FocusedClassicEditWindow())) return true;
   // 1. The host asked TSF to disable the IME (e.g. a password dialog).
   {
     ITfCompartmentMgr* mgr = nullptr;
@@ -600,6 +677,7 @@ void CTextService::PublishLangBar(bool enabled) {
 }
 
 STDMETHODIMP CTextService::OnSetFocus(ITfDocumentMgr*, ITfDocumentMgr*) {
+  UpdateTextEditSink(nullptr);
   HideModeHint();
   DismissChoices();
   programmer_flag_ = false;
@@ -608,13 +686,259 @@ STDMETHODIMP CTextService::OnSetFocus(ITfDocumentMgr*, ITfDocumentMgr*) {
 }
 
 STDMETHODIMP CTextService::OnPushContext(ITfContext*) {
+  UpdateTextEditSink(nullptr);
   RefreshLangBar();
   return S_OK;
 }
 
 STDMETHODIMP CTextService::OnPopContext(ITfContext*) {
+  UpdateTextEditSink(nullptr);
   RefreshLangBar();
   return S_OK;
+}
+
+void CTextService::UpdateTextEditSink(ITfContext* context) {
+  if (context == text_edit_context_) return;
+  DismissEnglishPage();
+  if (text_edit_context_) {
+    ComPtr<ITfSource> source;
+    if (SUCCEEDED(text_edit_context_->QueryInterface(
+            IID_PPV_ARGS(source.GetAddressOf())))) {
+      source->UnadviseSink(text_edit_cookie_);
+    }
+    text_edit_context_->Release();
+    text_edit_context_ = nullptr;
+    text_edit_cookie_ = TF_INVALID_COOKIE;
+  }
+  if (!context) return;
+  ComPtr<ITfSource> source;
+  if (SUCCEEDED(context->QueryInterface(IID_PPV_ARGS(source.GetAddressOf()))) &&
+      SUCCEEDED(source->AdviseSink(IID_ITfTextEditSink,
+                                   static_cast<ITfTextEditSink*>(this),
+                                   &text_edit_cookie_))) {
+    text_edit_context_ = context;
+    context->AddRef();
+  }
+}
+
+bool CTextService::CanOfferEnglish(ITfContext* context) {
+  if (!context || !ascii_mode_ || english_applying_ || composition_ ||
+      !settings_.Get().english_candidates)
+    return false;
+  TF_STATUS status{};
+  if (FAILED(context->GetStatus(&status)) || (status.dwStaticFlags & TF_SD_READONLY))
+    return false;
+  const HWND focus = GetFocus();
+  if (!focus || GetAncestor(focus, GA_ROOT) != GetForegroundWindow()) return false;
+  ComPtr<ITfContext> active;
+  active.Attach(FocusedContext());
+  return active.Get() == context && !IsSensitiveContext(context);
+}
+
+void CTextService::DismissEnglishPage() {
+  if (english_query_pending_ || !english_prefix_.empty())
+    candidate_wnd_.Hide();
+  english_query_pending_ = false;
+  english_selecting_ = false;
+  english_prefix_.clear();
+  english_page_ = {};
+  english_edit_ = nullptr;
+  english_offset_ = 0;
+  if (english_caret_) {
+    english_caret_->Release();
+    english_caret_ = nullptr;
+  }
+}
+
+void CTextService::ScheduleEnglishQuery(ITfContext* context) {
+  DismissEnglishPage();
+  if (context == text_edit_context_ &&
+      candidate_wnd_.EnsureCreated(GetFocus())) {
+    english_query_pending_ = true;
+    candidate_wnd_.RefreshAfterInput();
+  }
+}
+
+STDMETHODIMP CTextService::OnEndEdit(ITfContext* context, TfEditCookie,
+                                    ITfEditRecord* record) {
+  if (context != text_edit_context_ || english_applying_) return S_OK;
+  DismissEnglishPage();
+  if (!ascii_mode_ || !settings_.Get().english_candidates) return S_OK;
+  ComPtr<IEnumTfRanges> changed;
+  if (record && SUCCEEDED(record->GetTextAndPropertyUpdates(
+                    TF_GTP_INCL_TEXT, nullptr, 0, changed.GetAddressOf())) &&
+      changed) {
+    ComPtr<ITfRange> range;
+    ULONG count = 0;
+    if (changed->Next(1, range.GetAddressOf(), &count) == S_OK && count)
+      ScheduleEnglishQuery(context);
+  }
+  return S_OK;
+}
+
+void CTextService::ObserveEnglishKey(ITfContext* context, const KeyEvent& key) {
+  switch (key.vk) {
+    case VK_SHIFT: case VK_LSHIFT: case VK_RSHIFT:
+    case VK_CONTROL: case VK_LCONTROL: case VK_RCONTROL:
+    case VK_MENU: case VK_LMENU: case VK_RMENU:
+      // Keep a page open while the explicit selection chord is being pressed.
+      return;
+    default:
+      break;
+  }
+  if (!CanOfferEnglish(context)) {
+    UpdateTextEditSink(nullptr);
+    DismissEnglishPage();
+    return;
+  }
+  UpdateTextEditSink(context);
+  DismissEnglishPage();
+  if (!key.mods.ctrl && !key.mods.alt && !key.mods.win &&
+      ((key.vk >= 'A' && key.vk <= 'Z') || key.vk == VK_BACK)) {
+    // Classic Edit may not report host-owned text changes through TSF.
+    // The posted refresh runs after the editor has applied the original key.
+    ScheduleEnglishQuery(context);
+  }
+}
+
+bool CTextService::EnglishSelectionKey(ITfContext* context, const KeyEvent& key,
+                                       bool apply) {
+  if (english_prefix_.empty() || context != text_edit_context_ ||
+      !CanOfferEnglish(context)) return false;
+  if (key.vk == VK_SPACE && key.mods.ctrl && key.mods.shift && key.mods.alt &&
+      !key.mods.win && !(GetKeyState(VK_RMENU) & 0x8000)) {
+    if (apply && !key.repeat) {
+      english_selecting_ = true;
+      DrawEnglishPage();
+    }
+    return true;
+  }
+  if (!english_selecting_ || key.mods.ctrl || key.mods.alt || key.mods.win ||
+      key.mods.shift) return false;
+  if (key.vk == VK_ESCAPE) {
+    if (apply) DismissEnglishPage();
+    return true;
+  }
+  const int count = static_cast<int>(english_page_.candidates.size());
+  if (key.vk == VK_LEFT || key.vk == VK_RIGHT) {
+    if (apply) {
+      english_page_.highlighted = (english_page_.highlighted + count +
+                                    (key.vk == VK_LEFT ? -1 : 1)) % count;
+      DrawEnglishPage();
+    }
+    return true;
+  }
+  const int index = key.vk == VK_RETURN ? english_page_.highlighted :
+      CandidateDigitIndex(static_cast<int>(key.vk), count);
+  if (index < 0) return false;
+  if (apply) SelectEnglishCandidate(index, english_page_.version);
+  return true;
+}
+
+void CTextService::RefreshEnglishPage() {
+  ComPtr<ITfContext> context = text_edit_context_;
+  if (!CanOfferEnglish(context.Get())) {
+    DismissEnglishPage();
+    return;
+  }
+  const bool querying = english_query_pending_;
+  HWND edit = FocusedClassicEdit();
+  DWORD offset = 0;
+  LONG moved = 0;
+  ComPtr<ITfRange> caret;
+  std::string prefix;
+  if (edit) {
+    prefix = ClassicEnglishPrefix(edit, &offset);
+  } else {
+    RunSyncEdit(context.Get(), client_id_, TF_ES_READ, [&](TfEditCookie ec) {
+      prefix = TsfEnglishPrefix(context.Get(), ec, &caret);
+      if (!querying && caret && english_caret_) {
+        if (FAILED(caret->CompareEnd(ec, english_caret_, TF_ANCHOR_END, &moved)))
+          moved = 1;
+      }
+      return S_OK;
+    });
+  }
+  if (prefix.empty()) {
+    DismissEnglishPage();
+    return;
+  }
+  if (!querying) {
+    if (prefix == english_prefix_ && edit == english_edit_ &&
+        (edit ? offset == english_offset_ : caret && english_caret_ && !moved)) {
+      DrawEnglishPage();
+    } else {
+      DismissEnglishPage();
+    }
+    return;
+  }
+  std::vector<std::wstring> candidates;
+  if (!engine_.ready() || !engine_.EnglishCandidates(prefix, &candidates) ||
+      candidates.empty()) {
+    DismissEnglishPage();
+    return;
+  }
+  english_query_pending_ = false;
+  english_edit_ = edit;
+  english_offset_ = offset;
+  english_caret_ = caret.Detach();
+  english_prefix_ = std::move(prefix);
+  english_page_.candidates = std::move(candidates);
+  english_page_.version = ++english_version_;
+  DrawEnglishPage();
+}
+
+void CTextService::DrawEnglishPage() {
+  english_page_.preedit_utf16 = english_selecting_ ? L"← → 选择，Enter 确认" : L"";
+  ShowCandidatePage(text_edit_context_, english_page_);
+}
+
+void CTextService::SelectEnglishCandidate(int index, uint64_t version) {
+  ComPtr<ITfContext> context = text_edit_context_;
+  if (!AcceptCandidateClick(version, english_page_.version, index,
+                            english_page_.candidates.size()) ||
+      !CanOfferEnglish(context.Get())) {
+    DismissEnglishPage();
+    return;
+  }
+  const std::wstring replacement = english_page_.candidates[index];
+  const std::string prefix = english_prefix_;
+  const auto length = static_cast<LONG>(prefix.size());
+  english_applying_ = true;
+  if (english_edit_) {
+    HWND edit = FocusedClassicEdit();
+    DWORD offset = 0;
+    if (edit == english_edit_ && ClassicEnglishPrefix(edit, &offset) == prefix &&
+        offset == english_offset_) {
+      SendMessageW(edit, EM_SETSEL, offset - length, offset);
+      if (GetFocus() == edit)
+        SendMessageW(edit, EM_REPLACESEL, TRUE,
+                     reinterpret_cast<LPARAM>(replacement.c_str()));
+    }
+  } else if (english_caret_) {
+    ComPtr<ITfRange> original = english_caret_;
+    RunSyncEdit(context.Get(), client_id_, [&](TfEditCookie ec) {
+      ComPtr<ITfRange> caret;
+      if (TsfEnglishPrefix(context.Get(), ec, &caret) != prefix) return S_FALSE;
+      LONG compare = 0;
+      if (FAILED(caret->CompareEnd(ec, original.Get(), TF_ANCHOR_END, &compare)) ||
+          compare != 0)
+        return S_FALSE;
+      auto range = RangeBeforeCaret(context.Get(), ec, length);
+      if (!range) return S_FALSE;
+      const HRESULT hr = range->SetText(ec, 0, replacement.c_str(),
+                                         static_cast<LONG>(replacement.size()));
+      if (SUCCEEDED(hr) && SUCCEEDED(range->Collapse(ec, TF_ANCHOR_END))) {
+        TF_SELECTION selection{};
+        selection.range = range.Get();
+        selection.style.ase = TF_AE_END;
+        context->SetSelection(ec, 1, &selection);
+      }
+      return hr;
+    });
+  }
+  english_applying_ = false;
+  DismissEnglishPage();
 }
 
 KeyEvent CTextService::MakeKeyEvent(WPARAM wParam, LPARAM lParam) const {
@@ -803,6 +1127,7 @@ void CTextService::SwitchMode(ITfContext* context, bool show_hint) {
       ascii != next || generation_ != generation || rime_session_ != session)
     return;
   ascii_mode_ = ascii;
+  UpdateTextEditSink(nullptr);
   DismissChoices();
   programmer_flag_ = false;
   PublishLangBar(true);
@@ -1100,6 +1425,10 @@ void CTextService::ShowCandidatePage(ITfContext* pic, const RimeEngine::Snapshot
 }
 
 void CTextService::SelectCandidate(int page_index, uint64_t version) {
+  if (!english_prefix_.empty()) {
+    SelectEnglishCandidate(page_index, version);
+    return;
+  }
   // PLAN-078 T-06: the same geometry that drew the page decides the index, and
   // a click from an older page version or an out-of-page index is ignored.
   if ((!composition_ && !choice_ctx_) ||
@@ -1557,6 +1886,7 @@ void CTextService::ApplyCompositionState(
 STDMETHODIMP CTextService::OnSetFocus(BOOL fForeground) {
   ImeLog("OnSetFocus foreground=%d", fForeground);
   if (!fForeground) {
+    UpdateTextEditSink(nullptr);
     HideModeHint();
     DismissChoices();
     programmer_flag_ = false;
@@ -1582,6 +1912,11 @@ STDMETHODIMP CTextService::OnTestKeyDown(ITfContext* pic, WPARAM wParam,
   ObserveChoiceKey(pic, key);
   current_ctx_ = pic;
   const RouteDecision decision = router_.OnTestKeyDown(key, generation_);
+  if (!decision.eat && EnglishSelectionKey(pic, key, false)) {
+    *pfEaten = TRUE;
+    return S_OK;
+  }
+  if (!decision.eat) ObserveEnglishKey(pic, key);
   *pfEaten = decision.eat ? TRUE : FALSE;
   return S_OK;
 }
@@ -1594,6 +1929,11 @@ STDMETHODIMP CTextService::OnKeyDown(ITfContext* pic, WPARAM wParam,
   ObserveChoiceKey(pic, key);
   current_ctx_ = pic;
   const RouteDecision decision = router_.OnKeyDown(key, generation_);
+  if (!decision.eat && EnglishSelectionKey(pic, key, true)) {
+    *pfEaten = TRUE;
+    return S_OK;
+  }
+  if (!decision.eat) ObserveEnglishKey(pic, key);
   *pfEaten = decision.eat ? TRUE : FALSE;
   return S_OK;
 }

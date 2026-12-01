@@ -15,6 +15,7 @@
 #include "profile_backup.h"
 
 #include "engine_version.h"
+#include "../ime/english_candidates.h"
 
 #include <windows.h>
 #include <bcrypt.h>
@@ -35,7 +36,8 @@ namespace autoime {
 namespace {
 
 constexpr char kMagic[8] = {'A', 'I', 'P', 'R', 'O', 'F', '0', '1'};
-constexpr uint32_t kFormatVersion = 1;
+constexpr uint32_t kLegacyFormatVersion = 1;
+constexpr uint32_t kEnglishPhrasesFormatVersion = 2;
 constexpr uint64_t kMaxArchiveBytes = 256ull << 20;  // 256 MiB
 constexpr uint64_t kMaxFileBytes = 64ull << 20;      // 64 MiB
 constexpr uint32_t kMaxFiles = 4096;
@@ -328,7 +330,7 @@ struct Layer {
 
 const char* LayerForMember(const std::string& name) {
   if (name == kSettingsMember) return kSettingsLayer;
-  if (name == kPhraseMember) return kPhraseLayer;
+  if (name == kPhraseMember || name == kEnglishPhraseFile) return kPhraseLayer;
   if (name == kTermMember) return kTermLayer;
   if (name == kPersonalMember) return kPersonalLayer;
   if (name.size() > std::strlen(kLearningMemberPrefix) &&
@@ -464,7 +466,16 @@ bool AddFile(const std::string& layer, const std::string& member,
     if (detail) *detail = "cannot hash " + member;
     return false;
   }
-  entry.records = CountRows(data, layer);
+  if (member == kEnglishPhraseFile) {
+    std::vector<EnglishPhrase> rows;
+    if (!ParseEnglishPhrases(data, &rows)) {
+      if (detail) *detail = "invalid personal English phrases";
+      return false;
+    }
+    entry.records = static_cast<uint32_t>(rows.size());
+  } else {
+    entry.records = CountRows(data, layer);
+  }
   entry.data = std::move(data);
   entries->push_back(std::move(entry));
   return true;
@@ -513,6 +524,7 @@ bool GatherProfile(const ProfilePaths& paths, std::vector<Entry>* entries,
   };
   const SimpleFile simple[] = {
       {kPhraseLayer, kPhraseMember, kPhraseMember},
+      {kPhraseLayer, kEnglishPhraseFile, kEnglishPhraseFile},
       {kTermLayer, kTermMember, kTermMember},
       {kPersonalLayer, kPersonalMember, kPersonalMember},
   };
@@ -685,8 +697,13 @@ bool WriteProfileBackup(const ProfilePaths& paths, const std::string& file,
   std::vector<Entry> entries;
   std::vector<Layer> layers;
   if (!GatherProfile(paths, &entries, &layers, detail)) return false;
+  uint32_t format_version = kLegacyFormatVersion;
   uint64_t payload = 0;
-  for (const Entry& entry : entries) payload += entry.data.size();
+  for (const Entry& entry : entries) {
+    if (entry.name == kEnglishPhraseFile)
+      format_version = kEnglishPhrasesFormatVersion;
+    payload += entry.data.size();
+  }
   if (payload > kMaxArchiveBytes) {
     if (detail) *detail = "profile exceeds archive limit";
     return false;
@@ -694,7 +711,7 @@ bool WriteProfileBackup(const ProfilePaths& paths, const std::string& file,
 
   std::string manifest;
   manifest += "format=autoime-profile\n";
-  manifest += "version=" + std::to_string(kFormatVersion) + "\n";
+  manifest += "version=" + std::to_string(format_version) + "\n";
   manifest += "created=" + UtcStamp() + "\n";
   manifest += std::string("engine=") + AUTOIME_PRODUCT_VERSION + "\n";
   manifest += "schema=autoime_pinyin\n";
@@ -769,7 +786,7 @@ bool WriteProfileBackup(const ProfilePaths& paths, const std::string& file,
   }
   if (summary) {
     summary->format = "autoime-profile";
-    summary->version = kFormatVersion;
+    summary->version = format_version;
     summary->digest = Hex(trailer, sizeof(trailer));
     summary->created_at = UtcStamp();
     summary->source_engine = AUTOIME_PRODUCT_VERSION;
@@ -858,7 +875,7 @@ bool ReadProfileBackup(const std::string& file, const std::string& extract_dir,
   }
   uint32_t version = 0;
   if (!ParseU32(FieldValue(fields, "version"), &version) ||
-      version != kFormatVersion) {
+      (version != kLegacyFormatVersion && version != kEnglishPhrasesFormatVersion)) {
     if (detail) *detail = "unsupported profile format version";
     return false;
   }
@@ -957,7 +974,8 @@ bool ReadProfileBackup(const std::string& file, const std::string& extract_dir,
       if (detail) *detail = "member header is invalid";
       return false;
     }
-    if (!ValidMemberPath(name) || !names.insert(AsciiLower(name)).second) {
+    if (!ValidMemberPath(name) || !names.insert(AsciiLower(name)).second ||
+        (name == kEnglishPhraseFile && version == kLegacyFormatVersion)) {
       if (detail) *detail = "member path is not allowed";
       return false;
     }
@@ -980,7 +998,16 @@ bool ReadProfileBackup(const std::string& file, const std::string& extract_dir,
     entry.name = name;
     entry.data = payload;
     entry.sha256 = Hex(file_digest, 32);
-    entry.records = CountRows(payload, entry.layer);
+    if (name == kEnglishPhraseFile) {
+      std::vector<EnglishPhrase> rows;
+      if (!ParseEnglishPhrases(payload, &rows)) {
+        if (detail) *detail = "invalid personal English phrases";
+        return false;
+      }
+      entry.records = static_cast<uint32_t>(rows.size());
+    } else {
+      entry.records = CountRows(payload, entry.layer);
+    }
     entries.push_back(std::move(entry));
   }
   if (pos != content_size || payload_seen != payload_bytes ||
@@ -1060,6 +1087,7 @@ bool ReadProfileBackup(const std::string& file, const std::string& extract_dir,
 bool ProfileHasData(const ProfilePaths& paths) {
   if (!paths.user_dir.empty() && IsDir(paths.user_dir)) {
     if (Exists(Join(paths.user_dir, kPhraseMember)) ||
+        Exists(Join(paths.user_dir, kEnglishPhraseFile)) ||
         Exists(Join(paths.user_dir, kTermMember)) ||
         Exists(Join(paths.user_dir, kPersonalMember)) ||
         IsDir(Join(paths.user_dir, "autoime_user.userdb")))

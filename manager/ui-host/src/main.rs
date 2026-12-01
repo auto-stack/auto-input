@@ -65,6 +65,7 @@ enum Operation {
     },
     Import(String),
     Export(String),
+    OpenEnglishPhrases,
     Pick {
         original: String,
         for_export: bool,
@@ -79,6 +80,7 @@ enum Response {
         snapshot: Result<List, String>,
     },
     Exported,
+    EnglishPhrasesOpened,
     Picked(Option<PathBuf>),
     Failed(String),
 }
@@ -194,6 +196,7 @@ impl App {
                 }
             }
             Response::Exported => "已导出短语。".into(),
+            Response::EnglishPhrasesOpened => "已请求打开英文短语管理器。".into(),
             Response::Picked(path) => {
                 if let Operation::Pick { original, .. } = request.op {
                     if string(&state, "path") == original {
@@ -309,6 +312,7 @@ impl App {
             },
             "import" => Operation::Import(field("path")),
             "export" => Operation::Export(field("path")),
+            "english-phrases" => Operation::OpenEnglishPhrases,
             "pick-import" | "pick-export" => Operation::Pick {
                 original: field("path"),
                 for_export: field("op") == "pick-export",
@@ -419,6 +423,19 @@ fn execute(manager: &Path, profile: Option<(String, String)>, operation: Operati
             dialog.pick_file()
         });
     }
+    if matches!(operation, Operation::OpenEnglishPhrases) {
+        let engine = std::env::var_os("AUTOIME_ENGINE_EXE")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| manager.with_file_name("autoime_engine.exe"));
+        let mut args = vec!["--open-ui", "englishphrases"];
+        if let Some((_, directory)) = profile.as_ref() {
+            args.extend(["--user-data-dir", directory.as_str()]);
+        }
+        return match invoke(&engine, &args, Duration::from_secs(55)) {
+            Ok(_) => Response::EnglishPhrasesOpened,
+            Err(error) => Response::Failed(error),
+        };
+    }
     let Some((revision, directory)) = profile else {
         return Response::Failed("请先重新加载个人短语。".into());
     };
@@ -443,7 +460,7 @@ fn execute(manager: &Path, profile: Option<(String, String)>, operation: Operati
             }
             args.extend(["export", &revision, path]);
         }
-        Operation::Load | Operation::Pick { .. } => unreachable!(),
+        Operation::Load | Operation::Pick { .. } | Operation::OpenEnglishPhrases => unreachable!(),
     }
     match invoke(manager, &args, Duration::from_secs(180)) {
         Ok(_) if exporting => Response::Exported,

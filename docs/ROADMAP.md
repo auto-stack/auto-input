@@ -12,6 +12,7 @@
 | 收词后继续输入 | [PLAN-008](plans/archived/008-windows-quick-add-session-recovery.md) 已归档 | v0.3.12 原 WinForms 文本框从首键恢复，同一条「奥司他韦」用全拼、简拼和混输提交，重开宿主复验通过。 |
 | 接上快速收词 | [PLAN-003](plans/archived/003-personal-chinese-lexicon-and-tray-quick-add.md) 已归档 | 个人词库资源、读音判定、收词事务与托盘入口。一次粘贴保存「奥司他韦」，全拼、简拼、混输均召回，重启后仍有效。安装版 0.3.8 已从应用托盘菜单完成走查。 |
 | 完善输入内纠错 | [PLAN-010](plans/archived/010-auto-input-segment-selection-learning.md) 已归档 | 0.3.15 已通过记事本和 Edge 实测。逐段选字、整词一次上屏和学习，按词及读音忘记个人贡献。见[分段选词规范](specs/autoime/segment-selection-learning.md)。 |
+| 单键拼音候选 | [PLAN-011](plans/archived/011-single-letter-candidate-ranking.md) 已归档 | 修复 `a` 的错误学习；验证 `s` 的合法排序、显式短码与安装版的候选高亮和提交。 |
 | 让个人短语可图形维护 | [PLAN-009](plans/archived/009-auto-input-av-phrase-ui.md) 已交付 | 复用已交付 CLI 的业务与部署事务，从 Windows 开始菜单打开可搜索、编辑和导入导出的短语管理器。个人中文词库与英文术语界面后续沿各自的数据接口接入。 |
 | 下一批 · 基础设置 | [PLAN-004](plans/archived/004-windows-input-preferences.md) 已归档 | 简繁、字宽与标点可独立调整并持久化，跨进程生效；程序员模式与 `5.4` 通过回归。安装版 0.3.8 已走查（设置窗读回、双宿主边界、只读失败、旧档案保留）。 |
 | 下一批 · 备份与恢复 | [PLAN-005](plans/archived/005-personal-data-backup-and-restore.md) 已归档 | 单文件 `.aipb` 已接入管理器与设置页：配置、同码短语、个人英文术语、自然拼音个人词与学习可整档恢复，旧档快照、确认绑定和失败回滚已通过 131 项隔离检查。安装版 0.3.9 已走查：`run-t07` 27/27，设置窗口备份→预览→恢复通过；TSF 固定版本字段残留见债务台账。 |

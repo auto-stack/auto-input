@@ -7,6 +7,7 @@
 | 顺序 | 计划与状态 | 交付门槛 |
 |---|---|---|
 | Windows 英文候选 | [PLAN-014](plans/archived/014-windows-english-candidates-and-phrase-initials.md) 已归档 | v0.3.16 安装版。单词前缀和个人短语简写通过双宿主验收，英文直输、命令、路径和中文简拼通过回归。 |
+| Windows 表情面板与独立候选工具栏 | [PLAN-016](plans/archived/016-windows-emoji-panel-and-candidate-toolbar.md) 已归档 | v0.3.17 安装版。离线 Emoji 与颜文字、收藏、快捷键和独立图标工具栏已通过双宿主。 |
 | 候选窗视觉优化 | [PLAN-015](plans/archived/015-windows-candidate-window-visual-refresh.md) 已归档 | 默认样式对照、100% 与 200% 绘制命中、记事本与 WinForms 选词及页脚操作均已验收。 |
 | Windows 标点与反馈基线 | [PLAN-002](plans/archived/002-windows-programmer-mode-and-shift-feedback.md) 已归档 | 0.3.14 安装版。原生菜单勾选、显式符号、`--` 候选、Shift 短提示与双档上下文标点已验收。 |
 | 原生输入指示器 | [PLAN-006](plans/archived/006-windows-native-tsf-input-indicator.md) 已归档 | 0.3.12 同包重验 WinForms、记事本均通过，原生双图标、Shift、点击与右键保焦点已验证。 |

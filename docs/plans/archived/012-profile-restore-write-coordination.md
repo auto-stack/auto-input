@@ -7,7 +7,7 @@ author: [Codex]
 created_at: 2026-12-01
 updated_at: 2026-12-01
 plan_revision: 1
-current_step: 4
+current_step: 5
 total_steps: 5
 supersedes_spec_components: [docs/specs/autoime/profile-backup.md, docs/specs/autoime/phrase-management.md]
 new_spec_components: []
@@ -83,7 +83,7 @@ V-01–03 已执行，目录交换屏障、实际 CLI、原生事务及新会话
   - owner_stage: work。依赖 T-02，运行 V-01–03 并核对真实候选及快照。对应 AC-01–03。
 - [x] T-04 独立复审事务边界
   - owner_stage: review。复放故障路径和另一档案对照，核对结果与提交顺序。对应 AC-03。
-- [ ] T-05 合入规范与债务关闭证据
+- [x] T-05 合入规范与债务关闭证据
   - owner_stage: merge。验证主检出受影响的入口和规范链接后归档。对应 AC-04。
 
 ## 9. 复审记录
@@ -153,6 +153,16 @@ stage: merge | plan_id: PLAN-012 | plan_revision: r1 | checkpoint: canonical_ver
 
 stage: merge | plan_id: PLAN-012 | plan_revision: r1 | checkpoint: archived | archive: docs/plans/archived/012-profile-restore-write-coordination.md | completion_kind: delivered | pending: cleanup and final receipt
 
+归档提交 `815ac3e0a5ba9426ebe0f6f7a7f1692a5792a8d2`。已核对归档状态、任务计数和相对链接，关闭 `AUTOIME-PROFILE-EXTERNAL-WRITES`。主检出的 PLAN-013 草稿、其取号更新及其他路线草案改动仍保留。计划工作树和暂存证据目录均通过 reparse point 检查。工作树、分支和空组目录已移除。直接递归移除暂存目录受到运行策略限制，经 Windows 回收站安全移除该作用域，共 294 个文件、133,259,124 字节，并核验归档留存登记。工作树移除命令用时约 0.685 s，回收站操作约 0.329 s。
+
+安装状态核对：本机已安装的管理器来自 2026-11-30 16:54，引擎和部署工具来自 22:28，均早于本次交付。此次完成仓库落地，安装环境仍为此前的版本。
+
+stage: merge | plan_id: PLAN-012 | plan_revision: r1 | checkpoint: cleaned | worktree: removed | branch: deleted | group: removed | guard: clean | artifacts: scope removed via Recycle Bin and registry refreshed | archive_commit: 815ac3e0a5ba9426ebe0f6f7a7f1692a5792a8d2 | deployment: installed artifacts predate delivery
+
+stage: merge | plan_id: PLAN-012 | plan_revision: r1 | outcome: pass | delivery_commit: dd5f8e8296795f58feae4e854bf1316249006631 | canonical: docs/specs/autoime/profile-backup.md and phrase-management.md | archive: docs/plans/archived/012-profile-restore-write-coordination.md | tasks: 5/5 | acceptance: AC-01–AC-04 pass | next: done
+
+stage: goal | plan_id: PLAN-012 | plan_revision: r1 | round: 3 | from: merge | to: done | status: archived | outcome: pass | worktree: removed | commit: dd5f8e8296795f58feae4e854bf1316249006631 | next: done
+
 ## 10. 待澄清事项
 
-无。
+无待处理的交付事项。

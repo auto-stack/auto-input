@@ -7,7 +7,7 @@ author: [Codex]
 created_at: 2026-12-01
 updated_at: 2026-12-01
 plan_revision: 1
-current_step: 4
+current_step: 5
 total_steps: 5
 supersedes_spec_components: [docs/specs/autoime/pinyin-quality.md]
 new_spec_components: []
@@ -81,7 +81,7 @@ T-02 按 T-01 证据修复最窄的回归路径，或为合法行为保存阳性
   - owner_stage: work。依赖 T-02。执行 V-03，记录安装版和提交的对应关系。对应 AC-03。
 - [x] T-04 独立复审排序结论
   - owner_stage: review。复核样本代表性、显式短码阳性及安装版结果。对应 AC-03。
-- [ ] T-05 按证据归档结论
+- [x] T-05 按证据归档结论
   - owner_stage: merge。合入规范与受影响用例证据并归档。对应 AC-04。
 
 ## 9. 复审记录
@@ -168,6 +168,16 @@ stage: merge | plan_id: PLAN-011 | plan_revision: r1 | checkpoint: canonical_ver
 
 stage: merge | plan_id: PLAN-011 | plan_revision: r1 | checkpoint: archived | archive: docs/plans/archived/011-single-letter-candidate-ranking.md | completion_kind: delivered | pending: worktree and evidence cleanup
 
+合入归档提交 `3d51eebe31f78204923c155c24ef0b2226c557a4`。归档的相对链接、任务和交付状态已验证。只提交计划自己的台账和路线条目；主检出原有的 PLAN-012、PLAN-013 草稿与取号编辑仍保留。隔离宿主所有者通过官方备份入口正常退出，之后工作树和证据目录各自通过路径与 reparse point 检查，计划工作树、分支、空组目录和 3,121 个暂存文件已移除；其中包括获准采集的日用副本。证据文件删除用时约 0.698 s，留存索引核对 0.049 s。持久证据汇总在本计划，无额外保留项。
+
+安装状态核对：现有 0.3.15.0 安装目录仍含 2026-11-30 的旧拼音方案（SHA256 `C75145BBF049F220D6A81CBB82412D895575F8862E5BE0BC21E32BBB8601D26B`）。安装版宿主验收通过隔离目录加载冻结的新资源。此轮交付至仓库，未重新出包。
+
+stage: merge | plan_id: PLAN-011 | plan_revision: r1 | checkpoint: cleaned | worktree: removed | branch: deleted | group: removed | guard: clean | artifacts: scope deleted and registry refreshed | archive_commit: 3d51eebe31f78204923c155c24ef0b2226c557a4 | deployment: installed resources predate delivery
+
+stage: merge | plan_id: PLAN-011 | plan_revision: r1 | outcome: pass | delivery_commit: bfb8c445f6f877be0391be82fdcb5cbabc737564 | canonical: docs/specs/autoime/pinyin-quality.md | archive: docs/plans/archived/011-single-letter-candidate-ranking.md | tasks: 5/5 | acceptance: AC-01–AC-04 pass | next: done
+
+stage: goal | plan_id: PLAN-011 | plan_revision: r1 | round: 6 | from: merge | to: done | status: archived | outcome: pass | worktree: removed | commit: bfb8c445f6f877be0391be82fdcb5cbabc737564 | next: done
+
 ## 10. 待澄清事项
 
-无待用户决定事项。归档后的清理核对待记录。
+无待处理的交付事项。

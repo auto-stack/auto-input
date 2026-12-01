@@ -907,7 +907,7 @@ LRESULT CALLBACK SettingsProc(HWND window, UINT message, WPARAM wparam,
       ApplyFont(created->programmer, created->font);
       y += row;
       created->english_candidates = CreateWindowExW(
-          0, L"BUTTON", L"英文候选（Ctrl+Alt+Shift+空格选词）",
+          0, L"BUTTON", L"英文候选（Ctrl+Shift+Insert 选词）",
           WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX, pad, y,
           width - pad * 2 - S(window, 110), S(window, 22), window,
           reinterpret_cast<HMENU>(static_cast<INT_PTR>(kIdEnglishCandidates)),

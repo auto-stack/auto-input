@@ -33,7 +33,7 @@ constexpr wchar_t kModeHintClass[] = L"AutoInputModeHint";
 constexpr GUID kEnglishSelectionGuid = {
     0x34e04d6a, 0xf480, 0x4b86, {0xbd, 0x41, 0x5e, 0x75, 0xd3, 0xb9, 0x1b, 0x20}};
 constexpr TF_PRESERVEDKEY kEnglishSelectionChord = {
-    VK_SPACE, TF_MOD_CONTROL | TF_MOD_ALT | TF_MOD_SHIFT};
+    VK_INSERT, TF_MOD_CONTROL | TF_MOD_SHIFT};
 
 bool IsPhraseManagerHost() {
   static const bool is_phrase_manager = [] {
@@ -837,7 +837,7 @@ void CTextService::ObserveEnglishKey(ITfContext* context, const KeyEvent& key) {
 
 bool CTextService::BeginEnglishSelection(ITfContext* context, bool apply) {
   if (english_prefix_.empty() || context != text_edit_context_ ||
-      !CanOfferEnglish(context) || (GetKeyState(VK_RMENU) & 0x8000)) return false;
+      !CanOfferEnglish(context)) return false;
   if (apply && !english_selecting_) {
     english_selecting_ = true;
     DrawEnglishPage();
@@ -847,8 +847,8 @@ bool CTextService::BeginEnglishSelection(ITfContext* context, bool apply) {
 
 bool CTextService::EnglishSelectionKey(ITfContext* context, const KeyEvent& key,
                                        bool apply) {
-  if (key.vk == VK_SPACE && key.mods.ctrl && key.mods.shift && key.mods.alt &&
-      !key.mods.win)
+  if (key.vk == kEnglishSelectionChord.uVKey && key.mods.ctrl && key.mods.shift &&
+      !key.mods.alt && !key.mods.win)
     return BeginEnglishSelection(context, apply && !key.repeat);
   if (!english_selecting_ || english_prefix_.empty() ||
       context != text_edit_context_ || !CanOfferEnglish(context) ||
@@ -2024,6 +2024,7 @@ STDMETHODIMP CTextService::OnKeyUp(ITfContext* pic, WPARAM wParam,
 STDMETHODIMP CTextService::OnPreservedKey(ITfContext* context, REFGUID command,
                                           BOOL* pfEaten) {
   *pfEaten = IsEqualGUID(command, kEnglishSelectionGuid) &&
+             !(GetKeyState(VK_MENU) & 0x8000) &&
              !(GetKeyState(VK_LWIN) & 0x8000) &&
              !(GetKeyState(VK_RWIN) & 0x8000) &&
              BeginEnglishSelection(context, true);

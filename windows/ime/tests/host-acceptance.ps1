@@ -848,15 +848,21 @@ function Send-EnglishText([string]$sample, [scriptblock]$isTarget) {
 
 function Enter-EnglishSelection([scriptblock]$isTarget) {
   if (-not (& $isTarget)) { Check $false 'English selection retains its target'; return $false }
-  $modifiers = @(0x11, 0x10, 0x12)
-  foreach ($vk in $modifiers) { [HostAccept]::keybd_event($vk, 0, 0, [UIntPtr]::Zero) }
-  try { Tap 0x20 -DelayMs 25 }
-  finally {
-    [array]::Reverse($modifiers)
-    foreach ($vk in $modifiers) { [HostAccept]::keybd_event($vk, 0, $KEYUP, [UIntPtr]::Zero) }
-  }
+  [HostAccept]::keybd_event(0x11, 0, 0, [UIntPtr]::Zero)
+  [HostAccept]::keybd_event(0x10, 0, 0, [UIntPtr]::Zero)
+  [HostAccept]::keybd_event(0x2D, 0x52, 1, [UIntPtr]::Zero)
+  [HostAccept]::keybd_event(0x2D, 0x52, ($KEYUP -bor 1), [UIntPtr]::Zero)
+  [HostAccept]::keybd_event(0x10, 0, $KEYUP, [UIntPtr]::Zero)
+  [HostAccept]::keybd_event(0x11, 0, $KEYUP, [UIntPtr]::Zero)
   Pump 44
-  if (-not (& $isTarget)) { Check $false 'editor focus remains after the selection chord'; return $false }
+  if (-not (& $isTarget)) {
+    if ($NativeHost -eq 'Notepad') {
+      $element = [System.Windows.Automation.AutomationElement]::FocusedElement.Current
+      Write-Host "[host] focus after chord: class=$($element.ClassName) type=$($element.ControlType.ProgrammaticName)"
+    }
+    Check $false 'editor focus remains after the selection chord'
+    return $false
+  }
   return $true
 }
 

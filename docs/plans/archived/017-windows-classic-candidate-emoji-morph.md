@@ -134,13 +134,26 @@ Debug 定向复审 10 例、228 项检查，失败 0。词库准备 6.723 秒，
 
 `stage: merge | plan_id: PLAN-017 | plan_revision: r1 | checkpoint: prepared,landed,canonical_verified,archived | delivery_commit: 5fcaecda12d1ac2fdf03e65290bfd32547a05706 | next: cleanup and requested Windows deployment`
 
-复审提交快进合入 main，三份规范的实际 SHA-256 与冻结复审相同。已核对归档状态、6 个任务标记、路线和两个确认稿的相对链接。图稿是用户确认的设计输入，随归档保留。尚待记录工作树清理及 Windows 安装结果。
+复审提交快进合入 main，三份规范的实际 SHA-256 与冻结复审相同。已核对归档状态、6 个任务标记、路线和两个确认稿的相对链接。图稿是用户确认的设计输入，随归档保留。实施工作树和临时分支已删除。计划暂存清理结果见下方检查点。
+
+### Windows 0.3.18 安装
+
+- 合入后以 `71e3d36` 显式构建发布包。C++ Release 构建 22.055 秒，Inno 打包 29.679 秒。管理器沿用已安装且通过来源身份校验的构建，引擎分发材料通过 15 项锁定哈希核验。
+- 安装包 `windows/installer/dist/AutoInput-Setup-x64.exe` 为 34,513,082 字节，SHA-256 `464250A1628F55A74E694360788BF4138ACB91B76FB009F4383F82ABE18416A9`。安装日志记录成功、注册、词库部署和每用户登记均退出 0，无需重启。日志 SHA-256 `E7FB69A092D74FF7CA3A6DB0C3B2C705C0E8D87298EC5942BDFA119DEE92EC2B`。
+- `verify_registered.exe` 退出 0，`registered=1 enabled=1 path_matches_expected=1 version=0.3.18.0`。已安装 TSF DLL 与构建的 SHA-256 一致，为 `45C05DA960538204E9DCA4D0AB0671B49D03149490CA15CEF9B4ED3CD6A6ACE2`。引擎文件与构建一致，SHA-256 为 `4DF152B8CC77787FB7C426FDAA228B61D9E7B3C42A134CDA8F6668AA113AB0CC`，隔离宿主连接报告 `autoime-engine 0.3.18/config1`。
+- 安装版的 WinForms 和记事本都加载了新 DLL，注册、引擎和隔离档案正常。自动测试未收到桌面键盘事件，故安装版的 F2、焦点及实际提交端到端检查未完成。独立 WinForms 输入对照中 SendInput 返回 2，但文本长度为 0。直接从 TSF 键管理器探测成功定位已注册服务，仍未分发到中文按键入口。对隔离记事本追加桌面按键对照，也没有观察到响应。
+
+| 安装后校验 | 准备 | 用例执行 / 外层墙钟 | 结果 |
+|---|---:|---:|---|
+| WinForms Core | 共用隔离档准备 9.376 秒 | 2.938 / 4.874 秒 | 新版激活，按键启动探针失败，表情断言未执行 |
+| Notepad Core | 同上 | 1.449 / 2.141 秒 | 新 DLL、前台和测试文档验证通过，按键清空探针失败，表情断言未执行 |
+| WinForms Protection | 同上 | 3.083 / 3.830 秒 | 新版激活，按键启动探针失败，保护断言未执行 |
 
 ## 10. 实施结果
 
 - 实施提交 `5fcaecda12d1ac2fdf03e65290bfd32547a05706`，分支 `codex/plan-017-dev`。三份规范的增量随源码提交。
 - Debug 构建退出码 0。20 个定向用例共 629 个检查，失败 0，单个用例最长 1.237 秒。隔离词库准备耗时 5.934 秒。覆盖 96/192 DPI 布局、实际绘制和命中、同一 HWND 展开及恢复、窗口边缘、保焦点、旧按压、F1 分词、F2 收起、收藏、Unicode、英文及程序员标点。实测切换时 125% 样例宽度都是 375 px，高度从 129 px 到 237 px。
-- 裸 F2 打开和关闭的双向宿主探针已更新。安装版同构建校验退出码 2，本机注册的 0.3.17 与本次 Debug 构建哈希不同。安装后仍需执行 WinForms 和记事本的正式宿主验收。
+- 裸 F2 打开和关闭的双向宿主探针已更新。安装版同构建校验退出码 2，本机注册的 0.3.17 与本次 Debug 构建哈希不同。安装版验收实测结果见 §9。
 
 | 本地证据（`D:/autostack/plan-artifacts/plan-017/`） | SHA-256 |
 |---|---|

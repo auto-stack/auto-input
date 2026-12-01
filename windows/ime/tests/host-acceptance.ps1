@@ -836,6 +836,12 @@ function Enter-EnglishSelection([scriptblock]$isTarget) {
 function Test-EnglishHost([uint32]$hostPid, [scriptblock]$read, [scriptblock]$clear,
                           [scriptblock]$isTarget) {
   if (-not (& $isTarget)) { Check $false 'English test host is focused'; return }
+  $module = @(Get-Process -Id $hostPid -Module -ErrorAction SilentlyContinue |
+      Where-Object { $_.FileName -eq $installed })
+  $sameModule = $module.Count -eq 1 -and
+      (Get-FileHash -LiteralPath $module[0].FileName -Algorithm SHA256).Hash -eq $buildHash
+  Check $sameModule 'the actual editing process loaded the package-bound TSF DLL'
+  if (-not $sameModule) { return }
   & $clear
   Tap 0x10 -DelayMs 26
   Pump 58

@@ -1,4 +1,4 @@
-# Rime dictionary - AutoIME shared natural-pinyin word corrections (PLAN-073).
+# Rime dictionary - AutoIME shared natural-pinyin words (PLAN-073, PLAN-018).
 # encoding: utf-8
 #
 # The main pinyin table imports Luna and overrides the weights of ordinary
@@ -17,7 +17,7 @@
 # were frozen.
 ---
 name: autoime_words
-version: "0.2.0"
+version: "0.2.1"
 sort: by_weight
 use_preset_vocabulary: true
 import_tables:
@@ -29,3 +29,10 @@ columns:
 ...
 
 是的	shi de	40000
+
+# PLAN-018: synthetic names, a public place name and a modern term.
+陸清禾	lu qing he	650
+沈知遙	shen zhi yao	650
+程予安	cheng yu an	650
+漠河市	mo he shi	700
+容器鏡像	rong qi jing xiang	4200

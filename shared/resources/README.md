@@ -13,7 +13,7 @@
 | `lua/autoime_segment.lua` | 分段与旧学习候选过滤、原生音节解码和个人词条更新 | 6272 | `5F01063CDAD6FE2B36B273E1053E84418D8337D4ACF0B578121B60B8025B1038` |
 | `autoime_terms.dict.yaml` | 项目术语词表（原创条目，逐字拼音码） | 775 | `BB08D34D11E31F87ECBB7D2E5FE235D576C72D01F1149289840A08AC506154DC` |
 | `autoime_terms.schema.yaml` | 术语表部署入口（依赖方案，不在切换器展示；含拼音代数） | 1412 | `38CFA81B07D9D166D08C78E3357C38555037736654BBECF24B52337EA303D62E` |
-| `autoime_words.dict.yaml` | 导入朙月并补录常用词权重的主词表 | 1216 | `DA875EA23C9BA1E01BF9E4BB3DE2DEABC1246630C403042A5E7B46A524EC855F` |
+| `autoime_words.dict.yaml` | 导入朙月并补录常用词的主词表 | 1423 | `55819217F8726E215CE2260C583528DD4251C201FBE196B66F8FF40C3A3808AD` |
 | `autoime_words.schema.yaml` | 主词表的依赖部署入口，含拼音代数 | 801 | `2D403DFDA3A88AB04D0CF1A00B48EC09415B116F2D675B55C41B808A991F695D` |
 | `autoime_en.dict.yaml` | 中英混输别名表（字母码，提交保留大小写/空格；含显式大小写触发码） | 703 | `7331D3EF93A3F37871B95229C4FF9558B498305637548F92169DFB2C1D2D186A` |
 | `autoime_en.schema.yaml` | 别名表部署入口（依赖方案，不在切换器展示） | 806 | `E0DC97CDDA323C239E31B8CABFCDC1DF0C37034F775111EE938F6CB5D9EBE112` |
@@ -40,6 +40,16 @@ autoime_english_words.txt 的 SHA-256 为
 c2bc3709953c8bfff9972d9859d014ce6ae6c9edaddb31328f38e0910066411d。
 随包提供 [上游声明](autoime_english_words.NOTICE.txt)。共享所有者只在英文
 候选请求上读取这份资源。
+
+## 主词表 0.2.1（PLAN-018）
+
+- 「陸清禾」「沈知遙」「程予安」是原创合成姓名，场景读音分别为
+  `lu qing he`、`shen zhi yao`、`cheng yu an`（「予」取 yǔ）。权重 650 与
+  随包八股文的人名「李顯」887 同一数量级。
+- 「漠河市」来自 [大兴安岭地区行署规划](https://dxal.gov.cn/dxal/c100053/202208/c13_58931.shtml)，
+  按「漠河」地名及「市」的普通话读音写为 `mo he shi`。权重 700 接近随包的「漠河」618。
+- 「容器鏡像」按「容器」与「镜像」的普通话写为 `rong qi jing xiang`。权重 4200
+  接近随包的「容器」4380 和「鏡像」2234。「配置容器镜像」由现有组句生成。
 
 ## 版本 0.2.0（PLAN-073）：术语简拼召回
 

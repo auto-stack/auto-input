@@ -119,9 +119,9 @@ function Test-StaleConfirm {
   $r = Invoke-Engine $target $settings @("--profile-restore", $backup, "--profile-confirm", $confirm)
   Check ($r.Code -eq 5) "restore rejects the old term confirmation with exit 5 (exit $($r.Code))"
   Check (Read-Candidate $target $settings "ZXQC" "ConfirmTerm") "term survives stale confirmation"
-  $changed = Complete-Child (Start-Child $ManagerExe @("phrases", "add", "--code", "querenci",
-    "--text", "确认词", "--user-data-dir", $target) $settings)
-  Check ($changed.Code -eq 0) "phrase write commits ($($changed.Code) $($changed.Err))"
+  $request = New-DictionaryRequest "phrases" "querenci" "确认词" "确认词"
+  $changed = Complete-Child (Start-Child $deploy @("phrases", "apply", "--request", $request) $settings)
+  Check ($changed.Code -eq 0) "phrase write commits ($($changed.Code) $($changed.Out) $($changed.Err))"
   $r = Invoke-Engine $target $settings @("--profile-restore", $backup, "--profile-confirm", $afterTerm)
   Check ($r.Code -eq 5) "restore rejects confirmation superseded by a phrase write (exit $($r.Code))"
   Check (Read-Candidate $target $settings "querenci" "确认词") "phrase survives stale confirmation"
@@ -183,7 +183,7 @@ function Test-ContendedRestore {
       Check ((Source-Hashes $target) -eq $before) "settings owner rollback restores both hashes"
       # Retry at the deployed CLI entry used by the manager. The separate
       # term-rollback case replays the entire manager launch after rollback.
-      $request = New-TermRequest "ZXQA" "ContendedTerm" "ContendedTerm"
+      $request = New-DictionaryRequest "terms" "ZXQA" "ContendedTerm" "ContendedTerm"
       $retry = Complete-Child (Start-Child $deploy @("terms", "apply", "--request", $request) $settings)
       Check ($retry.Code -eq 0) "term retry succeeds after rollback ($($retry.Code) $($retry.Out) $($retry.Err))"
       Check (Read-Candidate $target $settings "ZXQA" "ContendedTerm") "fresh session recalls retried term"
@@ -199,25 +199,25 @@ function Test-ContendedRestore {
     $resume.Dispose()
   }
 }
-function New-TermRequest([string]$Code, [string]$Text, [string]$Expected) {
-  $source = Join-Path $target "autoime_user_terms.dict.yaml"
-  $snap = Join-Path $root "source.yaml"
-  $staged = Join-Path $root "staged.yaml"
-  Copy-Item -LiteralPath $source -Destination $snap
+function New-DictionaryRequest([string]$Dictionary, [string]$Code, [string]$Text, [string]$Expected) {
+  $name = if ($Dictionary -eq "terms") { "autoime_user_terms.dict.yaml" } else { "custom_phrase.txt" }
+  $snap = Join-Path $root "source-snapshot.txt"
+  $staged = Join-Path $root "staged-source.txt"
+  Copy-Item -LiteralPath (Join-Path $target $name) -Destination $snap
   Copy-Item -LiteralPath $snap -Destination $staged
   Add-Content -LiteralPath $staged -Value "$Text`t$Code`t100" -Encoding utf8NoBOM
   $verify = Join-Path $root "verify.tsv"
   Set-Content -LiteralPath $verify -Value "present`t$Code`t$Expected" -Encoding utf8NoBOM
-  $request = Join-Path $root "terms.req"
-  Set-Content -LiteralPath $request -Value @(
-    "user=$target", "dictionary=terms", "source=$snap", "staged=$staged", "verify=$verify"
-  ) -Encoding utf8NoBOM
+  $request = Join-Path $root "dictionary.req"
+  $fields = @("user=$target", "source=$snap", "staged=$staged", "verify=$verify")
+  if ($Dictionary -eq "terms") { $fields += "dictionary=terms" }
+  Set-Content -LiteralPath $request -Value $fields -Encoding utf8NoBOM
   return $request
 }
 
 function Test-TermRollback {
   $text = "復核Term"
-  $request = New-TermRequest "ZXQR" $text "WrongTerm"
+  $request = New-DictionaryRequest "terms" "ZXQR" $text "WrongTerm"
   $owner = Start-Child $engine @("--serve", "--user-data-dir", $target) $settings -Owner
   $apply = @("terms", "apply", "--request", $request)
   $failure = Complete-Child (Start-Child $deploy $apply $settings)

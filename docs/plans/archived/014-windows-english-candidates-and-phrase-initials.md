@@ -7,7 +7,7 @@ author: [Codex]
 created_at: 2026-12-01
 updated_at: 2026-12-01
 plan_revision: 1
-current_step: 5
+current_step: 6
 total_steps: 6
 supersedes_spec_components: [docs/specs/autoime/windows-daily-use.md, docs/specs/autoime/input-preferences.md, docs/specs/autoime/phrase-management.md, docs/specs/autoime/profile-backup.md]
 new_spec_components: []
@@ -105,7 +105,7 @@ Windows TSF、Win32 候选窗、C++ 共享引擎与 IPC、现有设置和个人�
   - owner_stage: work。依赖 T-02、T-03。用隔离档案、记事本和 WinForms 重放 V-01 至 V-05 的宿主断言。命令与路径样本只作为键入文本，核对最终字面值及焦点。绑定 Windows、产物和代码版本。对应 AC-01 至 AC-03。
 - [x] T-05 独立复审候选与直输
   - owner_stage: review。依赖 T-04。以冻结提交独立复放 V-01 至 V-05 的代表性正反例，复核规范增量。对应 AC-04。
-- [ ] T-06 合入、归档与清理
+- [x] T-06 合入、归档与清理
   - owner_stage: merge。依赖 T-05。合入 reviewed 提交与规范，完成影响范围回归、归档和工作树安全清理。对应 AC-05。
 
 ## 9. 复审记录
@@ -194,6 +194,11 @@ stage: merge | plan_id: PLAN-014 | plan_revision: r1 | checkpoint: canonical_ver
 - 工作树身份及 reparse point 守门通过，rebase 目标已经是基线，复审提交未重写。main 用 `git merge --ff-only codex/plan-014-dev` 前进到交付提交，四项规范 SHA-256 与复审记录一致，`git diff --check` 通过。复跑已安装 `verify_registered.exe`，以解析后的 Windows 路径验证 registered=1、enabled=1、path_matches_expected=1，版本 0.3.16.0，退出 0。第一次烟测传入正斜杠时路径字面比较退出 4，已改用 Windows 规范路径重验。
 
 stage: merge | plan_id: PLAN-014 | plan_revision: r1 | checkpoint: archive prepared | completion_kind: delivered | next: verify archival and safely remove worktree and scratch
+
+stage: merge | plan_id: PLAN-014 | plan_revision: r1 | outcome: pass | checkpoints: archived, cleaned | delivery_commit: 7c60e252e7c6beab1c7d5dbb468e753c747dea9c | archive_commit: 956ca45f3ad5c0529432a7ecb8b708d9c20d4a8a | acceptance: AC-05 | tasks: T-06 | next: complete
+
+- 归档已在 main 提交，实际归档链接回读通过，路线中的 PLAN-014 行指向唯一归档文件。旧活动文件已移出活动目录。复核四项规范的来源摘要和已安装 DLL 摘要均一致。
+- 已删除工作树登记和合入分支。Git 清理后剩余空目录曾因 Windows 文件占用无法删除，复核路径与目录内容后将空目录组送入回收站。独立计划暂存目录通过 reparse point 与归属检查，35,837 个文件、7,701,550,634 字节已送入回收站。留存注册表 `auto-input/PLAN-014` 回读为 `deleted-at-merge`。工作树和暂存目录均不在原路径。
 
 ## 10. 待澄清事项
 

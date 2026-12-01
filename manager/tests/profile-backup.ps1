@@ -204,7 +204,9 @@ try {
   $preview = Invoke-Engine $source $sourceSettings @('--profile-preview', $backup)
   Check ($script:lastExit -eq 0 -and $preview.ok) 'V-01 preview succeeds'
   Check ($preview.digest -eq $digest) 'V-01 preview digest matches the backup'
-  Check ($preview.source_engine -eq '0.3.9') 'V-01 archive source version matches the build'
+  $versionHeader = Get-Content (Join-Path $repo 'windows/engine/engine_version.h') -Raw
+  $engineVersion = [regex]::Match($versionHeader, '(?m)^#define AUTOIME_PRODUCT_VERSION "([^"]+)"').Groups[1].Value
+  Check ($engineVersion -and $preview.source_engine -eq $engineVersion) 'V-01 archive source version matches the build'
   Check (($preview.layers | Measure-Object).Count -eq 5) 'V-01 preview lists all five layers'
 
   # ---- V-01: fresh-profile restore ----------------------------------------

@@ -19,6 +19,8 @@
 #include "../deployment.h"
 #include "../diag.h"
 #include "../../engine/engine_client.h"
+#include "../../engine/profile_backup.h"
+#include "../user_settings.h"
 #include "../rime_engine.h"
 
 #include <windows.h>
@@ -128,20 +130,6 @@ std::string JsonEscape(const std::string& s) {
   return out;
 }
 
-// Case-insensitive path identity, used to decide whether a running owner serves
-// the same user data root as this invocation.
-bool SamePath(const std::string& a, const std::string& b) {
-  auto normalize = [](std::string value) {
-    for (char& c : value) {
-      if (c == '/') c = '\\';
-      if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
-    }
-    while (!value.empty() && value.back() == '\\') value.pop_back();
-    return value;
-  };
-  return normalize(a) == normalize(b);
-}
-
 [[noreturn]] void ExitPhraseApply(const deployment::PhraseResult& result) {
   std::printf(
       "{\"phrase_apply\": {\"code\": %d, \"conflict\": %d, \"busy\": %d, "
@@ -164,11 +152,16 @@ bool SamePath(const std::string& a, const std::string& b) {
   ExitPhraseApply(result);
 }
 
-int RunPhraseApply(const std::string& request_path) {
+int RunDictionaryApply(const std::string& path, bool terms) {
+  const std::string request_path = autoime::AbsoluteProfilePath(path);
   deployment::PhraseRequest req;
   std::string error;
   if (!deployment::ReadPhraseRequest(request_path, &req, &error))
     FailPhraseApply(4, error);
+  if (terms != (req.dictionary == deployment::DictionarySource::kTerms))
+    FailPhraseApply(4, "request dictionary does not match the command");
+  req.user_dir = autoime::AbsoluteProfilePath(req.user_dir);
+  if (req.user_dir.empty()) FailPhraseApply(4, "cannot resolve the profile path");
 
   std::string instance;
   std::wstring pipe_name, mutex_name;
@@ -180,9 +173,9 @@ int RunPhraseApply(const std::string& request_path) {
   if (owner.Connect(&error, 200, pipe_name)) {
     deployment::PhraseResult result;
     if (!owner.Hello(&error)) FailPhraseApply(7, error);
-    if (!SamePath(owner.user_data_dir(), req.user_dir))
+    if (!autoime::SameProfilePath(owner.user_data_dir(), req.user_dir))
       FailPhraseApply(4, "owner serves a different user data directory");
-    if (!owner.ApplyPhrases(request_path, &result, &error))
+    if (!owner.ApplyPhrases(request_path, req.user_dir, terms, &result, &error))
       FailPhraseApply(7, error);
     ExitPhraseApply(result);
   }
@@ -193,6 +186,9 @@ int RunPhraseApply(const std::string& request_path) {
   if (!profile) FailPhraseApply(4, "cannot acquire the input engine identity");
   if (GetLastError() == ERROR_ALREADY_EXISTS)
     FailPhraseApply(7, "input engine is busy; retry");
+  if (!autoime::RecoverProfileJournal(
+          req.user_dir, {req.user_dir, autoime::DefaultSettingsPath()}, &error))
+    FailPhraseApply(4, error);
   const std::string module_dir = ExeDir();
   const std::string resources_dir = deployment::ResolveResourcesDir(module_dir);
   deployment::PhraseResult result = deployment::ApplyPhraseFile(
@@ -223,16 +219,17 @@ int RunPhraseApply(const std::string& request_path) {
 }  // namespace
 
 int main(int argc, char** argv) {
-  if (argc > 2 && std::strcmp(argv[1], "phrases") == 0) {
+  if (argc > 2 && (std::strcmp(argv[1], "phrases") == 0 ||
+                   std::strcmp(argv[1], "terms") == 0)) {
     if (std::strcmp(argv[2], "apply") == 0) {
       if (argc != 5 || std::strcmp(argv[3], "--request") != 0) {
         std::fprintf(stderr,
-                     "usage: autoime_deploy phrases apply --request <file>\n");
+                     "usage: autoime_deploy %s apply --request <file>\n", argv[1]);
         return 6;
       }
-      return RunPhraseApply(argv[4]);
+      return RunDictionaryApply(argv[4], std::strcmp(argv[1], "terms") == 0);
     }
-    std::fprintf(stderr, "unknown phrases command: %s\n", argv[2]);
+    std::fprintf(stderr, "unknown %s command: %s\n", argv[1], argv[2]);
     return 6;
   }
 
@@ -294,7 +291,7 @@ int main(int argc, char** argv) {
         autoime::UserPipeName(instance, &pipe_name, &owner_error) &&
         owner.Connect(&owner_error, 200, pipe_name) &&
         owner.Hello(&owner_error) && !user_dir.empty() &&
-        SamePath(owner.user_data_dir(), user_dir);
+        autoime::SameProfilePath(owner.user_data_dir(), user_dir);
     if (serve_by_owner) {
       autoime::EngineClient::DeployResult result;
       std::string deploy_error;

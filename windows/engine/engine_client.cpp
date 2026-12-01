@@ -103,19 +103,23 @@ bool CurrentUserMutexName(std::wstring* name, std::string* error) {
   return UserMutexName(std::string(), name, error);
 }
 
+std::string AbsoluteProfilePath(const std::string& path) {
+  if (path.empty()) return {};
+  const std::wstring wide = Utf8ToWide(path);
+  std::vector<wchar_t> buffer(32768);
+  const DWORD n = GetFullPathNameW(wide.c_str(), 32768, buffer.data(), nullptr);
+  if (n == 0 || n >= 32768) return {};
+  std::wstring full(buffer.data(), n);
+  while (full.size() > 3 && full.back() == L'\\') full.pop_back();
+  return WideToUtf8(full);
+}
+
 namespace {
 
-std::string CanonicalPath(std::string value) {
-  // Final-review finding: a relative path, "..", an 8.3 name or a junction
-  // used to hash to a different profile instance, so two processes could hold
-  // "the" per-profile mutex at once. Resolve the full path first; a path that
-  // cannot be resolved keeps the textual normalisation below.
-  if (!value.empty()) {
-    const std::wstring wide = Utf8ToWide(value);
-    std::vector<wchar_t> buffer(32768);
-    const DWORD n = GetFullPathNameW(wide.c_str(), 32768, buffer.data(), nullptr);
-    if (n > 0 && n < 32768) value = WideToUtf8(std::wstring(buffer.data(), n));
-  }
+std::string CanonicalPath(const std::string& path) {
+  // Lexical normalization keeps the identity stable while the target is
+  // absent between the restore's two directory renames.
+  std::string value = AbsoluteProfilePath(path);
   for (char& c : value) {
     if (c == '/') c = '\\';
     if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
@@ -141,6 +145,11 @@ std::string EnvValue(const char* name) {
 
 }  // namespace
 
+bool SameProfilePath(const std::string& left, const std::string& right) {
+  const std::string path = CanonicalPath(left);
+  return !path.empty() && path == CanonicalPath(right);
+}
+
 bool ProfileInstanceForUserDir(const std::string& user_dir,
                                std::string* instance, std::string* error) {
   if (!instance) {
@@ -156,6 +165,10 @@ bool ProfileInstanceForUserDir(const std::string& user_dir,
   }
   const std::string default_root = CanonicalPath(local + "\\AutoIME\\rime");
   const std::string canonical = CanonicalPath(user_dir);
+  if (canonical.empty()) {
+    if (error) *error = "cannot resolve the profile path";
+    return false;
+  }
   if (canonical == default_root) return true;  // default profile
   char suffix[32];
   std::snprintf(suffix, sizeof(suffix), "profile-%08llx",
@@ -297,14 +310,20 @@ bool EngineClient::Hello(std::string* error) {
 }
 
 bool EngineClient::ApplyPhrases(const std::string& request_path,
+                                const std::string& profile, bool terms,
                                 deployment::PhraseResult* result,
                                 std::string* error) {
   if ((capabilities_ & ipc::kCapabilityPhraseApply) == 0) {
     *error = "restart the input engine to enable phrase updates";
     return false;
   }
+  if (terms && (capabilities_ & ipc::kCapabilityTermsApply) == 0) {
+    *error = "restart the input engine to enable term updates";
+    return false;
+  }
   ipc::Writer out;
   out.Str(request_path);
+  out.Str(profile);
   std::string reply;
   if (!Transact(ipc::Op::kPhraseApply, 0, out.data(), &reply, error))
     return false;

@@ -62,6 +62,8 @@ bool UserMutexName(const std::string& instance, std::wstring* name,
 // (compatible with existing installs); any other root gets a deterministic
 // "profile-<hash>" suffix so isolated/alternate profiles never share a
 // dictionary or learning with the default profile.
+std::string AbsoluteProfilePath(const std::string& path);
+bool SameProfilePath(const std::string& left, const std::string& right);
 bool ProfileInstanceForUserDir(const std::string& user_dir,
                                std::string* instance, std::string* error);
 
@@ -86,6 +88,7 @@ class EngineClient {
 
   bool Hello(std::string* error);
   bool ApplyPhrases(const std::string& request_path,
+                    const std::string& profile, bool terms,
                     deployment::PhraseResult* result, std::string* error);
   bool CreateSession(uint64_t* session, std::string* error);
   bool DestroySession(uint64_t session, std::string* error);

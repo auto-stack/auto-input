@@ -225,27 +225,33 @@ std::string CurrentPhraseVersion(const std::string& user_dir) {
   return PhraseVersionOf(combined);
 }
 
-// ---- phrase transaction journal ------------------------------------------
+std::string DictionaryPath(const std::string& dir, DictionarySource dictionary) {
+  return dictionary == DictionarySource::kTerms ? Join(dir, kUserTerms)
+                                                 : PhrasePath(dir);
+}
+
+// ---- dictionary transaction journal ------------------------------------------
 
 // Keep the recovery material until both the source and the serving engine
 // have returned to the previous phrase set. Repeating a partial recovery is safe.
-bool RestorePhrase(const std::string& user_dir, bool had_previous,
-                   const PhraseRecoveryHooks& recovery, std::string* detail) {
+bool RestoreDictionary(const std::string& user_dir, DictionarySource dictionary,
+                       bool had_previous, const PhraseRecoveryHooks& recovery,
+                       std::string* detail) {
   if (recovery.stop) recovery.stop();
   const std::string backup = Join(user_dir, kTxnBackup);
-  const std::string phrase = PhrasePath(user_dir);
+  const std::string source = DictionaryPath(user_dir, dictionary);
   std::string original;
   const bool restored = had_previous
-                            ? ReadAll(backup, &original) && WriteAll(phrase, original)
-                            : DeleteIfPresent(phrase);
+                            ? ReadAll(backup, &original) && WriteAll(source, original)
+                            : DeleteIfPresent(source);
   if (!restored) {
-    *detail = "cannot restore the previous phrase file";
+    *detail = "cannot restore the previous dictionary source";
     return false;
   }
   const std::string build = Join(user_dir, kBuildDir);
   if (!DeleteIfPresent(PhraseMarkerPath(user_dir)) || !RemoveTree(build) ||
       !PathMissing(build)) {
-    *detail = "cannot discard the failed phrase build";
+    *detail = "cannot discard the failed dictionary build";
     return false;
   }
   if (recovery.reload && !recovery.reload(detail)) {
@@ -272,36 +278,44 @@ PhraseRecovery RecoverPending(const std::string& user_dir,
     *detail = "cannot read the phrase recovery journal";
     return PhraseRecovery::kBlocked;
   }
+  // A missing dictionary suffix identifies a legacy phrase journal.
+  constexpr char terms_suffix[] = "dictionary=terms\n";
+  const bool terms = body.size() >= sizeof(terms_suffix) - 1 &&
+                     body.compare(body.size() - (sizeof(terms_suffix) - 1),
+                                  sizeof(terms_suffix) - 1, terms_suffix) == 0;
+  if (terms) body.resize(body.size() - (sizeof(terms_suffix) - 1));
   const bool had_previous = body == "phase=published\nhad_previous=1\n";
   if (!had_previous && body != "phase=published\nhad_previous=0\n") {
     *detail = "invalid phrase recovery journal";
     return PhraseRecovery::kBlocked;
   }
-  if (!RestorePhrase(user_dir, had_previous, recovery, detail))
+  const auto dictionary = terms ? DictionarySource::kTerms
+                                : DictionarySource::kPhrases;
+  if (!RestoreDictionary(user_dir, dictionary, had_previous, recovery, detail))
     return PhraseRecovery::kBlocked;
-  *detail = "recovered an interrupted phrase transaction";
+  *detail = "recovered an interrupted dictionary transaction";
   diag::Event("phrase_txn", "recovered");
   return PhraseRecovery::kRestored;
 }
 
-bool WriteJournal(const std::string& user_dir, bool had_previous) {
+bool WriteJournal(const PhraseRequest& req, bool had_previous) {
   std::string body = "phase=published\n";
   body += had_previous ? "had_previous=1\n" : "had_previous=0\n";
-  return WriteAll(Join(user_dir, kTxnJournal), body);
+  if (req.dictionary == DictionarySource::kTerms) body += "dictionary=terms\n";
+  return WriteAll(Join(req.user_dir, kTxnJournal), body);
 }
 
-bool SourceMatches(const PhraseRequest& req, std::string* detail) {
-  std::string current_bytes;
-  const bool exists = ReadAll(PhrasePath(req.user_dir), &current_bytes);
+bool SourceMatches(const PhraseRequest& req, bool exists,
+                   const std::string& current_bytes, std::string* detail) {
   if (req.source_missing) {
     if (exists) {
-      if (detail) *detail = "phrase file appeared after it was read";
+      if (detail) *detail = "dictionary source appeared after it was read";
       return false;
     }
     return true;
   }
   if (!exists) {
-    if (detail) *detail = "phrase file disappeared after it was read";
+    if (detail) *detail = "dictionary source disappeared after it was read";
     return false;
   }
   std::string expected;
@@ -310,7 +324,7 @@ bool SourceMatches(const PhraseRequest& req, std::string* detail) {
     return false;
   }
   if (expected != current_bytes) {
-    if (detail) *detail = "phrase file changed after it was read";
+    if (detail) *detail = "dictionary source changed after it was read";
     return false;
   }
   return true;
@@ -649,7 +663,6 @@ bool ReadPhraseRequest(const std::string& request_path, PhraseRequest* out,
     if (error) *error = "request file unreadable";
     return false;
   }
-  std::string source_kind;
   size_t pos = 0;
   while (pos <= body.size()) {
     const size_t nl = body.find('\n', pos);
@@ -665,7 +678,13 @@ bool ReadPhraseRequest(const std::string& request_path, PhraseRequest* out,
       const std::string key = Trim(line.substr(0, eq));
       const std::string value = line.substr(eq + 1);
       if (key == "user") out->user_dir = value;
-      else if (key == "source") out->source_file = value;
+      else if (key == "dictionary") {
+        if (value != "terms") {
+          if (error) *error = "unknown dictionary source";
+          return false;
+        }
+        out->dictionary = DictionarySource::kTerms;
+      } else if (key == "source") out->source_file = value;
       else if (key == "source_missing") out->source_missing = value == "1";
       else if (key == "staged") out->staged_file = value;
       else if (key == "verify") out->verify_file = value;
@@ -737,18 +756,18 @@ PhraseResult ApplyPhraseFile(const PhraseRequest& req,
   }
 
   std::string current_bytes;
-  const std::string phrase = PhrasePath(req.user_dir);
-  const bool exists = ReadAll(phrase, &current_bytes);
-  if (!exists && !PathMissing(phrase)) {
+  const std::string source = DictionaryPath(req.user_dir, req.dictionary);
+  const bool exists = ReadAll(source, &current_bytes);
+  if (!exists && !PathMissing(source)) {
     result.code = 4;
-    result.detail = "cannot read the current phrase file";
+    result.detail = "cannot read the current dictionary source";
     return result;
   }
   result.before_version = exists ? PhraseVersionOf(current_bytes) : std::string();
-  if (!SourceMatches(req, &result.detail)) {
+  if (!SourceMatches(req, exists, current_bytes, &result.detail)) {
     result.code = 5;
     result.conflict = true;
-    result.detail += "; re-read the phrase file and retry";
+    result.detail += "; re-read the dictionary source and retry";
     diag::Event("phrase_txn", "conflict");
     return result;
   }
@@ -756,16 +775,15 @@ PhraseResult ApplyPhraseFile(const PhraseRequest& req,
   const std::string backup = Join(req.user_dir, kTxnBackup);
   const std::string journal = Join(req.user_dir, kTxnJournal);
   if (exists) {
-    if (!CopyFileW(Wide(PhrasePath(req.user_dir)).c_str(), Wide(backup).c_str(),
-                   FALSE)) {
+    if (!WriteAll(backup, current_bytes)) {
       result.code = 4;
-      result.detail = "cannot back up phrase file";
+      result.detail = "cannot back up dictionary source";
       return result;
     }
   } else {
     DeleteFileW(Wide(backup).c_str());
   }
-  if (!WriteJournal(req.user_dir, exists)) {
+  if (!WriteJournal(req, exists)) {
     DeleteFileW(Wide(backup).c_str());
     result.code = 4;
     result.detail = "cannot write transaction journal";
@@ -777,12 +795,12 @@ PhraseResult ApplyPhraseFile(const PhraseRequest& req,
   if (Env("AUTOIME_TEST_CRASH_AFTER_JOURNAL") == "1") {
     std::_Exit(98);
   }
-  // From here on any failure restores the previous phrase file.
-  if (!MoveFileExW(Wide(req.staged_file).c_str(), Wide(phrase).c_str(),
-                   MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+  // Request files may be on another volume. WriteAll atomically publishes a
+  // sibling of the source while the profile and deployment gates are held.
+  if (!WriteAll(source, staged)) {
     if (DeleteIfPresent(journal)) DeleteFileW(Wide(backup).c_str());
     result.code = 4;
-    result.detail = "cannot publish staged phrase file";
+    result.detail = "cannot publish staged dictionary source";
     return result;
   }
   diag::Event("phrase_txn", "published");
@@ -794,10 +812,16 @@ PhraseResult ApplyPhraseFile(const PhraseRequest& req,
   }
 
   std::string maintain_error;
-  const bool maintained = maintain(&maintain_error);
+  bool maintained = maintain(&maintain_error);
+  if (maintained) {
+    std::string readback;
+    maintained = ReadAll(source, &readback) && readback == staged;
+    if (!maintained) maintain_error = "dictionary source readback failed";
+  }
   if (!maintained || !DeleteIfPresent(journal)) {
     if (maintained) maintain_error = "cannot commit the phrase journal";
-    if (RestorePhrase(req.user_dir, exists, recovery, &result.detail)) {
+    if (RestoreDictionary(req.user_dir, req.dictionary, exists, recovery,
+                          &result.detail)) {
       result.code = 6;
       result.rolled_back = true;
       result.detail = maintain_error.empty() ? "deployment failed" : maintain_error;

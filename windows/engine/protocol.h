@@ -29,6 +29,7 @@ constexpr uint32_t kMagic = 0x41494D45;  // 'AIME'
 constexpr uint16_t kProtocolVersion = 3;  // PLAN-010 segment snapshot and actions.
 constexpr size_t kMaxPayload = 4u << 20;  // 4 MiB, one whole snapshot
 constexpr uint32_t kCapabilityPhraseApply = 1u << 0;
+constexpr uint32_t kCapabilityTermsApply = 1u << 1;
 constexpr wchar_t kPipePrefix[] = L"\\\\.\\pipe\\autoime-engine-";
 constexpr wchar_t kMutexPrefix[] = L"Local\\AutoIME.Engine.";
 
@@ -86,7 +87,7 @@ enum class Op : uint16_t {
   kProfileBusy,      // client: {}; server: {i32 busy}
   kToggleProgrammerMode,  // client: {}; server: {i32 ok}
   // Only sent to owners advertising kCapabilityPhraseApply in HELLO.
-  kPhraseApply,       // client: {str request path}; server: transaction result
+  kPhraseApply,       // client: {str request path, optional str absolute profile}; server: transaction result
   kToggleSegment,     // client: {u64 version}; server: {i32 toggled}
   kForgetLearnedCandidate,  // client: {u64 version, i32 index}; server: {i32 ok}
 };

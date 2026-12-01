@@ -104,6 +104,9 @@ bool CommitProfileRestore(const std::string& user_dir, std::string* detail);
 bool RollbackProfileRestore(const std::string& user_dir,
                             const ProfilePaths& paths, std::string* detail);
 
+// True if a restore still needs to be settled before accessing the profile.
+bool ProfileRestorePending(const std::string& user_dir);
+
 // Settles a restore a previous process left between directory swaps.
 bool RecoverProfileJournal(const std::string& user_dir,
                            const ProfilePaths& paths, std::string* detail);

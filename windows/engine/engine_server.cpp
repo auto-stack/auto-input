@@ -193,21 +193,7 @@ std::string EnvText(const char* name) {
   return WideToUtf8(std::wstring(buffer, n));
 }
 
-bool SamePath(const std::string& a, const std::string& b) {
-  std::string left = a;
-  std::string right = b;
-  for (char& c : left) {
-    if (c == '/') c = '\\';
-    if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
-  }
-  for (char& c : right) {
-    if (c == '/') c = '\\';
-    if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
-  }
-  while (!left.empty() && left.back() == '\\') left.pop_back();
-  while (!right.empty() && right.back() == '\\') right.pop_back();
-  return left == right;
-}
+using autoime::SameProfilePath;
 
 void Touch() { g_last_activity_ms.store(NowMs()); }
 
@@ -567,7 +553,8 @@ bool OwnerPersonalDelete(const std::string& text, const std::string& reading,
   return ok;
 }
 
-deployment::PhraseResult ApplyOwnerPhrases(const std::string& request_path);
+deployment::PhraseResult ApplyOwnerPhrases(const std::string& request_path,
+                                           const std::string& profile);
 void StopOwnerPhraseEngine();
 bool RestartOwnerEngine(std::string* detail);
 
@@ -656,7 +643,7 @@ void HandleConnection(HANDLE pipe) {
           out.Str(g_engine.deployment_version());
           out.Str(g_engine.user_data_dir());
         }
-        out.U32(ipc::kCapabilityPhraseApply);
+        out.U32(ipc::kCapabilityPhraseApply | ipc::kCapabilityTermsApply);
         WriteMessage(pipe, ipc::Op::kHelloReply, 0, out.data());
         break;
       }
@@ -999,7 +986,7 @@ void HandleConnection(HANDLE pipe) {
         {
           std::lock_guard<std::mutex> lock(g_engine_mutex);
           if (ok && !user_dir.empty() &&
-              !SamePath(g_engine.user_data_dir(), user_dir)) {
+              !SameProfilePath(g_engine.user_data_dir(), user_dir)) {
             deploy_error = "owner serves a different user data dir";
             ok = false;
           }
@@ -1035,10 +1022,11 @@ void HandleConnection(HANDLE pipe) {
       }
       case ipc::Op::kPhraseApply: {
         ipc::Reader in(payload, payload_size);
-        std::string request_path;
+        std::string request_path, profile;
         deployment::PhraseResult result;
-        if (in.Str(&request_path)) {
-          result = ApplyOwnerPhrases(request_path);
+        if (in.Str(&request_path) &&
+            (in.remaining() == 0 || in.Str(&profile))) {
+          result = ApplyOwnerPhrases(request_path, profile);
         } else {
           result.code = 4;
           result.detail = "invalid phrase request";
@@ -1675,7 +1663,7 @@ bool AcquireProfileForWrite(const std::string& user_dir,
   }
   autoime::EngineClient client;
   if (!client.Connect(&error, 2000, pipe_name) || !client.Hello(&error) ||
-      !SamePath(client.user_data_dir(), user_dir)) {
+      !SameProfilePath(client.user_data_dir(), user_dir)) {
     *detail = "the serving owner is unreachable";
     return false;
   }
@@ -1719,7 +1707,9 @@ int RunProfileBackup(const Options& options, const ProfileOwnership& already) {
                 "\"backup file must be outside the profile\"}\n");
     return 4;
   }
-  if (!autoime::RecoverProfileJournal(options.user_data_dir, paths, &detail)) {
+  if (!autoime::RecoverProfileJournal(options.user_data_dir, paths, &detail) ||
+      deployment::RecoverPendingPhrase(paths.user_dir, &detail) ==
+          deployment::PhraseRecovery::kBlocked) {
     std::printf("{\"ok\":false,\"operation\":\"backup\",\"error\":\"%s\"}\n",
                 JsonEscape(detail).c_str());
     return 6;
@@ -1820,7 +1810,9 @@ int RunProfileRestore(const Options& options,
                 "\"backup file must be outside the profile\"}\n");
     return 4;
   }
-  if (!autoime::RecoverProfileJournal(options.user_data_dir, paths, &detail)) {
+  if (!autoime::RecoverProfileJournal(options.user_data_dir, paths, &detail) ||
+      deployment::RecoverPendingPhrase(paths.user_dir, &detail) ==
+          deployment::PhraseRecovery::kBlocked) {
     std::printf("{\"ok\":false,\"operation\":\"restore\",\"error\":\"%s\"}\n",
                 JsonEscape(detail).c_str());
     return 6;
@@ -1980,7 +1972,8 @@ void StopOwnerPhraseEngine() {
   SyncSessionEpoch();
 }
 
-deployment::PhraseResult ApplyOwnerPhrases(const std::string& request_path) {
+deployment::PhraseResult ApplyOwnerPhrases(const std::string& request_path,
+                                           const std::string& profile) {
   deployment::PhraseResult result;
   deployment::PhraseRequest request;
   if (!deployment::ReadPhraseRequest(request_path, &request, &result.detail)) {
@@ -1988,9 +1981,16 @@ deployment::PhraseResult ApplyOwnerPhrases(const std::string& request_path) {
     return result;
   }
   std::lock_guard<std::mutex> lock(g_engine_mutex);
-  if (!SamePath(g_engine.user_data_dir(), request.user_dir)) {
+  if (!SameProfilePath(g_engine.user_data_dir(),
+                       profile.empty() ? request.user_dir : profile)) {
     result.code = 4;
     result.detail = "owner serves a different user data directory";
+    return result;
+  }
+  if (autoime::ProfileRestorePending(g_engine.user_data_dir())) {
+    result.code = 7;
+    result.busy = true;
+    result.detail = "profile restore recovery is pending";
     return result;
   }
   if (OwnerHasComposition()) {
@@ -1999,6 +1999,7 @@ deployment::PhraseResult ApplyOwnerPhrases(const std::string& request_path) {
     result.detail = "finish the active input composition and retry";
     return result;
   }
+  request.user_dir = g_engine.user_data_dir();
   // This thread owns the deployment mutex across both publication and the
   // reload. The new session below uses the engine that serves real hosts.
   return deployment::ApplyPhraseFile(
@@ -2023,7 +2024,9 @@ bool OwnerProfileBackup(const std::string& file, std::string* detail) {
     return false;
   }
   g_engine.Shutdown();
-  if (!autoime::RecoverProfileJournal(paths.user_dir, paths, detail)) {
+  if (!autoime::RecoverProfileJournal(paths.user_dir, paths, detail) ||
+      deployment::RecoverPendingPhrase(paths.user_dir, detail) ==
+          deployment::PhraseRecovery::kBlocked) {
     RestartOwnerEngine(nullptr);
     return false;
   }
@@ -2066,7 +2069,9 @@ bool OwnerProfileRestore(const std::string& file, const std::string& confirm,
   }
   // Stop librime before touching the directory it has open.
   g_engine.Shutdown();
-  if (!autoime::RecoverProfileJournal(paths.user_dir, paths, detail)) {
+  if (!autoime::RecoverProfileJournal(paths.user_dir, paths, detail) ||
+      deployment::RecoverPendingPhrase(paths.user_dir, detail) ==
+          deployment::PhraseRecovery::kBlocked) {
     RestartOwnerEngine(nullptr);
     return false;
   }
@@ -2140,9 +2145,12 @@ bool OwnerProfileRestore(const std::string& file, const std::string& confirm,
     return false;
   }
   std::string restart_error;
-  bool post_ok = RestartOwnerEngine(&restart_error) &&
+  bool post_ok = !ProfileTestFlag(L"AUTOIME_PROFILE_TEST_FAIL_VERIFY") &&
+                 RestartOwnerEngine(&restart_error) &&
                  ValidateRestoredProfile(&g_engine, paths.user_dir,
                                          paths.settings_file, true, detail);
+  if (ProfileTestFlag(L"AUTOIME_PROFILE_TEST_FAIL_VERIFY"))
+    restart_error = "injected post-publish verification failure";
   if (!post_ok) {
     if (detail && detail->empty()) *detail = restart_error;
     g_engine.Shutdown();
@@ -2210,7 +2218,12 @@ int RunHeadlessOp(const Options& options, const ProfileOwnership& ownership) {
     g_engine.SetModuleDir(g_module_dir);
     g_engine.SetPaths(options.resources_dir, options.user_data_dir);
     std::string error;
-    if (!g_engine.EnsureReady(&error)) {
+    if (!autoime::RecoverProfileJournal(options.user_data_dir,
+                                        ProfilePathsFor(options.user_data_dir),
+                                        &error) ||
+        deployment::RecoverPendingPhrase(options.user_data_dir, &error) ==
+            deployment::PhraseRecovery::kBlocked ||
+        !g_engine.EnsureReady(&error)) {
       std::printf("{\"ok\":false,\"operation\":\"owner-profile\","
                   "\"error\":\"%s\"}\n", JsonEscape(error).c_str());
       return 4;
@@ -2264,7 +2277,7 @@ int RunHeadlessOp(const Options& options, const ProfileOwnership& ownership) {
     std::wstring owner_pipe;
     if (autoime::UserPipeName(ownership.instance, &owner_pipe, &error) &&
         client->Connect(&error, 5000, owner_pipe) && client->Hello(&error)) {
-      if (SamePath(client->user_data_dir(), options.user_data_dir)) {
+      if (SameProfilePath(client->user_data_dir(), options.user_data_dir)) {
         g_owner_client = client.get();
         g_engine.AttachClient(std::move(client));
         via = "owner";
@@ -2801,6 +2814,11 @@ int main(int argc, char** argv) {
     // Defaults keep the one-shot operations usable from a plain command line.
     options.user_data_dir = deployment::DefaultUserDir();
   }
+  options.user_data_dir = autoime::AbsoluteProfilePath(options.user_data_dir);
+  if (options.user_data_dir.empty()) {
+    std::fprintf(stderr, "ERROR cannot resolve the profile path\n");
+    return 4;
+  }
   // The manager passes the confirmation binding through the environment (a
   // digest is not personal text, but four positional slots are already used by
   // the spawn helper). Explicit flags still win.
@@ -2880,6 +2898,12 @@ int main(int argc, char** argv) {
   g_engine.SetModuleDir(SelfDirUtf8());
   g_engine.SetPaths(options.resources_dir, options.user_data_dir);
   std::string recovery_detail;
+  if (!autoime::RecoverProfileJournal(options.user_data_dir,
+                                      ProfilePathsFor(options.user_data_dir),
+                                      &recovery_detail)) {
+    PrintStatus(false, 0, recovery_detail);
+    return 4;
+  }
   const auto recovered =
       deployment::RecoverPendingPhrase(options.user_data_dir, &recovery_detail);
   if (recovered == deployment::PhraseRecovery::kBlocked) {

@@ -96,13 +96,16 @@ bool Rollback(const std::string& user_dir, std::string* detail);
 // reporting and journal identity; the source check itself is byte-exact.
 std::string PhraseVersionOf(const std::string& bytes);
 
-// One phrase transaction request, written by the Auto manager as a UTF-8
+// One dictionary transaction request, written by the Auto manager as a UTF-8
 // key/value file and passed with `--request <path>`.
+enum class DictionarySource { kPhrases, kTerms };
+
 struct PhraseRequest {
+  DictionarySource dictionary = DictionarySource::kPhrases;
   std::string user_dir;
   std::string source_file;   // exact bytes the manager parsed
   bool source_missing = false;  // the manager read a missing data file
-  std::string staged_file;   // complete new phrase file
+  std::string staged_file;   // complete new dictionary source
   std::string verify_file;   // optional: present/absent candidate checks
   unsigned lock_timeout_ms = 2000;
 };

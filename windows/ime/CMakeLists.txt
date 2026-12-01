@@ -68,12 +68,14 @@ add_executable(autoime_deploy
   diag.cpp
   edit_model.cpp
   rime_engine.cpp
+  user_settings.cpp
   ../engine/engine_client.cpp
+  ../engine/profile_backup.cpp
 )
 target_compile_features(autoime_deploy PRIVATE cxx_std_17)
 target_compile_definitions(autoime_deploy PRIVATE _CRT_SECURE_NO_WARNINGS
                                                UNICODE _UNICODE)
-target_link_libraries(autoime_deploy PRIVATE advapi32 user32)
+target_link_libraries(autoime_deploy PRIVATE advapi32 user32 bcrypt)
 
 # PLAN-003/PLAN-004: per-user engine owner. It owns librime, the writable user
 # dictionary, the personal Chinese lexicon file, the user settings and the

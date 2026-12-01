@@ -122,19 +122,12 @@ fn manager_dir() -> PathBuf {
 /// product's pages and grows with every generation), not user data: a fresh
 /// temporary store keeps the launcher's cost flat and leaves nothing behind.
 /// `AUTOIME_MANAGER_STORE` pins a directory for repeated measurements.
-fn store_dir() -> (PathBuf, bool) {
-    if let Some(v) = std::env::var_os("AUTOIME_MANAGER_STORE") {
-        return (PathBuf::from(v), false);
-    }
+fn run_dir() -> PathBuf {
     let unique = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(0);
-    let dir = std::env::temp_dir().join(format!(
-        "autoime-manager-store-{}-{unique}",
-        std::process::id()
-    ));
-    (dir, true)
+    std::env::temp_dir().join(format!("autoime-manager-{}-{unique}", std::process::id()))
 }
 
 fn fail(code: i32, msg: String) -> ! {
@@ -253,14 +246,21 @@ fn main() {
 
     let compile_ms = t_compile.elapsed().as_millis();
     let t_link = Instant::now();
-    let (store, temp_store) = store_dir();
+    let run_dir = run_dir();
+    if let Err(e) = std::fs::create_dir(&run_dir) {
+        fail(73, format!("scratch dir {}: {e}", run_dir.display()));
+    }
+    std::env::set_var("AUTOIME_TRANSACTION_DIR", &run_dir);
+    let fixed_store = std::env::var_os("AUTOIME_MANAGER_STORE");
+    let store = fixed_store.map(PathBuf::from).unwrap_or_else(|| run_dir.clone());
     if let Err(e) = std::fs::create_dir_all(&store) {
+        let _ = std::fs::remove_dir_all(&run_dir);
         fail(73, format!("store dir {}: {e}", store.display()));
     }
     let target = match PackageAvTarget::cold(&store, &product) {
         Ok(t) => t,
         Err(e) => {
-            let _ = std::fs::remove_dir_all(&store);
+            let _ = std::fs::remove_dir_all(&run_dir);
             fail(73, format!("link: {e}"))
         }
     };
@@ -299,6 +299,11 @@ fn main() {
         );
     }
 
+    // The loaded product is in memory. Release the per-run request files and
+    // any transient store after the deploy child has exited.
+    drop(target);
+    let _ = std::fs::remove_dir_all(&run_dir);
+
     let code = match result {
         Ok((ExecOutcome::Exit { code }, _)) => code,
         Ok((ExecOutcome::Success { value, .. }, _)) => match value {
@@ -308,10 +313,5 @@ fn main() {
         Ok((other, summary)) => fail(74, format!("outcome={other:?} summary={summary:?}")),
         Err(e) => fail(75, format!("exec: {e}")),
     };
-    // The product is fully materialised in memory; release its store scratch.
-    drop(target);
-    if temp_store {
-        let _ = std::fs::remove_dir_all(&store);
-    }
     std::process::exit(code);
 }

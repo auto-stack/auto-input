@@ -30,6 +30,10 @@
 # Programmer cases require a Notepad process started after the verified build.
 # -EnglishCase -NativeHost WinForms|Notepad -NativeProfile PATH runs one
 # prepared host with English suggestions enabled and two lmk records.
+# -EnglishCoverage EnabledKeys checks host-owned keys and mode changes.
+# Disabled and Legacy read prepared profiles with the toggle off or absent.
+# A reused Notepad process requires -InstallVerifiedAt from the package setup
+# or subsequent installed-binary verification, before that process started.
 # -SavedTermProfile PATH checks recall in a fresh WinForms host against an
 # isolated directory kept by -NativeIndicator -KeepUserDir.
 # -QuickAddRecovery -QuickAddProfile PATH exercises the installed WinForms
@@ -41,6 +45,8 @@ param(
   [switch]$KeepUserDir,
   [switch]$NativeIndicator,
   [switch]$EnglishCase,
+  [ValidateSet('Selection','EnabledKeys','Disabled','Legacy')][string]$EnglishCoverage = 'Selection',
+  [datetime]$InstallVerifiedAt = [datetime]::MinValue,
   [ValidateSet('WinForms', 'Notepad')][string]$NativeHost,
   [string]$NativeProfile = '',
   [ValidateSet('Menu','Dash','Hint','ContextOn','ContextOff')][string]$ProgrammerCase,
@@ -694,8 +700,9 @@ $ZH_NIHAO = [string][char]0x4F60 + [char]0x597D
 $ZH_ROS = 'ROS 2'
 $ZH_SHI = [string][char]0x662F
 $SCRIPT:USER_DIR = Join-Path $env:TEMP ('autoime-host-user-' + [guid]::NewGuid().ToString('N'))
-if ($EnglishCase -and ($NativeIndicator -or $ProgrammerCase)) {
-  throw 'EnglishCase must run independently'
+if (($EnglishCase -and ($NativeIndicator -or $ProgrammerCase)) -or
+    ($PSBoundParameters.ContainsKey('EnglishCoverage') -and -not $EnglishCase)) {
+  throw 'English coverage requires an independent EnglishCase'
 }
 if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase) {
   if (-not $NativeHost -or -not $NativeProfile -or $SavedTermProfile -or $QuickAddRecovery -or ($NativeIndicator -and $ProgrammerCase)) {
@@ -705,14 +712,33 @@ if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase) {
   $profile = (Resolve-Path -LiteralPath $NativeProfile).Path
   if (-not $profile.StartsWith((Join-Path $env:TEMP 'autoime-host-user-'), [StringComparison]::OrdinalIgnoreCase) -or
       -not (Test-Path -LiteralPath (Join-Path $profile 'build/autoime_pinyin.schema.yaml')) -or
-      (($NativeIndicator -or $ProgrammerCase -or $EnglishCase -eq 'Menu') -and
+      (($NativeIndicator -or $ProgrammerCase) -and
        (Test-Path -LiteralPath (Join-Path $profile 'settings.ini')))) {
     throw 'NativeProfile must be an isolated compiled profile; native menu checks require fresh settings'
   }
-  if ($EnglishCase -and
-      ((Get-Content -LiteralPath (Join-Path $profile 'settings.ini') -Raw) -notmatch '(?m)^english_candidates=1\r?$' -or
-       (Get-Content -LiteralPath (Join-Path $profile 'autoime_english_phrases.tsv') -Raw) -notmatch '(?m)^lmk\tleave me keys\r?$')) {
-    throw 'EnglishCase needs english_candidates=1 and the prepared lmk records'
+  if ($EnglishCase) {
+    $settingsPath = Join-Path $profile 'settings.ini'
+    [string]$settingsContent = if (Test-Path -LiteralPath $settingsPath) {
+      Get-Content -LiteralPath $settingsPath -Raw
+    }
+    $validSettings = switch ($EnglishCoverage) {
+      'Disabled' { $settingsContent -match '(?m)^english_candidates=0\r?$' }
+      'Legacy' { $settingsContent -notmatch '(?m)^english_candidates=' }
+      default { $settingsContent -match '(?m)^english_candidates=1\r?$' }
+    }
+    if (-not $validSettings) { throw "The prepared profile has the wrong toggle for $EnglishCoverage" }
+    if ($EnglishCoverage -in @('Selection','EnabledKeys')) {
+      $phrases = Get-Content -LiteralPath (Join-Path $profile 'autoime_english_phrases.tsv') -Raw
+      $validRows = if ($EnglishCoverage -eq 'Selection') {
+        $phrases -match '(?m)^lmk\tlet me know$' -and
+        $phrases -match '(?m)^lmk\tleave me keys$'
+      } else {
+        $phrases -match '(?m)^nh\tnever hesitate$'
+      }
+      if (-not $validRows -or $phrases.Contains([char]13)) {
+        throw "$EnglishCoverage needs the prepared English phrase rows with LF line endings"
+      }
+    }
   }
   $SCRIPT:USER_DIR = $profile
   $KeepUserDir = $true
@@ -816,6 +842,7 @@ function Send-EnglishText([string]$sample, [scriptblock]$isTarget) {
     Tap $vk -Shift:$shift -DelayMs 0
   }
   Pump 68
+  if (-not (& $isTarget)) { Check $false 'editor focus remains after English input'; return $false }
   return $true
 }
 
@@ -829,17 +856,101 @@ function Enter-EnglishSelection([scriptblock]$isTarget) {
     foreach ($vk in $modifiers) { [HostAccept]::keybd_event($vk, 0, $KEYUP, [UIntPtr]::Zero) }
   }
   Pump 44
-  return (& $isTarget)
+  if (-not (& $isTarget)) { Check $false 'editor focus remains after the selection chord'; return $false }
+  return $true
 }
 
 function Wait-EnglishCandidate([uint32]$hostPid, [scriptblock]$isTarget) {
   $timer = [Diagnostics.Stopwatch]::StartNew()
-  while ((& $isTarget) -and $timer.ElapsedMilliseconds -lt 450) {
+  while ($timer.ElapsedMilliseconds -lt 450) {
+    if (-not (& $isTarget)) { throw 'The scratch editor lost focus while waiting for candidates' }
     $candidate = [HostAccept]::VisibleCandidate($hostPid)
     if ($candidate -ne [IntPtr]::Zero) { return $candidate }
     Pump 18
   }
   return [IntPtr]::Zero
+}
+
+function Test-EnglishLiteralKeys([uint32]$hostPid, [scriptblock]$read, [scriptblock]$clear,
+                                 [scriptblock]$isTarget) {
+  $enabled = $EnglishCoverage -eq 'EnabledKeys'
+  & $clear
+  if (-not (Send-EnglishText 'enviro' $isTarget)) { return }
+  $candidate = Wait-EnglishCandidate $hostPid $isTarget
+  Check (($candidate -ne [IntPtr]::Zero) -eq $enabled) "the prefix respects the $EnglishCoverage setting"
+  if (-not (& $isTarget)) { Check $false 'literal key test retains its target'; return }
+  Tap 0x09 -DelayMs 10
+  Pump 18
+  if (-not (& $isTarget)) { Check $false 'Tab retains editing focus'; return }
+  Tap 0x0D -DelayMs 10
+  if (-not (Send-EnglishText '2' $isTarget)) { return }
+  $actual = (& $read) -replace '\r\n', [string][char]10
+  $expected = 'enviro' + [char]9 + [char]10 + '2'
+  Check ($actual -ceq $expected) ('Tab, Enter and digit reach the host (actual ' + (ConvertTo-Json -Compress $actual) + ')')
+
+  foreach ($literal in @('git status','--help','C:\src\main.cpp','auto/shell','x_2','qzxvjk')) {
+    if (-not (& $isTarget)) { Check $false 'literal test retains its target'; return }
+    & $clear
+    if (-not (Send-EnglishText $literal $isTarget)) { return }
+    Check ((& $read) -ceq $literal) "literal input remains $literal"
+  }
+  Check ((Wait-EnglishCandidate $hostPid $isTarget) -eq [IntPtr]::Zero) 'unmatched prefix has no candidate'
+
+  if ($enabled) {
+    if (-not (& $isTarget)) { Check $false 'English initials test retains its target'; return }
+    & $clear
+    if (-not (Send-EnglishText 'nh' $isTarget)) { return }
+    $candidate = Wait-EnglishCandidate $hostPid $isTarget
+    Check ([HostAccept]::CandidateMouse($candidate, $true) -and
+           [HostAccept]::CandidateMouse($candidate, $false)) 'English initials open a personal candidate'
+    Pump 50
+    Check ((& $read) -ceq 'never hesitate' -and (& $isTarget)) 'English nh selects the stored English phrase'
+
+    foreach ($mutation in @('selection','prefix')) {
+      if (-not (& $isTarget)) { Check $false 'stale page test retains its target'; return }
+      & $clear
+      if (-not (Send-EnglishText 'enviro' $isTarget)) { return }
+      $candidate = Wait-EnglishCandidate $hostPid $isTarget
+      Check ([HostAccept]::CandidateMouse($candidate, $true)) "mouse press captured before $mutation changes"
+      $expected = 'enviro'
+      if ($mutation -eq 'selection') {
+        [System.Windows.Forms.SendKeys]::SendWait('^a')
+      } else {
+        Tap 0x08 -DelayMs 10
+        if (-not (Send-EnglishText 'x' $isTarget)) { return }
+        $expected = 'envirx'
+      }
+      Pump 37
+      [void][HostAccept]::CandidateMouse($candidate, $false)
+      Pump 37
+      Check ((& $read) -ceq $expected -and (& $isTarget)) "$mutation changes invalidate the old press"
+    }
+  }
+
+  if (-not (& $isTarget)) { Check $false 'Chinese mode test retains its target'; return }
+  & $clear
+  if (-not (Send-EnglishText 'enviro' $isTarget)) { return }
+  $candidate = if ($enabled) { Wait-EnglishCandidate $hostPid $isTarget } else { [IntPtr]::Zero }
+  if ($enabled) {
+    Check ([HostAccept]::CandidateMouse($candidate, $true)) 'mouse press captured before mode switch'
+  }
+  Tap 0x10 -DelayMs 26
+  Pump 58
+  if ($enabled) {
+    [void][HostAccept]::CandidateMouse($candidate, $false)
+    Pump 37
+    Check ((& $read) -ceq 'enviro' -and (& $isTarget)) 'mode switch invalidates the old press'
+  }
+  if (-not (& $isTarget)) { Check $false 'Chinese input retains its target'; return }
+  foreach ($sample in @(@{ keys = 's'; digit = 0x31; text = $ZH_SHI },
+                         @{ keys = 'nh'; digit = 0x32; text = $ZH_NIHAO })) {
+    & $clear
+    if (-not (Send-EnglishText $sample.keys $isTarget)) { return }
+    Tap $sample.digit -DelayMs 15
+    Pump 50
+    $actual = & $read
+    Check ($actual -ceq $sample.text -and (& $isTarget)) ("Chinese input " + $sample.keys + " selects " + (ConvertTo-Json -Compress $actual))
+  }
 }
 
 function Test-EnglishHost([uint32]$hostPid, [scriptblock]$read, [scriptblock]$clear,
@@ -854,6 +965,10 @@ function Test-EnglishHost([uint32]$hostPid, [scriptblock]$read, [scriptblock]$cl
   & $clear
   Tap 0x10 -DelayMs 26
   Pump 58
+  if ($EnglishCoverage -ne 'Selection') {
+    Test-EnglishLiteralKeys $hostPid $read $clear $isTarget
+    return
+  }
   if (-not (Send-EnglishText 'enviro' $isTarget)) { return }
   Check ((& $read) -ceq 'enviro') 'the host writes the literal prefix before selection'
   Check ((Wait-EnglishCandidate $hostPid $isTarget) -ne [IntPtr]::Zero) 'the prefix opens English candidates'
@@ -865,23 +980,31 @@ function Test-EnglishHost([uint32]$hostPid, [scriptblock]$read, [scriptblock]$cl
 
   if (-not (& $isTarget)) { Check $false 'selection kept editing focus'; return }
   & $clear
+  if (-not (Send-EnglishText '3  7' $isTarget)) { return }
+  Tap 0x24 -DelayMs 0
+  Tap 0x27 -DelayMs 0
+  Tap 0x27 -DelayMs 0
   if (-not (Send-EnglishText 'enviro' $isTarget)) { return }
+  Check ((& $read) -ceq '3 enviro 7') 'the editor keeps text on both sides of the active prefix'
   $candidate = Wait-EnglishCandidate $hostPid $isTarget
   Check ([HostAccept]::CandidateMouse($candidate, $true) -and
          [HostAccept]::CandidateMouse($candidate, $false)) 'mouse events reach the popup'
   Pump 50
   $actual = & $read
-  Check ($actual -ceq 'environment' -and (& $isTarget)) ('mouse selection produces the same text and keeps focus (actual ' + (ConvertTo-Json -Compress $actual) + ')')
+  Check ($actual -ceq '3 environment 7' -and (& $isTarget)) ('mouse selection replaces only the prefix and keeps focus (actual ' + (ConvertTo-Json -Compress $actual) + ')')
 
-  if (-not (& $isTarget)) { return }
-  & $clear
-  if (-not (Send-EnglishText 'lmk' $isTarget)) { return }
-  Check ((Wait-EnglishCandidate $hostPid $isTarget) -ne [IntPtr]::Zero) 'personal initials opens candidates'
-  if (-not (Enter-EnglishSelection $isTarget)) { return }
-  Tap 0x32 -DelayMs 18
-  Pump 62
-  $actual = & $read
-  Check ($actual -ceq 'leave me keys') ('both same-code phrases are individually selectable (actual ' + (ConvertTo-Json -Compress $actual) + ')')
+  foreach ($sample in @(@{ digit = 0x31; text = 'let me know' },
+                         @{ digit = 0x32; text = 'leave me keys' })) {
+    if (-not (& $isTarget)) { Check $false 'phrase test retains its target'; return }
+    & $clear
+    if (-not (Send-EnglishText 'lmk' $isTarget)) { return }
+    Check ((Wait-EnglishCandidate $hostPid $isTarget) -ne [IntPtr]::Zero) 'personal initials opens candidates'
+    if (-not (Enter-EnglishSelection $isTarget)) { return }
+    Tap $sample.digit -DelayMs 18
+    Pump 62
+    $actual = & $read
+    Check ($actual -ceq $sample.text -and (& $isTarget)) ("personal phrase " + $sample.text + " is selectable (actual " + (ConvertTo-Json -Compress $actual) + ')')
+  }
 
   if (-not (& $isTarget)) { return }
   & $clear
@@ -904,13 +1027,6 @@ function Test-EnglishHost([uint32]$hostPid, [scriptblock]$read, [scriptblock]$cl
   Check ((& $read) -ceq 'enviro' -and -not [HostAccept]::HasVisibleCandidate($hostPid)) 'Escape closes selection with the original text intact'
   if (-not (Send-EnglishText ' 2' $isTarget)) { return }
   Check ((& $read) -ceq 'enviro 2') 'ordinary space and digit stay literal after cancellation'
-
-  foreach ($literal in @('git status','--help','C:\src\main.cpp','auto/shell','x_2')) {
-    if (-not (& $isTarget)) { Check $false 'literal test retains its target'; return }
-    & $clear
-    if (-not (Send-EnglishText $literal $isTarget)) { return }
-    Check ((& $read) -ceq $literal) "literal input remains $literal"
-  }
 }
 
 function Run-SelfHostedChecks {
@@ -921,6 +1037,7 @@ function Run-SelfHostedChecks {
   $form.TopMost = $true
   $box = New-Object System.Windows.Forms.TextBox
   $box.Multiline = $true
+  if ($EnglishCase) { $box.AcceptsTab = $true; $box.AcceptsReturn = $true }
   $box.Dock = 'Fill'
   $form.Controls.Add($box)
   $form.Add_Shown({ $form.Activate(); $box.Focus() })
@@ -996,6 +1113,16 @@ function Run-SelfHostedChecks {
       Test-EnglishHost $PID { [string]$box.Text } { $box.Clear(); Pump 35 } {
         [HostAccept]::GetForegroundWindow() -eq $formHwnd -and [HostAccept]::GetFocus() -eq $boxHwnd
       }
+      if ($EnglishCoverage -ne 'Selection') { return }
+      $inBox = {
+        [HostAccept]::GetForegroundWindow() -eq $formHwnd -and [HostAccept]::GetFocus() -eq $boxHwnd
+      }
+      if (-not (& $inBox)) { Check $false 'isolation test starts in the editing box'; return }
+      $box.Clear()
+      Pump 35
+      if (-not (Send-EnglishText 'enviro' $inBox)) { return }
+      $candidate = Wait-EnglishCandidate $PID $inBox
+      Check ([HostAccept]::CandidateMouse($candidate, $true)) 'mouse press captured before changing fields'
       $password = [System.Windows.Forms.TextBox]::new()
       $password.UseSystemPasswordChar = $true
       $password.Dock = 'Top'
@@ -1003,6 +1130,11 @@ function Run-SelfHostedChecks {
       $password.BringToFront()
       $password.Focus()
       Pump 55
+      [void][HostAccept]::CandidateMouse($candidate, $false)
+      Pump 37
+      Check ($box.Text -ceq 'enviro' -and $password.Text -ceq '' -and
+        [HostAccept]::GetForegroundWindow() -eq $formHwnd -and
+        [HostAccept]::GetFocus() -eq $password.Handle) 'changing fields drops the old candidate without writing either field'
       if (Send-EnglishText 'enviro' {
         [HostAccept]::GetForegroundWindow() -eq $formHwnd -and
           [HostAccept]::GetFocus() -eq $password.Handle
@@ -1010,6 +1142,12 @@ function Run-SelfHostedChecks {
         Check ($password.Text -ceq 'enviro' -and -not [HostAccept]::HasVisibleCandidate($PID)) 'password literal without candidates'
       }
       $password.Dispose()
+      $box.ReadOnly = $true
+      $null = $box.Focus()
+      Pump 35
+      if (Send-EnglishText 'x' $inBox) {
+        Check ($box.Text -ceq 'enviro' -and -not [HostAccept]::HasVisibleCandidate($PID)) 'read-only field keeps its text without candidates'
+      }
     } finally { $form.Close(); $form.Dispose() }
     return
   }
@@ -1133,8 +1271,12 @@ function Run-SelfHostedChecks {
 }
 
 # ------------------------------------------------------ 2. Notepad (real host)
-function Test-NotepadTarget([IntPtr]$hwnd, [string]$leaf) {
-  if (-not (Force-Foreground $hwnd)) { return $false }
+function Test-NotepadTarget([IntPtr]$hwnd, [string]$leaf, [switch]$WithoutActivating) {
+  if ($WithoutActivating) {
+    if ([HostAccept]::GetForegroundWindow() -ne $hwnd) { return $false }
+  } elseif (-not (Force-Foreground $hwnd)) {
+    return $false
+  }
   $title = [System.Text.StringBuilder]::new(512)
   [void][HostAccept]::GetWindowText($hwnd, $title, $title.Capacity)
   return $title.ToString().Contains($leaf, [StringComparison]::OrdinalIgnoreCase)
@@ -1155,8 +1297,11 @@ function Get-NotepadTextPattern([IntPtr]$hwnd) {
   return $null
 }
 function Read-NotepadText {
+  if ($EnglishCase -and -not (Test-NotepadTarget $hwnd $leaf -WithoutActivating)) {
+    throw 'The Notepad scratch document lost focus before text readback'
+  }
   $range = $textPattern.DocumentRange
-  if ($null -eq $range -and (Test-NotepadTarget $hwnd $leaf)) {
+  if ($null -eq $range -and (Test-NotepadTarget $hwnd $leaf -WithoutActivating)) {
     $pattern = Get-NotepadTextPattern $hwnd
     if ($null -ne $pattern) { $range = $pattern.DocumentRange }
   }
@@ -1205,7 +1350,14 @@ function Run-NotepadChecks {
   $winPid = [int]$parts[0]
   $hwnd = [IntPtr][long]$parts[1]
   Write-Host "[host] notepad window pid=$winPid title=$($parts[2])"
-  $freshImage = (Get-Process -Id $winPid).StartTime -ge (Get-Item $installed).LastWriteTime
+  $processStart = (Get-Process -Id $winPid).StartTime
+  $freshImage = $processStart -ge (Get-Item $installed).LastWriteTime
+  if ($EnglishCase -and $existingNotepad -contains $winPid) {
+    # Setup can preserve the DLL's build timestamp. A process started during
+    # packaging may still map the previous DLL at the same on-disk path.
+    $freshImage = $freshImage -and $InstallVerifiedAt -ne [datetime]::MinValue -and
+                  $processStart -ge $InstallVerifiedAt
+  }
   if (($ProgrammerCase -or $EnglishCase) -and [HostAccept]::GetForegroundWindow() -ne $hwnd) {
     $shell = New-Object -ComObject WScript.Shell
     [void]$shell.AppActivate($winPid)
@@ -1217,7 +1369,8 @@ function Run-NotepadChecks {
   }
   try {
     if ($ProgrammerCase -or $EnglishCase) {
-      Check $freshImage 'notepad was launched after the installed TSF DLL was built'
+      $rule = if ($EnglishCase) { 'verified package installation' } else { 'installed TSF DLL build' }
+      Check $freshImage "notepad was launched after the $rule"
       if (-not $freshImage) { return }
     }
     $textPattern = Get-NotepadTextPattern $hwnd
@@ -1258,11 +1411,12 @@ function Run-NotepadChecks {
   if (-not $active) { return }
 
   if ($EnglishCase) {
+    $editorFocus = [HostAccept]::Gui($hwnd).focus
+    Check ($editorFocus -ne [IntPtr]::Zero) 'notepad scratch editor owns keyboard focus'
+    if ($editorFocus -eq [IntPtr]::Zero) { return }
     Test-EnglishHost $winPid { Read-NotepadText } { Clear-Notepad } {
-      if ([HostAccept]::GetForegroundWindow() -ne $hwnd) { return $false }
-      $title = [System.Text.StringBuilder]::new(512)
-      [void][HostAccept]::GetWindowText($hwnd, $title, $title.Capacity)
-      return $title.ToString().Contains($leaf, [StringComparison]::OrdinalIgnoreCase)
+      (Test-NotepadTarget $hwnd $leaf -WithoutActivating) -and
+        [HostAccept]::Gui($hwnd).focus -eq $editorFocus
     }
     return
   }

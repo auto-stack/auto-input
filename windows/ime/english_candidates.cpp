@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <fstream>
+#include <unordered_set>
 #include <utility>
 #include <windows.h>
 
@@ -95,19 +96,30 @@ bool IsEnglishPhraseText(std::string_view phrase) {
 
 std::vector<std::string> MatchEnglishCandidates(
     std::string_view prefix, const std::vector<EnglishPhrase>& phrases,
-    const std::vector<std::string>& sorted_words) {
+    const std::vector<std::string>& sorted_words, size_t page, bool* has_more) {
+  if (has_more) *has_more = false;
   if (!IsEnglishCode(prefix)) return {};
   const std::string key = Lowercase(prefix);
+  size_t skip = page * kEnglishPageSize;
   std::vector<std::string> matches;
+  std::unordered_set<std::string_view> personal_text;
   auto append = [&](const std::string& text) {
-    if (text != prefix &&
-        std::find(matches.begin(), matches.end(), text) == matches.end()) {
-      matches.push_back(text);
+    if (skip) {
+      --skip;
+      return false;
     }
-    return matches.size() == kEnglishPageSize;
+    if (matches.size() == kEnglishPageSize) {
+      if (has_more) *has_more = true;
+      return true;
+    }
+    matches.push_back(text);
+    return false;
   };
   for (const auto& phrase : phrases) {
-    if (phrase.code == key && append(phrase.text)) return matches;
+    if (phrase.code == key && phrase.text != prefix &&
+        personal_text.insert(phrase.text).second && append(phrase.text)) {
+      return matches;
+    }
   }
 
   const bool uppercase = std::all_of(prefix.begin(), prefix.end(), [](char c) {
@@ -125,7 +137,7 @@ std::vector<std::string> MatchEnglishCandidates(
     } else if (titlecase) {
       matched.front() = Upper(matched.front());
     }
-    if (append(matched)) break;
+    if (personal_text.find(matched) == personal_text.end() && append(matched)) break;
   }
   return matches;
 }

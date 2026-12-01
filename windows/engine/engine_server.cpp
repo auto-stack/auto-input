@@ -1202,10 +1202,13 @@ void HandleConnection(HANDLE pipe) {
       case ipc::Op::kEnglishCandidates: {
         ipc::Reader in(payload, payload_size);
         std::string prefix;
+        uint32_t page = 0;
+        bool more = false;
         std::vector<std::string> matches;
-        if (in.Str(&prefix) && autoime::IsEnglishCode(prefix)) {
+        if (in.Str(&prefix) && in.U32(&page) && autoime::IsEnglishCode(prefix)) {
           std::unique_lock<std::mutex> lock(g_engine_mutex, std::try_to_lock);
           if (!lock.owns_lock()) {
+            out.U8(0);
             out.U32(0);
             WriteMessage(pipe, ipc::Op::kEnglishCandidates, 0, out.data());
             break;
@@ -1220,11 +1223,10 @@ void HandleConnection(HANDLE pipe) {
           std::vector<autoime::EnglishPhrase> phrases;
           autoime::LoadEnglishPhrases(g_engine.user_data_dir() + "\\" +
                                      autoime::kEnglishPhraseFile, &phrases);
-          matches = autoime::MatchEnglishCandidates(prefix, phrases,
-                                                    loaded_path == path
-                                                        ? words
-                                                        : no_words);
+          matches = autoime::MatchEnglishCandidates(
+              prefix, phrases, loaded_path == path ? words : no_words, page, &more);
         }
+        out.U8(more ? 1 : 0);
         out.U32(static_cast<uint32_t>(matches.size()));
         for (const auto& text : matches) out.WStr(autoime::Utf8ToUtf16(text));
         WriteMessage(pipe, ipc::Op::kEnglishCandidates, 0, out.data());

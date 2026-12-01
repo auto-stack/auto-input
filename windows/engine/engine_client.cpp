@@ -649,25 +649,29 @@ bool EngineClient::Deploy(const std::string& resources_dir,
   return true;
 }
 
-bool EngineClient::EnglishCandidates(const std::string& prefix,
-                                     std::vector<std::wstring>* words,
+bool EngineClient::EnglishCandidates(const std::string& prefix, uint32_t page,
+                                     std::vector<std::wstring>* words, bool* more,
                                      std::string* error) {
   if (!(capabilities_ & ipc::kCapabilityEnglishCandidates)) return false;
   ipc::Writer out;
   out.Str(prefix);
+  out.U32(page);
   std::string reply;
   if (!Transact(ipc::Op::kEnglishCandidates, 0, out.data(), &reply, error))
     return false;
   ipc::Reader in(reply.data(), reply.size());
+  uint8_t has_more = 0;
   uint32_t count = 0;
   std::vector<std::wstring> result;
-  if (!in.U32(&count) || count > kEnglishPageSize) return false;
+  if (!in.U8(&has_more) || !in.U32(&count) || count > kEnglishPageSize)
+    return false;
   while (count--) {
     std::wstring word;
     if (!in.WStr(&word) || word.empty()) return false;
     result.push_back(std::move(word));
   }
   *words = std::move(result);
+  *more = has_more != 0;
   return true;
 }
 

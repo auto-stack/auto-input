@@ -189,6 +189,7 @@ class CTextService final : public ITfTextInputProcessor,
   void ScheduleEnglishQuery(ITfContext* context);
   void RefreshEnglishPage();
   void DrawEnglishPage();
+  bool LoadEnglishPage(const std::string& prefix, int page);
   void DismissEnglishPage();
   void SelectEnglishCandidate(int index, uint64_t version);
   // Confirm a candidate directly from the current page.

@@ -720,13 +720,13 @@ bool RimeEngine::ToggleProgrammerMode() {
   return client_ && client_->connected() && client_->ToggleProgrammerMode(&error);
 }
 
-bool RimeEngine::EnglishCandidates(const std::string& prefix,
-                                   std::vector<std::wstring>* words) {
+bool RimeEngine::EnglishCandidates(const std::string& prefix, uint32_t page,
+                                   std::vector<std::wstring>* words, bool* more) {
   if (!remote_) return false;
   std::lock_guard<std::mutex> guard(client_mutex_);
   std::string error;
   return client_ && client_->connected() &&
-         client_->EnglishCandidates(prefix, words, &error);
+         client_->EnglishCandidates(prefix, page, words, more, &error);
 }
 
 bool RimeEngine::OpenUi(int kind) {

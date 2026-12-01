@@ -1043,6 +1043,13 @@ void CaseEnglishPrefixAndLookup() {
   CHECK((autoime::MatchEnglishCandidates("lmk", phrases, words) ==
          std::vector<std::string>{"let me know", "leave me keys"}));
   CHECK(autoime::MatchEnglishCandidates("lm", phrases, words).empty());
+
+  std::vector<autoime::EnglishPhrase> many;
+  for (int i = 0; i < 7; ++i) many.push_back({"lmk", "personal phrase " + std::to_string(i)});
+  bool more = false;
+  CHECK(autoime::MatchEnglishCandidates("lmk", many, {}, 0, &more).size() == 5 && more);
+  CHECK((autoime::MatchEnglishCandidates("lmk", many, {}, 1, &more) ==
+         std::vector<std::string>{"personal phrase 5", "personal phrase 6"}) && !more);
 }
 
 void CaseEnglishInitialsAndRecords() {
@@ -3506,9 +3513,10 @@ void CaseEnglishOwnerCandidates() {
   CHECK(ready);
   if (ready) {
     std::vector<std::wstring> english;
-    CHECK(owner.EnglishCandidates("enviro", &english) && !english.empty() &&
+    bool more = false;
+    CHECK(owner.EnglishCandidates("enviro", 0, &english, &more) && !english.empty() &&
           english.front() == L"environment");
-    CHECK(owner.EnglishCandidates("lmk", &english) &&
+    CHECK(owner.EnglishCandidates("lmk", 0, &english, &more) && !more &&
           (english == std::vector<std::wstring>{L"let me know", L"leave me keys"}));
     const uintptr_t session = owner.CreateSession();
     CHECK(session != 0);

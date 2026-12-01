@@ -27,7 +27,8 @@ bool IsEnglishPhraseText(std::string_view phrase);
 
 std::vector<std::string> MatchEnglishCandidates(
     std::string_view prefix, const std::vector<EnglishPhrase>& phrases,
-    const std::vector<std::string>& sorted_words);
+    const std::vector<std::string>& sorted_words, size_t page = 0,
+    bool* has_more = nullptr);
 
 // The bundled word list is sorted lowercase ASCII, one word per line.
 bool LoadEnglishWords(const std::string& path, std::vector<std::string>* words);

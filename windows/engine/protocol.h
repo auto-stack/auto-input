@@ -91,7 +91,7 @@ enum class Op : uint16_t {
   kPhraseApply,       // client: {str request path, optional str absolute profile}; server: transaction result
   kToggleSegment,     // client: {u64 version}; server: {i32 toggled}
   kForgetLearnedCandidate,  // client: {u64 version, i32 index}; server: {i32 ok}
-  kEnglishCandidates,  // client: {str prefix}; server: {u32 count, {wstr text}*}
+  kEnglishCandidates,  // client: {str prefix, u32 page}; reply: {u8 more, u32 count, {wstr text}*}
 };
 
 #pragma pack(push, 1)

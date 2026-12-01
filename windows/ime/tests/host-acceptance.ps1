@@ -874,6 +874,15 @@ function Test-EnglishHost([uint32]$hostPid, [scriptblock]$read, [scriptblock]$cl
   Pump 37
   Check ((& $read) -ceq 'enviro' -and (& $isTarget)) 'caret motion invalidates the old press'
 
+  if (-not (& $isTarget)) { return }
+  & $clear
+  if (-not (Send-EnglishText 'enviro' $isTarget) -or -not (Enter-EnglishSelection $isTarget)) { return }
+  Tap 0x1B -DelayMs 18
+  Pump 50
+  Check ((& $read) -ceq 'enviro' -and -not [HostAccept]::HasVisibleCandidate($hostPid)) 'Escape closes selection with the original text intact'
+  if (-not (Send-EnglishText ' 2' $isTarget)) { return }
+  Check ((& $read) -ceq 'enviro 2') 'ordinary space and digit stay literal after cancellation'
+
   foreach ($literal in @('git status','--help','C:\src\main.cpp','auto/shell','x_2')) {
     if (-not (& $isTarget)) { Check $false 'literal test retains its target'; return }
     & $clear

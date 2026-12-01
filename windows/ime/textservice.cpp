@@ -819,6 +819,16 @@ bool CTextService::EnglishSelectionKey(ITfContext* context, const KeyEvent& key,
     if (apply) DismissEnglishPage();
     return true;
   }
+  if (key.vk == VK_PRIOR || key.vk == VK_NEXT) {
+    const int page = english_page_.page_no;
+    const int next = page + (key.vk == VK_PRIOR ? -1 : 1);
+    if (apply && ((next >= 0 && next < page) ||
+                  (next > page && !english_page_.is_last_page))) {
+      if (LoadEnglishPage(english_prefix_, next)) DrawEnglishPage();
+      else DismissEnglishPage();
+    }
+    return true;
+  }
   const int count = static_cast<int>(english_page_.candidates.size());
   if (key.vk == VK_LEFT || key.vk == VK_RIGHT) {
     if (apply) {
@@ -872,9 +882,7 @@ void CTextService::RefreshEnglishPage() {
     }
     return;
   }
-  std::vector<std::wstring> candidates;
-  if (!engine_.ready() || !engine_.EnglishCandidates(prefix, &candidates) ||
-      candidates.empty()) {
+  if (!LoadEnglishPage(prefix, 0)) {
     DismissEnglishPage();
     return;
   }
@@ -883,13 +891,30 @@ void CTextService::RefreshEnglishPage() {
   english_offset_ = offset;
   english_caret_ = caret.Detach();
   english_prefix_ = std::move(prefix);
-  english_page_.candidates = std::move(candidates);
-  english_page_.version = ++english_version_;
   DrawEnglishPage();
 }
 
+bool CTextService::LoadEnglishPage(const std::string& prefix, int page) {
+  std::vector<std::wstring> candidates;
+  bool more = false;
+  if (!engine_.ready() ||
+      !engine_.EnglishCandidates(prefix, page, &candidates, &more) ||
+      candidates.empty())
+    return false;
+  english_page_.candidates = std::move(candidates);
+  english_page_.page_no = page;
+  english_page_.is_last_page = !more;
+  english_page_.highlighted = 0;
+  english_page_.version = ++english_version_;
+  return true;
+}
+
 void CTextService::DrawEnglishPage() {
-  english_page_.preedit_utf16 = english_selecting_ ? L"← → 选择，Enter 确认" : L"";
+  english_page_.preedit_utf16 = english_selecting_
+      ? (english_page_.page_no || !english_page_.is_last_page
+             ? L"← → 选择，PgUp / PgDn 翻页，Enter 确认"
+             : L"← → 选择，Enter 确认")
+      : L"";
   ShowCandidatePage(text_edit_context_, english_page_);
 }
 

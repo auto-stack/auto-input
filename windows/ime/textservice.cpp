@@ -30,6 +30,10 @@ using Microsoft::WRL::ComPtr;
 namespace {
 
 constexpr wchar_t kModeHintClass[] = L"AutoInputModeHint";
+constexpr GUID kEnglishSelectionGuid = {
+    0x34e04d6a, 0xf480, 0x4b86, {0xbd, 0x41, 0x5e, 0x75, 0xd3, 0xb9, 0x1b, 0x20}};
+constexpr TF_PRESERVEDKEY kEnglishSelectionChord = {
+    VK_SPACE, TF_MOD_CONTROL | TF_MOD_ALT | TF_MOD_SHIFT};
 
 bool IsPhraseManagerHost() {
   static const bool is_phrase_manager = [] {
@@ -332,8 +336,14 @@ bool CTextService::AdviseKeyEventSink() {
   // observed to receive no key events at all.
   const HRESULT hr = keystroke_mgr->AdviseKeyEventSink(
       client_id_, static_cast<ITfKeyEventSink*>(this), TRUE);
-  keystroke_mgr->Release();
   key_sink_advised_ = SUCCEEDED(hr);
+  if (key_sink_advised_) {
+    constexpr wchar_t description[] = L"Select an AutoInput English candidate";
+    english_key_preserved_ = SUCCEEDED(keystroke_mgr->PreserveKey(
+        client_id_, kEnglishSelectionGuid, &kEnglishSelectionChord,
+        description, ARRAYSIZE(description) - 1));
+  }
+  keystroke_mgr->Release();
   ImeLog("AdviseKeyEventSink hr=0x%08lx foreground=1",
          static_cast<unsigned long>(hr));
   return key_sink_advised_;
@@ -345,10 +355,13 @@ void CTextService::UnadviseKeyEventSink() {
   if (SUCCEEDED(thread_mgr_->QueryInterface(IID_ITfKeystrokeMgr,
                                             reinterpret_cast<void**>(
                                                 &keystroke_mgr)))) {
+    if (english_key_preserved_)
+      keystroke_mgr->UnpreserveKey(kEnglishSelectionGuid, &kEnglishSelectionChord);
     keystroke_mgr->UnadviseKeyEventSink(client_id_);
     keystroke_mgr->Release();
   }
   key_sink_advised_ = false;
+  english_key_preserved_ = false;
 }
 
 bool CTextService::EnsureEngine() {
@@ -759,19 +772,40 @@ void CTextService::ScheduleEnglishQuery(ITfContext* context) {
   }
 }
 
-STDMETHODIMP CTextService::OnEndEdit(ITfContext* context, TfEditCookie,
+STDMETHODIMP CTextService::OnEndEdit(ITfContext* context, TfEditCookie cookie,
                                     ITfEditRecord* record) {
-  if (context != text_edit_context_ || english_applying_) return S_OK;
-  DismissEnglishPage();
-  if (!ascii_mode_ || !settings_.Get().english_candidates) return S_OK;
+  if (context != text_edit_context_ || english_applying_ || !record) return S_OK;
+  if (!ascii_mode_ || !settings_.Get().english_candidates) {
+    DismissEnglishPage();
+    return S_OK;
+  }
   ComPtr<IEnumTfRanges> changed;
-  if (record && SUCCEEDED(record->GetTextAndPropertyUpdates(
+  if (SUCCEEDED(record->GetTextAndPropertyUpdates(
                     TF_GTP_INCL_TEXT, nullptr, 0, changed.GetAddressOf())) &&
       changed) {
     ComPtr<ITfRange> range;
     ULONG count = 0;
-    if (changed->Next(1, range.GetAddressOf(), &count) == S_OK && count)
+    if (changed->Next(1, range.GetAddressOf(), &count) == S_OK && count) {
       ScheduleEnglishQuery(context);
+      return S_OK;
+    }
+  }
+  BOOL selection_changed = FALSE;
+  if (!english_prefix_.empty() &&
+      SUCCEEDED(record->GetSelectionStatus(&selection_changed)) &&
+      selection_changed) {
+    if (english_edit_) {
+      DWORD offset = 0;
+      if (ClassicEnglishPrefix(english_edit_, &offset) != english_prefix_ ||
+          offset != english_offset_) DismissEnglishPage();
+    } else {
+      ComPtr<ITfRange> caret;
+      LONG comparison = 0;
+      if (TsfEnglishPrefix(context, cookie, &caret) != english_prefix_ ||
+          !english_caret_ || FAILED(caret->CompareEnd(
+              cookie, english_caret_, TF_ANCHOR_END, &comparison)) ||
+          comparison != 0) DismissEnglishPage();
+    }
   }
   return S_OK;
 }
@@ -801,20 +835,24 @@ void CTextService::ObserveEnglishKey(ITfContext* context, const KeyEvent& key) {
   }
 }
 
+bool CTextService::BeginEnglishSelection(ITfContext* context, bool apply) {
+  if (english_prefix_.empty() || context != text_edit_context_ ||
+      !CanOfferEnglish(context) || (GetKeyState(VK_RMENU) & 0x8000)) return false;
+  if (apply && !english_selecting_) {
+    english_selecting_ = true;
+    DrawEnglishPage();
+  }
+  return true;
+}
+
 bool CTextService::EnglishSelectionKey(ITfContext* context, const KeyEvent& key,
                                        bool apply) {
-  if (english_prefix_.empty() || context != text_edit_context_ ||
-      !CanOfferEnglish(context)) return false;
   if (key.vk == VK_SPACE && key.mods.ctrl && key.mods.shift && key.mods.alt &&
-      !key.mods.win && !(GetKeyState(VK_RMENU) & 0x8000)) {
-    if (apply && !key.repeat) {
-      english_selecting_ = true;
-      DrawEnglishPage();
-    }
-    return true;
-  }
-  if (!english_selecting_ || key.mods.ctrl || key.mods.alt || key.mods.win ||
-      key.mods.shift) return false;
+      !key.mods.win)
+    return BeginEnglishSelection(context, apply && !key.repeat);
+  if (!english_selecting_ || english_prefix_.empty() ||
+      context != text_edit_context_ || !CanOfferEnglish(context) ||
+      key.mods.ctrl || key.mods.alt || key.mods.win || key.mods.shift) return false;
   if (key.vk == VK_ESCAPE) {
     if (apply) DismissEnglishPage();
     return true;
@@ -1983,9 +2021,12 @@ STDMETHODIMP CTextService::OnKeyUp(ITfContext* pic, WPARAM wParam,
   return S_OK;
 }
 
-STDMETHODIMP CTextService::OnPreservedKey(ITfContext*, REFGUID,
+STDMETHODIMP CTextService::OnPreservedKey(ITfContext* context, REFGUID command,
                                           BOOL* pfEaten) {
-  *pfEaten = FALSE;
+  *pfEaten = IsEqualGUID(command, kEnglishSelectionGuid) &&
+             !(GetKeyState(VK_LWIN) & 0x8000) &&
+             !(GetKeyState(VK_RWIN) & 0x8000) &&
+             BeginEnglishSelection(context, true);
   return S_OK;
 }
 

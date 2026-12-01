@@ -813,8 +813,7 @@ function Send-EnglishText([string]$sample, [scriptblock]$isTarget) {
       '_' { 0xBD }
       default { Get-TestVk $ch }
     }
-    Tap $vk -Shift:$shift -DelayMs 13
-    Pump 8
+    Tap $vk -Shift:$shift -DelayMs 0
   }
   Pump 68
   return $true
@@ -833,6 +832,16 @@ function Enter-EnglishSelection([scriptblock]$isTarget) {
   return (& $isTarget)
 }
 
+function Wait-EnglishCandidate([uint32]$hostPid, [scriptblock]$isTarget) {
+  $timer = [Diagnostics.Stopwatch]::StartNew()
+  while ((& $isTarget) -and $timer.ElapsedMilliseconds -lt 450) {
+    $candidate = [HostAccept]::VisibleCandidate($hostPid)
+    if ($candidate -ne [IntPtr]::Zero) { return $candidate }
+    Pump 18
+  }
+  return [IntPtr]::Zero
+}
+
 function Test-EnglishHost([uint32]$hostPid, [scriptblock]$read, [scriptblock]$clear,
                           [scriptblock]$isTarget) {
   if (-not (& $isTarget)) { Check $false 'English test host is focused'; return }
@@ -847,32 +856,37 @@ function Test-EnglishHost([uint32]$hostPid, [scriptblock]$read, [scriptblock]$cl
   Pump 58
   if (-not (Send-EnglishText 'enviro' $isTarget)) { return }
   Check ((& $read) -ceq 'enviro') 'the host writes the literal prefix before selection'
-  Check ([HostAccept]::HasVisibleCandidate($hostPid)) 'the prefix opens English candidates'
+  Check ((Wait-EnglishCandidate $hostPid $isTarget) -ne [IntPtr]::Zero) 'the prefix opens English candidates'
   if (-not (Enter-EnglishSelection $isTarget)) { return }
   Tap 0x0D -DelayMs 17
   Pump 67
-  Check ((& $read) -ceq 'environment') 'explicit keyboard selection replaces the prefix'
+  $actual = & $read
+  Check ($actual -ceq 'environment') ('explicit keyboard selection replaces the prefix (actual ' + (ConvertTo-Json -Compress $actual) + ')')
 
   if (-not (& $isTarget)) { Check $false 'selection kept editing focus'; return }
   & $clear
   if (-not (Send-EnglishText 'enviro' $isTarget)) { return }
-  $candidate = [HostAccept]::VisibleCandidate($hostPid)
+  $candidate = Wait-EnglishCandidate $hostPid $isTarget
   Check ([HostAccept]::CandidateMouse($candidate, $true) -and
          [HostAccept]::CandidateMouse($candidate, $false)) 'mouse events reach the popup'
   Pump 50
-  Check ((& $read) -ceq 'environment' -and (& $isTarget)) 'mouse selection produces the same text and keeps focus'
+  $actual = & $read
+  Check ($actual -ceq 'environment' -and (& $isTarget)) ('mouse selection produces the same text and keeps focus (actual ' + (ConvertTo-Json -Compress $actual) + ')')
 
   if (-not (& $isTarget)) { return }
   & $clear
-  if (-not (Send-EnglishText 'lmk' $isTarget) -or -not (Enter-EnglishSelection $isTarget)) { return }
+  if (-not (Send-EnglishText 'lmk' $isTarget)) { return }
+  Check ((Wait-EnglishCandidate $hostPid $isTarget) -ne [IntPtr]::Zero) 'personal initials opens candidates'
+  if (-not (Enter-EnglishSelection $isTarget)) { return }
   Tap 0x32 -DelayMs 18
   Pump 62
-  Check ((& $read) -ceq 'leave me keys') 'both same-code phrases are individually selectable'
+  $actual = & $read
+  Check ($actual -ceq 'leave me keys') ('both same-code phrases are individually selectable (actual ' + (ConvertTo-Json -Compress $actual) + ')')
 
   if (-not (& $isTarget)) { return }
   & $clear
   if (-not (Send-EnglishText 'enviro' $isTarget)) { return }
-  $candidate = [HostAccept]::VisibleCandidate($hostPid)
+  $candidate = Wait-EnglishCandidate $hostPid $isTarget
   Check ([HostAccept]::CandidateMouse($candidate, $true)) 'mouse press captured on the old page'
   Tap 0x24 -DelayMs 20
   Pump 37
@@ -882,7 +896,9 @@ function Test-EnglishHost([uint32]$hostPid, [scriptblock]$read, [scriptblock]$cl
 
   if (-not (& $isTarget)) { return }
   & $clear
-  if (-not (Send-EnglishText 'enviro' $isTarget) -or -not (Enter-EnglishSelection $isTarget)) { return }
+  if (-not (Send-EnglishText 'enviro' $isTarget)) { return }
+  Check ((Wait-EnglishCandidate $hostPid $isTarget) -ne [IntPtr]::Zero) 'prefix candidates are available before cancellation'
+  if (-not (Enter-EnglishSelection $isTarget)) { return }
   Tap 0x1B -DelayMs 18
   Pump 50
   Check ((& $read) -ceq 'enviro' -and -not [HostAccept]::HasVisibleCandidate($hostPid)) 'Escape closes selection with the original text intact'
@@ -1130,7 +1146,8 @@ function Get-NotepadTextPattern([IntPtr]$hwnd) {
         [System.Windows.Automation.AutomationElement]::ControlTypeProperty, $kind)
     foreach ($element in $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, $condition)) {
       $pattern = $null
-      if ($element.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern, [ref]$pattern)) {
+      if ($element.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern, [ref]$pattern) -and
+          $null -ne $pattern.DocumentRange) {
         return $pattern
       }
     }
@@ -1138,7 +1155,13 @@ function Get-NotepadTextPattern([IntPtr]$hwnd) {
   return $null
 }
 function Read-NotepadText {
-  $raw = $textPattern.DocumentRange.GetText(-1)
+  $range = $textPattern.DocumentRange
+  if ($null -eq $range -and (Test-NotepadTarget $hwnd $leaf)) {
+    $pattern = Get-NotepadTextPattern $hwnd
+    if ($null -ne $pattern) { $range = $pattern.DocumentRange }
+  }
+  if ($null -eq $range) { throw 'The active Notepad scratch document has no text range' }
+  $raw = $range.GetText(-1)
   if ($terminator -and $raw.EndsWith($terminator, [StringComparison]::Ordinal)) {
     return $raw.Substring(0, $raw.Length - $terminator.Length)
   }

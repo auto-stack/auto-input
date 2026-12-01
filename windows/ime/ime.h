@@ -184,6 +184,7 @@ class CTextService final : public ITfTextInputProcessor,
   void ToggleSegmentAt(uint64_t version);
   void UpdateTextEditSink(ITfContext* context);
   bool CanOfferEnglish(ITfContext* context);
+  bool BeginEnglishSelection(ITfContext* context, bool apply);
   bool EnglishSelectionKey(ITfContext* context, const KeyEvent& key, bool apply);
   void ObserveEnglishKey(ITfContext* context, const KeyEvent& key);
   void ScheduleEnglishQuery(ITfContext* context);
@@ -232,6 +233,7 @@ class CTextService final : public ITfTextInputProcessor,
   RimeEngine::Snapshot english_page_;
   uint64_t english_version_ = uint64_t{1} << 62;
   bool english_query_pending_ = false;
+  bool english_key_preserved_ = false;
   bool english_selecting_ = false;
   bool english_applying_ = false;
   bool programmer_flag_ = false;

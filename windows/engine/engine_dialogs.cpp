@@ -613,6 +613,7 @@ struct SettingsState {
   HWND en_punct = nullptr;
   HWND programmer = nullptr;
   HWND english_candidates = nullptr;
+  HWND emoji_shortcut = nullptr;
   HWND status = nullptr;
   HWND save = nullptr;
   HWND backup = nullptr;
@@ -645,7 +646,7 @@ bool SettingsLoadInto(SettingsState* state) {
     for (HWND control :
          {state->simplified, state->traditional, state->half_shape,
           state->full_shape, state->cn_punct, state->en_punct,
-          state->programmer, state->english_candidates, state->save}) {
+          state->programmer, state->english_candidates, state->emoji_shortcut, state->save}) {
       if (control) EnableWindow(control, FALSE);
     }
     return false;
@@ -667,10 +668,12 @@ bool SettingsLoadInto(SettingsState* state) {
                state->settings.programmer_mode ? BST_CHECKED : BST_UNCHECKED, 0);
   SendMessageW(state->english_candidates, BM_SETCHECK,
                state->settings.english_candidates ? BST_CHECKED : BST_UNCHECKED, 0);
+  SendMessageW(state->emoji_shortcut, CB_SETCURSEL,
+               static_cast<WPARAM>(state->settings.emoji_shortcut), 0);
   for (HWND control :
        {state->simplified, state->traditional, state->half_shape,
         state->full_shape, state->cn_punct, state->en_punct,
-        state->programmer, state->english_candidates, state->save}) {
+        state->programmer, state->english_candidates, state->emoji_shortcut, state->save}) {
     if (control) EnableWindow(control, TRUE);
   }
   // A retry after a failed read replaces the error line.
@@ -703,6 +706,9 @@ void SettingsSave(SettingsState* state) {
   next.ascii_punct = IsChecked(state->en_punct) != 0;
   next.programmer_mode = IsChecked(state->programmer) != 0;
   next.english_candidates = IsChecked(state->english_candidates);
+  const LRESULT shortcut = SendMessageW(state->emoji_shortcut, CB_GETCURSEL, 0, 0);
+  if (shortcut >= 0 && shortcut < ARRAYSIZE(kEmojiShortcutLabels))
+    next.emoji_shortcut = static_cast<EmojiShortcut>(shortcut);
   std::string error;
   if (!state->host || !state->host->save_settings) {
     SetStatus(state->status, L"保存不可用");
@@ -857,7 +863,7 @@ LRESULT CALLBACK SettingsProc(HWND window, UINT message, WPARAM wparam,
       const int label_w = S(window, 92);
       const int option_w = S(window, 108);
       const int width = S(window, 468);
-      const int height = S(window, 342);
+      const int height = S(window, 372);
       int y = pad;
       auto make_label = [&](const wchar_t* text) {
         HWND control = CreateWindowExW(0, L"STATIC", text,
@@ -919,6 +925,15 @@ LRESULT CALLBACK SettingsProc(HWND window, UINT message, WPARAM wparam,
           window, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kIdEnglishPhraseManager)),
           GetModuleHandleW(nullptr), nullptr);
       ApplyFont(english_phrases, created->font);
+      y += row;
+      make_label(L"表情快捷键：");
+      created->emoji_shortcut = CreateWindowExW(
+          0, WC_COMBOBOXW, L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | CBS_DROPDOWNLIST,
+          pad + label_w, y + S(window, 2), S(window, 202), S(window, 100),
+          window, nullptr, GetModuleHandleW(nullptr), nullptr);
+      ApplyFont(created->emoji_shortcut, created->font);
+      for (const wchar_t* label : kEmojiShortcutLabels)
+        SendMessageW(created->emoji_shortcut, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(label));
       y += row + S(window, 4);
       // PLAN-005: offline personal-data entry, next to the settings it backs
       // up. The three buttons share one row; the native profile service does
@@ -1247,7 +1262,7 @@ void ShowSettingsDialog(HWND owner, const UiHost& host) {
   }
   if (!EnsureClass(kSettingsClass, SettingsProc)) return;
   HWND window = CreateSizedWindow(owner, kSettingsClass, L"输入设置",
-                                  S(owner, 468), S(owner, 372));
+                                  S(owner, 468), S(owner, 402));
   if (!window) return;
   g_settings = reinterpret_cast<SettingsState*>(
       GetWindowLongPtrW(window, GWLP_USERDATA));

@@ -19,11 +19,11 @@ add_library(autoime_ime SHARED
   autoime.rc
   autoime_ime.def
 )
-target_sources(autoime_ime PRIVATE english_candidates.cpp)
+target_sources(autoime_ime PRIVATE english_candidates.cpp emoji_panel.cpp)
 target_compile_features(autoime_ime PRIVATE cxx_std_17)
 target_compile_definitions(autoime_ime PRIVATE _CRT_SECURE_NO_WARNINGS
                                             UNICODE _UNICODE)
-target_link_libraries(autoime_ime PRIVATE uuid advapi32 user32)
+target_link_libraries(autoime_ime PRIVATE uuid advapi32 user32 comctl32 d2d1 dwrite)
 set_target_properties(autoime_ime PROPERTIES OUTPUT_NAME "autoime_ime")
 
 add_executable(verify_registered verify_registered.cpp)
@@ -56,11 +56,11 @@ add_executable(autoime_fixture
   ../engine/engine_dialogs.cpp
   ../engine/engine_ui.cpp
 )
-target_sources(autoime_fixture PRIVATE english_candidates.cpp ../engine/profile_backup.cpp)
+target_sources(autoime_fixture PRIVATE english_candidates.cpp emoji_panel.cpp ../engine/profile_backup.cpp)
 target_compile_features(autoime_fixture PRIVATE cxx_std_17)
 target_compile_definitions(autoime_fixture PRIVATE _CRT_SECURE_NO_WARNINGS
                                                 UNICODE _UNICODE)
-target_link_libraries(autoime_fixture PRIVATE advapi32 user32 shell32 comdlg32 uuid ole32 bcrypt)
+target_link_libraries(autoime_fixture PRIVATE advapi32 user32 shell32 comdlg32 uuid ole32 bcrypt comctl32 d2d1 dwrite)
 
 # PLAN-070 T-04 deployment CLI: synchronous deploy + schema validation with
 # rollback/fallback, first-deploy timing and key-to-candidate latency.

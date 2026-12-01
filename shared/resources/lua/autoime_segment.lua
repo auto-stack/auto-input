@@ -150,8 +150,15 @@ function processor.func(key, env)
     return 1
   end
 
-  local index = tonumber(request)
   local composition = context.composition
+  local end_index = request:match("^candidate_end:(%d+)$")
+  if end_index then
+    local candidate = not composition:empty() and
+        composition:back():get_candidate_at(tonumber(end_index))
+    context:set_property(result_property, candidate and tostring(candidate._end) or "-")
+    return 1
+  end
+  local index = tonumber(request)
   local result = "-"
   if index and not composition:empty() then
     local candidate = composition:back():get_candidate_at(index)

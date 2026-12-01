@@ -18,7 +18,7 @@
 struct CandidateMetrics {
   int row_h = 30;      // candidate rows
   int preedit_h = 22;
-  int footer_h = 26;
+  int footer_h = 32;
   int pad_x = 9;       // padding between the frame and the content
   int pad_y = 6;
   int label_gap = 5;   // label -> text gap inside one item
@@ -41,8 +41,11 @@ struct CandidateLayout {
   int row_count = 0;
   bool has_preedit = false;
   RECT preedit = {0, 0, 0, 0};  // empty (all zero) when there is no pre-edit
+  RECT card = {};
+  RECT toolbar = {};
   RECT segment_button = {};
   RECT forget_button = {};
+  RECT emoji_button = {};
   std::vector<RECT> items;      // one rect per candidate, display order
 };
 
@@ -55,8 +58,8 @@ CandidateLayout ComputeCandidateLayout(const std::vector<SIZE>& item_sizes,
                                        int label_width, bool has_preedit,
                                        int preedit_width,
                                        const CandidateMetrics& m,
-                                       int max_width, int segment_width = 0,
-                                       int forget_width = 0);
+                                       int max_width, bool show_segment = false,
+                                       bool show_forget = false, bool show_emoji = false);
 
 // Window-local hit test. Returns the page index, or -1 for padding, the
 // pre-edit row and anything outside the popup.

@@ -9,6 +9,7 @@
 #include <msctf.h>
 
 #include "candidate_window.h"
+#include "emoji_panel.h"
 #include "lang_bar_item.h"
 #include "key_router.h"
 #include "rime_engine.h"
@@ -136,7 +137,8 @@ class CTextService final : public ITfTextInputProcessor,
   void ApplyCompositionState(ITfContext* pic, bool has_commit,
                              const std::string& commit_utf8,
                              const RimeEngine::Snapshot& snap,
-                             uint64_t segment_token = 0);
+                             uint64_t segment_token = 0,
+                             const std::wstring& suffix = {});
   bool EnsureComposition(ITfContext* pic);
   HRESULT UpdateCompositionText(ITfContext* pic,
                                 const RimeEngine::Snapshot& snap);
@@ -170,9 +172,15 @@ class CTextService final : public ITfTextInputProcessor,
   void RefreshLangBar();
   void PublishLangBar(bool enabled);
   void SwitchMode(ITfContext* context, bool show_hint = false);
-  void ShowModeHint(ITfContext* context);
+  void ShowModeHint(ITfContext* context, const wchar_t* message = nullptr);
   void HideModeHint();
   void RefreshCandidateWindow(ITfContext* pic);
+  bool CanOpenEmoji(ITfContext* context);
+  bool OpenEmoji(ITfContext* context);
+  void CloseEmoji(bool restore_candidate = false);
+  bool EmojiKey(ITfContext* context, const KeyEvent& key, bool apply);
+  bool SameEmojiSelection(TfEditCookie ec);
+  void SubmitEmoji(std::wstring text);
   void ShowCandidatePage(ITfContext* pic, const RimeEngine::Snapshot& snap);
   void ObserveChoiceKey(ITfContext* context, const KeyEvent& key);
   bool StartDashChoices();
@@ -195,7 +203,8 @@ class CTextService final : public ITfTextInputProcessor,
   void SelectEnglishCandidate(int index, uint64_t version);
   // Confirm a candidate directly from the current page.
   bool TrySelectCandidateByKey(int keysym, int rime_modifiers);
-  void ApplySelectedCandidate(int page_index, uint64_t version);
+  bool ApplySelectedCandidate(int page_index, uint64_t version,
+                              const std::wstring& suffix = {});
   KeyEvent MakeKeyEvent(WPARAM wParam, LPARAM lParam) const;
 
   // Everything needed to undo this composition session (PLAN-070 T-02).
@@ -218,6 +227,16 @@ class CTextService final : public ITfTextInputProcessor,
   std::wstring composition_text_;
   CompositionOrigin origin_;
   CandidateWindow candidate_wnd_;
+  autoime::EmojiPanel emoji_panel_;
+  ITfContext* emoji_context_ = nullptr;
+  ITfRange* emoji_selection_ = nullptr;
+  HWND emoji_owner_ = nullptr;
+  HWND emoji_classic_edit_ = nullptr;
+  DWORD emoji_start_ = 0;
+  DWORD emoji_end_ = 0;
+  uint64_t emoji_generation_ = 0;
+  uint64_t emoji_candidate_version_ = 0;
+  bool emoji_confirm_key_ = false;
   HWND mode_hint_ = nullptr;
   ITfContext* choice_ctx_ = nullptr;
   ITfRange* choice_caret_ = nullptr;
@@ -234,6 +253,7 @@ class CTextService final : public ITfTextInputProcessor,
   uint64_t english_version_ = uint64_t{1} << 62;
   bool english_query_pending_ = false;
   bool english_key_preserved_ = false;
+  bool emoji_keys_preserved_[2]{};
   bool english_selecting_ = false;
   bool english_applying_ = false;
   bool programmer_flag_ = false;

@@ -481,12 +481,13 @@ bool EngineClient::SetOption(uint64_t session, const std::string& name,
 }
 
 bool EngineClient::Select(uint64_t session, int page_index, bool* selected,
-                          std::string* error, uint64_t version) {
+                          std::string* error, uint64_t version, bool require_complete) {
   ipc::Writer out;
   out.I32(page_index);
   out.U64(version);
   std::string reply;
-  if (!Transact(ipc::Op::kSelect, session, out.data(), &reply, error))
+  const auto op = require_complete ? ipc::Op::kSelectCompleteCandidate : ipc::Op::kSelect;
+  if (!Transact(op, session, out.data(), &reply, error))
     return false;
   ipc::Reader in(reply.data(), reply.size());
   int32_t value = 0;
@@ -673,6 +674,17 @@ bool EngineClient::EnglishCandidates(const std::string& prefix, uint32_t page,
   *words = std::move(result);
   *more = has_more != 0;
   return true;
+}
+
+bool EngineClient::SetEmojiFavorite(const std::string& id, bool add, std::string* saved) {
+  ipc::Writer request;
+  request.Str(id);
+  request.U8(add ? 1 : 0);
+  std::string reply, error;
+  if (!Transact(ipc::Op::kEmojiFavorite, 0, request.data(), &reply, &error)) return false;
+  ipc::Reader in(reply.data(), reply.size());
+  int32_t ok = 0;
+  return in.I32(&ok) && ok != 0 && in.Str(saved);
 }
 
 bool EngineClient::OpenUi(int kind, std::string* error) {

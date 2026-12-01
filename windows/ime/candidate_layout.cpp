@@ -41,8 +41,8 @@ CandidateLayout ComputeCandidateLayout(const std::vector<SIZE>& item_sizes,
                                        int label_width, bool has_preedit,
                                        int preedit_width,
                                        const CandidateMetrics& m,
-                                       int max_width, int segment_width,
-                                       int forget_width) {
+                                       int max_width, bool show_segment,
+                                       bool show_forget, bool show_emoji) {
   CandidateLayout out;
   out.has_preedit = has_preedit;
   const int available = (std::max)(max_width, 1);
@@ -94,14 +94,6 @@ CandidateLayout ComputeCandidateLayout(const std::vector<SIZE>& item_sizes,
                   ped_min, inner)
           : 0;
   int content_w = ped_w;
-  const int segment_w = segment_width > 0
-      ? Clamp(segment_width + m.item_pad_x * 2, 1, inner) : 0;
-  const int forget_w = forget_width > 0
-      ? Clamp(forget_width + m.item_pad_x * 2, 1, inner) : 0;
-  const int both_w = segment_w + forget_w + (segment_w && forget_w ? m.item_gap : 0);
-  const bool wrap_buttons = both_w > inner;
-  const int footer_w = wrap_buttons ? (std::max)(segment_w, forget_w) : both_w;
-  if (footer_w > content_w) content_w = footer_w;
   for (int w : row_widths) {
     if (w > content_w) content_w = w;
   }
@@ -122,21 +114,40 @@ CandidateLayout ComputeCandidateLayout(const std::vector<SIZE>& item_sizes,
   }
 
   const int rows_top = base_y + preedit_block;
-  if (footer_w > 0) {
-    const int y = rows_top + rows_height + m.footer_gap;
-    if (segment_w)
-      out.segment_button = {content_left, y, content_left + segment_w, y + m.footer_h};
-    if (forget_w) {
-      const int left = segment_w && !wrap_buttons ? content_left + segment_w + m.item_gap : content_left;
-      const int top = wrap_buttons ? y + m.footer_h + m.wrap_gap : y;
-      out.forget_button = {left, top, left + forget_w, top + m.footer_h};
-    }
-    out.height += m.footer_gap + m.footer_h + (wrap_buttons ? m.wrap_gap + m.footer_h : 0);
+  const int controls = static_cast<int>(show_segment) +
+                       static_cast<int>(show_forget) + static_cast<int>(show_emoji);
+  const int tool_pad = (std::min)(m.pad_y, (available - 1) / 2);
+  const int tool_w = (std::min)(m.footer_h, available - tool_pad * 2);
+  const int per_row = (std::max)(1, (available - tool_pad * 2) / tool_w);
+  out.card = {0, 0, out.width, out.height};
+  if (controls) {
+    const int columns = (std::min)(per_row, controls);
+    const int toolbar_w = columns * tool_w + tool_pad * 2;
+    const int toolbar_h = ((controls + columns - 1) / columns) * m.footer_h + tool_pad * 2;
+    out.width = (std::max)(out.width, toolbar_w);
+    OffsetRect(&out.card, out.width - out.card.right, 0);
+    const int toolbar_y = out.height + m.footer_gap;
+    out.toolbar = {out.width - toolbar_w, toolbar_y, out.width, toolbar_y + toolbar_h};
+    int index = 0;
+    auto place = [&](bool show, RECT* button) {
+      if (!show) return;
+      const int col = index % columns;
+      const int remaining = (std::min)(columns, controls - index + col);
+      const int x = out.toolbar.right - tool_pad - (remaining - col) * tool_w;
+      const int y = toolbar_y + tool_pad + (index / columns) * m.footer_h;
+      *button = {x, y, x + tool_w, y + m.footer_h};
+      ++index;
+    };
+    place(show_segment, &out.segment_button);
+    place(show_forget, &out.forget_button);
+    place(show_emoji, &out.emoji_button);
+    out.height = out.toolbar.bottom;
   }
+  if (has_preedit) OffsetRect(&out.preedit, out.card.left, 0);
   out.items.resize(widths.size());
   for (int r = 0; r < rows; ++r) {
     const int y = rows_top + r * (m.row_h + m.wrap_gap);
-    int x = content_left;
+    int x = content_left + out.card.left;
     const size_t first = row_start[static_cast<size_t>(r)];
     const size_t count =
         (static_cast<size_t>(r) + 1 < row_start.size())

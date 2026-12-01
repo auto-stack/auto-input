@@ -30,6 +30,10 @@ namespace autoime {
 // the line is an older profile of the same format (P004-F8).
 constexpr uint32_t kSettingsFileVersion = 1;
 
+enum class EmojiShortcut { kDisabled, kCtrlShiftF2, kCtrlShiftF1 };
+inline constexpr const wchar_t* kEmojiShortcutLabels[] = {
+    L"关闭", L"Ctrl + Shift + F2", L"Ctrl + Shift + F1"};
+
 struct UserSettings {
   // 简体 / 繁体 (rime option `simplification`: 1 = 简体).
   bool traditional = false;
@@ -41,6 +45,8 @@ struct UserSettings {
   // Read by the TSF host only (a routing preference, not a rime option).
   bool programmer_mode = true;
   bool english_candidates = false;
+  EmojiShortcut emoji_shortcut = EmojiShortcut::kCtrlShiftF2;
+  std::string emoji_favorites;
   // Bumped on every successful save; 0 means "never saved".
   uint32_t generation = 0;
 };
@@ -50,7 +56,8 @@ inline bool SameSettingsValues(const UserSettings& a, const UserSettings& b) {
   return a.traditional == b.traditional && a.full_width == b.full_width &&
          a.ascii_punct == b.ascii_punct &&
          a.programmer_mode == b.programmer_mode &&
-         a.english_candidates == b.english_candidates;
+         a.english_candidates == b.english_candidates &&
+         a.emoji_shortcut == b.emoji_shortcut && a.emoji_favorites == b.emoji_favorites;
 }
 
 // %LOCALAPPDATA%\AutoIME\settings.ini (AUTOIME_SETTINGS_FILE overrides).

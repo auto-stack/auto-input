@@ -45,6 +45,10 @@ param(
   [switch]$KeepUserDir,
   [switch]$NativeIndicator,
   [switch]$EnglishCase,
+  [switch]$EmojiCase,
+  [string]$EmojiEvidence,
+  [byte]$EmojiTrigger = 0x71,
+  [ValidateSet("Core","Protection","Saved")][string]$EmojiCoverage = "Core",
   [ValidateSet('Selection','EnabledKeys','Disabled','Legacy')][string]$EnglishCoverage = 'Selection',
   [datetime]$InstallVerifiedAt = [datetime]::MinValue,
   [ValidateSet('WinForms', 'Notepad')][string]$NativeHost,
@@ -127,7 +131,7 @@ public static class HostAccept {
     return state != uint.MaxValue && (state & 8) != 0;
   }
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetMenuString(IntPtr menu, uint index, StringBuilder text, int size, uint flags);
-  [StructLayout(LayoutKind.Sequential)] struct Rect { public int left, top, right, bottom; }
+  [StructLayout(LayoutKind.Sequential)] public struct Rect { public int left, top, right, bottom; }
   [DllImport("user32.dll")] static extern bool GetMenuItemRect(IntPtr window, IntPtr menu, uint index, out Rect rect);
   static IntPtr PopupMenu(IntPtr popup) {
     IntPtr menu;
@@ -170,23 +174,48 @@ public static class HostAccept {
   [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr l);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder name, int max);
-  public static IntPtr VisibleCandidate(uint processId) {
+  public static IntPtr VisiblePopup(uint processId, string windowClass) {
     IntPtr found = IntPtr.Zero;
     EnumWindows((h, _) => {
       uint pid; GetWindowThreadProcessId(h, out pid);
       if (pid != processId || !IsWindowVisible(h)) return true;
       var name = new StringBuilder(80);
       GetClassName(h, name, name.Capacity);
-      if (name.ToString() != "AutoIMECandidateWindow") return true;
+      if (name.ToString() != windowClass) return true;
       found = h;
       return false;
     }, IntPtr.Zero);
     return found;
   }
+  public static IntPtr VisibleCandidate(uint processId) {
+    return VisiblePopup(processId, "AutoIMECandidateWindow");
+  }
   public static bool HasVisibleCandidate(uint processId) {
     return VisibleCandidate(processId) != IntPtr.Zero;
   }
   [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr window);
+  [DllImport("user32.dll", EntryPoint="GetClientRect")] static extern bool ClientBounds(IntPtr h, out Rect region);
+  [DllImport("user32.dll", EntryPoint="GetWindowRect")] public static extern bool ScreenBounds(IntPtr h, out Rect region);
+  [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+  public static bool PopupMouse(IntPtr window, bool down, uint dipX, uint dipY) {
+    if (window == IntPtr.Zero) return false;
+    uint dpi = GetDpiForWindow(window);
+    var coords = (IntPtr)((dipX * dpi / 96) | ((dipY * dpi / 96) << 16));
+    IntPtr result;
+    return SendMessageTimeout(window, down ? 0x201u : 0x202u, IntPtr.Zero,
+        coords, 2, 500, out result) != IntPtr.Zero;
+  }
+  public static bool ClickToolEmoji(IntPtr window) {
+    if (window == IntPtr.Zero) return false;
+    Rect bounds;
+    if (!ClientBounds(window, out bounds)) return false;
+    uint dpi = GetDpiForWindow(window);
+    uint x = (uint)bounds.right - 20 * dpi / 96, y = (uint)bounds.bottom - 20 * dpi / 96;
+    IntPtr result;
+    var coords = (IntPtr)(x | (y << 16));
+    return SendMessageTimeout(window, 0x201u, IntPtr.Zero, coords, 2, 500, out result) != IntPtr.Zero &&
+      SendMessageTimeout(window, 0x202u, IntPtr.Zero, coords, 2, 500, out result) != IntPtr.Zero;
+  }
   public static bool CandidateMouse(IntPtr window, bool down) {
     if (window == IntPtr.Zero) return false;
     uint dpi = GetDpiForWindow(window);
@@ -700,11 +729,11 @@ $ZH_NIHAO = [string][char]0x4F60 + [char]0x597D
 $ZH_ROS = 'ROS 2'
 $ZH_SHI = [string][char]0x662F
 $SCRIPT:USER_DIR = Join-Path $env:TEMP ('autoime-host-user-' + [guid]::NewGuid().ToString('N'))
-if (($EnglishCase -and ($NativeIndicator -or $ProgrammerCase)) -or
+if (($EmojiCase -and ($EnglishCase -or $NativeIndicator -or $ProgrammerCase)) -or ($EnglishCase -and ($NativeIndicator -or $ProgrammerCase)) -or
     ($PSBoundParameters.ContainsKey('EnglishCoverage') -and -not $EnglishCase)) {
-  throw 'English coverage requires an independent EnglishCase'
+  throw 'Select an independent native host coverage mode'
 }
-if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase) {
+if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase) {
   if (-not $NativeHost -or -not $NativeProfile -or $SavedTermProfile -or $QuickAddRecovery -or ($NativeIndicator -and $ProgrammerCase)) {
     throw 'Native checks require NativeHost and a prepared isolated NativeProfile'
   }
@@ -815,14 +844,14 @@ $termsSeed = @(
   "AutoScape`tAS`t1500",
   ''
 ) -join "`n"
-if (-not ($SavedTermProfile -or $QuickAddRecovery -or $NativeIndicator -or $ProgrammerCase -or $EnglishCase)) {
+if (-not ($SavedTermProfile -or $QuickAddRecovery -or $NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase)) {
   Set-Content -Path (Join-Path $SCRIPT:USER_DIR 'autoime_user_terms.dict.yaml') -Value $termsSeed -Encoding UTF8 -NoNewline
 }
 $env:AUTOIME_RIME_USER_DATA_DIR = $SCRIPT:USER_DIR
 $env:AUTOIME_RESOURCES_DIR = $resources
 $env:AUTOIME_SETTINGS_FILE = Join-Path $SCRIPT:USER_DIR 'settings.ini'
 Write-Host "[host] isolated user data dir: $SCRIPT:USER_DIR"
-if ($QuickAddRecovery -or $NativeIndicator -or $ProgrammerCase -or $EnglishCase) {
+if ($QuickAddRecovery -or $NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase) {
   $owner = & (Join-Path $env:ProgramFiles 'AutoIME/autoime_engine.exe') --settings-get | ConvertFrom-Json
   if (-not $owner.ok -or $owner.via -ne 'owner') { throw 'Prepared owner is not serving the isolated profile' }
 }
@@ -1035,6 +1064,193 @@ function Test-EnglishHost([uint32]$hostPid, [scriptblock]$read, [scriptblock]$cl
   Check ((& $read) -ceq 'enviro 2') 'ordinary space and digit stay literal after cancellation'
 }
 
+function Open-TestEmoji([int]$hostPid, [scriptblock]$isTarget, [byte]$trigger = $EmojiTrigger) {
+  if (-not (& $isTarget)) { return [IntPtr]::Zero }
+  [HostAccept]::keybd_event(0x11, 0, 0, [UIntPtr]::Zero)
+  try { Tap $trigger -Shift:$true -DelayMs 0 }
+  finally { [HostAccept]::keybd_event(0x11, 0, $KEYUP, [UIntPtr]::Zero) }
+  Pump 105
+  return [HostAccept]::VisiblePopup($hostPid, 'AutoInputEmojiPanel')
+}
+
+function Save-TestEmojiImage([IntPtr]$popup, [string]$fileName) {
+  if (-not $EmojiEvidence -or $popup -eq [IntPtr]::Zero) { return }
+  $priorDpi = [HostAccept]::SetThreadDpiAwarenessContext([IntPtr](-4))
+  try {
+  $rect = [HostAccept+Rect]::new()
+  if (-not [HostAccept]::ScreenBounds($popup, [ref]$rect)) { return }
+  $width = $rect.right - $rect.left
+  $height = $rect.bottom - $rect.top
+  $image = [System.Drawing.Bitmap]::new($width, $height)
+  $graphics = [System.Drawing.Graphics]::FromImage($image)
+  try {
+    $graphics.CopyFromScreen($rect.left, $rect.top, 0, 0, $image.Size)
+    $image.Save((Join-Path $EmojiEvidence $fileName))
+  } finally { $graphics.Dispose(); $image.Dispose() }
+  } finally {
+    if ($priorDpi -ne [IntPtr]::Zero) { [void][HostAccept]::SetThreadDpiAwarenessContext($priorDpi) }
+  }
+}
+
+function Test-EmojiHost([int]$hostPid, [scriptblock]$read, [scriptblock]$clear,
+                        [scriptblock]$isTarget) {
+  & $clear
+  $popup = Open-TestEmoji $hostPid $isTarget
+  Check ($popup -ne [IntPtr]::Zero -and (& $isTarget) -and (& $read) -ceq '') 'hotkey opens empty favorites and preserves focus and text'
+  if ($popup -eq [IntPtr]::Zero) {
+    if (-not (Send-EnglishText 'jietu' $isTarget)) { return }
+    $probe = [HostAccept]::VisibleCandidate($hostPid)
+    Check ($probe -ne [IntPtr]::Zero) 'diagnostic candidate remains reachable'
+    [void][HostAccept]::ClickToolEmoji($probe)
+    Pump 80
+    $clicked = [HostAccept]::VisiblePopup($hostPid, 'AutoInputEmojiPanel')
+    Check ($clicked -ne [IntPtr]::Zero) 'diagnostic toolbar can open the picker'
+    Save-TestEmojiImage $clicked "$NativeHost-diagnostic.png"
+    return
+  }
+  if (-not (Send-EnglishText 'xiaoku' $isTarget)) { return }
+  Tap 0x09 -Shift:$true -DelayMs 15
+  Tap 0x0D -DelayMs 20
+  Pump 45
+  Check ((& $read) -ceq '' -and (& $isTarget)) 'keyboard favorite adds no host text'
+  Tap 0x1B -DelayMs 30
+  Pump 45
+  $settingsPath = Join-Path $SCRIPT:USER_DIR 'settings.ini'
+  $persisted = (Test-Path -LiteralPath $settingsPath) -and
+      ((Get-Content -LiteralPath $settingsPath -Raw) -match '(?m)^emoji_favorites=.*d83dde02')
+  Check $persisted 'favorite saved in the isolated profile by the owner'
+  $popup = Open-TestEmoji $hostPid $isTarget
+  if ($popup -eq [IntPtr]::Zero) { Check $false 'favorites reopen'; return }
+  Save-TestEmojiImage $popup "$NativeHost-favorites.png"
+  Tap 0x0D -DelayMs 20
+  Pump 70
+  Check ((& $read) -ceq '😂' -and (& $isTarget)) 'reopened favorite inserts exactly one emoji'
+
+  foreach ($sample in @(@{ query = 'thumbs up'; expected = '👍🏽'; right = 3 },
+                        @{ query = 'china'; expected = '🇨🇳' },
+                        @{ query = 'woman technologist'; expected = '👩‍💻' },
+                        @{ query = 'daxiao'; expected = '(＾▽＾)'; kaomoji = $true })) {
+    if (-not (& $isTarget)) { Check $false 'Unicode test retains original editor'; return }
+    & $clear
+    $popup = Open-TestEmoji $hostPid $isTarget
+    if ($popup -eq [IntPtr]::Zero) { Check $false 'Unicode case opens picker'; return }
+    if ($sample.kaomoji) {
+      Tap 0x09 -DelayMs 10
+      Tap 0x25 -DelayMs 10
+    }
+    if (-not (Send-EnglishText $sample.query $isTarget)) { return }
+    if ($sample.right) {
+      Tap 0x28 -DelayMs 10
+      for ($move = 0; $move -lt $sample.right; $move++) { Tap 0x27 -DelayMs 10 }
+    }
+    Tap 0x0D -DelayMs 15
+    Pump 55
+    Check ((& $read) -ceq $sample.expected -and (& $isTarget)) "exact host UTF-16 for $($sample.query)"
+  }
+
+  & $clear
+  if (-not (Send-EnglishText 'jietu' $isTarget)) { return }
+  $candidate = [HostAccept]::VisibleCandidate($hostPid)
+  Check ($candidate -ne [IntPtr]::Zero) 'Chinese composing input exposes the detached action bar'
+  if ($candidate -eq [IntPtr]::Zero) { return }
+  Save-TestEmojiImage $candidate "$NativeHost-candidate-toolbar.png"
+  [void][HostAccept]::ClickToolEmoji($candidate)
+  Pump 70
+  $popup = [HostAccept]::VisiblePopup($hostPid, 'AutoInputEmojiPanel')
+  Check ($popup -ne [IntPtr]::Zero -and (& $isTarget)) 'smile toolbar action opens the same popup'
+  if ($popup -eq [IntPtr]::Zero) { return }
+  Tap 0x1B -DelayMs 20
+  Pump 50
+  Check ([HostAccept]::HasVisibleCandidate($hostPid) -and (& $isTarget)) 'Escape returns to the same composition'
+  $popup = Open-TestEmoji $hostPid $isTarget
+  if ($popup -eq [IntPtr]::Zero) { Check $false 'Chinese combined confirmation opens picker'; return }
+  Tap 0x0D -DelayMs 20
+  Pump 90
+  Check ((& $read) -ceq '截图😂' -and (& $isTarget)) 'Chinese complete candidate and emoji are committed together'
+  & $clear
+  Tap 0x10 -DelayMs 25
+  Pump 70
+  $popup = Open-TestEmoji $hostPid $isTarget
+  if ($popup -eq [IntPtr]::Zero) { Check $false 'English mode opens the picker'; return }
+  Tap 0x0D -DelayMs 20
+  Pump 70
+  Check ((& $read) -ceq '😂' -and (& $isTarget)) 'English mode inserts without switching input focus'
+}
+
+function Test-EmojiProtection([System.Windows.Forms.Form]$form,
+                              [System.Windows.Forms.TextBox]$box) {
+  $inBox = { [HostAccept]::GetForegroundWindow() -eq $form.Handle -and
+             [HostAccept]::GetFocus() -eq $box.Handle }
+  $box.Text = 'unchanged'
+  $box.SelectionStart = $box.TextLength
+  $picker = Open-TestEmoji $PID $inBox
+  if ($picker -eq [IntPtr]::Zero) { Check $false 'editable target opens before stale click'; return }
+  if (-not (Send-EnglishText 'xiaoku' $inBox)) { return }
+  Check ([HostAccept]::PopupMouse($picker, $true, 32, 168)) 'press old search item before selection changes'
+  $box.SelectionStart = 0
+  Pump 40
+  [void][HostAccept]::PopupMouse($picker, $false, 32, 168)
+  Pump 45
+  Check ($box.Text -ceq 'unchanged') 'stale mouse release leaves the new selection and document intact'
+  if ([HostAccept]::VisiblePopup($PID, 'AutoInputEmojiPanel') -ne [IntPtr]::Zero) { Tap 0x1B -DelayMs 10 }
+  $box.ReadOnly = $true
+  Check ((Open-TestEmoji $PID $inBox) -eq [IntPtr]::Zero -and $box.Text -ceq 'unchanged') 'read-only target refuses picker'
+  $box.ReadOnly = $false
+
+  $password = [System.Windows.Forms.TextBox]::new()
+  try {
+    $password.UseSystemPasswordChar = $true
+    $password.Dock = 'Top'
+    $form.Controls.Add($password)
+    $password.BringToFront()
+    [void]$password.Focus()
+    Pump 45
+    $inPassword = { [HostAccept]::GetForegroundWindow() -eq $form.Handle -and
+                    [HostAccept]::GetFocus() -eq $password.Handle }
+    Check ((& $inPassword) -and (Open-TestEmoji $PID $inPassword) -eq [IntPtr]::Zero) 'password target refuses picker'
+  } finally { $password.Dispose() }
+  [void]$box.Focus()
+  $box.Clear()
+  Pump 40
+  if (-not (Send-EnglishText 'nihao' $inBox)) { return }
+  Tap 0x09 -DelayMs 24
+  Pump 30
+  $picker = Open-TestEmoji $PID $inBox
+  if ($picker -eq [IntPtr]::Zero) { Check $false 'partial composition opens picker'; return }
+  $prior = $box.Text
+  if (-not (Send-EnglishText 'xiaoku' $inBox)) { return }
+  Tap 0x0D -DelayMs 24
+  Pump 50
+  Check ($box.Text -ceq $prior -and [HostAccept]::HasVisibleCandidate($PID) -and
+         [HostAccept]::HasModeHint($PID, '请先完成选字')) 'partial composition rejects emoji and restores original candidates'
+  Tap 0x1B -DelayMs 20
+  Pump 35
+}
+
+function Test-ReopenedEmoji([System.Windows.Forms.Form]$form,
+                            [System.Windows.Forms.TextBox]$box) {
+  $inBox = { [HostAccept]::GetForegroundWindow() -eq $form.Handle -and
+             [HostAccept]::GetFocus() -eq $box.Handle }
+  $box.Clear()
+  Check ((Open-TestEmoji $PID $inBox 0x71) -eq [IntPtr]::Zero) 'remapped profile no longer opens from F2'
+  $picker = Open-TestEmoji $PID $inBox 0x70
+  Check ($picker -ne [IntPtr]::Zero) 'remapped Ctrl+Shift+F1 opens picker'
+  if ($picker -eq [IntPtr]::Zero) { return }
+  Tap 0x0D -DelayMs 20
+  Pump 75
+  Check ($box.Text -ceq '😂') 'favorite persists across host and owner processes'
+  $box.Clear()
+  $picker = Open-TestEmoji $PID $inBox 0x70
+  if ($picker -eq [IntPtr]::Zero) { Check $false 'favorite opens before removing'; return }
+  Tap 0x09 -Shift:$true -DelayMs 15
+  Tap 0x0D -DelayMs 20
+  Pump 50
+  $settings = Get-Content -LiteralPath (Join-Path $SCRIPT:USER_DIR 'settings.ini') -Raw
+  Check ($settings -match '(?m)^emoji_favorites=\r?$' -and $box.Text -ceq '') 'unfavorite persists and does not write editor text'
+  Tap 0x1B -DelayMs 20
+  Pump 35
+}
+
 function Run-SelfHostedChecks {
   $form = New-Object System.Windows.Forms.Form
   $form.Text = 'AutoIME host acceptance'
@@ -1043,18 +1259,18 @@ function Run-SelfHostedChecks {
   $form.TopMost = $true
   $box = New-Object System.Windows.Forms.TextBox
   $box.Multiline = $true
-  if ($EnglishCase) { $box.AcceptsTab = $true; $box.AcceptsReturn = $true }
+  if ($EnglishCase -or $EmojiCase) { $box.AcceptsTab = $true; $box.AcceptsReturn = $true }
   $box.Dock = 'Fill'
   $form.Controls.Add($box)
   $form.Add_Shown({ $form.Activate(); $box.Focus() })
   [void]$form.Show()
   $form.Activate(); $box.Focus()
-  if ($QuickAddRecovery -or $SavedTermProfile -or $NativeIndicator -or $ProgrammerCase -or $EnglishCase) {
+  if ($QuickAddRecovery -or $SavedTermProfile -or $NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase) {
     Pump 160
   } else {
     for ($i = 0; $i -lt 10; $i++) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 80 }
   }
-  if ($NativeIndicator -or $SavedTermProfile -or $QuickAddRecovery -or $ProgrammerCase -or $EnglishCase) {
+  if ($NativeIndicator -or $SavedTermProfile -or $QuickAddRecovery -or $ProgrammerCase -or $EnglishCase -or $EmojiCase) {
     Write-Host ('[host] WinForms TSF profile activation=0x{0:X8}' -f [HostAccept]::ActivateAutoInput())
     Pump 200
   }
@@ -1086,10 +1302,10 @@ function Run-SelfHostedChecks {
       Tap (Get-TestVk $ch) -Shift:($casePreserving -and [char]::IsUpper($ch))
       [System.Windows.Forms.Application]::DoEvents()
     }
-    if ($QuickAddRecovery -or $SavedTermProfile -or $NativeIndicator -or $ProgrammerCase -or $EnglishCase) { Pump 90 } else { Start-Sleep -Milliseconds 420 }
+    if ($QuickAddRecovery -or $SavedTermProfile -or $NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase) { Pump 90 } else { Start-Sleep -Milliseconds 420 }
     if (-not (Force-Foreground $formHwnd)) { return $null }
     if ($label -ne 0) { Tap $label }
-    if ($QuickAddRecovery -or $SavedTermProfile -or $NativeIndicator -or $ProgrammerCase -or $EnglishCase) {
+    if ($QuickAddRecovery -or $SavedTermProfile -or $NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase) {
       Pump 120
     } else {
       for ($k = 0; $k -lt 14; $k++) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 50 }
@@ -1100,7 +1316,7 @@ function Run-SelfHostedChecks {
   # Readiness + identity probe: only AutoIME commits "ros" as "ROS 2".
   $active = $false
   $safe = $true
-  $attempts = if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase) { 3 } else { 30 }
+  $attempts = if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase) { 3 } else { 30 }
   for ($t = 0; $t -lt $attempts -and -not $active -and $safe; $t++) {
     $got = Type-IntoForm 'ros' 0x31
     if ($null -eq $got) { $safe = $false; break }
@@ -1113,6 +1329,17 @@ function Run-SelfHostedChecks {
   Check $active 'self-host AutoIME active (probe ros -> ROS 2)'
   if (-not $active -or -not $safe) { $form.Close(); $form.Dispose(); return }
 
+  if ($EmojiCase) {
+    try {
+      if ($EmojiCoverage -eq 'Protection') { Test-EmojiProtection $form $box; return }
+      if ($EmojiCoverage -eq 'Saved') { Test-ReopenedEmoji $form $box; return }
+      $boxHwnd = $box.Handle
+      Test-EmojiHost $PID { [string]$box.Text } { $box.Clear(); Pump 32 } {
+        [HostAccept]::GetForegroundWindow() -eq $formHwnd -and [HostAccept]::GetFocus() -eq $boxHwnd
+      }
+    } finally { $form.Close(); $form.Dispose() }
+    return
+  }
   if ($EnglishCase) {
     try {
       $boxHwnd = $box.Handle
@@ -1287,15 +1514,27 @@ function Test-NotepadTarget([IntPtr]$hwnd, [string]$leaf, [switch]$WithoutActiva
   [void][HostAccept]::GetWindowText($hwnd, $title, $title.Capacity)
   return $title.ToString().Contains($leaf, [StringComparison]::OrdinalIgnoreCase)
 }
-function Get-NotepadTextPattern([IntPtr]$hwnd) {
+function Get-NotepadTextPattern([IntPtr]$hwnd, [string]$expected = '') {
   $window = [System.Windows.Automation.AutomationElement]::FromHandle($hwnd)
+  if ($EmojiCase) {
+    $focused = [System.Windows.Automation.AutomationElement]::FocusedElement
+    $pattern = $null
+    if ($focused -and $focused.Current.ProcessId -eq $window.Current.ProcessId -and
+        $focused.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern, [ref]$pattern) -and
+        $null -ne $pattern.DocumentRange -and
+        (-not $expected -or $pattern.DocumentRange.GetText(-1).Trim([char]32,[char]13,[char]10) -ceq $expected)) {
+      return $pattern
+    }
+  }
   foreach ($kind in @([System.Windows.Automation.ControlType]::Document, [System.Windows.Automation.ControlType]::Edit)) {
     $condition = [System.Windows.Automation.PropertyCondition]::new(
         [System.Windows.Automation.AutomationElement]::ControlTypeProperty, $kind)
     foreach ($element in $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, $condition)) {
+      if ($EmojiCase -and $element.Current.IsOffscreen) { continue }
       $pattern = $null
       if ($element.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern, [ref]$pattern) -and
-          $null -ne $pattern.DocumentRange) {
+          $null -ne $pattern.DocumentRange -and
+          (-not $expected -or $pattern.DocumentRange.GetText(-1).Trim([char]32,[char]13,[char]10) -ceq $expected)) {
         return $pattern
       }
     }
@@ -1303,7 +1542,7 @@ function Get-NotepadTextPattern([IntPtr]$hwnd) {
   return $null
 }
 function Read-NotepadText {
-  if ($EnglishCase -and -not (Test-NotepadTarget $hwnd $leaf -WithoutActivating)) {
+  if (($EnglishCase -or $EmojiCase) -and -not (Test-NotepadTarget $hwnd $leaf -WithoutActivating)) {
     throw 'The Notepad scratch document lost focus before text readback'
   }
   $range = $textPattern.DocumentRange
@@ -1313,13 +1552,16 @@ function Read-NotepadText {
   }
   if ($null -eq $range) { throw 'The active Notepad scratch document has no text range' }
   $raw = $range.GetText(-1)
+  if ($EmojiCase -and $editorPrefix -and $raw.StartsWith($editorPrefix, [StringComparison]::Ordinal)) {
+    $raw = $raw.Substring($editorPrefix.Length)
+  }
   if ($terminator -and $raw.EndsWith($terminator, [StringComparison]::Ordinal)) {
     return $raw.Substring(0, $raw.Length - $terminator.Length)
   }
   return $raw
 }
 function Clear-Notepad {
-  if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase) {
+  if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase) {
     [System.Windows.Forms.SendKeys]::SendWait('^a{DEL}')
     Pump 50
     return
@@ -1334,12 +1576,15 @@ function Run-NotepadChecks {
   $file = Join-Path $env:TEMP ('autoime-host-' + [guid]::NewGuid().ToString('N') + '.txt')
   $existingNotepad = @(Get-Process -Name Notepad -ErrorAction SilentlyContinue |
                        Select-Object -ExpandProperty Id)
-  if ($existingNotepad.Count -gt 0 -and -not ($NativeIndicator -or $ProgrammerCase -or $EnglishCase)) {
+  if ($existingNotepad.Count -gt 0 -and -not ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase)) {
     Check $false 'notepad preparation: save and close existing Notepad windows for isolated input'
     return
   }
-  Set-Content -Path $file -Value '' -Encoding UTF8 -NoNewline
-  Start-Process notepad.exe -ArgumentList ('"' + $file + '"')
+  $sentinel = if ($EmojiCase) { 'autoime-test-' + [guid]::NewGuid().ToString('N') } else { '' }
+  Set-Content -Path $file -Value $sentinel -Encoding UTF8 -NoNewline
+  $notepadArgs = '"' + $file + '"'
+  if ($EmojiCase) { $notepadArgs = $notepadArgs + ' --multiInst' }
+  Start-Process notepad.exe -ArgumentList $notepadArgs
   $win = $null
   $leaf = Split-Path $file -Leaf
   for ($i = 0; $i -lt 60; $i++) {
@@ -1358,13 +1603,13 @@ function Run-NotepadChecks {
   Write-Host "[host] notepad window pid=$winPid title=$($parts[2])"
   $processStart = (Get-Process -Id $winPid).StartTime
   $freshImage = $processStart -ge (Get-Item $installed).LastWriteTime
-  if ($EnglishCase -and $existingNotepad -contains $winPid) {
+  if (($EnglishCase -or $EmojiCase) -and $existingNotepad -contains $winPid) {
     # Setup can preserve the DLL's build timestamp. A process started during
     # packaging may still map the previous DLL at the same on-disk path.
     $freshImage = $freshImage -and $InstallVerifiedAt -ne [datetime]::MinValue -and
                   $processStart -ge $InstallVerifiedAt
   }
-  if (($ProgrammerCase -or $EnglishCase) -and [HostAccept]::GetForegroundWindow() -ne $hwnd) {
+  if (($ProgrammerCase -or $EnglishCase -or $EmojiCase) -and [HostAccept]::GetForegroundWindow() -ne $hwnd) {
     $shell = New-Object -ComObject WScript.Shell
     [void]$shell.AppActivate($winPid)
   }
@@ -1374,16 +1619,31 @@ function Run-NotepadChecks {
     return
   }
   try {
-    if ($ProgrammerCase -or $EnglishCase) {
+    if ($ProgrammerCase -or $EnglishCase -or $EmojiCase) {
       $rule = if ($EnglishCase) { 'verified package installation' } else { 'installed TSF DLL build' }
       Check $freshImage "notepad was launched after the $rule"
       if (-not $freshImage) { return }
     }
-    $textPattern = Get-NotepadTextPattern $hwnd
-    Check ($null -ne $textPattern) 'notepad editing surface exposes UI Automation text'
+    $textPattern = Get-NotepadTextPattern $hwnd $sentinel
+    if ($EmojiCase -and $null -eq $textPattern) {
+      Pump 220
+      $textPattern = Get-NotepadTextPattern $hwnd $sentinel
+    }
+    Check ($null -ne $textPattern) 'notepad editing surface exposes the owned scratch document'
     if ($null -eq $textPattern) { return }
     $terminator = $textPattern.DocumentRange.GetText(-1)
-    if ($terminator -match '[^\r\n]') {
+    if ($sentinel) {
+      if (-not (Test-NotepadTarget $hwnd $leaf -WithoutActivating)) {
+        Check $false 'notepad scratch sentinel retains focus'
+        return
+      }
+      $start = $terminator.IndexOf($sentinel, [StringComparison]::Ordinal)
+      $editorPrefix = $terminator.Substring(0, $start)
+      $terminator = $terminator.Substring($start + $sentinel.Length)
+      Clear-Notepad
+      Check ((Read-NotepadText) -ceq '') 'notepad scratch was cleared after validating the sentinel'
+      if ((Read-NotepadText) -cne '') { return }
+    } elseif ($terminator -match '[^\r\n]') {
       Check $false 'notepad scratch document starts empty'
       return
     }
@@ -1391,11 +1651,11 @@ function Run-NotepadChecks {
   # Readiness + identity probe (fresh user dir: first activation deploys).
   $active = $false
   $safe = $true
-  $attempts = if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase) { 3 } else { 40 }
+  $attempts = if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase) { 3 } else { 40 }
   for ($t = 0; $t -lt $attempts -and -not $active -and $safe; $t++) {
     if (-not (Test-NotepadTarget $hwnd $leaf)) { $safe = $false; break }
     Clear-Notepad
-    if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase) {
+    if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase) {
       foreach ($ch in 'ros'.ToCharArray()) { Tap (Get-TestVk $ch) -DelayMs 24 }
       Pump 90
       Tap 0x31 -DelayMs 24
@@ -1407,7 +1667,7 @@ function Run-NotepadChecks {
       Start-Sleep -Milliseconds 350
     }
     if ((Read-NotepadText) -eq $ZH_ROS) { $active = $true }
-    if (((($t % 8) -eq 7) -or (($NativeIndicator -or $EnglishCase) -and $t -eq 0)) -and -not $active) {
+    if (((($t % 8) -eq 7) -or (($NativeIndicator -or $EnglishCase -or $EmojiCase) -and $t -eq 0)) -and -not $active) {
       ToggleIme
       Start-Sleep -Milliseconds 300
       if (-not (Test-NotepadTarget $hwnd $leaf)) { $safe = $false }
@@ -1416,6 +1676,14 @@ function Run-NotepadChecks {
   Check $active 'notepad AutoIME active (probe ros -> ROS 2)'
   if (-not $active) { return }
 
+  if ($EmojiCase) {
+    $editorFocus = [HostAccept]::Gui($hwnd).focus
+    Test-EmojiHost $winPid { Read-NotepadText } { Clear-Notepad } {
+      (Test-NotepadTarget $hwnd $leaf -WithoutActivating) -and
+        [HostAccept]::Gui($hwnd).focus -eq $editorFocus
+    }
+    return
+  }
   if ($EnglishCase) {
     $editorFocus = [HostAccept]::Gui($hwnd).focus
     Check ($editorFocus -ne [IntPtr]::Zero) 'notepad scratch editor owns keyboard focus'
@@ -1533,17 +1801,17 @@ function Invoke-HostCase([string]$name, [scriptblock]$action) {
   try { & $action }
   finally {
     $watch.Stop()
-    if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase) {
+    if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase) {
       Write-Host ('NATIVE_CASE {0} ms={1:F3}' -f $name, $watch.Elapsed.TotalMilliseconds)
       Check ($watch.ElapsedMilliseconds -le 10000) "$name native case within 10 seconds"
     }
   }
 }
 
-if (-not ($NativeIndicator -or $ProgrammerCase -or $EnglishCase) -or $NativeHost -eq 'WinForms') {
+if (-not ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase) -or $NativeHost -eq 'WinForms') {
   Invoke-HostCase 'WinForms' { Run-SelfHostedChecks }
 }
-if ((($NativeIndicator -or $ProgrammerCase -or $EnglishCase) -and $NativeHost -eq 'Notepad') -or (-not ($NativeIndicator -or $ProgrammerCase -or $EnglishCase) -and -not $SkipNotepad)) {
+if ((($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase) -and $NativeHost -eq 'Notepad') -or (-not ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase) -and -not $SkipNotepad)) {
   Invoke-HostCase 'Notepad' { Run-NotepadChecks }
 }
 
@@ -1556,7 +1824,7 @@ if ($KeepUserDir) {
   Remove-Item Env:AUTOIME_SETTINGS_FILE -ErrorAction SilentlyContinue
   Remove-Item -Recurse -Force $SCRIPT:USER_DIR -ErrorAction SilentlyContinue
 }
-if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase) {
+if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase) {
   Write-Host ('NATIVE_TOTAL ms={0:F3}' -f $suiteWatch.Elapsed.TotalMilliseconds)
   if ($suiteWatch.ElapsedMilliseconds -gt 10000) { exit 1 }
 }

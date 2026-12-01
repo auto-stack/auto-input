@@ -135,6 +135,7 @@ class KeyRouter {
 
   uint64_t generation() const { return generation_; }
   bool shift_down() const { return shift_down_; }
+  void ObserveExternalChord() { if (shift_down_) shift_used_ = true; }
 
  private:
   RouteDecision Decide(const KeyEvent& key, uint64_t generation) const;

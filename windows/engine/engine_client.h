@@ -102,7 +102,7 @@ class EngineClient {
   bool SetOption(uint64_t session, const std::string& name, bool value,
                  bool* applied, std::string* error);
   bool Select(uint64_t session, int page_index, bool* selected,
-              std::string* error, uint64_t version = 0);
+              std::string* error, uint64_t version = 0, bool require_complete = false);
   bool ToggleSegment(uint64_t session, uint64_t version, bool* toggled,
                      std::string* error);
   bool Commit(uint64_t session, std::string* text_utf8, bool* has_commit,
@@ -138,6 +138,7 @@ class EngineClient {
   // PLAN-003/PLAN-004: desktop entry and user data, executed by the owner.
   // 1 = 添加到个人词库, 2 = 输入设置.
   bool OpenUi(int kind, std::string* error);
+  bool SetEmojiFavorite(const std::string& id, bool add, std::string* saved);
   bool EnglishCandidates(const std::string& prefix, uint32_t page,
                          std::vector<std::wstring>* words, bool* more, std::string* error);
   bool ToggleProgrammerMode(std::string* error);

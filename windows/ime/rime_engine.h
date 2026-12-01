@@ -84,6 +84,7 @@ class RimeEngine {
   // 词库, 2 = 输入设置). False when no owner is connected or the owner has no
   // UI thread to show it (P003-F12).
   bool OpenUi(int kind);
+  bool SetEmojiFavorite(const std::string& id, bool add, std::string* saved);
   bool EnglishCandidates(const std::string& prefix, uint32_t page,
                          std::vector<std::wstring>* words, bool* more);
   bool ToggleProgrammerMode();
@@ -164,7 +165,7 @@ class RimeEngine {
   void ClearComposition(uintptr_t session);
   // Selects by PAGE-LOCAL index (candidate window click).
   bool SelectCandidateOnPage(uintptr_t session, size_t page_index,
-                             uint64_t version = 0);
+                             uint64_t version = 0, bool require_complete = false);
   void SelectCandidate(uintptr_t session, size_t index);
   // Removes the user-dictionary entry behind a page candidate (PLAN-078 T-02:
   // the compensating action when the host failed to insert an already

@@ -729,6 +729,11 @@ bool RimeEngine::EnglishCandidates(const std::string& prefix, uint32_t page,
          client_->EnglishCandidates(prefix, page, words, more, &error);
 }
 
+bool RimeEngine::SetEmojiFavorite(const std::string& id, bool add, std::string* saved) {
+  std::lock_guard<std::mutex> guard(client_mutex_);
+  return client_ && client_->connected() && client_->SetEmojiFavorite(id, add, saved);
+}
+
 bool RimeEngine::OpenUi(int kind) {
   if (!remote_) return false;
   std::lock_guard<std::mutex> guard(client_mutex_);
@@ -1631,7 +1636,7 @@ void RimeEngine::ClearComposition(uintptr_t session) {
 }
 
 bool RimeEngine::SelectCandidateOnPage(uintptr_t session, size_t page_index,
-                                       uint64_t version) {
+                                       uint64_t version, bool require_complete) {
   if (remote_) {
     if (!session) return false;
     std::lock_guard<std::mutex> guard(client_mutex_);
@@ -1640,13 +1645,30 @@ bool RimeEngine::SelectCandidateOnPage(uintptr_t session, size_t page_index,
     bool selected = false;
     std::string error;
     if (!client_->Select(static_cast<uint64_t>(session),
-                         static_cast<int>(page_index), &selected, &error, version)) {
+                         static_cast<int>(page_index), &selected, &error,
+                         version, require_complete)) {
       return RemoteFailed("select", error);
     }
     return selected;
   }
   if (!api_ || !session) return false;
   if (version && snapshot_versions_[session] != version) return false;
+  if (require_complete) {
+    RIME_STRUCT(RimeContext, ctx);
+    if (!RIME_PROVIDED(api_, get_input) || !api_->get_context(session, &ctx))
+      return false;
+    const bool valid = page_index < static_cast<size_t>(ctx.menu.num_candidates);
+    const size_t absolute = ctx.menu.page_size * ctx.menu.page_no + page_index;
+    api_->free_context(&ctx);
+    const auto segment = segment_sessions_.find(session);
+    if (!valid || (segment != segment_sessions_.end() && segment->second.local_end))
+      return false;
+    const char* input = api_->get_input(session);
+    const size_t length = input ? std::strlen(input) : 0;
+    const size_t candidate_end = ParseSize(
+        SegmentQuery(session, "candidate_end:" + std::to_string(absolute)));
+    if (length == 0 || candidate_end != length) return false;
+  }
   if (segment_sessions_.count(session))
     return SelectSegmentCandidate(session, page_index);
   snapshot_versions_.erase(session);

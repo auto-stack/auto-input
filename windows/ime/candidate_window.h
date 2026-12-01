@@ -38,6 +38,8 @@ class CandidateWindow {
   bool visible() const { return wnd_ != nullptr && visible_; }
   void SetSelectHandler(SelectHandler handler) { handler_ = std::move(handler); }
   void SetSegmentHandler(SegmentHandler handler) { segment_handler_ = std::move(handler); }
+  void SetEmojiHandler(SegmentHandler handler) { emoji_handler_ = std::move(handler); }
+  void SetEmojiTooltip(std::wstring text) { emoji_tooltip_ = std::move(text); }
   void SetForgetHandler(SelectHandler handler) { forget_handler_ = std::move(handler); }
   // Called on the reposition timer while the popup is visible.
   void SetRefreshHandler(RefreshHandler handler) {
@@ -58,7 +60,9 @@ class CandidateWindow {
   void OnPress(POINT pt);
   void OnClick(POINT pt);
 
+  void UpdateTooltips();
   HWND wnd_ = nullptr;
+  HWND tooltip_ = nullptr;
   HFONT font_ = nullptr;
   HFONT detail_font_ = nullptr;
   UINT font_dpi_ = 0;
@@ -66,11 +70,13 @@ class CandidateWindow {
   bool has_preedit_ = false;
   std::wstring preedit_;
   std::wstring segment_label_;
+  std::wstring emoji_tooltip_ = L"表情";
+  bool segment_active_ = false;
   int segment_prefix_end_ = 0;
   int segment_start_ = 0;
   int segment_end_ = 0;
   uint64_t pressed_version_ = 0;
-  enum class MouseAction { kNone, kCandidate, kSegment, kForget };
+  enum class MouseAction { kNone, kCandidate, kSegment, kForget, kEmoji };
   MouseAction pressed_action_ = MouseAction::kNone;
   int pressed_index_ = -1;
   bool show_forget_ = false;
@@ -87,6 +93,7 @@ class CandidateWindow {
   SelectHandler handler_;
   SegmentHandler segment_handler_;
   SelectHandler forget_handler_;
+  SegmentHandler emoji_handler_;
   RefreshHandler refresh_;
 };
 

@@ -317,13 +317,15 @@ bool LoadSettingsFromDisk(std::string* detail) {
 
 // Persists the settings through the single writer (this process) and lets every
 // idle session pick them up immediately.
-bool ApplyAndSaveSettings(const autoime::UserSettings& next, std::string* detail) {
+bool ApplyAndSaveSettings(const autoime::UserSettings& next, std::string* detail,
+                          bool replace_favorites = false) {
   // Base the new generation on what the file says now, so a value written
   // behind our back is not overwritten by a smaller number (F2).
   std::string ignored;
   SyncSettings(&ignored);
   autoime::UserSettings saved = next;
   saved.generation = g_settings.generation;
+  if (!replace_favorites) saved.emoji_favorites = g_settings.emoji_favorites;
   std::string error;
   if (!autoime::SaveUserSettings(&saved, &error)) {
     if (detail) *detail = error.empty() ? "保存失败" : error;
@@ -824,6 +826,7 @@ void HandleConnection(HANDLE pipe) {
         WriteMessage(pipe, ipc::Op::kSetOption, header.session, out.data());
         break;
       }
+      case ipc::Op::kSelectCompleteCandidate:
       case ipc::Op::kSelect: {
         ipc::Reader in(payload, payload_size);
         int32_t index = -1;
@@ -843,11 +846,13 @@ void HandleConnection(HANDLE pipe) {
                          code.end());
               last_code[header.session] = code;
             }
-            selected = g_engine.SelectCandidateOnPage(native, index, version);
+            selected = g_engine.SelectCandidateOnPage(
+                native, index, version,
+                static_cast<ipc::Op>(header.op) == ipc::Op::kSelectCompleteCandidate);
           }
         }
         out.I32(selected ? 1 : 0);
-        WriteMessage(pipe, ipc::Op::kSelect, header.session, out.data());
+        WriteMessage(pipe, static_cast<ipc::Op>(header.op), header.session, out.data());
         break;
       }
       case ipc::Op::kCommit: {
@@ -1230,6 +1235,38 @@ void HandleConnection(HANDLE pipe) {
         out.U32(static_cast<uint32_t>(matches.size()));
         for (const auto& text : matches) out.WStr(autoime::Utf8ToUtf16(text));
         WriteMessage(pipe, ipc::Op::kEnglishCandidates, 0, out.data());
+        break;
+      }
+      case ipc::Op::kEmojiFavorite: {
+        ipc::Reader in(payload, payload_size);
+        std::string id, saved;
+        uint8_t add = 0;
+        bool ok = false;
+        if (in.Str(&id) && in.U8(&add) && add <= 1 && !id.empty() && id.size() <= 256 &&
+            id.size() % 4 == 0 && id.find_first_not_of("0123456789abcdef") == std::string::npos) {
+          std::lock_guard<std::mutex> lock(g_engine_mutex);
+          if (SyncSettings(nullptr)) {
+            auto next = g_settings;
+            std::string list;
+            size_t start = 0;
+            while (start < next.emoji_favorites.size()) {
+              const size_t end = next.emoji_favorites.find(',', start);
+              const std::string item = next.emoji_favorites.substr(start, end - start);
+              if (item != id) list += (list.empty() ? "" : ",") + item;
+              if (end == std::string::npos) break;
+              start = end + 1;
+            }
+            if (add) list += (list.empty() ? "" : ",") + id;
+            if (list.size() <= 8192) {
+              next.emoji_favorites = std::move(list);
+              ok = ApplyAndSaveSettings(next, nullptr, true);
+              if (ok) saved = next.emoji_favorites;
+            }
+          }
+        }
+        out.I32(ok ? 1 : 0);
+        out.Str(saved);
+        WriteMessage(pipe, ipc::Op::kEmojiFavorite, 0, out.data());
         break;
       }
       case ipc::Op::kToggleProgrammerMode: {

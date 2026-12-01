@@ -3,24 +3,25 @@
 #include "candidate_window.h"
 
 #include <algorithm>
+#include <commctrl.h>
 
 #include "diag.h"
 #include "ime.h"
 
 namespace {
 constexpr wchar_t kWndClass[] = L"AutoIMECandidateWindow";
-constexpr COLORREF kBackground = RGB(0xF7, 0xF9, 0xFC);
-constexpr COLORREF kFrame = RGB(0xB6, 0xC7, 0xDF);
-constexpr COLORREF kSelection = RGB(0x20, 0x55, 0xCA);
+constexpr COLORREF kBackground = RGB(0xFA, 0xFC, 0xFF);
+constexpr COLORREF kFrame = RGB(0xD9, 0xE3, 0xF1);
+constexpr COLORREF kSelection = RGB(0x28, 0x65, 0xDC);
 constexpr COLORREF kSelectedLabel = RGB(0xE2, 0xED, 0xFF);
-constexpr COLORREF kText = RGB(0x17, 0x25, 0x3A);
-constexpr COLORREF kDetail = RGB(0x53, 0x67, 0x82);
+constexpr COLORREF kText = RGB(0x18, 0x25, 0x36);
+constexpr COLORREF kDetail = RGB(0x59, 0x6B, 0x80);
 constexpr COLORREF kAction = RGB(0x28, 0x59, 0xA8);
-constexpr COLORREF kActionBackground = RGB(0xE9, 0xF0, 0xFC);
+constexpr COLORREF kActionBackground = RGB(0xE8, 0xF0, 0xFF);
 constexpr UINT kRepositionTimer = 1;
 constexpr UINT kPostInputTimer = 2;
 constexpr UINT kRepositionMs = 250;
-constexpr wchar_t kForgetLabel[] = L"忘记学习";
+wchar_t kForgetLabel[] = L"忘记学习";
 
 int Scale(int value, UINT dpi) {
   return MulDiv(value, static_cast<int>(dpi ? dpi : 96), 96);
@@ -47,6 +48,7 @@ void FillRounded(HDC dc, const RECT& rect, int diameter, COLORREF color) {
 }  // namespace
 
 CandidateWindow::~CandidateWindow() {
+  if (tooltip_) DestroyWindow(tooltip_);
   if (wnd_) DestroyWindow(wnd_);
   if (font_) DeleteObject(font_);
   if (detail_font_) DeleteObject(detail_font_);
@@ -70,6 +72,14 @@ bool CandidateWindow::EnsureCreated(HWND owner) {
   wnd_ = CreateWindowExW(
       WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, kWndClass, L"",
       WS_POPUP, 0, 0, 10, 10, owner, nullptr, g_hInst, this);
+  if (wnd_) {
+    INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_WIN95_CLASSES};
+    InitCommonControlsEx(&controls);
+    tooltip_ = CreateWindowExW(WS_EX_TOPMOST | WS_EX_NOACTIVATE, TOOLTIPS_CLASSW,
+                               nullptr, WS_POPUP | TTS_NOPREFIX, CW_USEDEFAULT,
+                               CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT,
+                               wnd_, nullptr, g_hInst, nullptr);
+  }
   return wnd_ != nullptr;
 }
 
@@ -93,6 +103,7 @@ void CandidateWindow::Layout(const RimeEngine::Snapshot& snap,
   preedit_ = snap.preedit_utf16;
   segment_label_ = snap.segment_available
       ? (snap.segment_local ? L"取消分词" : L"分词") : L"";
+  segment_active_ = snap.segment_local;
   show_forget_ = snap.can_forget_highlighted;
   const int length = static_cast<int>(preedit_.size());
   segment_prefix_end_ = std::clamp(snap.segment_prefix_end, 0, length);
@@ -131,13 +142,6 @@ void CandidateWindow::Layout(const RimeEngine::Snapshot& snap,
                           static_cast<int>(preedit_.size()), &sz);
     preedit_w = sz.cx;
   }
-  SIZE segment_size{};
-  if (!segment_label_.empty()) {
-    GetTextExtentPoint32W(dc, segment_label_.c_str(),
-                          static_cast<int>(segment_label_.size()), &segment_size);
-  }
-  SIZE forget_size{};
-  if (show_forget_) GetTextExtentPoint32W(dc, kForgetLabel, ARRAYSIZE(kForgetLabel) - 1, &forget_size);
   SelectObject(dc, old);
   ReleaseDC(wnd_, dc);
   label_w_ = label_max;
@@ -151,8 +155,8 @@ void CandidateWindow::Layout(const RimeEngine::Snapshot& snap,
   if (max_width < Scale(60, effective_dpi)) max_width = Scale(60, effective_dpi);
 
   layout_ = ComputeCandidateLayout(item_sizes_, label_max, has_preedit_,
-                                   preedit_w, metrics_, max_width, segment_size.cx,
-                                   forget_size.cx);
+                                   preedit_w, metrics_, max_width, !segment_label_.empty(),
+                                   show_forget_, static_cast<bool>(emoji_handler_));
 
   const int gap = Scale(2, effective_dpi);
   const int edge = metrics_.margin;
@@ -173,9 +177,20 @@ void CandidateWindow::Layout(const RimeEngine::Snapshot& snap,
   // PLAN-078 follow-up: rounded popup corners (radius ~4 px, DPI scaled). The
   // window owns the region after SetWindowRgn.
   const int diameter = metrics_.corner_radius * 2;
-  HRGN region = CreateRoundRectRgn(0, 0, layout_.width + 1, layout_.height + 1,
-                                   diameter, diameter);
-  if (region) SetWindowRgn(wnd_, region, TRUE);
+  auto rounded_region = [&](const RECT& r) {
+    return CreateRoundRectRgn(r.left, r.top, r.right + 1, r.bottom + 1,
+                               diameter, diameter);
+  };
+  HRGN region = rounded_region(layout_.card);
+  if (region && !IsRectEmpty(&layout_.toolbar)) {
+    HRGN toolbar = rounded_region(layout_.toolbar);
+    if (toolbar) {
+      CombineRgn(region, region, toolbar, RGN_OR);
+      DeleteObject(toolbar);
+    }
+  }
+  if (region && !SetWindowRgn(wnd_, region, TRUE)) DeleteObject(region);
+  UpdateTooltips();
   visible_ = true;
 }
 
@@ -206,14 +221,16 @@ void CandidateWindow::Hide() {
 }
 
 void CandidateWindow::Paint(HDC dc) {
-  RECT rc;
-  GetClientRect(wnd_, &rc);
-  // Two inset fills give the frame an exact DPI-scaled width.
   const int border = metrics_.border;
   const int diameter = metrics_.corner_radius * 2;
-  FillRounded(dc, rc, diameter, kFrame);
-  InflateRect(&rc, -border, -border);
-  FillRounded(dc, rc, (std::max)(diameter - border * 2, 0), kBackground);
+  auto surface = [&](RECT rect) {
+    if (IsRectEmpty(&rect)) return;
+    FillRounded(dc, rect, diameter, kFrame);
+    InflateRect(&rect, -border, -border);
+    FillRounded(dc, rect, (std::max)(diameter - border * 2, 0), kBackground);
+  };
+  surface(layout_.card);
+  surface(layout_.toolbar);
   SetBkMode(dc, TRANSPARENT);
   const HGDIOBJ old_font = SelectObject(dc, detail_font_);
 
@@ -240,22 +257,42 @@ void CandidateWindow::Paint(HDC dc) {
     draw_span(local_end, static_cast<int>(preedit_.size()), kDetail);
   }
 
-  constexpr UINT centered = DT_CENTER | DT_VCENTER | DT_SINGLELINE |
-                            DT_NOPREFIX | DT_END_ELLIPSIS;
   const int item_diameter = metrics_.item_radius * 2;
-  if (!segment_label_.empty()) {
-    RECT button = layout_.segment_button;
-    FillRounded(dc, button, item_diameter, kActionBackground);
-    SetTextColor(dc, kAction);
-    DrawTextW(dc, segment_label_.c_str(), static_cast<int>(segment_label_.size()),
-              &button, centered);
-  }
-
-  if (show_forget_) {
-    RECT button = layout_.forget_button;
-    SetTextColor(dc, kDetail);
-    DrawTextW(dc, kForgetLabel, ARRAYSIZE(kForgetLabel) - 1, &button, centered);
-  }
+  auto icon = [&](const RECT& button, MouseAction action, COLORREF color) {
+    if (IsRectEmpty(&button)) return;
+    if ((action == MouseAction::kSegment && segment_active_) ||
+        action == MouseAction::kEmoji)
+      FillRounded(dc, button, item_diameter, kActionBackground);
+    const int x = (button.left + button.right) / 2;
+    const int y = (button.top + button.bottom) / 2;
+    const int r = Scale(8, font_dpi_);
+    HPEN pen = CreatePen(PS_SOLID, Scale(2, font_dpi_), color);
+    HGDIOBJ old_pen = SelectObject(dc, pen);
+    HGDIOBJ old_brush = SelectObject(dc, GetStockObject(HOLLOW_BRUSH));
+    if (action == MouseAction::kSegment) {
+      RoundRect(dc, x-r, y-r+2, x+r+1, y+r-1, r/2, r/2);
+      MoveToEx(dc, x, y-r+2, nullptr);
+      LineTo(dc, x, y+r-1);
+    } else if (action == MouseAction::kForget) {
+      const POINT shape[] = {{x-r,y+2},{x+2,y-r},{x+r,y-2},
+                             {x-2,y+r},{x-r,y+2}};
+      Polyline(dc, shape, ARRAYSIZE(shape));
+      MoveToEx(dc, x-r+3, y-1, nullptr);
+      LineTo(dc, x+1, y+r-3);
+    } else {
+      Ellipse(dc, x-r, y-r, x+r+1, y+r+1);
+      const int eye = Scale(3, font_dpi_);
+      SetPixelV(dc, x-eye, y-eye, color);
+      SetPixelV(dc, x+eye, y-eye, color);
+      Arc(dc, x-eye-1, y-eye, x+eye+2, y+eye+2, x-eye-2, y, x+eye+2, y);
+    }
+    SelectObject(dc, old_brush);
+    SelectObject(dc, old_pen);
+    DeleteObject(pen);
+  };
+  icon(layout_.segment_button, MouseAction::kSegment, segment_active_ ? kSelection : kText);
+  icon(layout_.forget_button, MouseAction::kForget, kDetail);
+  icon(layout_.emoji_button, MouseAction::kEmoji, kSelection);
   for (size_t i = 0; i < layout_.items.size() && i < items_.size(); ++i) {
     const RECT rect = layout_.items[i];
     const bool selected = static_cast<int>(i) == highlighted_;
@@ -284,10 +321,35 @@ void CandidateWindow::Paint(HDC dc) {
   SelectObject(dc, old_font);
 }
 
+void CandidateWindow::UpdateTooltips() {
+  if (!tooltip_) return;
+  auto update = [&](UINT_PTR id, RECT rect) {
+    TOOLINFOW tool{sizeof(tool)};
+    tool.hwnd = wnd_;
+    tool.uId = id;
+    const bool exists = SendMessageW(tooltip_, TTM_GETTOOLINFOW, 0,
+                                     reinterpret_cast<LPARAM>(&tool)) != 0;
+    if (IsRectEmpty(&rect)) {
+      if (exists) SendMessageW(tooltip_, TTM_DELTOOLW, 0, reinterpret_cast<LPARAM>(&tool));
+      return;
+    }
+    tool.uFlags = TTF_SUBCLASS;
+    tool.rect = rect;
+    tool.lpszText = LPSTR_TEXTCALLBACKW;
+    SendMessageW(tooltip_, exists ? TTM_NEWTOOLRECTW : TTM_ADDTOOLW, 0,
+                 reinterpret_cast<LPARAM>(&tool));
+  };
+  update(1, layout_.segment_button);
+  update(2, layout_.forget_button);
+  update(3, layout_.emoji_button);
+}
+
 void CandidateWindow::OnPress(POINT pt) {
   pressed_version_ = version_;
   pressed_index_ = HitTestCandidate(layout_, pt);
-  if (PtInRect(&layout_.forget_button, pt)) {
+  if (PtInRect(&layout_.emoji_button, pt)) {
+    pressed_action_ = MouseAction::kEmoji;
+  } else if (PtInRect(&layout_.forget_button, pt)) {
     pressed_action_ = MouseAction::kForget;
   } else if (PtInRect(&layout_.segment_button, pt)) {
     pressed_action_ = MouseAction::kSegment;
@@ -300,7 +362,10 @@ void CandidateWindow::OnClick(POINT pt) {
   const uint64_t pressed = pressed_version_;
   pressed_version_ = 0;
   if (!pressed || pressed != version_) return;
-  if (pressed_action_ == MouseAction::kForget && forget_handler_ &&
+  if (pressed_action_ == MouseAction::kEmoji && emoji_handler_ &&
+      PtInRect(&layout_.emoji_button, pt)) {
+    emoji_handler_(pressed);
+  } else if (pressed_action_ == MouseAction::kForget && forget_handler_ &&
       PtInRect(&layout_.forget_button, pt)) {
     forget_handler_(highlighted_, pressed);
   } else if (pressed_action_ == MouseAction::kSegment && segment_handler_ &&
@@ -347,6 +412,15 @@ LRESULT CALLBACK CandidateWindow::WndProc(HWND wnd, UINT msg, WPARAM wparam,
       if (self) self->OnPress(POINT{pts.x, pts.y});
       return 0;
     }
+    case WM_NOTIFY:
+      if (self && reinterpret_cast<NMHDR*>(lparam)->code == TTN_GETDISPINFOW) {
+        auto* tip = reinterpret_cast<NMTTDISPINFOW*>(lparam);
+        if (tip->hdr.idFrom == 1) tip->lpszText = self->segment_label_.data();
+        if (tip->hdr.idFrom == 2) tip->lpszText = kForgetLabel;
+        if (tip->hdr.idFrom == 3) tip->lpszText = self->emoji_tooltip_.data();
+        return 0;
+      }
+      break;
     case WM_MOUSEACTIVATE:
       return MA_NOACTIVATE;  // never steal editor focus
     case WM_TIMER:
@@ -363,6 +437,7 @@ LRESULT CALLBACK CandidateWindow::WndProc(HWND wnd, UINT msg, WPARAM wparam,
       InvalidateRect(wnd, nullptr, TRUE);
       return 0;
     default:
-      return DefWindowProcW(wnd, msg, wparam, lparam);
+      break;
   }
+  return DefWindowProcW(wnd, msg, wparam, lparam);
 }

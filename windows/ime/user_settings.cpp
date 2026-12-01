@@ -181,6 +181,13 @@ bool LoadUserSettings(const std::string& path, UserSettings* out,
     else if (key == "ascii_punct") ParseSwitch(value, &s.ascii_punct);
     else if (key == "programmer_mode") ParseSwitch(value, &s.programmer_mode);
     else if (key == "english_candidates") ParseSwitch(value, &s.english_candidates);
+    else if (key == "emoji_shortcut") {
+      if (value == "off") s.emoji_shortcut = EmojiShortcut::kDisabled;
+      else if (value == "ctrl_shift_f1") s.emoji_shortcut = EmojiShortcut::kCtrlShiftF1;
+    } else if (key == "emoji_favorites") {
+      if (value.size() <= 8192 && value.find_first_not_of("0123456789abcdef,") == std::string::npos)
+        s.emoji_favorites = value;
+    }
     else if (key == "generation") {
       const long long v = std::atoll(value.c_str());
       if (v > 0 && v < 0x7fffffffLL) s.generation = static_cast<uint32_t>(v);
@@ -231,6 +238,9 @@ bool SaveUserSettings(const std::string& path, UserSettings* in,
           "\n";
   body += "generation=" + std::to_string(next.generation) + "\n";
   body += std::string("english_candidates=") + (next.english_candidates ? "1\n" : "0\n");
+  constexpr const char* shortcut[] = {"off", "ctrl_shift_f2", "ctrl_shift_f1"};
+  body += std::string("emoji_shortcut=") + shortcut[static_cast<int>(next.emoji_shortcut)] + "\n";
+  body += "emoji_favorites=" + next.emoji_favorites + "\n";
   if (!WriteAllAtomic(path, body)) {
     if (error) *error = "cannot write settings file";
     return false;

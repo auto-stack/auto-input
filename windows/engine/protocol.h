@@ -92,6 +92,8 @@ enum class Op : uint16_t {
   kToggleSegment,     // client: {u64 version}; server: {i32 toggled}
   kForgetLearnedCandidate,  // client: {u64 version, i32 index}; server: {i32 ok}
   kEnglishCandidates,  // client: {str prefix, u32 page}; reply: {u8 more, u32 count, {wstr text}*}
+  kEmojiFavorite,       // client: {str id, u8 add}; reply: {i32 ok, str favorites}
+  kSelectCompleteCandidate,  // same fields as kSelect, rejects a partial span
 };
 
 #pragma pack(push, 1)

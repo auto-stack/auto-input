@@ -1196,6 +1196,25 @@ void CaseCandidateLayoutWrapNarrow() {
     }
   }
   CHECK(distinct_rows == layout.row_count);
+
+  for (const unsigned dpi : {96u, 192u}) {
+    const CandidateMetrics metrics = CandidateMetricsForDpi(dpi);
+    const int scale = static_cast<int>(dpi / 96);
+    const auto narrow = ComputeCandidateLayout(
+        {{330 * scale, 18 * scale}, {44 * scale, 18 * scale}},
+        8 * scale, true, 40 * scale, metrics, 120 * scale,
+        56 * scale, 56 * scale);
+    CHECK(narrow.width == 120 * scale && narrow.row_count == 2);
+    CHECK(narrow.items[0].bottom + metrics.wrap_gap == narrow.items[1].top);
+    CHECK(narrow.items[1].bottom + metrics.footer_gap == narrow.segment_button.top);
+    CHECK(narrow.segment_button.bottom + metrics.wrap_gap == narrow.forget_button.top);
+    CHECK(narrow.segment_button.right - narrow.segment_button.left >= 56 * scale);
+    CHECK(narrow.forget_button.right - narrow.forget_button.left >= 56 * scale);
+    CHECK(narrow.forget_button.bottom < narrow.height);
+    CHECK(HitTestCandidate(narrow, {narrow.items[0].right - 1, narrow.items[0].top}) == 0);
+    CHECK(HitTestCandidate(narrow, {narrow.items[1].left, narrow.items[1].bottom}) == -1);
+    CHECK(HitTestCandidate(narrow, {narrow.forget_button.left, narrow.forget_button.top}) == -1);
+  }
 }
 
 // PLAN-078 T-06 page-version counterexample: a click from the previous page
@@ -1230,8 +1249,12 @@ void CaseCandidateDigitSelection() {
 void CaseCandidateMetricsScaleWithDpi() {
   const CandidateMetrics base = CandidateMetricsForDpi(96);
   const CandidateMetrics hidpi = CandidateMetricsForDpi(192);
-  CHECK(base.row_h == 28);
+  CHECK(base.row_h == 30);
+  CHECK(base.preedit_h < base.footer_h && base.footer_h < base.row_h);
   CHECK(hidpi.row_h == base.row_h * 2);
+  CHECK(hidpi.preedit_h == base.preedit_h * 2);
+  CHECK(hidpi.footer_h == base.footer_h * 2);
+  CHECK(hidpi.footer_gap == base.footer_gap * 2);
   CHECK(hidpi.item_gap == base.item_gap * 2);
   CHECK(hidpi.pad_x == base.pad_x * 2);
   CHECK(hidpi.border >= 1);
@@ -1283,6 +1306,7 @@ void CaseCandidateWindowRenderAndClick() {
   snap.is_composing = true;
   snap.preedit_utf16 = L"gao si po jian";
   snap.page_no = 0;
+  snap.segment_available = snap.can_forget_highlighted = true;
   const RECT caret = {400, 400, 500, 420};
   CHECK(window.EnsureCreated(owner));
   window.Show(snap, caret);
@@ -1342,20 +1366,26 @@ void CaseCandidateWindowRenderAndClick() {
                     (static_cast<size_t>(y) * layout.width + x) * 4;
     return RGB(p[2], p[1], p[0]);  // BGRA in memory
   };
-  // PLAN-078 follow-up: 2 px rounded frame. Sample the edge middles (the
-  // corners are clipped by the round window region).
-  CHECK(pixel(layout.width / 2, 0) == RGB(0x2B, 0x6C, 0xF0));
-  CHECK(pixel(layout.width / 2, 1) == RGB(0x2B, 0x6C, 0xF0));
-  CHECK(pixel(0, layout.height / 2) == RGB(0x2B, 0x6C, 0xF0));
-  CHECK(pixel(layout.width - 1, layout.height / 2) == RGB(0x2B, 0x6C, 0xF0));
-  CHECK(pixel(layout.width - 3, layout.preedit.top + 2) ==
-        RGB(0xE8, 0xF0, 0xFA));  // pale blue background
+  constexpr COLORREF frame = RGB(0xB6, 0xC7, 0xDF);
+  constexpr COLORREF background = RGB(0xF7, 0xF9, 0xFC);
+  const auto metrics = CandidateMetricsForDpi(GetDpiForWindow(window.hwnd()));
+  CHECK(pixel(layout.width / 2, 0) == frame);
+  CHECK(pixel(layout.width / 2, metrics.border - 1) == frame);
+  CHECK(pixel(layout.width / 2, metrics.border) == background);
+  CHECK(pixel(0, layout.height / 2) == frame);
+  CHECK(pixel(layout.width - 1, layout.height / 2) == frame);
+  CHECK(pixel(layout.width - 1 - metrics.border, layout.preedit.top + 2) == background);
   const RECT& highlighted = layout.items[2];
   CHECK(pixel(highlighted.left + 2, (highlighted.top + highlighted.bottom) / 2) ==
-        RGB(0x2B, 0x6C, 0xF0));  // selected item keeps its accent fill
+        RGB(0x20, 0x55, 0xCA));  // selected item keeps its accent fill
   const RECT& unselected = layout.items[3];
   CHECK(pixel(unselected.left + 2, (unselected.top + unselected.bottom) / 2) ==
-        RGB(0xE8, 0xF0, 0xFA));  // ordinary item leaves the background
+        background);
+  const RECT& segment = layout.segment_button;
+  const RECT& forget = layout.forget_button;
+  CHECK(pixel(segment.left + 2, (segment.top + segment.bottom) / 2) ==
+        RGB(0xE9, 0xF0, 0xFC));
+  CHECK(pixel(forget.left + 2, (forget.top + forget.bottom) / 2) == background);
   SelectObject(mem, old_bmp);
   DeleteObject(dib);
   DeleteDC(mem);

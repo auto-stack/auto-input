@@ -3,8 +3,8 @@
 // Popup that never takes focus (WS_EX_NOACTIVATE, owner = editor window), so
 // the editor keeps keyboard focus while candidates are visible. It renders the
 // pre-edit line on its own top row and the page's candidates left to right,
-// using the engine's real selection labels, per-monitor DPI metrics, a thin
-// blue frame on a pale blue-white background and mouse selection. Geometry
+// using the engine's real selection labels, per-monitor DPI metrics and
+// separate visual styles for the text, labels and footer actions. Geometry
 // comes from candidate_layout: measuring, painting, highlighting and
 // hit-testing share the same rectangles. A page version guards stale clicks. A
 // short timer asks the text service to re-query the caret so the popup follows
@@ -60,6 +60,7 @@ class CandidateWindow {
 
   HWND wnd_ = nullptr;
   HFONT font_ = nullptr;
+  HFONT detail_font_ = nullptr;
   UINT font_dpi_ = 0;
   bool visible_ = false;
   bool has_preedit_ = false;

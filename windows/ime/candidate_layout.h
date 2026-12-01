@@ -16,15 +16,20 @@
 
 // Scaled from the 96-DPI design metrics with MulDiv.
 struct CandidateMetrics {
-  int row_h = 28;      // pre-edit row height (also the item row height)
-  int pad_x = 10;      // padding between the frame and the content
+  int row_h = 30;      // candidate rows
+  int preedit_h = 22;
+  int footer_h = 26;
+  int pad_x = 9;       // padding between the frame and the content
   int pad_y = 6;
-  int label_gap = 6;   // label -> text gap inside one item
-  int item_gap = 8;    // gap between two items on the same row
-  int item_pad_x = 6;  // horizontal padding inside one item rect
-  int border = 2;      // frame around the popup (2 px reads clearly)
-  int corner_radius = 4;  // rounded popup corners (DPI scaled)
-  int preedit_gap = 2; // pre-edit row -> first candidate row
+  int label_gap = 5;   // label -> text gap inside one item
+  int item_gap = 6;    // gap between two items on the same row
+  int item_pad_x = 7;  // horizontal padding inside one item rect
+  int border = 1;
+  int corner_radius = 8;
+  int item_radius = 5;
+  int preedit_gap = 3;
+  int footer_gap = 8;
+  int wrap_gap = 4;
   int margin = 24;     // keep the popup away from the work-area edges
 };
 

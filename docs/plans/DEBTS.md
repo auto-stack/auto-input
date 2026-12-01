@@ -1,5 +1,12 @@
 # AutoInput 已知债务与风险
 
+## AUTOIME-FORGET-SIMPLIFIED-RANK-CHECK
+
+共享引擎夹具的忘记学习排序断言。状态 open。由 PLAN-015 的基线对照发现。
+
+- **复现**　Windows x64 Debug 夹具，使用锁定的随包 librime 和隔离档案，执行 `autoime_fixture.exe remote_engine_session`。在 `sd` 的学习标志消失后，断言首选为「是的」失败。PLAN-015 开工基线 `82970ee` 和视觉改版都出现该断言失败。
+- **关闭条件**　采集相同冷档中学习前和忘记后的 `sd` 排序，明确首选是否是合同。保留精确忘记、其他读音学习和系统候选仍可用的断言，再使同一夹具稳定通过。
+
 ## AUTOIME-OWNER-INTEGRITY
 
 共享所有者完整性边界。状态 open。

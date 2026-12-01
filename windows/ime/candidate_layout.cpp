@@ -19,16 +19,21 @@ int Clamp(int value, int lo, int hi) {
 
 CandidateMetrics CandidateMetricsForDpi(unsigned dpi) {
   CandidateMetrics m;
-  m.row_h = ScaleMetric(28, dpi);
-  m.pad_x = ScaleMetric(10, dpi);
-  m.pad_y = ScaleMetric(6, dpi);
-  m.label_gap = ScaleMetric(6, dpi);
-  m.item_gap = ScaleMetric(8, dpi);
-  m.item_pad_x = ScaleMetric(6, dpi);
-  m.border = ScaleMetric(2, dpi);  // PLAN-078 follow-up: 2 px reads clearly
-  m.corner_radius = ScaleMetric(4, dpi);
-  m.preedit_gap = ScaleMetric(2, dpi);
-  m.margin = ScaleMetric(24, dpi);
+  m.row_h = ScaleMetric(m.row_h, dpi);
+  m.preedit_h = ScaleMetric(m.preedit_h, dpi);
+  m.footer_h = ScaleMetric(m.footer_h, dpi);
+  m.pad_x = ScaleMetric(m.pad_x, dpi);
+  m.pad_y = ScaleMetric(m.pad_y, dpi);
+  m.label_gap = ScaleMetric(m.label_gap, dpi);
+  m.item_gap = ScaleMetric(m.item_gap, dpi);
+  m.item_pad_x = ScaleMetric(m.item_pad_x, dpi);
+  m.border = ScaleMetric(m.border, dpi);
+  m.corner_radius = ScaleMetric(m.corner_radius, dpi);
+  m.item_radius = ScaleMetric(m.item_radius, dpi);
+  m.preedit_gap = ScaleMetric(m.preedit_gap, dpi);
+  m.footer_gap = ScaleMetric(m.footer_gap, dpi);
+  m.wrap_gap = ScaleMetric(m.wrap_gap, dpi);
+  m.margin = ScaleMetric(m.margin, dpi);
   return m;
 }
 
@@ -40,8 +45,10 @@ CandidateLayout ComputeCandidateLayout(const std::vector<SIZE>& item_sizes,
                                        int forget_width) {
   CandidateLayout out;
   out.has_preedit = has_preedit;
-  const int frame_x = (m.border + m.pad_x) * 2;
-  const int inner = Clamp(max_width - frame_x, 1, max_width > 0 ? max_width : 1);
+  const int available = (std::max)(max_width, 1);
+  const int content_left = (std::min)(m.border + m.pad_x, (available - 1) / 2);
+  const int frame_x = content_left * 2;
+  const int inner = available - frame_x;
   const int label_block = m.item_pad_x * 2 + (label_width > 0 ? label_width : 0) +
                           (label_width > 0 ? m.label_gap : 0);
   const int base_y = m.border + m.pad_y;
@@ -103,32 +110,32 @@ CandidateLayout ComputeCandidateLayout(const std::vector<SIZE>& item_sizes,
   out.width = content_w + frame_x;
   const int rows = static_cast<int>(row_widths.size());
   out.row_count = rows;
-  const int preedit_block = has_preedit ? m.row_h + m.preedit_gap : 0;
-  out.height = base_y * 2 + preedit_block + rows * m.row_h;
+  const int preedit_block = has_preedit ? m.preedit_h + m.preedit_gap : 0;
+  const int rows_height = rows * m.row_h + (std::max)(rows - 1, 0) * m.wrap_gap;
+  out.height = base_y * 2 + preedit_block + rows_height;
 
-  const int content_left = m.border + m.pad_x;
   if (has_preedit) {
     out.preedit.left = content_left;
     out.preedit.top = base_y;
     out.preedit.right = content_left + content_w;
-    out.preedit.bottom = base_y + m.row_h;
+    out.preedit.bottom = base_y + m.preedit_h;
   }
 
   const int rows_top = base_y + preedit_block;
   if (footer_w > 0) {
-    const int y = rows_top + rows * m.row_h;
+    const int y = rows_top + rows_height + m.footer_gap;
     if (segment_w)
-      out.segment_button = {content_left, y, content_left + segment_w, y + m.row_h};
+      out.segment_button = {content_left, y, content_left + segment_w, y + m.footer_h};
     if (forget_w) {
       const int left = segment_w && !wrap_buttons ? content_left + segment_w + m.item_gap : content_left;
-      const int top = wrap_buttons ? y + m.row_h : y;
-      out.forget_button = {left, top, left + forget_w, top + m.row_h};
+      const int top = wrap_buttons ? y + m.footer_h + m.wrap_gap : y;
+      out.forget_button = {left, top, left + forget_w, top + m.footer_h};
     }
-    out.height += (wrap_buttons ? 2 : 1) * m.row_h;
+    out.height += m.footer_gap + m.footer_h + (wrap_buttons ? m.wrap_gap + m.footer_h : 0);
   }
   out.items.resize(widths.size());
   for (int r = 0; r < rows; ++r) {
-    const int y = rows_top + r * m.row_h;
+    const int y = rows_top + r * (m.row_h + m.wrap_gap);
     int x = content_left;
     const size_t first = row_start[static_cast<size_t>(r)];
     const size_t count =

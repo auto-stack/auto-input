@@ -9,13 +9,14 @@
 
 namespace {
 constexpr wchar_t kWndClass[] = L"AutoIMECandidateWindow";
-// PLAN-078 T-06: pale blue-white background with a thin blue frame; the
-// highlighted item keeps a solid accent fill so keyboard and mouse selection
-// look the same on light and dark host backgrounds.
-constexpr COLORREF kBackground = RGB(0xE8, 0xF0, 0xFA);  // pale blue tint
-constexpr COLORREF kAccent = RGB(0x2B, 0x6C, 0xF0);
-constexpr COLORREF kText = RGB(0x20, 0x20, 0x20);
-constexpr COLORREF kPreeditText = RGB(0x50, 0x50, 0x50);
+constexpr COLORREF kBackground = RGB(0xF7, 0xF9, 0xFC);
+constexpr COLORREF kFrame = RGB(0xB6, 0xC7, 0xDF);
+constexpr COLORREF kSelection = RGB(0x20, 0x55, 0xCA);
+constexpr COLORREF kSelectedLabel = RGB(0xE2, 0xED, 0xFF);
+constexpr COLORREF kText = RGB(0x17, 0x25, 0x3A);
+constexpr COLORREF kDetail = RGB(0x53, 0x67, 0x82);
+constexpr COLORREF kAction = RGB(0x28, 0x59, 0xA8);
+constexpr COLORREF kActionBackground = RGB(0xE9, 0xF0, 0xFC);
 constexpr UINT kRepositionTimer = 1;
 constexpr UINT kPostInputTimer = 2;
 constexpr UINT kRepositionMs = 250;
@@ -24,11 +25,31 @@ constexpr wchar_t kForgetLabel[] = L"忘记学习";
 int Scale(int value, UINT dpi) {
   return MulDiv(value, static_cast<int>(dpi ? dpi : 96), 96);
 }
+
+HFONT MakeFont(int size, UINT dpi) {
+  return CreateFontW(-Scale(size, dpi), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
+                     DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+                     CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE,
+                     L"Microsoft YaHei UI");
+}
+
+void FillRounded(HDC dc, const RECT& rect, int diameter, COLORREF color) {
+  HBRUSH fill = CreateSolidBrush(color);
+  HGDIOBJ brush = SelectObject(dc, fill);
+  HGDIOBJ pen = SelectObject(dc, GetStockObject(NULL_PEN));
+  // With NULL_PEN, GDI leaves the final row and column of the supplied
+  // rectangle unpainted. Include them so the fill meets the hit bounds.
+  RoundRect(dc, rect.left, rect.top, rect.right + 1, rect.bottom + 1, diameter, diameter);
+  SelectObject(dc, pen);
+  SelectObject(dc, brush);
+  DeleteObject(fill);
+}
 }  // namespace
 
 CandidateWindow::~CandidateWindow() {
   if (wnd_) DestroyWindow(wnd_);
   if (font_) DeleteObject(font_);
+  if (detail_font_) DeleteObject(detail_font_);
 }
 
 bool CandidateWindow::EnsureCreated(HWND owner) {
@@ -53,15 +74,11 @@ bool CandidateWindow::EnsureCreated(HWND owner) {
 }
 
 void CandidateWindow::EnsureFont(UINT dpi) {
-  if (font_ && font_dpi_ == dpi) return;
-  if (font_) {
-    DeleteObject(font_);
-    font_ = nullptr;
-  }
-  font_ = CreateFontW(-Scale(17, dpi), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
-                      DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                      CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE,
-                      L"Microsoft YaHei UI");
+  if (font_ && detail_font_ && font_dpi_ == dpi) return;
+  if (font_) DeleteObject(font_);
+  if (detail_font_) DeleteObject(detail_font_);
+  font_ = MakeFont(18, dpi);
+  detail_font_ = MakeFont(14, dpi);
   font_dpi_ = dpi;
 }
 
@@ -88,14 +105,16 @@ void CandidateWindow::Layout(const RimeEngine::Snapshot& snap,
 
   // Measure every candidate and label once; the same extents feed the layout.
   HDC dc = GetDC(wnd_);
-  HFONT old = static_cast<HFONT>(SelectObject(dc, font_));
+  const HGDIOBJ old = SelectObject(dc, font_);
   SIZE sz = {};
   item_sizes_.clear();
   int label_max = 0;
-  for (size_t i = 0; i < items_.size(); ++i) {
-    GetTextExtentPoint32W(dc, items_[i].c_str(),
-                          static_cast<int>(items_[i].size()), &sz);
+  for (const auto& item : items_) {
+    GetTextExtentPoint32W(dc, item.c_str(), static_cast<int>(item.size()), &sz);
     item_sizes_.push_back(sz);
+  }
+  SelectObject(dc, detail_font_);
+  for (size_t i = 0; i < items_.size(); ++i) {
     std::wstring label =
         (i < snap.labels.size() && !snap.labels[i].empty())
             ? snap.labels[i]
@@ -189,39 +208,26 @@ void CandidateWindow::Hide() {
 void CandidateWindow::Paint(HDC dc) {
   RECT rc;
   GetClientRect(wnd_, &rc);
-  // PLAN-078 follow-up: 2 px rounded frame with a ~4 px radius, drawn as a
-  // filled accent ring + background inset. Pen geometry would make the exact
-  // border width depend on cosmetic-pen anchoring; the ring is exact.
-  const int border = metrics_.border > 0 ? metrics_.border : 2;
+  // Two inset fills give the frame an exact DPI-scaled width.
+  const int border = metrics_.border;
   const int diameter = metrics_.corner_radius * 2;
-  const int inner_diameter = diameter - border * 2;
-  HBRUSH accent = CreateSolidBrush(kAccent);
-  HBRUSH background = CreateSolidBrush(kBackground);
-  HGDIOBJ old_brush = SelectObject(dc, accent);
-  HGDIOBJ old_pen = SelectObject(dc, GetStockObject(NULL_PEN));
-  RoundRect(dc, 0, 0, rc.right + 1, rc.bottom + 1, diameter, diameter);
-  SelectObject(dc, background);
-  RoundRect(dc, border, border, rc.right + 1 - border, rc.bottom + 1 - border,
-            inner_diameter > 0 ? inner_diameter : 0,
-            inner_diameter > 0 ? inner_diameter : 0);
-  SelectObject(dc, old_pen);
-  SelectObject(dc, old_brush);
-  DeleteObject(accent);
-  DeleteObject(background);
+  FillRounded(dc, rc, diameter, kFrame);
+  InflateRect(&rc, -border, -border);
+  FillRounded(dc, rc, (std::max)(diameter - border * 2, 0), kBackground);
   SetBkMode(dc, TRANSPARENT);
-  SelectObject(dc, font_);
-  TEXTMETRICW tm = {};
-  GetTextMetricsW(dc, &tm);
-  const int text_dy = (metrics_.row_h - tm.tmHeight) / 2;
+  const HGDIOBJ old_font = SelectObject(dc, detail_font_);
 
   if (has_preedit_ && layout_.preedit.right > layout_.preedit.left) {
     RECT clip = layout_.preedit;
+    TEXTMETRICW tm = {};
+    GetTextMetricsW(dc, &tm);
+    const int text_y = clip.top + (metrics_.preedit_h - tm.tmHeight) / 2;
     int x = clip.left + metrics_.item_pad_x;
     auto draw_span = [&](int start, int end, COLORREF color) {
       if (start >= end) return;
       SetTextColor(dc, color);
       const wchar_t* text = preedit_.data() + start;
-      ExtTextOutW(dc, x, clip.top + text_dy, ETO_CLIPPED, &clip, text, end - start, nullptr);
+      ExtTextOutW(dc, x, text_y, ETO_CLIPPED, &clip, text, end - start, nullptr);
       SIZE width{};
       GetTextExtentPoint32W(dc, text, end - start, &width);
       x += width.cx;
@@ -229,48 +235,53 @@ void CandidateWindow::Paint(HDC dc) {
     draw_span(0, segment_prefix_end_, kText);
     const int local_start = (std::max)(segment_prefix_end_, segment_start_);
     const int local_end = (std::max)(local_start, segment_end_);
-    draw_span(segment_prefix_end_, local_start, kPreeditText);
-    draw_span(local_start, local_end, kAccent);
-    draw_span(local_end, static_cast<int>(preedit_.size()), kPreeditText);
+    draw_span(segment_prefix_end_, local_start, kDetail);
+    draw_span(local_start, local_end, kAction);
+    draw_span(local_end, static_cast<int>(preedit_.size()), kDetail);
   }
 
+  constexpr UINT centered = DT_CENTER | DT_VCENTER | DT_SINGLELINE |
+                            DT_NOPREFIX | DT_END_ELLIPSIS;
+  const int item_diameter = metrics_.item_radius * 2;
   if (!segment_label_.empty()) {
     RECT button = layout_.segment_button;
-    SetTextColor(dc, kAccent);
+    FillRounded(dc, button, item_diameter, kActionBackground);
+    SetTextColor(dc, kAction);
     DrawTextW(dc, segment_label_.c_str(), static_cast<int>(segment_label_.size()),
-              &button, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+              &button, centered);
   }
 
-  const HBRUSH highlight = CreateSolidBrush(kAccent);
   if (show_forget_) {
     RECT button = layout_.forget_button;
-    SetTextColor(dc, kAccent);
-    DrawTextW(dc, kForgetLabel, ARRAYSIZE(kForgetLabel) - 1, &button,
-              DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    SetTextColor(dc, kDetail);
+    DrawTextW(dc, kForgetLabel, ARRAYSIZE(kForgetLabel) - 1, &button, centered);
   }
   for (size_t i = 0; i < layout_.items.size() && i < items_.size(); ++i) {
     const RECT rect = layout_.items[i];
-    if (static_cast<int>(i) == highlighted_) {
-      FillRect(dc, &rect, highlight);
-      SetTextColor(dc, RGB(0xFF, 0xFF, 0xFF));
-    } else {
-      SetTextColor(dc, kText);
-    }
-    // Clip both texts to the shared item rect: an over-long term cannot draw
-    // outside its own click target.
-    RECT clip = rect;
-    int x = rect.left + metrics_.item_pad_x;
-    if (i < labels_.size()) {
-      ExtTextOutW(dc, x, rect.top + text_dy, ETO_CLIPPED, &clip,
-                  labels_[i].c_str(), static_cast<UINT>(labels_[i].size()),
-                  nullptr);
-      x += label_w_ + metrics_.label_gap;
-    }
-    ExtTextOutW(dc, x, rect.top + text_dy, ETO_CLIPPED, &clip,
-                items_[i].c_str(), static_cast<UINT>(items_[i].size()),
-                nullptr);
+    const bool selected = static_cast<int>(i) == highlighted_;
+    if (selected) FillRounded(dc, rect, item_diameter, kSelection);
+
+    RECT label = rect;
+    label.left += metrics_.item_pad_x;
+    label.right = (std::min)(rect.right, label.left + label_w_);
+    SelectObject(dc, detail_font_);
+    SetTextColor(dc, selected ? kSelectedLabel : kDetail);
+    constexpr UINT text_flags = DT_LEFT | DT_VCENTER | DT_SINGLELINE |
+                                DT_NOPREFIX | DT_END_ELLIPSIS;
+    if (label.right > label.left)
+      DrawTextW(dc, labels_[i].c_str(), static_cast<int>(labels_[i].size()), &label,
+                text_flags);
+
+    RECT text = rect;
+    text.left = label.right + metrics_.label_gap;
+    text.right -= metrics_.item_pad_x;
+    SelectObject(dc, font_);
+    SetTextColor(dc, selected ? RGB(0xFF, 0xFF, 0xFF) : kText);
+    if (text.right > text.left)
+      DrawTextW(dc, items_[i].c_str(), static_cast<int>(items_[i].size()), &text,
+                text_flags);
   }
-  DeleteObject(highlight);
+  SelectObject(dc, old_font);
 }
 
 void CandidateWindow::OnPress(POINT pt) {

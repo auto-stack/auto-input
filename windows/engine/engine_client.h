@@ -19,6 +19,8 @@ struct PhraseResult;
 
 namespace autoime {
 
+enum class LookupKind : uint8_t;
+
 // Mirror of RimeEngine::Snapshot over the wire. Keeping it separate lets the
 // prototype and the automated harness compile without the engine adapter.
 struct RemoteSnapshot {
@@ -139,6 +141,8 @@ class EngineClient {
   // 1 = 添加到个人词库, 2 = 输入设置.
   bool OpenUi(int kind, std::string* error);
   bool SetEmojiFavorite(const std::string& id, bool add, std::string* saved);
+  bool LookupOffline(LookupKind kind, const std::string& code, uint32_t page,
+                     std::vector<std::wstring>* items, bool* more);
   bool EnglishCandidates(const std::string& prefix, uint32_t page,
                          std::vector<std::wstring>* words, bool* more, std::string* error);
   bool ToggleProgrammerMode(std::string* error);

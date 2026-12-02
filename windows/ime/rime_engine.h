@@ -22,6 +22,7 @@
 
 #include "../engine/engine_client.h"
 #include "../probe/rime_api.h"
+#include "offline_lookup.h"
 
 class RimeEngine {
  public:
@@ -85,6 +86,10 @@ class RimeEngine {
   // UI thread to show it (P003-F12).
   bool OpenUi(int kind);
   bool SetEmojiFavorite(const std::string& id, bool add, std::string* saved);
+  // Owner resource query; true with no items means a successful empty result.
+  // Empty code probes resource availability. Does not require a session.
+  bool LookupOffline(autoime::LookupKind kind, const std::string& code,
+                     uint32_t page, std::vector<std::wstring>* items, bool* more);
   bool EnglishCandidates(const std::string& prefix, uint32_t page,
                          std::vector<std::wstring>* words, bool* more);
   bool ToggleProgrammerMode();
@@ -256,6 +261,7 @@ class RimeEngine {
   HMODULE module_ = nullptr;
   std::string dll_path_;
   std::string shared_data_dir_;
+  autoime::OfflineLookupCache offline_lookup_;
   std::string user_data_dir_;
   std::string resources_dir_;
   std::string module_dir_;

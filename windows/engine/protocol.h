@@ -31,6 +31,7 @@ constexpr size_t kMaxPayload = 4u << 20;  // 4 MiB, one whole snapshot
 constexpr uint32_t kCapabilityPhraseApply = 1u << 0;
 constexpr uint32_t kCapabilityDictionaryApply = 1u << 1;
 constexpr uint32_t kCapabilityEnglishCandidates = 1u << 2;
+constexpr uint32_t kCapabilityOfflineLookup = 1u << 3;
 constexpr wchar_t kPipePrefix[] = L"\\\\.\\pipe\\autoime-engine-";
 constexpr wchar_t kMutexPrefix[] = L"Local\\AutoIME.Engine.";
 
@@ -94,6 +95,9 @@ enum class Op : uint16_t {
   kEnglishCandidates,  // client: {str prefix, u32 page}; reply: {u8 more, u32 count, {wstr text}*}
   kEmojiFavorite,       // client: {str id, u8 add}; reply: {i32 ok, str favorites}
   kSelectCompleteCandidate,  // same fields as kSelect, rejects a partial span
+  // Connection-only; sent only to owners advertising kCapabilityOfflineLookup.
+  kLookupOffline,  // client: {u8 kind, str code, u32 page}
+                   // server: {u8 ok, u8 more, u32 count, {wstr text}*}
 };
 
 #pragma pack(push, 1)

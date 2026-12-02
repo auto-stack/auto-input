@@ -105,7 +105,24 @@ target_compile_definitions(autoime_engine PRIVATE _CRT_SECURE_NO_WARNINGS
                                                  UNICODE _UNICODE)
 target_link_libraries(autoime_engine PRIVATE advapi32 user32 shell32 comdlg32 bcrypt)
 
+# PLAN-019 T-02: standalone resource/owner fixture (no TSF or interactive UI).
+add_executable(autoime_offline_lookup_fixture
+  tests/offline_lookup_test.cpp
+  deployment.cpp diag.cpp edit_model.cpp rime_engine.cpp
+  ../engine/engine_client.cpp
+)
+target_compile_features(autoime_offline_lookup_fixture PRIVATE cxx_std_17)
+target_compile_definitions(autoime_offline_lookup_fixture PRIVATE _CRT_SECURE_NO_WARNINGS
+                                                                 UNICODE _UNICODE)
+target_link_libraries(autoime_offline_lookup_fixture PRIVATE advapi32 user32)
+
+foreach(target autoime_ime autoime_fixture autoime_deploy autoime_engine
+               autoime_offline_lookup_fixture)
+  target_sources(${target} PRIVATE offline_lookup.cpp)
+endforeach()
+
 if(MSVC)
+  target_compile_options(autoime_offline_lookup_fixture PRIVATE /W4 /permissive- /EHsc /utf-8)
   target_compile_options(autoime_ime PRIVATE /W4 /permissive- /EHsc /utf-8)
   target_compile_options(verify_registered PRIVATE /W4 /permissive- /EHsc /utf-8)
   target_compile_options(autoime_fixture PRIVATE /W4 /permissive- /EHsc /utf-8)

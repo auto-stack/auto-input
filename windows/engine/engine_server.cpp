@@ -648,7 +648,7 @@ void HandleConnection(HANDLE pipe) {
           out.Str(g_engine.user_data_dir());
         }
         out.U32(ipc::kCapabilityPhraseApply | ipc::kCapabilityDictionaryApply |
-                ipc::kCapabilityEnglishCandidates);
+                ipc::kCapabilityEnglishCandidates | ipc::kCapabilityOfflineLookup);
         WriteMessage(pipe, ipc::Op::kHelloReply, 0, out.data());
         break;
       }
@@ -1202,6 +1202,26 @@ void HandleConnection(HANDLE pipe) {
         // input; the settings page reports that instead of a constant line.
         out.U32(pending_sessions);
         WriteMessage(pipe, ipc::Op::kSettingsSet, 0, out.data());
+        break;
+      }
+      case ipc::Op::kLookupOffline: {
+        ipc::Reader in(payload, payload_size);
+        uint8_t kind = 0;
+        uint32_t page = 0;
+        std::string code;
+        bool ok = false, more = false;
+        std::vector<std::wstring> items;
+        if (header.session == 0 && in.U8(&kind) && in.Str(&code) &&
+            in.U32(&page) && in.remaining() == 0) {
+          std::lock_guard<std::mutex> lock(g_engine_mutex);
+          ok = g_engine.LookupOffline(static_cast<autoime::LookupKind>(kind),
+                                      code, page, &items, &more);
+        }
+        out.U8(ok ? 1 : 0);
+        out.U8(more ? 1 : 0);
+        out.U32(static_cast<uint32_t>(items.size()));
+        for (const auto& item : items) out.WStr(item);
+        WriteMessage(pipe, ipc::Op::kLookupOffline, header.session, out.data());
         break;
       }
       case ipc::Op::kEnglishCandidates: {

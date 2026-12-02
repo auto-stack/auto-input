@@ -252,6 +252,8 @@ std::string RimeEngine::RimeVersion() const {
 }
 
 void RimeEngine::FinalizeEngine() {
+  // Redeploy may update files at the same installed path. Recheck them lazily.
+  offline_lookup_ = {};
   literal_compositions_.clear();
   adapter_commits_.clear();
   segment_sessions_.clear();
@@ -718,6 +720,21 @@ bool RimeEngine::ToggleProgrammerMode() {
   std::lock_guard<std::mutex> guard(client_mutex_);
   std::string error;
   return client_ && client_->connected() && client_->ToggleProgrammerMode(&error);
+}
+
+bool RimeEngine::LookupOffline(autoime::LookupKind kind, const std::string& code,
+                               uint32_t page, std::vector<std::wstring>* items,
+                               bool* more) {
+  items->clear();
+  *more = false;
+  if (remote_) {
+    std::lock_guard<std::mutex> guard(client_mutex_);
+    return client_ && client_->connected() &&
+           client_->LookupOffline(kind, code, page, items, more);
+  }
+  std::lock_guard<std::mutex> guard(init_mutex_);
+  return ready_.load() && offline_lookup_.Lookup(shared_data_dir_, api_, kind,
+                                                  code, page, items, more);
 }
 
 bool RimeEngine::EnglishCandidates(const std::string& prefix, uint32_t page,

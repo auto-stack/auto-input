@@ -3,6 +3,7 @@
 
 #include "../ime/english_candidates.h"
 #include "../ime/deployment.h"
+#include "../ime/offline_lookup.h"
 
 #include <sddl.h>
 
@@ -647,6 +648,39 @@ bool EngineClient::Deploy(const std::string& resources_dir,
   result->ok = ok != 0;
   result->fallback = fallback != 0;
   result->disabled = disabled != 0;
+  return true;
+}
+
+bool EngineClient::LookupOffline(LookupKind kind, const std::string& code,
+                                 uint32_t page, std::vector<std::wstring>* items,
+                                 bool* more) {
+  items->clear();
+  *more = false;
+  if (!(capabilities_ & ipc::kCapabilityOfflineLookup) ||
+      !IsOfflineLookupCode(kind, code))
+    return false;
+  ipc::Writer out;
+  out.U8(static_cast<uint8_t>(kind));
+  out.Str(code);
+  out.U32(page);
+  std::string reply, error;
+  if (!Transact(ipc::Op::kLookupOffline, 0, out.data(), &reply, &error)) return false;
+  ipc::Reader in(reply.data(), reply.size());
+  uint8_t ok = 0, has_more = 0;
+  uint32_t count = 0;
+  if (!in.U8(&ok) || ok != 1 || !in.U8(&has_more) || has_more > 1 ||
+      !in.U32(&count) || count > kOfflineLookupPageSize ||
+      (has_more && count != kOfflineLookupPageSize))
+    return false;
+  std::vector<std::wstring> results;
+  for (uint32_t i = 0; i < count; ++i) {
+    std::wstring item;
+    if (!in.WStr(&item) || item.empty()) return false;
+    results.push_back(std::move(item));
+  }
+  if (in.remaining() != 0) return false;
+  *items = std::move(results);
+  *more = has_more != 0;
   return true;
 }
 

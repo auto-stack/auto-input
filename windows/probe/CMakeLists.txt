@@ -5,7 +5,7 @@ project(autoime_windows_probe CXX)
 # (deployment.cpp) to skip a redundant full maintenance.
 add_executable(rime_probe rime_probe.cpp segment_cases.cpp quality_cases.cpp
   ../ime/deployment.cpp ../ime/diag.cpp ../ime/edit_model.cpp
-  ../ime/rime_engine.cpp ../engine/engine_client.cpp)
+  ../ime/rime_engine.cpp ../ime/offline_lookup.cpp ../engine/engine_client.cpp)
 target_compile_features(rime_probe PRIVATE cxx_std_17)
 target_compile_definitions(rime_probe PRIVATE _CRT_SECURE_NO_WARNINGS)
 target_link_libraries(rime_probe PRIVATE advapi32 user32 version)

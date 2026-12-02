@@ -30,10 +30,12 @@ class CandidateWindow {
   using SegmentHandler = std::function<void(uint64_t version)>;
 
   ~CandidateWindow();
-  // Creates the window (once per process) owned by `owner`.
+  // Creates or re-owners the popup; the host may destroy an owned window.
   bool EnsureCreated(HWND owner);
   // Shows the current page's candidates anchored at `caret` (screen coords).
-  void Show(const RimeEngine::Snapshot& snap, const RECT& caret);
+  enum class PageStyle { kEngine, kSymbolMenu, kLookup };
+  void Show(const RimeEngine::Snapshot& snap, const RECT& caret,
+            PageStyle style = PageStyle::kEngine);
   void Hide();
   bool OpenEmoji(HWND owner, const RECT& caret, std::string favorites);
   void CloseEmoji(bool restore_candidate);
@@ -59,11 +61,13 @@ class CandidateWindow {
   static LRESULT CALLBACK WndProc(HWND wnd, UINT msg, WPARAM wparam,
                                   LPARAM lparam);
   void EnsureFont(UINT dpi);
-  void Layout(const RimeEngine::Snapshot& snap, const RECT& caret);
+  void Layout(const RimeEngine::Snapshot& snap, const RECT& caret,
+              PageStyle style = PageStyle::kEngine);
   void Resize(const RECT& bounds);
   void Paint(HDC dc);
   void OnPress(POINT pt);
   void OnClick(POINT pt);
+  void CancelPress();
 
   void UpdateTooltips();
   HWND wnd_ = nullptr;
@@ -83,6 +87,8 @@ class CandidateWindow {
   enum class MouseAction { kNone, kCandidate, kSegment, kForget, kEmoji };
   MouseAction pressed_action_ = MouseAction::kNone;
   int pressed_index_ = -1;
+  PageStyle page_style_ = PageStyle::kEngine;
+  bool owns_press_capture_ = false;
   bool show_forget_ = false;
   std::vector<std::wstring> items_;   // candidate texts, display order
   std::vector<std::wstring> labels_;  // engine-provided selection labels
@@ -90,6 +96,7 @@ class CandidateWindow {
   CandidateMetrics metrics_;
   CandidateLayout layout_;
   RECT normal_bounds_{};
+  RECT symbol_anchor_{};
   autoime::EmojiPanel emoji_;
   bool restore_candidate_ = false;
   int label_w_ = 0;  // widest measured label

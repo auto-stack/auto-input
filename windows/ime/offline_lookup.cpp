@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <unordered_set>
 
 #include <windows.h>
 
@@ -62,44 +63,6 @@ struct ParsedConfig {
 };
 
 }  // namespace
-
-bool OfflineLookupCache::LoadStroke(const std::wstring& dir, RimeApi* api,
-                                    Index* index) {
-  std::string data;
-  if (!ReadResource(dir, L"stroke.dict.yaml", &data)) return false;
-  std::string_view rest(data), line;
-  while (NextLine(&rest, &line) && line != "...") {}
-  if (line != "...") return false;
-  ParsedConfig header{api};
-  if (!RIME_PROVIDED(api, config_get_cstring) ||
-      !header.Load(data.substr(0, data.size() - rest.size())))
-    return false;
-  const char* name = api->config_get_cstring(&header.config, "name");
-  if (!name || std::string_view(name) != "stroke") return false;
-
-  Index parsed;
-  while (NextLine(&rest, &line)) {
-    const size_t content = line.find_first_not_of(" \t");
-    if (content == std::string_view::npos || line[content] == '#') continue;
-    const size_t tab = line.find('\t');
-    if (tab == std::string_view::npos || tab == 0 || content != 0) return false;
-    const std::string_view text = line.substr(0, tab);
-    const std::string_view code = line.substr(tab + 1);
-    // One known malformed row in the pinned dictionary. Never reinterpret it
-    // as a different code, or silently accept further malformed rows.
-    if (text == "\U00020b5f" && code == "pznnn6zznzn") continue;
-    if (code.empty() || !IsOfflineLookupCode(LookupKind::kStroke, code))
-      return false;
-    std::wstring item = DecodeUtf8(text);
-    if (item.empty() || item.size() > kMaxItemUnits) return false;
-    auto& bucket = parsed[std::string(code)];
-    if (std::find(bucket.begin(), bucket.end(), item) == bucket.end())
-      bucket.push_back(std::move(item));
-  }
-  if (parsed.empty()) return false;
-  *index = std::move(parsed);
-  return true;
-}
 
 bool OfflineLookupCache::LoadSymbols(const std::wstring& dir, RimeApi* api,
                                      Index* index) {
@@ -164,13 +127,14 @@ bool OfflineLookupCache::LoadSymbols(const std::wstring& dir, RimeApi* api,
     if (!count) return false;
     auto [entry, inserted] = symbols.try_emplace(std::string(code));
     if (!inserted) return false;
+    std::unordered_set<std::wstring> seen;
     for (size_t i = 0; i < count; ++i) {
       const auto member = path + "/@" + std::to_string(i);
       const char* value = api->config_get_cstring(&parsed.config, member.c_str());
       if (!value) return false;
       std::wstring text = DecodeUtf8(value);
       if (text.empty() || text.size() > kMaxItemUnits) return false;
-      entry->second.push_back(std::move(text));
+      if (seen.insert(text).second) entry->second.push_back(std::move(text));
     }
   }
   if (!rewrites || symbols.size() != rewrites) return false;
@@ -198,16 +162,13 @@ bool OfflineLookupCache::Lookup(const std::string& shared_data_dir, RimeApi* api
   items->clear();
   *more = false;
   if (!api || !IsOfflineLookupCode(kind, code)) return false;
-  auto& index = kind == LookupKind::kStroke ? stroke_ : symbols_;
-  if (index.empty()) {
+  if (symbols_.empty()) {
     const std::wstring dir = DecodeUtf8(shared_data_dir);
-    if (dir.empty() || !(kind == LookupKind::kStroke ? LoadStroke(dir, api, &index)
-                                                    : LoadSymbols(dir, api, &index)))
-      return false;
+    if (dir.empty() || !LoadSymbols(dir, api, &symbols_)) return false;
   }
   if (code.empty()) return true;
-  const auto found = index.find(code);
-  if (found == index.end()) return true;
+  const auto found = symbols_.find(code);
+  if (found == symbols_.end()) return true;
   const auto& candidates = found->second;
   const uint64_t begin = static_cast<uint64_t>(page) * kOfflineLookupPageSize;
   if (begin >= candidates.size()) return true;

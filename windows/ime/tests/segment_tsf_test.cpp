@@ -2,6 +2,7 @@
 #include "../ime.h"
 
 #include <cstdio>
+#include <inputscope.h>
 #include <utility>
 #include <wrl/client.h>
 
@@ -11,6 +12,60 @@ void AutoIMEAddRefObject() {}
 void AutoIMEReleaseObject() {}
 
 namespace {
+
+class OwnerScope final : public ITfReadOnlyProperty, public ITfInputScope {
+ public:
+  HRESULT value_result = S_OK;
+  VARTYPE type = VT_EMPTY;
+  InputScope kind = IS_DEFAULT;
+  HRESULT scopes_result = S_OK;
+  bool wrong_length = false;
+  ITfRange* expected_range = nullptr;
+
+  STDMETHODIMP QueryInterface(REFIID id, void** out) override {
+    *out = nullptr;
+    if (id == IID_ITfInputScope) *out = static_cast<ITfInputScope*>(this);
+    else if (id == IID_IUnknown || id == IID_ITfReadOnlyProperty)
+      *out = static_cast<ITfReadOnlyProperty*>(this);
+    if (!*out) return E_NOINTERFACE;
+    AddRef();
+    return S_OK;
+  }
+  STDMETHODIMP_(ULONG) AddRef() override { return ++refs_; }
+  STDMETHODIMP_(ULONG) Release() override { return --refs_; }
+  STDMETHODIMP GetValue(TfEditCookie cookie, ITfRange* range, VARIANT* value) override {
+    if (cookie != 17 || range != expected_range) return TF_E_NOLOCK;
+    VariantInit(value);
+    if (value_result != S_OK) return value_result;
+    value->vt = type;
+    if (type == VT_UNKNOWN) {
+      value->punkVal = static_cast<ITfInputScope*>(this);
+      AddRef();
+    }
+    return S_OK;
+  }
+  STDMETHODIMP GetInputScopes(InputScope** scopes, UINT* count) override {
+    *scopes = nullptr;
+    *count = 0;
+    if (scopes_result != S_OK) return scopes_result;
+    *count = 1;
+    if (wrong_length) return S_OK;
+    *scopes = static_cast<InputScope*>(CoTaskMemAlloc(sizeof(InputScope)));
+    if (!*scopes) return E_OUTOFMEMORY;
+    **scopes = kind;
+    return S_OK;
+  }
+  STDMETHODIMP GetType(GUID*) override { return E_NOTIMPL; }
+  STDMETHODIMP EnumRanges(TfEditCookie, IEnumTfRanges**, ITfRange*) override { return E_NOTIMPL; }
+  STDMETHODIMP GetContext(ITfContext**) override { return E_NOTIMPL; }
+  STDMETHODIMP GetPhrase(BSTR**, UINT*) override { return E_NOTIMPL; }
+  STDMETHODIMP GetRegularExpression(BSTR*) override { return E_NOTIMPL; }
+  STDMETHODIMP GetSRGS(BSTR*) override { return E_NOTIMPL; }
+  STDMETHODIMP GetXML(BSTR*) override { return E_NOTIMPL; }
+
+ private:
+  ULONG refs_ = 1;
+};
 
 class EditHost final : public ITfContext, public ITfComposition, public ITfRange {
  public:
@@ -64,8 +119,18 @@ class EditHost final : public ITfContext, public ITfComposition, public ITfRange
   STDMETHODIMP GetActiveView(ITfContextView**) override { return E_NOTIMPL; }
   STDMETHODIMP EnumViews(IEnumTfContextViews**) override { return E_NOTIMPL; }
   STDMETHODIMP GetStatus(TF_STATUS*) override { return E_NOTIMPL; }
-  STDMETHODIMP GetProperty(REFGUID, ITfProperty**) override { return E_NOTIMPL; }
-  STDMETHODIMP GetAppProperty(REFGUID, ITfReadOnlyProperty**) override { return E_NOTIMPL; }
+  STDMETHODIMP GetProperty(REFGUID, ITfProperty**) override { return E_FAIL; }
+  STDMETHODIMP GetAppProperty(REFGUID id, ITfReadOnlyProperty** out) override {
+    *out = nullptr;
+    if (id != GUID_PROP_INPUTSCOPE) return E_INVALIDARG;
+    if (scope_request == S_OK && owner_scope) {
+      *out = owner_scope;
+      owner_scope->AddRef();
+    }
+    return scope_request;
+  }
+  OwnerScope* owner_scope = nullptr;
+  HRESULT scope_request = S_FALSE;
   STDMETHODIMP TrackProperties(const GUID**, ULONG, const GUID**, ULONG, ITfReadOnlyProperty**) override { return E_NOTIMPL; }
   STDMETHODIMP EnumProperties(IEnumTfProperties**) override { return E_NOTIMPL; }
   STDMETHODIMP GetDocumentMgr(ITfDocumentMgr**) override { return E_NOTIMPL; }
@@ -103,6 +168,42 @@ class EditHost final : public ITfContext, public ITfComposition, public ITfRange
 }  // namespace
 
 bool TestSegmentTsfCommit(const std::string& resources, const std::string& profile) {
+  {
+    EditHost host(false, false, false);
+    const auto check = [&](TfEditCookie cookie, bool expected, const char* label) {
+      if (CTextService::SymbolScopeAllowed(&host, cookie, &host) == expected) return true;
+      std::printf("FAIL symbol scope %s\n", label);
+      return false;
+    };
+    if (!check(17, true, "unsupported owner property")) return false;
+    host.scope_request = E_FAIL;
+    if (!check(17, false, "owner unavailable")) return false;
+    host.scope_request = S_OK;
+    if (!check(17, false, "missing property object")) return false;
+    OwnerScope scope;
+    scope.expected_range = &host;
+    host.owner_scope = &scope;
+    if (!check(17, true, "CUAS ordinary empty owner scope") ||
+        !check(16, false, "wrong edit cookie")) return false;
+    scope.value_result = S_FALSE;
+    if (!check(17, false, "ambiguous value")) return false;
+    scope.value_result = S_OK;
+    scope.type = VT_I4;
+    if (!check(17, false, "wrong type")) return false;
+    scope.type = VT_UNKNOWN;
+    if (!check(17, true, "ordinary explicit scope")) return false;
+    for (auto kind : {IS_PASSWORD, IS_NUMERIC_PASSWORD, IS_NUMERIC_PIN,
+                      IS_ALPHANUMERIC_PIN, IS_ALPHANUMERIC_PIN_SET}) {
+      scope.kind = kind;
+      if (!check(17, false, "owner password or PIN")) return false;
+    }
+    scope.kind = IS_DEFAULT;
+    scope.scopes_result = E_FAIL;
+    if (!check(17, false, "scope read failure")) return false;
+    scope.scopes_result = S_OK;
+    scope.wrong_length = true;
+    if (!check(17, false, "malformed scope list")) return false;
+  }
   ComPtr<CTextService> service;
   service.Attach(new CTextService);
   RimeEngine& engine = service->engine_;
@@ -214,7 +315,28 @@ bool TestSegmentTsfCommit(const std::string& resources, const std::string& profi
     std::printf("FAIL candidate key scope or mode transition\n");
     return false;
   }
+  // A repeat after selecting a lookup category has already been claimed by
+  // lookup. If focus invalidates the page between TestKeyDown and KeyDown,
+  // that same event must not reach the ordinary editor/router.
+  constexpr LPARAM repeat = 1L << 30;
+  BOOL eaten = FALSE;
+  service->lookup_confirm_keys_.set('6');
+  ok = service->OnTestKeyDown(&shortcuts, '6', repeat, &eaten) == S_OK && eaten;
+  service->OnSetFocus(FALSE);
+  eaten = FALSE;
+  ok = ok && service->OnKeyDown(&shortcuts, '6', repeat, &eaten) == S_OK && eaten;
+  eaten = TRUE;
+  ok = ok && service->OnKeyDown(&shortcuts, '6', repeat, &eaten) == S_OK && !eaten;
+
+  service->lookup_confirm_keys_.set('6');
+  eaten = FALSE;
+  ok = ok && service->OnTestKeyDown(&shortcuts, '6', repeat, &eaten) == S_OK && eaten;
+  service->OnSetFocus(FALSE);
+  service->OnTestKeyUp(&shortcuts, '6', 0, &eaten);
+  eaten = TRUE;
+  ok = ok && service->OnKeyDown(&shortcuts, '6', repeat, &eaten) == S_OK && !eaten;
+  if (!ok) std::printf("FAIL TSF stale lookup key ownership or release\n");
   engine.DestroySession(session);
   service->rime_session_ = 0;
-  return true;
+  return ok;
 }

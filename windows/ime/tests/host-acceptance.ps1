@@ -28,6 +28,10 @@
 # -ProgrammerCase Menu|Dash|Hint|ContextOn|ContextOff uses the same prepared
 # profile and host arguments. Menu requires WinForms and fresh settings.
 # Programmer cases require a Notepad process started after the verified build.
+# -LookupCase selects one timed PLAN-019 replay, using the same prepared host
+# arguments. Notepad also requires -InstallVerifiedAt; Focus is WinForms-only.
+# Use programmer_mode=0 for SlashOff, 1 for other lookup cases, with simplified,
+# half-width Chinese punctuation. The script does not change owner settings.
 # -EnglishCase -NativeHost WinForms|Notepad -NativeProfile PATH runs one
 # prepared host with English suggestions enabled and two lmk records.
 # -EnglishCoverage EnabledKeys checks host-owned keys and mode changes.
@@ -54,19 +58,20 @@ param(
   [ValidateSet('WinForms', 'Notepad')][string]$NativeHost,
   [string]$NativeProfile = '',
   [ValidateSet('Menu','Dash','Hint','ContextOn','ContextOff')][string]$ProgrammerCase,
+  [ValidateSet('Menu','Dunhao','Jifen','EditClick','InvalidCode','Cancel','Caret','Focus','Page','Pinyin','Sentence','SlashOff','SlashOn')][string]$LookupCase,
   [switch]$QuickAddRecovery,
   [string]$QuickAddProfile = '',
   [string]$IndicatorEvidence = '',
-  [string]$SavedTermProfile = ''
+  [string]$SavedTermProfile = '',
+  [string]$PrepareLookupHostHelper,
+  [string]$LookupHostHelper
 )
 
 $suiteWatch = [Diagnostics.Stopwatch]::StartNew()
+$preparedNative = $NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $LookupCase
 
 $ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName System.Windows.Forms
-Add-Type -AssemblyName UIAutomationClient
-Add-Type -AssemblyName UIAutomationTypes
-Add-Type @"
+$hostHelperSource = @"
 using System;
 using System.Text;
 using System.Runtime.InteropServices;
@@ -93,6 +98,7 @@ public static class HostAccept {
   [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
   [DllImport("user32.dll")] public static extern IntPtr SetFocus(IntPtr hWnd);
   [DllImport("user32.dll")] public static extern IntPtr GetFocus();
+  [DllImport("user32.dll")] public static extern short GetKeyState(int vk);
   [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr h);
   [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
@@ -148,15 +154,14 @@ public static class HostAccept {
     }
     return labels.ToArray();
   }
-  public static bool ClickPopupItem(IntPtr popup, uint index) {
+  [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr window);
+  public static bool ClickPopupItem(IntPtr popup, uint index, IntPtr host, IntPtr focus) {
     IntPtr menu = PopupMenu(popup);
     Rect rect;
     if (menu == IntPtr.Zero || !GetMenuItemRect(IntPtr.Zero, menu, index, out rect) ||
-        rect.right <= rect.left || rect.bottom <= rect.top ||
-        !SetCursorPos((rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2)) return false;
-    mouse_event(0x02, 0, 0, 0, UIntPtr.Zero);
-    mouse_event(0x04, 0, 0, 0, UIntPtr.Zero);
-    return true;
+        rect.right <= rect.left || rect.bottom <= rect.top) return false;
+    var point = new Point { x = (rect.left + rect.right) / 2, y = (rect.top + rect.bottom) / 2 };
+    return ClickAtVerifiedHit(point, popup, host, focus, false);
   }
   [StructLayout(LayoutKind.Sequential)] public struct GuiState {
     public uint size, flags;
@@ -218,6 +223,111 @@ public static class HostAccept {
     return SendMessageTimeout(window, 0x201u, IntPtr.Zero, coords, 2, 500, out result) != IntPtr.Zero &&
       SendMessageTimeout(window, 0x202u, IntPtr.Zero, coords, 2, 500, out result) != IntPtr.Zero;
   }
+  [StructLayout(LayoutKind.Sequential)] struct Point { public int x, y; }
+  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point point);
+  [DllImport("user32.dll")] static extern bool GetCursorPos(out Point point);
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr window, uint flags);
+  static bool ClickAtVerifiedHit(Point point, IntPtr target, IntPtr host, IntPtr focus, bool right, bool root = false) {
+    bool Hit() {
+      IntPtr h = WindowFromPoint(point);
+      return h != IntPtr.Zero && (root ? GetAncestor(h, 2) : h) == target;
+    }
+    Point actual;
+    if (target == IntPtr.Zero || focus == IntPtr.Zero || !Hit() || !SetCursorPos(point.x, point.y) ||
+        GetForegroundWindow() != host || Gui(host).focus != focus || !Hit() ||
+        !GetCursorPos(out actual) || actual.x != point.x || actual.y != point.y) return false;
+    uint down = right ? 8u : 2u;
+    var batch = new[] {
+      new ReplayInput { data = new ReplayInputData { mouse = new ReplayMouse { flags = down } } },
+      new ReplayInput { data = new ReplayInputData { mouse = new ReplayMouse { flags = down * 2 } } }
+    };
+    return SendInput(2, batch, Marshal.SizeOf(typeof(ReplayInput))) == 2;
+  }
+  public static bool ClickTrayIcon(IntPtr tray, IntPtr host, IntPtr focus, int x, int y, bool right) {
+    return ClickAtVerifiedHit(new Point { x = x, y = y }, tray, host, focus, right, true);
+  }
+  public static bool ClickFocusedEditor(IntPtr host, IntPtr focus, int x, int y) {
+    return ClickAtVerifiedHit(new Point { x = x, y = y }, focus, host, focus, false);
+  }
+  [StructLayout(LayoutKind.Sequential)] struct ReplayKey {
+    public ushort vk, scan;
+    public uint flags, time;
+    public UIntPtr extra;
+  }
+  [StructLayout(LayoutKind.Sequential)] struct ReplayMouse {
+    public int x, y;
+    public uint data, flags, time;
+    public UIntPtr extra;
+  }
+  [StructLayout(LayoutKind.Explicit)] struct ReplayInputData {
+    [FieldOffset(0)] public ReplayKey key;
+    [FieldOffset(0)] public ReplayMouse mouse;
+  }
+  [StructLayout(LayoutKind.Sequential)] struct ReplayInput {
+    public uint type;
+    public ReplayInputData data;
+  }
+  [DllImport("user32.dll", SetLastError=true)] static extern uint SendInput(uint count, ReplayInput[] inputs, int size);
+  [DllImport("user32.dll")] static extern uint MapVirtualKey(uint key, uint kind);
+  static ReplayInput KeyInput(ushort vk, bool up) {
+    uint scan = MapVirtualKey(vk, 4);
+    return new ReplayInput { type = 1, data = new ReplayInputData { key = new ReplayKey {
+      vk = vk, scan = (ushort)(scan & 0xff), flags = (up ? 2u : 0u) | ((scan & 0xff00) == 0xe000 ? 1u : 0u)
+    } } };
+  }
+  public static void ReplayTap(ushort vk, bool shift) {
+    var batch = shift ? new[] {KeyInput(0xa0, false), KeyInput(vk, false), KeyInput(vk, true), KeyInput(0xa0, true)}
+                      : new[] {KeyInput(vk, false), KeyInput(vk, true)};
+    uint sent = SendInput((uint)batch.Length, batch, Marshal.SizeOf(typeof(ReplayInput)));
+    if (sent != batch.Length) throw new System.InvalidOperationException("SendInput accepted " + sent + "/" + batch.Length + " (Win32 " + Marshal.GetLastWin32Error() + ")");
+  }
+  public static bool ActivateScratchEdit(IntPtr host, IntPtr edit) {
+    uint hostPid, editPid;
+    GetWindowThreadProcessId(host, out hostPid);
+    GetWindowThreadProcessId(edit, out editPid);
+    if (hostPid != (uint)System.Diagnostics.Process.GetCurrentProcess().Id || editPid != hostPid ||
+        !IsWindowVisible(host) || !IsWindowVisible(edit)) return false;
+    Rect rect;
+    if (!ScreenBounds(edit, out rect) || rect.right <= rect.left || rect.bottom <= rect.top) return false;
+    var point = new Point { x = rect.left + (rect.right - rect.left) / 2,
+                            y = rect.top + (rect.bottom - rect.top) / 2 };
+    if (WindowFromPoint(point) != edit || !SetCursorPos(point.x, point.y) ||
+        WindowFromPoint(point) != edit) return false;
+    mouse_event(0x02, 0, 0, 0, UIntPtr.Zero);
+    mouse_event(0x04, 0, 0, 0, UIntPtr.Zero);
+    return true;
+  }
+  public static bool ClickMenuItemAt(IntPtr popup, IntPtr host, IntPtr focus, int x, int y) {
+    if (popup == IntPtr.Zero || !IsWindowVisible(popup)) return false;
+    uint popupPid, hostPid;
+    GetWindowThreadProcessId(popup, out popupPid);
+    GetWindowThreadProcessId(host, out hostPid);
+    Rect frame;
+    if (popupPid != hostPid || !ScreenBounds(popup, out frame) || x < 0 || y < 0 ||
+        x >= frame.right - frame.left || y >= frame.bottom - frame.top) return false;
+    var point = new Point { x = frame.left + x, y = frame.top + y };
+    if (GetForegroundWindow() != host || Gui(host).focus != focus || WindowFromPoint(point) != popup ||
+        !SetCursorPos(point.x, point.y) || WindowFromPoint(point) != popup) return false;
+    if (GetForegroundWindow() != host || Gui(host).focus != focus) return false;
+    mouse_event(0x02, 0, 0, 0, UIntPtr.Zero);
+    mouse_event(0x04, 0, 0, 0, UIntPtr.Zero);
+    return true;
+  }
+  public static bool ClickSingleLookupCandidate(IntPtr popup, IntPtr host, IntPtr focus) {
+    Rect rect;
+    if (popup == IntPtr.Zero || !IsWindowVisible(popup) || !ScreenBounds(popup, out rect)) return false;
+    int dpi = (int)GetDpiForWindow(popup);
+    if (dpi == 0) return false;
+    // A single-row lookup: first item starts at 11 DIP; its center is 23 DIP
+    // above the bottom (8 DIP frame/padding + half of the 30 DIP row).
+    var point = new Point { x = rect.left + (24 * dpi + 48) / 96,
+                            y = rect.bottom - (23 * dpi + 48) / 96 };
+    if (GetForegroundWindow() != host || Gui(host).focus != focus || WindowFromPoint(point) != popup ||
+        !SetCursorPos(point.x, point.y)) return false;
+    mouse_event(0x02, 0, 0, 0, UIntPtr.Zero);
+    mouse_event(0x04, 0, 0, 0, UIntPtr.Zero);
+    return true;
+  }
   public static bool CandidateMouse(IntPtr window, bool down) {
     if (window == IntPtr.Zero) return false;
     uint dpi = GetDpiForWindow(window);
@@ -256,7 +366,39 @@ public static class HostAccept {
 }
 "@
 
-if ($NativeIndicator -or $QuickAddRecovery -or $ProgrammerCase) {
+if ($PrepareLookupHostHelper -or $LookupCase) {
+  $hasher = [Security.Cryptography.SHA256]::Create()
+  try {
+    $sourceHash = [BitConverter]::ToString($hasher.ComputeHash([Text.Encoding]::UTF8.GetBytes($hostHelperSource))).Replace('-', '')
+  } finally {
+    $hasher.Dispose()
+  }
+}
+if ($PrepareLookupHostHelper) {
+  if ($preparedNative -or $LookupHostHelper) { throw 'PrepareLookupHostHelper is a standalone build step.' }
+  $helper = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($PrepareLookupHostHelper)
+  if (Test-Path -LiteralPath $helper) { throw "Use a new helper output path: $helper" }
+  $bindingSource = "public static class LookupHostHelperIdentity { public const string SourceSha256 = `"$sourceHash`"; }"
+  Add-Type -TypeDefinition "$hostHelperSource`n$bindingSource" -OutputAssembly $helper
+  Write-Host "LOOKUP_HOST_HELPER source_sha256=$sourceHash assembly_sha256=$((Get-FileHash -LiteralPath $helper).Hash)"
+  exit 0
+}
+if ($LookupCase) {
+  if (-not $LookupHostHelper -or -not (Test-Path -LiteralPath $LookupHostHelper -PathType Leaf)) {
+    throw 'Lookup preparation missing: first run -PrepareLookupHostHelper in a separate process.'
+  }
+  Add-Type -LiteralPath $LookupHostHelper
+  if ([LookupHostHelperIdentity]::SourceSha256 -cne $sourceHash) {
+    throw 'Lookup preparation stale: rebuild the helper before the timed run.'
+  }
+} else {
+  Add-Type -TypeDefinition $hostHelperSource
+}
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName UIAutomationClient
+Add-Type -AssemblyName UIAutomationTypes
+
+if ($NativeIndicator -or $QuickAddRecovery -or $ProgrammerCase -or $LookupCase) {
   [void][HostAccept]::SetProcessDpiAwarenessContext([IntPtr](-4))
 }
 
@@ -269,6 +411,11 @@ function Check([bool]$condition, [string]$name) {
   else { $script:failures++; Write-Host "FAIL $name" }
 }
 function Tap([byte]$vk, [bool]$shift = $false, [int]$delayMs = 60) {
+  if ($LookupCase) {
+    [HostAccept]::ReplayTap($vk, $shift)
+    Start-Sleep -Milliseconds $delayMs
+    return
+  }
   if ($shift) { [HostAccept]::keybd_event(0x10, 0, 0, [UIntPtr]::Zero) }
   [HostAccept]::keybd_event($vk, 0, 0, [UIntPtr]::Zero)
   [HostAccept]::keybd_event($vk, 0, $KEYUP, [UIntPtr]::Zero)
@@ -377,11 +524,20 @@ function Wait-NativeMode([string]$mode) {
   } while ([Environment]::TickCount64 -lt $deadline)
   return $false
 }
-function Click-Mode([string]$mode, [bool]$right = $false) {
+function Click-Mode([string]$mode, [bool]$right = $false, [IntPtr]$hostWindow, [IntPtr]$focus) {
   $matches = @(Get-InputIndicators | Where-Object Name -Match "AutoInput.*$mode$")
   if ($matches.Count -ne 1 -or $matches[0].Bounds.IsEmpty) { return $false }
   $rect = $matches[0].Bounds
-  if (-not [HostAccept]::SetCursorPos([int]($rect.X + $rect.Width / 2), [int]($rect.Y + $rect.Height / 2))) {
+  $x = [int]($rect.X + $rect.Width / 2)
+  $y = [int]($rect.Y + $rect.Height / 2)
+  if ($hostWindow -ne [IntPtr]::Zero) {
+    $hit = [Windows.Automation.AutomationElement]::FromPoint([Windows.Point]::new($x, $y))
+    $hitState = $hit.Current
+    if ($hitState.AutomationId -cne 'SystemTrayIcon' -or $hitState.Name -cne $matches[0].Name) { return $false }
+    $tray = [HostAccept]::FindWindow('Shell_TrayWnd', $null)
+    return [HostAccept]::ClickTrayIcon($tray, $hostWindow, $focus, $x, $y, $right)
+  }
+  if (-not [HostAccept]::SetCursorPos($x, $y)) {
     return $false
   }
   $down = if ($right) { 0x08 } else { 0x02 }
@@ -406,13 +562,14 @@ function Save-IndicatorImage([string]$name, $items) {
     $bitmap.Dispose()
   }
 }
-function Use-NativeMenu([IntPtr]$hostWindow, [IntPtr]$initial, [int]$choice = 0, [int]$settleMs = 700) {
+function Use-NativeMenu([IntPtr]$hostWindow, [IntPtr]$initial, [int]$choice = 0, [int]$settleMs = 700,
+                        [string]$choiceLabel = '') {
   $ready = [Threading.ManualResetEventSlim]::new($false)
-  $menuJob = Start-ThreadJob -ArgumentList $hostWindow,$initial,$ready,${function:Get-InputIndicators}.ToString(),$choice -ScriptBlock {
-    param($window,$focus,$ready,$indicatorFunction,$choice)
+  $menuJob = Start-ThreadJob -ArgumentList $hostWindow,$initial,$ready,${function:Get-InputIndicators}.ToString(),$choice,$choiceLabel -ScriptBlock {
+    param($window,$focus,$ready,$indicatorFunction,$choice,$choiceLabel)
     Set-Item Function:Get-InputIndicators ([scriptblock]::Create($indicatorFunction))
     $settings = $false; $quick = $false; $foreground = $false; $keptFocus = $false
-    $activeIcon = $false; $disabled = $false; $programmerChecked = $false
+    $activeIcon = $false; $disabled = $false; $programmerChecked = $false; $selected = $false
     $ready.Set()
     $deadline = [Environment]::TickCount64 + 3500
     do {
@@ -434,12 +591,20 @@ function Use-NativeMenu([IntPtr]$hostWindow, [IntPtr]$initial, [int]$choice = 0,
       $keptFocus = [HostAccept]::Gui($window).focus -eq $focus
       if (-not $foreground) { break }
       try {
-        $items = @(Get-InputIndicators)
-        $activeIcon = @($items | Where-Object Name -Match 'AutoInput.*中文$').Count -eq 1
-        $disabled = @($items | Where-Object Name -Match '输入法.*禁用|IME (is )?disabled').Count -gt 0
+        if ($choiceLabel) {
+          $choice = 0
+          if ($keptFocus -and @($labels -ceq $choiceLabel).Count -eq 1) {
+            $choice = [Array]::IndexOf($labels, $choiceLabel) + 1
+          }
+        } else {
+          $items = @(Get-InputIndicators)
+          $activeIcon = @($items | Where-Object Name -Match 'AutoInput.*中文$').Count -eq 1
+          $disabled = @($items | Where-Object Name -Match '输入法.*禁用|IME (is )?disabled').Count -gt 0
+        }
       } finally {
         if ([HostAccept]::GetForegroundWindow() -eq $window) {
-          if ($choice -eq 0 -or -not [HostAccept]::ClickPopupItem($popup, $choice - 1)) {
+          $selected = $choice -gt 0 -and [HostAccept]::ClickPopupItem($popup, $choice - 1, $window, $focus)
+          if (-not $choiceLabel -and -not $selected -and [HostAccept]::Gui($window).focus -eq $focus) {
             [HostAccept]::keybd_event(0x1B, 0, 0, [UIntPtr]::Zero)
             [HostAccept]::keybd_event(0x1B, 0, 2, [UIntPtr]::Zero)
           }
@@ -447,11 +612,14 @@ function Use-NativeMenu([IntPtr]$hostWindow, [IntPtr]$initial, [int]$choice = 0,
       }
       break
     } while ([Environment]::TickCount64 -lt $deadline)
-    [pscustomobject]@{ labels=$labels; settings=$settings; quick=$quick; foreground=$foreground; focus=$keptFocus; activeIcon=$activeIcon; disabled=$disabled; programmerChecked=$programmerChecked }
+    [pscustomobject]@{ labels=$labels; settings=$settings; quick=$quick; foreground=$foreground; focus=$keptFocus; activeIcon=$activeIcon; disabled=$disabled; programmerChecked=$programmerChecked; selected=$selected }
   }
   try {
-    if (-not $ready.Wait(2500) -or [HostAccept]::GetForegroundWindow() -ne $hostWindow) { return }
-    if (-not (Click-Mode '中文' $true)) { return }
+    if (-not $ready.Wait(2500) -or [HostAccept]::GetForegroundWindow() -ne $hostWindow -or
+        ($choiceLabel -and [HostAccept]::Gui($hostWindow).focus -ne $initial)) { return }
+    if ($choiceLabel) {
+      if (-not (Click-Mode '中文' $true $hostWindow $initial)) { return }
+    } elseif (-not (Click-Mode '中文' $true)) { return }
     Pump $settleMs
     # WinForms runs its own popup message loop inside Pump.
     Receive-Job $menuJob -Wait
@@ -558,6 +726,357 @@ function Test-ProgrammerCase([IntPtr]$window, [scriptblock]$readText, [scriptblo
     }
   }
 }
+# Use byte checkpoints for fresh hosts and for per-action diagnostic evidence.
+function Get-LogOffset([string]$path) {
+  if (Test-Path -LiteralPath $path) { return (Get-Item -LiteralPath $path).Length }
+  return 0L
+}
+function Read-LogSince([string]$path, [long]$offset) {
+  if (-not (Test-Path -LiteralPath $path)) {
+    if ($offset -gt 0) { throw "Native log disappeared: $path" }
+    return ''
+  }
+  $stream = [IO.File]::Open($path, 'Open', 'Read', 'ReadWrite')
+  try {
+    if ($stream.Length -lt $offset) { throw "Native log was truncated: $path" }
+    [void]$stream.Seek($offset, 'Begin')
+    $reader = [IO.StreamReader]::new($stream, [Text.Encoding]::UTF8)
+    try { return $reader.ReadToEnd() } finally { $reader.Dispose() }
+  } finally { $stream.Dispose() }
+}
+
+function Test-LookupHostIdentity([uint32]$hostPid) {
+  $process = Get-Process -Id $hostPid
+  $modules = @($process.Modules | Where-Object ModuleName -IEQ 'autoime_ime.dll')
+  $mapped = $modules.Count -eq 1 -and $modules[0].FileName -ieq $installed
+  Check $mapped "$NativeHost pid=$hostPid maps installed DLL SHA256=$installedHash"
+  if (-not $mapped) { return $false }
+
+  # Only a fresh, PID-scoped HELLO in this run proves the owner's actual profile.
+  $log = Read-LogSince $lookupHostLog $lookupHostLogStart
+  $pattern = "(?m)^(?<at>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) pid=$hostPid shared engine ready: owner=(?<owner>.+?) resources=(?<resources>.+?) user=(?<user>[^\r\n]+)"
+  $connections = [regex]::Matches($log, $pattern)
+  $reported = $null
+  foreach ($connection in $connections) {
+    $at = [datetime]::ParseExact($connection.Groups['at'].Value, 'yyyy-MM-dd HH:mm:ss',
+                                  [Globalization.CultureInfo]::InvariantCulture)
+    if ($at -lt $process.StartTime.AddTicks(-($process.StartTime.Ticks % [TimeSpan]::TicksPerSecond))) { continue }
+    $reported = $connection
+  }
+  $sameProfile = $null -ne $reported -and
+    [IO.Path]::GetFullPath($reported.Groups['user'].Value).TrimEnd('\','/') -ieq $SCRIPT:USER_DIR.TrimEnd('\','/')
+  Check $sameProfile "$NativeHost pid=$hostPid is served by the prepared isolated owner"
+  if ($sameProfile) { Write-Host "[lookup] $($reported.Value)" }
+  return $sameProfile
+}
+
+function Connect-LookupHost([IntPtr]$window, [IntPtr]$focus, [uint32]$hostPid, [scriptblock]$isTarget,
+                            [scriptblock]$readText, [AllowEmptyString()][string]$initialText) {
+  # Activation starts the Owner connection asynchronously. Require fresh HELLO
+  # and a non-writing symbol menu round trip before allowing document edits.
+  if ($focus -eq [IntPtr]::Zero -or -not (& $isTarget) -or [HostAccept]::HasVisibleCandidate($hostPid)) {
+    throw "$NativeHost cannot establish a connection from a verified idle editor"
+  }
+  $until = [Environment]::TickCount64 + 600
+  $ready = "(?m)^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} pid=$hostPid shared engine ready: owner="
+  while ((Read-LogSince $lookupHostLog $lookupHostLogStart) -notmatch $ready -and
+         [Environment]::TickCount64 -lt $until) {
+    if (-not (& $isTarget)) { throw "$NativeHost lost the original editor during activation" }
+    Pump 25
+  }
+  if (-not (& $isTarget) -or [HostAccept]::HasVisibleCandidate($hostPid) -or
+      -not (Test-LookupHostIdentity $hostPid) -or (& $readText) -cne $initialText -or -not (& $isTarget)) {
+    throw "$NativeHost did not verify its isolated idle editor before opening the symbol menu"
+  }
+  $from = Get-LogOffset $lookupHostLog
+  $menu = Use-NativeMenu $window $focus -SettleMs 150 -ChoiceLabel '插入符号…'
+  if (-not ($menu.selected -and $menu.foreground -and $menu.focus) -or -not (& $isTarget) -or
+      -not [HostAccept]::HasVisibleCandidate($hostPid) -or
+      (Read-LogSince $lookupHostLog $from) -notmatch " pid=$hostPid symbol menu items=6 lookup_center=" -or
+      (& $readText) -cne $initialText -or -not (& $isTarget)) {
+    throw "$NativeHost could not verify the six-item symbol menu and unchanged editor; no editor keys sent"
+  }
+  Tap 0x1B -DelayMs 20
+  Pump 45
+  if (-not (& $isTarget) -or [HostAccept]::HasVisibleCandidate($hostPid) -or
+      (& $readText) -cne $initialText -or -not (& $isTarget)) {
+    throw "$NativeHost did not close the symbol menu on the unchanged editor"
+  }
+  Check $true "$NativeHost isolated connection probe did not edit its scratch document"
+}
+
+function Test-LookupCase([IntPtr]$window, [uint32]$hostPid, [scriptblock]$readText,
+                         [scriptblock]$clearText, [scriptblock]$isTarget,
+                         [scriptblock]$switchScratchField, [scriptblock]$moveCaret) {
+  $lookupId = "$NativeHost/$LookupCase"
+  $focus = [HostAccept]::Gui($window).focus
+  $commitLog = Join-Path $env:TEMP 'autoime.log'
+  $activationPattern = "(?m) pid=$hostPid stage=service code=activate\r?$"
+  if ((Read-LogSince $commitLog $lookupDiagStart) -notmatch $activationPattern) {
+    throw "$lookupId has no fresh, PID-scoped diagnostic baseline"
+  }
+  $commitOffset = Get-LogOffset $commitLog
+  $expectedLookupCommits = 0
+  function Is-LookupTarget {
+    return $focus -ne [IntPtr]::Zero -and [HostAccept]::GetForegroundWindow() -eq $window -and
+      [HostAccept]::Gui($window).focus -eq $focus -and (& $isTarget)
+  }
+  function Send-LookupKey([byte]$key, [switch]$Shift) {
+    if (-not (Is-LookupTarget)) { throw "$lookupId lost the original edit target; no key sent" }
+    Tap $key -Shift:$Shift -DelayMs 20
+    Pump 24
+  }
+  function Send-LookupCode([string]$code) {
+    foreach ($ch in $code.ToCharArray()) { Send-LookupKey (Get-TestVk $ch) }
+  }
+  function Assert-LookupText([string]$wanted, [string]$message) {
+    if (-not (Is-LookupTarget)) { throw "$lookupId lost edit focus during $message" }
+    $got = & $readText
+    Check ($got -ceq $wanted) "$lookupId $message (actual [$got]; expected [$wanted])"
+  }
+  function Assert-LookupView([string]$message) {
+    $retained = Is-LookupTarget
+    Check ($retained -and [HostAccept]::HasVisibleCandidate($hostPid)) "$lookupId $message retains foreground and edit focus"
+    if (-not $retained) { throw "$lookupId lost the original edit target" }
+  }
+  function Open-LookupMenu {
+    if (-not (Is-LookupTarget) -or [HostAccept]::HasVisibleCandidate($hostPid)) {
+      throw "$lookupId requires the original idle editor to open lookup"
+    }
+    $from = Get-LogOffset $lookupHostLog
+    $menu = Use-NativeMenu $window $focus -SettleMs 150 -ChoiceLabel '插入符号…'
+    if (-not ($menu.selected -and $menu.foreground -and $menu.focus) -or
+        -not (Is-LookupTarget) -or -not [HostAccept]::HasVisibleCandidate($hostPid)) {
+      throw "$lookupId 插入符号… did not open on the original edit target"
+    }
+    $lines = Read-LogSince $lookupHostLog $from
+    $layout = [regex]::Matches($lines, " pid=$hostPid symbol menu items=6 lookup_center=\((\d+),(\d+)\)") |
+      Select-Object -Last 1
+    if ($null -eq $layout) { throw "$lookupId could not verify the visible six-item menu" }
+    Check $true "$lookupId has six visible menu items without taking focus"
+    return $layout
+  }
+  function Open-Lookup([switch]$Click) {
+    $layout = Open-LookupMenu
+    $from = Get-LogOffset $lookupHostLog
+    if ($Click) {
+      $popup = [HostAccept]::VisibleCandidate($hostPid)
+      if (-not (Is-LookupTarget) -or -not [HostAccept]::ClickMenuItemAt($popup, $window, $focus,
+          [int]$layout.Groups[1].Value, [int]$layout.Groups[2].Value)) {
+        throw "$lookupId sixth menu item was not safe to click"
+      }
+      Pump 80
+    } else {
+      Send-LookupKey 0x36
+    }
+    $lines = Read-LogSince $lookupHostLog $from
+    if ($lines -notmatch " pid=$hostPid symbol lookup show stage=2 status=0 items=0 page=0\b" -or
+        $lines -match " pid=$hostPid symbol lookup close stage=2\b") {
+      throw "$lookupId did not retain the empty symbol lookup after selecting item six (click=$Click)"
+    }
+    Assert-LookupView "item six enters symbol lookup (click=$Click)"
+  }
+  function Assert-LookupPage([long]$from, [int]$items, [int]$page) {
+    $lines = Read-LogSince $lookupHostLog $from
+    $last = [regex]::Matches($lines, " pid=$hostPid symbol lookup show stage=2 status=\d+ items=(\d+) page=(\d+)\b") |
+      Select-Object -Last 1
+    Check ($null -ne $last -and [int]$last.Groups[1].Value -eq $items -and [int]$last.Groups[2].Value -eq $page) `
+      "$lookupId rendered items=$items page=$page (actual [$($last.Value)])"
+  }
+  if (-not (Is-LookupTarget)) { throw "$lookupId does not own the edit target" }
+  try {
+    & $clearText
+    Assert-LookupText '' 'starts with an empty document'
+    switch ($LookupCase) {
+      'Menu' {
+        $null = Open-LookupMenu
+        $from = Get-LogOffset $lookupHostLog
+        Send-LookupKey 0x37
+        $lines = Read-LogSince $lookupHostLog $from
+        Check ($lines -notmatch " pid=$hostPid symbol lookup show stage=") "$lookupId 7 does not enter lookup"
+        Check (-not [HostAccept]::HasVisibleCandidate($hostPid)) "$lookupId 7 leaves the six-item menu"
+        $beforeText = & $readText # The unclaimed 7 can have reached the original host.
+        Open-Lookup -Click
+        Assert-LookupText $beforeText 'click enters lookup without editing'
+        Send-LookupKey 0x1B
+        Assert-LookupText $beforeText 'click opens symbol lookup without editing; Esc cancels'
+      }
+      { $_ -in 'Dunhao','Jifen' } {
+        Send-LookupCode 'nihao'
+        Send-LookupKey 0x31
+        Assert-LookupText '你好' 'seeds the original target with a prefix and suffix'
+        Send-LookupKey 0x25 # Left places the caret between 你 and 好.
+        Open-Lookup
+        $code, $wanted = if ($_ -eq 'Dunhao') { 'dunhao', '、' } else { 'jifen', '∫' }
+        Send-LookupCode $code
+        Assert-LookupView "exact $code query"
+        Assert-LookupText '你好' 'does not insert before confirmation'
+        Send-LookupKey 0x0D
+        Assert-LookupText "你${wanted}好" "Enter confirms $code exactly once at the original caret"
+        $expectedLookupCommits = 1
+      }
+      'EditClick' {
+        Open-Lookup
+        Send-LookupCode 'dunhao'
+        Send-LookupKey 0x2E # Delete clears the entire query, not just the last character.
+        Send-LookupCode 'jifenz'
+        Send-LookupKey 0x0D # Nonmatching exact query must not commit the jifen prefix.
+        Assert-LookupView 'exact miss after Delete'
+        Assert-LookupText '' 'miss cannot confirm a stale result'
+        $from = Get-LogOffset $lookupHostLog
+        Send-LookupKey 0x08 # Backspace restores jifen.
+        Assert-LookupPage $from 1 0
+        $popup = [HostAccept]::VisibleCandidate($hostPid)
+        if (-not (Is-LookupTarget) -or -not [HostAccept]::ClickSingleLookupCandidate($popup, $window, $focus)) {
+          throw "$lookupId candidate was not safe to click"
+        }
+        Pump 80
+        Assert-LookupText '∫' 'click confirms the edited query exactly once without activation'
+        $expectedLookupCommits = 1
+      }
+      'InvalidCode' {
+        Open-Lookup
+        Send-LookupCode 'jifen'
+        $from = Get-LogOffset $lookupHostLog
+        Send-LookupKey 0x32 -Shift # @ is not a lookup code character.
+        Assert-LookupPage $from 0 0
+        Send-LookupKey 0x0D
+        Assert-LookupView 'invalid exact code'
+        Assert-LookupText '' 'cannot confirm the previous valid query'
+        $from = Get-LogOffset $lookupHostLog
+        Send-LookupKey 0x08
+        Assert-LookupPage $from 1 0
+        if (([HostAccept]::GetKeyState(0x90) -band 1) -ne 0) {
+          $from = Get-LogOffset $lookupHostLog
+          Send-LookupKey 0x61 # Num Lock digit is part of the query, not a document edit.
+          Assert-LookupPage $from 0 0
+          Assert-LookupView 'keypad digit restrains lookup to the original editor'
+          Assert-LookupText '' 'keypad digit neither selects nor inserts'
+          $from = Get-LogOffset $lookupHostLog
+          Send-LookupKey 0x08
+          Assert-LookupPage $from 1 0
+        }
+        Send-LookupKey 0x1B
+        Assert-LookupText '' 'Esc cancels after Backspace restores a valid query'
+      }
+      'Focus' {
+        Open-Lookup
+        Send-LookupCode 'dunhao'
+        Assert-LookupView 'before moving focus to the second scratch field'
+        Assert-LookupText '' 'original field is unchanged before leaving it'
+        & $switchScratchField
+      }
+      'Cancel' {
+        Open-Lookup
+        Send-LookupCode 'dunhao'
+        Send-LookupKey 0x1B
+        Check (-not [HostAccept]::HasVisibleCandidate($hostPid)) "$lookupId Esc closes lookup"
+        Assert-LookupText '' 'Esc makes no edit'
+        Send-LookupKey 0x31
+        Assert-LookupText '1' 'the old result cannot capture the next key'
+      }
+      'Caret' {
+        Send-LookupCode 'nihao'
+        Send-LookupKey 0x31
+        Assert-LookupText '你好' 'seeds the original caret at document end'
+        Open-Lookup
+        Send-LookupCode 'dunhao'
+        Assert-LookupView 'before moving the host caret with the pointer'
+        if (-not (Is-LookupTarget) -or -not $moveCaret -or -not (& $moveCaret)) {
+          throw "$lookupId could not click inside the original focused editor"
+        }
+        Pump 100
+        Check (-not [HostAccept]::HasVisibleCandidate($hostPid)) "$lookupId pointer caret move closes lookup before another key"
+        Assert-LookupText '你好' 'moving the caret makes no edit'
+        Send-LookupKey 0x31
+        Assert-LookupText '你1好' 'the host caret moved; the old result cannot capture the key'
+      }
+      'Page' {
+        Open-Lookup
+        Send-LookupCode 'sx'
+        $from = Get-LogOffset $lookupHostLog
+        Send-LookupKey 0x22 # PageDown
+        Assert-LookupPage $from 5 1
+        $from = Get-LogOffset $lookupHostLog
+        Send-LookupKey 0x21 # PageUp
+        Assert-LookupPage $from 5 0
+        Send-LookupKey 0x28
+        Send-LookupKey 0x26
+        Assert-LookupView 'paging and highlight movement'
+        Assert-LookupText '' 'paging and highlight movement do not insert'
+        Send-LookupKey 0x0D
+        Assert-LookupText '±' 'Down then Up selects the first result on the restored page'
+        $expectedLookupCommits = 1
+      }
+      'Pinyin' {
+        Send-LookupCode 'nihao'
+        Send-LookupKey 0x31
+        Send-LookupKey 0xBE
+        Assert-LookupText '你好。' 'ordinary pinyin and sentence punctuation remain unchanged'
+      }
+      'Sentence' {
+        # PLAN-018 zh-container (one full-code confirmation) + mixed-ros (three segments).
+        $fixturePath = Join-Path $PSScriptRoot '../../../shared/tests/word-sentence-quality.json'
+        $fixture = Get-Content -LiteralPath $fixturePath -Raw | ConvertFrom-Json
+        $container = $fixture.cases | Where-Object id -EQ 'zh-container'
+        $mixed = $fixture.cases | Where-Object id -EQ 'mixed-ros'
+        if (-not $container.keys -or @($mixed.steps).Count -ne 3) { throw 'Missing frozen PLAN-018 replay keys' }
+        $expected = ''
+        foreach ($step in (@($container) + @($mixed.steps))) {
+          Send-LookupCode $step.keys
+          Send-LookupKey 0x31
+          $expected += $step.target
+          Assert-LookupText $expected "PLAN-018 $($step.keys) confirms once"
+        }
+        Assert-LookupText '配置容器镜像测试ROS 2接口' 'PLAN-018 installed short sentence'
+      }
+      'SlashOff' {
+        foreach ($sample in @(@{keys='/'; text='、'}, @{keys='/bd'; text='、'}, @{keys='/sx'; text='±'})) {
+          & $clearText
+          Send-LookupCode $sample.keys
+          Assert-LookupView "programmer Off Rime $($sample.keys)"
+          Send-LookupKey 0x31
+          Assert-LookupText $sample.text "programmer Off $($sample.keys) selects baseline candidate 1"
+          if ([HostAccept]::HasVisibleCandidate($hostPid)) { throw "$lookupId slash candidate did not close after selection" }
+        }
+      }
+      'SlashOn' {
+        foreach ($code in '/','/bd','/sx','auto/shell') {
+          & $clearText
+          if ($code.StartsWith('/')) {
+            Send-LookupKey 0xBF
+            Assert-LookupText '/' "programmer On slash is immediate for $code"
+            Check (-not [HostAccept]::HasVisibleCandidate($hostPid)) "$lookupId idle slash does not open a panel"
+            if ($code.Length -eq 1) { continue }
+            Send-LookupCode $code.Substring(1)
+          } else {
+            Send-LookupCode $code
+          }
+          # The suffix may be in normal pinyin composition: Enter commits its
+          # raw keys. Do not send Enter into an already completed document.
+          if ((& $readText) -cne $code -or [HostAccept]::HasVisibleCandidate($hostPid)) {
+            Send-LookupKey 0x0D
+          }
+          Assert-LookupText $code "programmer On keeps $code literal"
+        }
+      }
+    }
+    Check (-not [HostAccept]::HasVisibleCandidate($hostPid)) "$lookupId ends with no candidate popup"
+    $timeline = Read-LogSince $commitLog $lookupDiagStart
+    # The payload-free diagnostic stream is ASCII. A byte offset into this
+    # run therefore also indexes its decoded text.
+    $caseStart = $commitOffset - $lookupDiagStart
+    if ($timeline.Length -lt $caseStart -or $timeline.Substring(0, $caseStart) -notmatch $activationPattern) {
+      throw "$lookupId lost its PID-scoped diagnostic baseline"
+    }
+    $commits = [regex]::Matches($timeline.Substring($caseStart),
+      "(?m) pid=$hostPid stage=offline_lookup code=confirmed\r?$").Count
+    Check ($commits -eq $expectedLookupCommits) "$lookupId lookup confirmation count=$commits expected=$expectedLookupCommits"
+  } finally {
+    if ((Is-LookupTarget) -and [HostAccept]::HasVisibleCandidate($hostPid)) { Send-LookupKey 0x1B }
+  }
+}
+
 function Test-QuickAddRecovery($form, $box) {
   $term = '奥司他韦'
   $prefix = '基线 '
@@ -731,15 +1250,17 @@ $ZH_NIHAO = [string][char]0x4F60 + [char]0x597D
 $ZH_ROS = 'ROS 2'
 $ZH_SHI = [string][char]0x662F
 $SCRIPT:USER_DIR = Join-Path $env:TEMP ('autoime-host-user-' + [guid]::NewGuid().ToString('N'))
-if (($EmojiCase -and ($EnglishCase -or $NativeIndicator -or $ProgrammerCase)) -or ($EnglishCase -and ($NativeIndicator -or $ProgrammerCase)) -or
+if (($LookupCase -and ($EmojiCase -or $EnglishCase -or $NativeIndicator -or $ProgrammerCase)) -or
+    ($EmojiCase -and ($EnglishCase -or $NativeIndicator -or $ProgrammerCase)) -or ($EnglishCase -and ($NativeIndicator -or $ProgrammerCase)) -or
     ($PSBoundParameters.ContainsKey('EnglishCoverage') -and -not $EnglishCase)) {
   throw 'Select an independent native host coverage mode'
 }
-if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase) {
+if ($preparedNative) {
   if (-not $NativeHost -or -not $NativeProfile -or $SavedTermProfile -or $QuickAddRecovery -or ($NativeIndicator -and $ProgrammerCase)) {
     throw 'Native checks require NativeHost and a prepared isolated NativeProfile'
   }
   if ($ProgrammerCase -eq 'Menu' -and $NativeHost -ne 'WinForms') { throw 'Menu settings must use the isolated WinForms host' }
+  if ($LookupCase -eq 'Focus' -and $NativeHost -ne 'WinForms') { throw 'Lookup Focus requires two owned WinForms scratch fields; use Caret or Cancel for Notepad' }
   $profile = (Resolve-Path -LiteralPath $NativeProfile).Path
   if (-not $profile.StartsWith((Join-Path $env:TEMP 'autoime-host-user-'), [StringComparison]::OrdinalIgnoreCase) -or
       -not (Test-Path -LiteralPath (Join-Path $profile 'build/autoime_pinyin.schema.yaml')) -or
@@ -846,16 +1367,40 @@ $termsSeed = @(
   "AutoScape`tAS`t1500",
   ''
 ) -join "`n"
-if (-not ($SavedTermProfile -or $QuickAddRecovery -or $NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase)) {
+if (-not ($SavedTermProfile -or $QuickAddRecovery -or $preparedNative)) {
   Set-Content -Path (Join-Path $SCRIPT:USER_DIR 'autoime_user_terms.dict.yaml') -Value $termsSeed -Encoding UTF8 -NoNewline
 }
 $env:AUTOIME_RIME_USER_DATA_DIR = $SCRIPT:USER_DIR
 $env:AUTOIME_RESOURCES_DIR = $resources
 $env:AUTOIME_SETTINGS_FILE = Join-Path $SCRIPT:USER_DIR 'settings.ini'
 Write-Host "[host] isolated user data dir: $SCRIPT:USER_DIR"
-if ($QuickAddRecovery -or $NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase) {
+if ($QuickAddRecovery -or $preparedNative) {
   $owner = & (Join-Path $env:ProgramFiles 'AutoIME/autoime_engine.exe') --settings-get | ConvertFrom-Json
   if (-not $owner.ok -or $owner.via -ne 'owner') { throw 'Prepared owner is not serving the isolated profile' }
+}
+if ($LookupCase) {
+  if ($NativeHost -eq 'Notepad' -and $InstallVerifiedAt -eq [datetime]::MinValue) {
+    throw 'Notepad lookup needs InstallVerifiedAt from the verified installation, not the DLL build timestamp'
+  }
+  $expectedProgrammer = [int]($LookupCase -ne 'SlashOff')
+  if ($owner.programmer_mode -ne $expectedProgrammer -or $owner.full_width -ne 0 -or
+      $owner.ascii_punct -ne 0 -or $owner.traditional -ne 0) {
+    throw "Lookup case $LookupCase requires programmer_mode=$expectedProgrammer and simplified, half-width Chinese punctuation"
+  }
+  $lookupFiles = 'data/stroke.dict.yaml', 'data/stroke.schema.yaml', 'data/symbols.yaml'
+  $manifestPath = Join-Path $PSScriptRoot '../../installer/bundle-manifest.json'
+  $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+  foreach ($name in $lookupFiles) {
+    $entry = $manifest.files | Where-Object dest -CEQ $name
+    $onDisk = Join-Path (Split-Path -Parent $installed) $name
+    $sameResource = $null -ne $entry -and (Test-Path -LiteralPath $onDisk) -and
+      (Get-FileHash -LiteralPath $onDisk -Algorithm SHA256).Hash -eq $entry.sha256
+    Check $sameResource "installed lookup resource $name matches manifest SHA256=$($entry.sha256)"
+    if (-not $sameResource) { throw "Installed lookup resource does not match the bundle: $name" }
+  }
+  $lookupHostLog = Join-Path $env:TEMP 'autoime-host.log'
+  $lookupHostLogStart = Get-LogOffset $lookupHostLog
+  $lookupDiagStart = Get-LogOffset (Join-Path $env:TEMP 'autoime.log')
 }
 
 # ------------------------------------------- 1. WinForms TSF client (real TSF)
@@ -1273,17 +1818,31 @@ function Run-SelfHostedChecks {
   $form.Add_Shown({ $form.Activate(); $box.Focus() })
   [void]$form.Show()
   $form.Activate(); $box.Focus()
-  if ($QuickAddRecovery -or $SavedTermProfile -or $NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase) {
+  if ($QuickAddRecovery -or $SavedTermProfile -or $preparedNative) {
     Pump 160
   } else {
     for ($i = 0; $i -lt 10; $i++) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 80 }
   }
-  if ($NativeIndicator -or $SavedTermProfile -or $QuickAddRecovery -or $ProgrammerCase -or $EnglishCase -or $EmojiCase) {
+  if ($SavedTermProfile -or $QuickAddRecovery -or $preparedNative) {
     Write-Host ('[host] WinForms TSF profile activation=0x{0:X8}' -f [HostAccept]::ActivateAutoInput())
     Pump 200
   }
 
   $formHwnd = $form.Handle
+  if ($LookupCase -and [HostAccept]::GetForegroundWindow() -ne $formHwnd -and
+      [HostAccept]::ActivateScratchEdit($formHwnd, $box.Handle)) {
+    Pump 125
+  }
+  if ($LookupCase) {
+    $boxHwnd = $box.Handle
+    try {
+      Connect-LookupHost $formHwnd $boxHwnd $PID {
+        [HostAccept]::GetForegroundWindow() -eq $formHwnd -and [HostAccept]::GetFocus() -eq $boxHwnd
+      } { [string]$box.Text } ''
+    } catch {
+      $form.Close(); $form.Dispose(); throw
+    }
+  }
   # Every typing batch runs only while this form is the VERIFIED foreground
   # window; otherwise keys could reach an unrelated application.
   function Type-IntoForm([string]$code, [byte]$label, [bool]$casePreserving = $false) {
@@ -1304,16 +1863,23 @@ function Run-SelfHostedChecks {
     [System.Windows.Forms.Application]::DoEvents()
     # Re-assert foreground before EVERY key: other applications on this machine
     # can steal the foreground mid-batch, and a leaked key would type into them.
-    foreach ($ch in $code.ToCharArray()) {
-      if (-not (Force-Foreground $formHwnd)) { return $null }
+    function Test-ScratchInputDestination {
+      if (-not (Force-Foreground $formHwnd)) { return $false }
       if ([HostAccept]::GetFocus() -ne $boxHwnd) { [void][HostAccept]::SetFocus($boxHwnd) }
+      return [HostAccept]::GetForegroundWindow() -eq $formHwnd -and
+        [HostAccept]::Gui($formHwnd).focus -eq $boxHwnd
+    }
+    foreach ($ch in $code.ToCharArray()) {
+      if (-not (Test-ScratchInputDestination)) { return $null }
       Tap (Get-TestVk $ch) -Shift:($casePreserving -and [char]::IsUpper($ch))
       [System.Windows.Forms.Application]::DoEvents()
     }
-    if ($QuickAddRecovery -or $SavedTermProfile -or $NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase) { Pump 90 } else { Start-Sleep -Milliseconds 420 }
-    if (-not (Force-Foreground $formHwnd)) { return $null }
-    if ($label -ne 0) { Tap $label }
-    if ($QuickAddRecovery -or $SavedTermProfile -or $NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase) {
+    if ($QuickAddRecovery -or $SavedTermProfile -or $preparedNative) { Pump 90 } else { Start-Sleep -Milliseconds 420 }
+    if ($label -ne 0) {
+      if (-not (Test-ScratchInputDestination)) { return $null }
+      Tap $label
+    }
+    if ($QuickAddRecovery -or $SavedTermProfile -or $preparedNative) {
       Pump 120
     } else {
       for ($k = 0; $k -lt 14; $k++) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 50 }
@@ -1321,22 +1887,57 @@ function Run-SelfHostedChecks {
     return [string]$box.Text
   }
 
-  # Readiness + identity probe: only AutoIME commits "ros" as "ROS 2".
-  $active = $false
-  $safe = $true
-  $attempts = if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase) { 3 } else { 30 }
-  for ($t = 0; $t -lt $attempts -and -not $active -and $safe; $t++) {
-    $got = Type-IntoForm 'ros' 0x31
-    if ($null -eq $got) { $safe = $false; break }
-    if ($got -eq $ZH_ROS) { $active = $true }
-    else {
-      $box.Clear(); Start-Sleep -Milliseconds 200
-      if (-not ($NativeIndicator -or $SavedTermProfile -or $QuickAddRecovery) -and ($t % 5) -eq 4) { ToggleIme; Start-Sleep -Milliseconds 200 }
+  if (-not $LookupCase) {
+    # The legacy paths use a pinyin probe. Lookup already proved its identity
+    # without edits, and its Pinyin case is recorded separately.
+    $active = $false
+    $safe = $true
+    $attempts = if ($preparedNative) { 3 } else { 30 }
+    for ($t = 0; $t -lt $attempts -and -not $active -and $safe; $t++) {
+      $got = Type-IntoForm 'ros' 0x31
+      if ($null -eq $got) { $safe = $false; break }
+      if ($got -eq $ZH_ROS) { $active = $true }
+      else {
+        $box.Clear(); Start-Sleep -Milliseconds 200
+        if (-not ($NativeIndicator -or $SavedTermProfile -or $QuickAddRecovery) -and ($t % 5) -eq 4) { ToggleIme; Start-Sleep -Milliseconds 200 }
+      }
     }
+    Check $active 'self-host AutoIME active (probe ros -> ROS 2)'
+    if (-not $active -or -not $safe) { $form.Close(); $form.Dispose(); return }
   }
-  Check $active 'self-host AutoIME active (probe ros -> ROS 2)'
-  if (-not $active -or -not $safe) { $form.Close(); $form.Dispose(); return }
 
+  if ($LookupCase) {
+    try {
+      if (-not (Test-LookupHostIdentity $PID)) { return }
+      $boxHwnd = $box.Handle
+      Test-LookupCase $formHwnd $PID { [string]$box.Text } { $box.Clear(); Pump 20 } {
+        [HostAccept]::GetFocus() -eq $boxHwnd
+      } {
+        $other = [System.Windows.Forms.TextBox]::new()
+        $other.Dock = 'Top'
+        $other.Text = 'other-editor'
+        $form.Controls.Add($other)
+        $other.BringToFront()
+        [void]$other.Focus()
+        $other.SelectionStart = $other.Text.Length
+        Pump 55
+        $ownsOther = [HostAccept]::GetForegroundWindow() -eq $formHwnd -and [HostAccept]::GetFocus() -eq $other.Handle
+        if (-not $ownsOther) { throw 'WinForms never focused its second scratch field' }
+        Check (-not [HostAccept]::HasVisibleCandidate($PID)) 'WinForms lookup closes when the original field loses focus'
+        Check ($box.Text -ceq '' -and $other.Text -ceq 'other-editor') 'focus switch edits neither scratch field'
+        Tap 0x31 -DelayMs 20
+        Pump 55
+        $ownsOther = [HostAccept]::GetForegroundWindow() -eq $formHwnd -and [HostAccept]::GetFocus() -eq $other.Handle
+        Check ($ownsOther -and $box.Text -ceq '' -and $other.Text -ceq 'other-editor1') `
+          'stale lookup leaves the original field empty and cannot capture input to the second field'
+      } {
+        $at = $box.GetPositionFromCharIndex(1)
+        $point = $box.PointToScreen([Drawing.Point]::new($at.X, $at.Y + [int]($box.Font.Height / 2)))
+        return [HostAccept]::ClickFocusedEditor($formHwnd, $boxHwnd, $point.X, $point.Y)
+      }
+    } finally { $form.Close(); $form.Dispose() }
+    return
+  }
   if ($EmojiCase) {
     try {
       if ($EmojiCoverage -eq 'Protection') { Test-EmojiProtection $form $box; return }
@@ -1524,7 +2125,7 @@ function Test-NotepadTarget([IntPtr]$hwnd, [string]$leaf, [switch]$WithoutActiva
 }
 function Get-NotepadTextPattern([IntPtr]$hwnd, [string]$expected = '') {
   $window = [System.Windows.Automation.AutomationElement]::FromHandle($hwnd)
-  if ($EmojiCase) {
+  if ($EmojiCase -or $LookupCase) {
     $focused = [System.Windows.Automation.AutomationElement]::FocusedElement
     $pattern = $null
     if ($focused -and $focused.Current.ProcessId -eq $window.Current.ProcessId -and
@@ -1538,7 +2139,10 @@ function Get-NotepadTextPattern([IntPtr]$hwnd, [string]$expected = '') {
     $condition = [System.Windows.Automation.PropertyCondition]::new(
         [System.Windows.Automation.AutomationElement]::ControlTypeProperty, $kind)
     foreach ($element in $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, $condition)) {
-      if ($EmojiCase -and $element.Current.IsOffscreen) { continue }
+      if (($EmojiCase -or $LookupCase) -and $element.Current.IsOffscreen) { continue }
+      if ($LookupCase -and -not $element.Current.HasKeyboardFocus -and
+          ([IntPtr]$element.Current.NativeWindowHandle -eq [IntPtr]::Zero -or
+           [IntPtr]$element.Current.NativeWindowHandle -ne [HostAccept]::Gui($hwnd).focus)) { continue }
       $pattern = $null
       if ($element.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern, [ref]$pattern) -and
           $null -ne $pattern.DocumentRange -and
@@ -1550,17 +2154,17 @@ function Get-NotepadTextPattern([IntPtr]$hwnd, [string]$expected = '') {
   return $null
 }
 function Read-NotepadText {
-  if (($EnglishCase -or $EmojiCase) -and -not (Test-NotepadTarget $hwnd $leaf -WithoutActivating)) {
+  if (($EnglishCase -or $EmojiCase -or $LookupCase) -and -not (Test-NotepadTarget $hwnd $leaf -WithoutActivating)) {
     throw 'The Notepad scratch document lost focus before text readback'
   }
   $range = $textPattern.DocumentRange
-  if ($null -eq $range -and (Test-NotepadTarget $hwnd $leaf -WithoutActivating)) {
+  if (-not $LookupCase -and $null -eq $range -and (Test-NotepadTarget $hwnd $leaf -WithoutActivating)) {
     $pattern = Get-NotepadTextPattern $hwnd
     if ($null -ne $pattern) { $range = $pattern.DocumentRange }
   }
   if ($null -eq $range) { throw 'The active Notepad scratch document has no text range' }
   $raw = $range.GetText(-1)
-  if ($EmojiCase -and $editorPrefix -and $raw.StartsWith($editorPrefix, [StringComparison]::Ordinal)) {
+  if (($EmojiCase -or $LookupCase) -and $editorPrefix -and $raw.StartsWith($editorPrefix, [StringComparison]::Ordinal)) {
     $raw = $raw.Substring($editorPrefix.Length)
   }
   if ($terminator -and $raw.EndsWith($terminator, [StringComparison]::Ordinal)) {
@@ -1568,8 +2172,152 @@ function Read-NotepadText {
   }
   return $raw
 }
+function Get-FocusedNotepadEditor([IntPtr]$window, [uint32]$hostPid) {
+  $focused = [Windows.Automation.AutomationElement]::FocusedElement
+  if (-not $focused -or -not $focused.Current.HasKeyboardFocus) { return }
+  $walker = [Windows.Automation.TreeWalker]::RawViewWalker
+  $editor = $null
+  $pattern = $null
+  for ($node = $focused; $null -ne $node; $node = $walker.GetParent($node)) {
+    $state = $node.Current
+    if ($state.ProcessId -ne $hostPid) { return }
+    if ([IntPtr]$state.NativeWindowHandle -eq $window) {
+      if ($editor) {
+        $id = $editor.GetRuntimeId() -join '.'
+        if ($id) { return @{ Id = $id; Pattern = $pattern } }
+      }
+      return
+    }
+    if (-not $editor -and -not $state.IsOffscreen -and
+        $state.ControlType -in @([Windows.Automation.ControlType]::Document, [Windows.Automation.ControlType]::Edit) -and
+        $node.TryGetCurrentPattern([Windows.Automation.TextPattern]::Pattern, [ref]$pattern)) {
+      $editor = $node
+    }
+  }
+}
+
+function Test-NotepadLookupFocus {
+  if ($hostProcess.HasExited -or [HostAccept]::GetForegroundWindow() -ne $hwnd) { return $false }
+  [uint32]$actualPid = 0
+  $thread = [HostAccept]::GetWindowThreadProcessId($hwnd, [ref]$actualPid)
+  return $thread -ne 0 -and $actualPid -eq $hostProcess.Id -and
+    (Test-NotepadTarget $hwnd $leaf -WithoutActivating) -and
+    ($editorFocus -eq [IntPtr]::Zero -or [HostAccept]::Gui($hwnd).focus -eq $editorFocus)
+}
+
+function Get-VerifiedNotepadLookupEditor {
+  if (-not (Test-NotepadLookupFocus)) { return }
+  $editor = Get-FocusedNotepadEditor $hwnd $hostProcess.Id
+  if ($editor -and $editor.Id -ceq $editorId -and (Test-NotepadLookupFocus)) { return $editor }
+}
+
+function Test-LookupScratch { return $null -ne (Get-VerifiedNotepadLookupEditor) }
+
+function Run-NotepadLookup {
+  $session = [Diagnostics.Process]::GetCurrentProcess().SessionId
+  $package = @(Get-AppxPackage -Name Microsoft.WindowsNotepad | Where-Object InstallLocation)
+  if ($package.Count -ne 1) { throw 'Expected exactly one modern Microsoft.WindowsNotepad package' }
+  $image = Join-Path $package[0].InstallLocation 'Notepad/Notepad.exe'
+  if (@(Get-Process -Name Notepad -ErrorAction SilentlyContinue | Where-Object SessionId -EQ $session).Count) {
+    throw 'Existing Notepad was left alone. Lookup requires a fresh isolated Notepad process.'
+  }
+  $nonce = [guid]::NewGuid().ToString('N')
+  $leaf = "autoime-host-$nonce.txt"
+  $file = Join-Path $env:TEMP $leaf
+  $sentinel = "scratch:$nonce"
+  $editorFocus = [IntPtr]::Zero
+  $owned = $false
+  [IO.File]::WriteAllText($file, $sentinel, [Text.UTF8Encoding]::new($true))
+  Write-Host "[lookup] dedicated Notepad scratch: $file"
+  $launch = [Diagnostics.ProcessStartInfo]::new($image, ('"{0}" --multiInst' -f $file))
+  $launch.UseShellExecute = $false
+  $hostProcess = [Diagnostics.Process]::Start($launch)
+  try {
+    [void]$hostProcess.Handle
+    if ($hostProcess.Path -ine $image -or $hostProcess.SessionId -ne $session -or
+        $hostProcess.StartTime -lt $InstallVerifiedAt -or $InstallVerifiedAt -gt [datetime]::Now) {
+      throw 'Refused a brokered, stale or foreign Notepad process'
+    }
+    $readyUntil = [Environment]::TickCount64 + 3500
+    do {
+      if ($hostProcess.HasExited) { throw 'Direct Notepad exited before the scratch editor was bound' }
+      $hwnd = [HostAccept]::GetForegroundWindow()
+      if (Test-NotepadLookupFocus) {
+        $editor = Get-FocusedNotepadEditor $hwnd $hostProcess.Id
+        if ($editor) { break }
+      }
+      $editor = $null
+      Pump 35
+    } while ([Environment]::TickCount64 -lt $readyUntil)
+    if (-not $editor) { throw 'No foreground scratch editor. No keys sent.' }
+    $editorFocus = [HostAccept]::Gui($hwnd).focus
+    $editorId = $editor.Id
+    if ($editorFocus -eq [IntPtr]::Zero -or -not (Test-LookupScratch)) {
+      throw 'Notepad identity was not verified before editing'
+    }
+    $initial = $editor.Pattern.DocumentRange.GetText(-1)
+    if ($initial -cnotmatch ('\A' + [regex]::Escape($sentinel) + '(?<end>\r\n|\r|\n)?\z') -or
+        -not (Test-LookupScratch)) { throw 'The exact scratch sentinel was not proven. No keys sent.' }
+    $terminator = [string]$Matches.end
+    function Read-LookupNotepadText {
+      $same = Get-VerifiedNotepadLookupEditor
+      if (-not $same -or -not $same.Pattern.DocumentRange) { throw 'The original scratch text range was lost' }
+      $raw = $same.Pattern.DocumentRange.GetText(-1)
+      if (-not (Test-NotepadLookupFocus)) { throw 'Notepad lost focus during readback' }
+      if ($terminator) {
+        if (-not $raw.EndsWith($terminator, [StringComparison]::Ordinal)) { throw 'Notepad changed its text terminator' }
+        $raw = $raw.Substring(0, $raw.Length - $terminator.Length)
+      }
+      return $raw
+    }
+    Connect-LookupHost $hwnd $editorFocus $hostProcess.Id { Test-LookupScratch } { Read-LookupNotepadText } $sentinel
+    $owned = $true
+    Write-Host "[lookup] pid=$($hostProcess.Id) hwnd=$hwnd focus=$editorFocus editor=$editorId sentinel=verified"
+    Test-LookupCase $hwnd $hostProcess.Id { Read-LookupNotepadText } { Clear-Notepad } { Test-LookupScratch } -moveCaret {
+      $same = Get-VerifiedNotepadLookupEditor
+      if (-not $same) { return $false }
+      $range = $same.Pattern.DocumentRange.Clone()
+      $start = [Windows.Automation.Text.TextPatternRangeEndpoint]::Start
+      $end = [Windows.Automation.Text.TextPatternRangeEndpoint]::End
+      $range.MoveEndpointByRange($end, $range, $start)
+      if ($range.MoveEndpointByUnit($end, [Windows.Automation.Text.TextUnit]::Character, 1) -ne 1 -or
+          $range.GetText(-1) -cne '你') { return $false }
+      $bounds = @($range.GetBoundingRectangles())
+      if ($bounds.Count -ne 1 -or $bounds[0].IsEmpty -or -not (Test-LookupScratch)) { return $false }
+      $rect = $bounds[0]
+      return [HostAccept]::ClickFocusedEditor($hwnd, $editorFocus,
+        [int]($rect.X + $rect.Width * 0.8), [int]($rect.Y + $rect.Height * 0.5))
+    }
+  } finally {
+    try {
+      if ($owned -and (Test-LookupScratch) -and -not [HostAccept]::HasVisibleCandidate($hostProcess.Id)) {
+        $saved = Read-LookupNotepadText
+        if (-not (Test-LookupScratch)) { throw 'Notepad scratch lost focus before saving' }
+        [System.Windows.Forms.SendKeys]::SendWait('^s')
+        Pump 120
+        if ((Read-LookupNotepadText) -cne $saved -or [IO.File]::ReadAllText($file) -cne $saved -or
+            -not (Test-LookupScratch)) { throw 'Scratch save or target could not be proven; no close sent' }
+        [System.Windows.Forms.SendKeys]::SendWait('^w')
+        $closeUntil = [Environment]::TickCount64 + 650
+        do {
+          if ($hostProcess.HasExited) { break }
+          Pump 35
+        } while ([Environment]::TickCount64 -lt $closeUntil)
+        Check $hostProcess.HasExited 'dedicated scratch Notepad process closed; the evidence file is retained'
+      } elseif ($owned) {
+        Check $false 'Notepad no longer owns the focused scratch editor; no cleanup keys sent'
+      }
+    } finally {
+      if (-not $hostProcess.HasExited) {
+        Write-Warning "Cleanup did not close Notepad. If the exact dedicated scratch '$file' is still open, close only that scratch before retrying."
+      }
+      $hostProcess.Dispose()
+    }
+  }
+}
 function Clear-Notepad {
-  if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase) {
+  if ($LookupCase -and -not (Test-LookupScratch)) { throw 'Notepad scratch is not safe to clear' }
+  if ($preparedNative) {
     [System.Windows.Forms.SendKeys]::SendWait('^a{DEL}')
     Pump 50
     return
@@ -1581,10 +2329,11 @@ function Clear-Notepad {
 }
 
 function Run-NotepadChecks {
+  if ($LookupCase) { Run-NotepadLookup; return }
   $file = Join-Path $env:TEMP ('autoime-host-' + [guid]::NewGuid().ToString('N') + '.txt')
   $existingNotepad = @(Get-Process -Name Notepad -ErrorAction SilentlyContinue |
                        Select-Object -ExpandProperty Id)
-  if ($existingNotepad.Count -gt 0 -and -not ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase)) {
+  if ($existingNotepad.Count -gt 0 -and -not $preparedNative) {
     Check $false 'notepad preparation: save and close existing Notepad windows for isolated input'
     return
   }
@@ -1595,7 +2344,8 @@ function Run-NotepadChecks {
   Start-Process notepad.exe -ArgumentList $notepadArgs
   $win = $null
   $leaf = Split-Path $file -Leaf
-  for ($i = 0; $i -lt 60; $i++) {
+  $openAttempts = 60
+  for ($i = 0; $i -lt $openAttempts; $i++) {
     Start-Sleep -Milliseconds 120
     $win = [HostAccept]::VisibleWindows() | Where-Object { $_ -match [regex]::Escape($leaf) } | Select-Object -First 1
     if ($win) { break }
@@ -1626,6 +2376,8 @@ function Run-NotepadChecks {
   if (-not $okFocus) {
     return
   }
+
+  $editorFocus = [IntPtr]::Zero
   try {
     if ($ProgrammerCase -or $EnglishCase -or $EmojiCase) {
       $rule = if ($EnglishCase) { 'verified package installation' } else { 'installed TSF DLL build' }
@@ -1646,8 +2398,10 @@ function Run-NotepadChecks {
         return
       }
       $start = $terminator.IndexOf($sentinel, [StringComparison]::Ordinal)
+      if ($start -lt 0) { Check $false 'notepad scratch sentinel disappeared'; return }
       $editorPrefix = $terminator.Substring(0, $start)
       $terminator = $terminator.Substring($start + $sentinel.Length)
+
       Clear-Notepad
       Check ((Read-NotepadText) -ceq '') 'notepad scratch was cleared after validating the sentinel'
       if ((Read-NotepadText) -cne '') { return }
@@ -1659,12 +2413,14 @@ function Run-NotepadChecks {
   # Readiness + identity probe (fresh user dir: first activation deploys).
   $active = $false
   $safe = $true
-  $attempts = if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase) { 3 } else { 40 }
+  $attempts = if ($preparedNative) { 3 } else { 40 }
   for ($t = 0; $t -lt $attempts -and -not $active -and $safe; $t++) {
     if (-not (Test-NotepadTarget $hwnd $leaf)) { $safe = $false; break }
     Clear-Notepad
-    if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase) {
-      foreach ($ch in 'ros'.ToCharArray()) { Tap (Get-TestVk $ch) -DelayMs 24 }
+    if ($preparedNative) {
+      foreach ($ch in 'ros'.ToCharArray()) {
+        Tap (Get-TestVk $ch) -DelayMs 24
+      }
       Pump 90
       Tap 0x31 -DelayMs 24
       Pump 120
@@ -1683,6 +2439,7 @@ function Run-NotepadChecks {
   }
   Check $active 'notepad AutoIME active (probe ros -> ROS 2)'
   if (-not $active) { return }
+
 
   if ($EmojiCase) {
     $editorFocus = [HostAccept]::Gui($hwnd).focus
@@ -1807,24 +2564,27 @@ function Run-NotepadChecks {
 function Invoke-HostCase([string]$name, [scriptblock]$action) {
   $watch = [Diagnostics.Stopwatch]::StartNew()
   try { & $action }
-  finally {
+  catch {
+    if (-not $LookupCase) { throw }
+    Check $false "$name/$LookupCase aborted: $_"
+  } finally {
     $watch.Stop()
-    if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase) {
+    if ($preparedNative) {
       Write-Host ('NATIVE_CASE {0} ms={1:F3}' -f $name, $watch.Elapsed.TotalMilliseconds)
-      Check ($watch.ElapsedMilliseconds -le 10000) "$name native case within 10 seconds"
+      Check ($watch.Elapsed -le [TimeSpan]::FromSeconds(10)) "$name native case within 10 seconds"
     }
   }
 }
 
-if (-not ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase) -or $NativeHost -eq 'WinForms') {
+if (-not $preparedNative -or $NativeHost -eq 'WinForms') {
   Invoke-HostCase 'WinForms' { Run-SelfHostedChecks }
 }
-if ((($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase) -and $NativeHost -eq 'Notepad') -or (-not ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase) -and -not $SkipNotepad)) {
+if (($preparedNative -and $NativeHost -eq 'Notepad') -or (-not $preparedNative -and -not $SkipNotepad)) {
   Invoke-HostCase 'Notepad' { Run-NotepadChecks }
 }
 
 Write-Host ('SUMMARY {"suite": "host-acceptance", "checks": ' + $script:checks + ', "failures": ' + $script:failures + ', "user_data_dir": "' + ($SCRIPT:USER_DIR -replace '\\', '\\\\') + '"}')
-if ($KeepUserDir) {
+if ($KeepUserDir -or $LookupCase) {
   Write-Host "[host] kept user data dir: $SCRIPT:USER_DIR"
 } else {
   Remove-Item Env:AUTOIME_RIME_USER_DATA_DIR -ErrorAction SilentlyContinue
@@ -1832,9 +2592,9 @@ if ($KeepUserDir) {
   Remove-Item Env:AUTOIME_SETTINGS_FILE -ErrorAction SilentlyContinue
   Remove-Item -Recurse -Force $SCRIPT:USER_DIR -ErrorAction SilentlyContinue
 }
-if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase) {
+if ($preparedNative) {
   Write-Host ('NATIVE_TOTAL ms={0:F3}' -f $suiteWatch.Elapsed.TotalMilliseconds)
-  if ($suiteWatch.ElapsedMilliseconds -gt 10000) { exit 1 }
+  if ($suiteWatch.Elapsed -gt [TimeSpan]::FromSeconds(10)) { exit 1 }
 }
 if ($script:failures -gt 0) { exit 1 }
 exit 0

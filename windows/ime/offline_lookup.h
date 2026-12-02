@@ -13,28 +13,22 @@
 
 namespace autoime {
 
-enum class LookupKind : uint8_t { kStroke = 1, kSymbol = 2 };
+// Wire value 1 is reserved for the unshipped stroke prototype. Do not reuse it.
+enum class LookupKind : uint8_t { kSymbol = 2 };
 inline constexpr uint32_t kOfflineLookupPageSize = 5;
 inline constexpr size_t kOfflineLookupMaxCodeLength = 64;
 
 // Empty queries check availability without returning candidates. Symbol codes
 // omit the slash and retain case (/a and /A are distinct official categories).
 inline bool IsOfflineLookupCode(LookupKind kind, std::string_view code) {
-  if (code.size() > kOfflineLookupMaxCodeLength) return false;
-  switch (kind) {
-    case LookupKind::kStroke:
-      return code.find_first_not_of("hspnz") == std::string_view::npos;
-    case LookupKind::kSymbol:
-      return code.find_first_not_of("abcdefghijklmnopqrstuvwxyz"
-                                    "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") ==
+  return kind == LookupKind::kSymbol && code.size() <= kOfflineLookupMaxCodeLength &&
+         code.find_first_not_of("abcdefghijklmnopqrstuvwxyz"
+                                "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") ==
              std::string_view::npos;
-  }
-  return false;
 }
 
-// Used on the owner's serialized path only. Each source is loaded lazily and
-// independently; only complete successful indexes are cached. No Rime session,
-// user directory or writable config is consulted.
+// Used on the owner's serialized path only. Cache only a complete symbol index,
+// loaded lazily. No Rime session, user directory or writable config is consulted.
 class OfflineLookupCache {
  public:
   bool Lookup(const std::string& shared_data_dir, RimeApi* api, LookupKind kind,
@@ -43,10 +37,8 @@ class OfflineLookupCache {
 
  private:
   using Index = std::unordered_map<std::string, std::vector<std::wstring>>;
-  static bool LoadStroke(const std::wstring& dir, RimeApi* api, Index* index);
   static bool LoadSymbols(const std::wstring& dir, RimeApi* api, Index* index);
 
-  Index stroke_;
   Index symbols_;
 };
 

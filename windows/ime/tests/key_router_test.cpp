@@ -1465,6 +1465,232 @@ void CaseCandidateWindowRenderAndClick() {
   DestroyWindow(owner);
 }
 
+// PLAN-019 T-03: exercise the same popup and window messages as the lookup
+// UI, without sending input to the desktop or touching an editor/profile.
+void CaseOfflineLookupCandidateWindow() {
+  g_hInst = GetModuleHandleW(nullptr);
+  const HWND owner = CreateWindowExW(0, L"STATIC", L"lookup owner", WS_POPUP,
+                                      60, 60, 300, 200, nullptr, nullptr,
+                                      g_hInst, nullptr);
+  CHECK(owner != nullptr);
+  if (!owner) return;
+  {
+    CandidateWindow window;
+    const bool created = window.EnsureCreated(owner);
+    CHECK(created);
+    if (created) {
+      using Style = CandidateWindow::PageStyle;
+      const HWND popup = window.hwnd();
+      const HWND focus = GetFocus();
+      const HWND active = GetActiveWindow();
+      const RECT caret{70, 70, 72, 90};
+      CHECK(GetWindow(popup, GW_OWNER) == owner);
+      CHECK((GetWindowLongPtrW(popup, GWL_EXSTYLE) & WS_EX_NOACTIVATE) != 0);
+      CHECK(SendMessageW(popup, WM_MOUSEACTIVATE,
+                         reinterpret_cast<WPARAM>(owner),
+                         MAKELPARAM(HTCLIENT, WM_LBUTTONDOWN)) == MA_NOACTIVATE);
+
+      int clicks = 0;
+      int index = -1;
+      uint64_t version = 0;
+      int emoji_clicks = 0;
+      window.SetSelectHandler([&](int i, uint64_t v) {
+        ++clicks;
+        index = i;
+        version = v;
+      });
+      const auto center = [](const RECT& r) {
+        return POINT{(r.left + r.right) / 2, (r.top + r.bottom) / 2};
+      };
+      const auto mouse = [&](UINT message, POINT pt) {
+        SendMessageW(popup, message, 0, MAKELPARAM(pt.x, pt.y));
+      };
+      const auto click = [&](POINT pt) {
+        mouse(WM_LBUTTONDOWN, pt);
+        mouse(WM_LBUTTONUP, pt);
+      };
+      const auto check_no_toolbar = [&] {
+        const auto& layout = window.layout();
+        CHECK(IsRectEmpty(&layout.toolbar));
+        CHECK(IsRectEmpty(&layout.segment_button));
+        CHECK(IsRectEmpty(&layout.forget_button));
+        CHECK(IsRectEmpty(&layout.emoji_button));
+      };
+      const auto check_lookup_paint = [&] {
+        const auto& layout = window.layout();
+        HDC mem = CreateCompatibleDC(nullptr);
+        BITMAPINFO info{};
+        info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+        info.bmiHeader.biWidth = layout.width;
+        info.bmiHeader.biHeight = -layout.height;
+        info.bmiHeader.biPlanes = 1;
+        info.bmiHeader.biBitCount = 32;
+        info.bmiHeader.biCompression = BI_RGB;
+        void* bits = nullptr;
+        HBITMAP bitmap = mem ? CreateDIBSection(mem, &info, DIB_RGB_COLORS,
+                                                &bits, nullptr, 0) : nullptr;
+        CHECK(bitmap != nullptr);
+        if (bitmap) {
+          const HGDIOBJ old = SelectObject(mem, bitmap);
+          SendMessageW(popup, WM_PRINTCLIENT, reinterpret_cast<WPARAM>(mem),
+                       PRF_CLIENT);
+          const RECT& row = layout.preedit;
+          constexpr COLORREF background = RGB(0xE7, 0xEE, 0xF8);
+          CHECK(GetPixel(mem, row.left, row.top) == background);
+          // A blank status row is solid background, even if its geometry is right.
+          bool has_ink = false;
+          for (LONG y = row.top; y < row.bottom && !has_ink; ++y) {
+            for (LONG x = row.left; x < row.right; ++x) {
+              const COLORREF pixel = GetPixel(mem, x, y);
+              if (pixel != CLR_INVALID && pixel != background) {
+                has_ink = true;
+                break;
+              }
+            }
+          }
+          CHECK(has_ink);
+          if (!layout.items.empty()) {
+            const RECT& highlighted = layout.items.front();
+            CHECK(GetPixel(mem, highlighted.left, center(highlighted).y) ==
+                  RGB(0x26, 0x63, 0xE8));
+          }
+          SelectObject(mem, old);
+          DeleteObject(bitmap);
+        }
+        if (mem) DeleteDC(mem);
+      };
+
+      RimeEngine::Snapshot menu;
+      menu.candidates = {L"、", L"——", L"√", L"《", L"》"};
+      menu.version = 50;
+      // Compare against the old five-item numbered layout (without actions),
+      // then show the six-item menu with symbol lookup appended.
+      window.Show(menu, caret);
+      const auto legacy = window.layout().items;
+      CHECK(legacy.size() == 5);
+      window.SetEmojiHandler([&](uint64_t) { ++emoji_clicks; });
+      menu.candidates.push_back(L"符号检索");
+      ++menu.version;
+      window.Show(menu, caret, Style::kSymbolMenu);
+      CHECK(window.visible());
+      check_no_toolbar();
+      const auto numbered = window.layout().items;
+      CHECK(numbered.size() == 6);
+      for (size_t i = 0; i < numbered.size(); ++i) {
+        if (i < legacy.size()) CHECK(EqualRect(&numbered[i], &legacy[i]));
+        const int before = clicks;
+        click(center(numbered[i]));
+        CHECK(clicks == before + 1 && index == static_cast<int>(i) &&
+              version == menu.version);
+      }
+
+      RimeEngine::Snapshot lookup;
+      lookup.preedit_utf16 = L"符号检索　第 1 页　dunhao";
+      lookup.candidates = {L"、"};
+      lookup.labels = {L"1"};  // Ignore even an explicitly provided numeric label.
+      lookup.version = 52;
+      window.Show(lookup, caret, Style::kLookup);
+      CHECK(window.visible());
+      check_no_toolbar();
+      auto items = window.layout().items;
+      CHECK(items.size() == 1);
+      if (items.size() == 1 && !numbered.empty()) {
+        // Same glyph and DPI, but no space for a numeric label in lookup.
+        CHECK(items[0].right - items[0].left < numbered[0].right - numbered[0].left);
+      }
+
+      check_lookup_paint();
+
+      const int before_lookup = clicks;
+      RimeEngine::Snapshot status;
+      status.preedit_utf16 = L"符号检索　未命中";
+      status.version = 53;
+      window.Show(status, caret, Style::kLookup);
+      CHECK(window.visible() && window.version() == status.version);
+      check_no_toolbar();
+      CHECK(window.layout().row_count == 0 && window.layout().items.empty());
+      CHECK(!IsRectEmpty(&window.layout().preedit));
+      check_lookup_paint();
+      click(center(window.layout().preedit));
+      if (!items.empty()) click(center(items[0]));  // former candidate slot
+      CHECK(clicks == before_lookup);
+
+      lookup.preedit_utf16 = L"符号检索　第 1 页　sx";
+      lookup.candidates = {L"±", L"÷", L"×", L"∈", L"∏"};
+      lookup.labels.clear();
+      lookup.is_last_page = false;
+      lookup.version = 54;
+      window.Show(lookup, caret, Style::kLookup);
+      items = window.layout().items;
+      CHECK(items.size() == 5);
+      if (!items.empty()) {
+        const POINT pt = center(items[0]);
+        mouse(WM_LBUTTONDOWN, pt);
+        ++lookup.version;
+        ++lookup.page_no;
+        lookup.preedit_utf16 = L"符号检索　第 2 页　sx";
+        lookup.candidates = {L"∑", L"－", L"＋", L"＜", L"≮"};
+        lookup.is_last_page = false;
+        window.Show(lookup, caret, Style::kLookup);
+        CHECK(window.visible() && window.version() == lookup.version);
+        // The same point still hits index zero, so geometry cannot reject it.
+        CHECK(HitTestCandidate(window.layout(), pt) == 0);
+        mouse(WM_LBUTTONUP, pt);
+        CHECK(clicks == before_lookup);
+        mouse(WM_LBUTTONDOWN, pt);
+        CHECK(GetCapture() == popup);
+        mouse(WM_LBUTTONUP, POINT{-10, -10});
+        CHECK(GetCapture() != popup);
+        mouse(WM_LBUTTONUP, pt);  // An orphan up cannot use the abandoned press.
+        CHECK(clicks == before_lookup);
+        mouse(WM_LBUTTONDOWN, pt);
+        if (GetCapture() == popup) ReleaseCapture();
+        mouse(WM_LBUTTONUP, pt);
+        CHECK(clicks == before_lookup);
+        mouse(WM_LBUTTONDOWN, pt);
+        const RECT moved{caret.left + 20, caret.top, caret.right + 20, caret.bottom};
+        window.Show(lookup, moved, Style::kLookup);
+        mouse(WM_LBUTTONUP, pt);
+        CHECK(clicks == before_lookup);
+        click(pt);
+        CHECK(clicks == before_lookup + 1 && index == 0 && version == lookup.version);
+      }
+      CHECK(emoji_clicks == 0);
+      window.Hide();
+      CHECK(window.OpenEmoji(owner, caret, {}));
+      auto& picker = window.emoji();
+      std::wstring emoji;
+      picker.SetSubmit([&](std::wstring value) { emoji = std::move(value); });
+      RECT client{};
+      CHECK(GetClientRect(popup, &client));
+      const UINT dpi = GetDpiForWindow(popup);
+      const auto scale = [&](int px) { return MulDiv(px, dpi ? dpi : 96, 96); };
+      // Click the Emoji tab, then the lower-left of its first cell (not its star).
+      click({client.right / 2, client.bottom - scale(16)});
+      click({scale(15), window.layout().height + scale(27)});
+      CHECK(!emoji.empty());
+      CHECK(GetFocus() == focus && GetActiveWindow() == active);
+
+      // An owned window dies with the first host; the same object can recover.
+      CHECK(DestroyWindow(owner));
+      CHECK(!window.hwnd() && !window.visible() && !picker.visible());
+      const HWND second = CreateWindowExW(0, L"STATIC", L"lookup second owner",
+                                           WS_POPUP, 60, 60, 300, 200, nullptr,
+                                           nullptr, g_hInst, nullptr);
+      CHECK(second != nullptr);
+      if (second) {
+        CHECK(window.EnsureCreated(second));
+        window.Show(lookup, caret, Style::kLookup);
+        CHECK(window.visible() && window.version() == lookup.version &&
+              GetWindow(window.hwnd(), GW_OWNER) == second);
+        DestroyWindow(second);
+      }
+    } else {
+      DestroyWindow(owner);
+    }
+  }
+}
+
 void CaseEmojiPanelCatalogAndKeys() {
   for (const wchar_t* query : {L"笑哭", L"xiaoku", L"laugh"}) {
     const auto found = autoime::FindEmoji(1, query, {});
@@ -4685,6 +4911,7 @@ int main() {
       {"candidate_metrics_dpi", CaseCandidateMetricsScaleWithDpi},
       {"candidate_digit_selection", CaseCandidateDigitSelection},
       {"candidate_window_render_click", CaseCandidateWindowRenderAndClick},
+      {"offline_lookup_candidate_window", CaseOfflineLookupCandidateWindow},
       {"remote_engine_session", CaseRemoteEngineSession},
       {"supplement_learning_shared_db", CaseSupplementLearningSharedDb},
       {"diagnostics_payload_free", CaseDiagnosticsArePayloadFree},

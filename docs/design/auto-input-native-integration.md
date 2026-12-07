@@ -104,7 +104,7 @@ Linux 可用 `fcitx5-rime`、`ibus-rime`，macOS 可用鼠须管作方案与词�
 | **W1 Windows 桌面直连** | 待实施，AutoOS PLAN-080 为草案。 | 用现有 C++ 所有者接通 AutoOS 直连，先做真实 AutoUI 编辑器的预编辑、上屏和候选窗。接口稳定后再覆盖 RQ 窗口。 | 两个 AutoOS 文本目标与一个真实 TSF 应用测切焦、共享学习、重复按键、选区替换、取消和故障恢复。对照桌面系统输入模式和直连模式，验证每次只消费一次。按设置退出直连后可切回系统输入。 |
 | **W2 Auto 逻辑与真实 FFI** | ACE AV 真库探针已验收，规则和服务迁移待实施。 [PLAN-001](../plans/archived/001-windows-ace-av-librime-probe.md) | 在隔离档案移植纯规则，验证 ACE AV 调实际 librime 和本机服务原语。保留 C++ 所有者作为交付基线。 | 同一份语料对照消费标志、预编辑范围、候选页及标签、提交和学习结果。测错误版本、释放、冷启、重进和多字节光标，模拟超时和过期焦点。 |
 | **W3 Windows Auto 所有者** | 待实施。Windows 发行版继续使用 C++ 所有者。 | 包装 Auto 所有者，继续接现有 Windows DLL、桌面客户端和管理器。完成安装、原地升级和回退。 | 验证旧 TSF DLL 对新所有者、桌面直连对新所有者和管理器事务。检查 TSF 注册、生效文件哈希、已学习词和个人配置。在无小狼毫的干净 Windows 11 x64 环境用标准用户经 UAC 首装，并在已有旧版的机器验证原地升级、失败回退和普通权限所有者。 |
-| **L Linux 核心与首个前端** | 待选首发桌面、框架及版本。 | 先交 Linux 的核心构建和 AutoOS 内直连，再按目标桌面选 Fcitx 5 或 IBus。自有 compositor 接入另按其阶段验收。 | 固定发行版、桌面、显示协议和架构，运行共用语料及 GTK、Qt、浏览器真宿主。验证候选定位、焦点、隐私字段和档案迁移，逐项记录受支持的 Wayland / XWayland 组合。 |
+| **L Linux 核心与首个前端** | 已确定首发目标为 Aunix（NixOS 26.05 + COSMIC Wayland）+ Fcitx 5 + C++17 共享引擎，设计见 [08-auto-input-linux.md](08-auto-input-linux.md)，分期立项为 [PLAN-021](../plans/021-linux-shared-engine-and-nix-flake.md) 与 [PLAN-022](../plans/022-linux-fcitx5-addon-and-aunix-trial.md)。 | 先交 Linux 的核心构建和 AutoOS 内直连，再按目标桌面选 Fcitx 5 或 IBus。自有 compositor 接入另按其阶段验收。 | 固定发行版、桌面、显示协议和架构，运行共用语料及 GTK、Qt、浏览器真宿主。验证候选定位、焦点、隐私字段和档案迁移，逐项记录受支持的 Wayland / XWayland 组合。 |
 | **M macOS 核心与系统输入源** | 待实施和独立发布验收。 | 先交 macOS 核心构建和直连，再交 InputMethodKit 前端。 | 按目标 macOS 版本和架构实测发行包的安装与输入源切换。在 TextEdit 和浏览器验证组合、替换、Emoji、快捷键、候选定位以及升级后词库保留。 |
 
 ### 可复用的验收证据

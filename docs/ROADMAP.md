@@ -41,6 +41,8 @@
 ## 已立项待实施
 
 - [PLAN-020 Windows 离线笔画查字面板](plans/020-windows-offline-stroke-panel.md) 已建档。采用类似 F2 表情选择器的专用界面，待符号检索交付后单独实施及验收。
+- [PLAN-021 Linux 共享引擎、核心抽取与 Nix Flake 构建](plans/021-linux-shared-engine-and-nix-flake.md) 已建档。抽取平台无关 C++17 核心 `core/`，实现 POSIX UDS 单实例共享引擎与 `flake.nix`，并通过 `librime 1.16.1` 语料及 Windows 双端回归。
+- [PLAN-022 Linux Fcitx 5 插件与 Aunix COSMIC 实机试用](plans/022-linux-fcitx5-addon-and-aunix-trial.md) 已建档（依赖 PLAN-021）。实现 `fcitx5-autoinput` 插件与 `nixosModules.autoinput`，在 Aunix（NixOS 26.05 + COSMIC Wayland）VMware 环境完成实机安装试用。
 
 ## 待立项功能
 
@@ -50,7 +52,7 @@
 
 ## 跨平台后续
 
-Windows 继续使用已交付的 C++ 共享所有者。PLAN-001 已验证真实 FFI，[AutoOS PLAN-080 桌面直连](../../auto-os/docs/plans/080-windows-desktop-autoinput-direct.md) 仍是草案。直连验收后再推进 Auto 实现的所有者迁移。Linux 先选一个目标桌面和输入法框架做系统首发，KDE 路径评估 Fcitx 5，GNOME 路径评估 IBus。macOS 的 InputMethodKit、签名和安装独立验收。各平台复用拼音、编辑及词库恢复语料，由对应宿主验证候选、焦点和快捷键。AutoOS 发行装配在 AutoOS 仓立项。 [共用核心与平台接入设计](design/auto-input-native-integration.md) · [早期跨平台设计](design/cross-platform-input.md)
+Windows 继续使用已交付的 C++ 共享所有者。PLAN-001 已验证真实 FFI，[AutoOS PLAN-080 桌面直连](../../auto-os/docs/plans/080-windows-desktop-autoinput-direct.md) 仍是草案。直连验收后再推进 Auto 实现的所有者迁移。Linux 首发确定为 Aunix（NixOS 26.05 + COSMIC Wayland），采用 Fcitx 5 插件 + 跨平台 C++17 共享引擎 + Fcitx 5 原生 Wayland 候选窗，由 [PLAN-021](plans/021-linux-shared-engine-and-nix-flake.md) 与 [PLAN-022](plans/022-linux-fcitx5-addon-and-aunix-trial.md) 分期交付；见 [Linux 版详细设计](design/08-auto-input-linux.md)。macOS 的 InputMethodKit、签名和安装独立验收。各平台复用拼音、编辑及词库恢复语料，由对应宿主验证候选、焦点和快捷键。AutoOS 发行装配在 AutoOS 仓立项。 [共用核心与平台接入设计](design/auto-input-native-integration.md) · [早期跨平台设计](design/cross-platform-input.md)
 
 ## 历史验收
 

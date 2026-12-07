@@ -11,6 +11,8 @@ find_package(Threads REQUIRED)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(RIME REQUIRED IMPORTED_TARGET rime)
 find_package(nlohmann_json CONFIG QUIET)
+find_package(Fcitx5Core CONFIG QUIET)
+option(AUTOIME_BUILD_FCITX5 "Build Fcitx 5 addon when Fcitx5Core is available" ON)
 
 add_subdirectory(../core core_build)
 
@@ -48,6 +50,29 @@ target_link_libraries(autoime-engine PRIVATE autoime_linux_engine_lib)
 add_executable(autoime-deploy engine/deploy_main.cpp)
 target_link_libraries(autoime-deploy PRIVATE autoime_linux_engine_lib)
 
+add_library(autoime_fcitx5_router STATIC fcitx5/xkb_key_router.cpp)
+target_include_directories(autoime_fcitx5_router PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/fcitx5)
+target_compile_options(autoime_fcitx5_router PRIVATE -Wall -Wextra)
+
+if(AUTOIME_BUILD_FCITX5 AND Fcitx5Core_FOUND)
+  add_library(autoinput MODULE fcitx5/autoinput_fcitx5.cpp)
+  target_compile_features(autoinput PRIVATE cxx_std_20)
+  target_link_libraries(autoinput PRIVATE
+    Fcitx5::Core
+    autoime_fcitx5_router
+    autoime_linux_engine_lib
+  )
+  if(DEFINED AUTOIME_DEFAULT_ENGINE_BIN AND NOT "${AUTOIME_DEFAULT_ENGINE_BIN}" STREQUAL "")
+    target_compile_definitions(autoinput PRIVATE
+      AUTOIME_DEFAULT_ENGINE_BIN="${AUTOIME_DEFAULT_ENGINE_BIN}"
+    )
+  endif()
+  target_compile_options(autoinput PRIVATE -Wall -Wextra -Wno-unused-parameter)
+  install(TARGETS autoinput LIBRARY DESTINATION lib/fcitx5)
+  install(FILES fcitx5/autoinput.conf DESTINATION share/fcitx5/addon)
+  install(FILES fcitx5/autoinput-im.conf DESTINATION share/fcitx5/inputmethod RENAME autoinput.conf)
+endif()
+
 install(TARGETS autoime-engine autoime-deploy RUNTIME DESTINATION bin)
 install(DIRECTORY ../shared/resources/
   DESTINATION share/auto-input/resources
@@ -62,6 +87,21 @@ install(DIRECTORY ../shared/resources/
 add_executable(linux_core_test tests/linux_core_test.cpp)
 target_link_libraries(linux_core_test PRIVATE autoime_linux_engine_lib)
 add_test(NAME linux_core_test COMMAND linux_core_test)
+
+add_executable(linux_fcitx5_router_test tests/linux_fcitx5_router_test.cpp)
+target_link_libraries(linux_fcitx5_router_test PRIVATE autoime_fcitx5_router)
+add_test(NAME linux_fcitx5_router_test COMMAND linux_fcitx5_router_test)
+
+add_executable(linux_fcitx5_integration_test tests/linux_fcitx5_integration_test.cpp)
+target_link_libraries(linux_fcitx5_integration_test PRIVATE
+  autoime_fcitx5_router
+  autoime_linux_engine_lib
+)
+target_compile_definitions(linux_fcitx5_integration_test PRIVATE
+  AUTOIME_TEST_ENGINE_BIN="$<TARGET_FILE:autoime-engine>"
+  AUTOIME_TEST_RESOURCES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../shared/resources"
+)
+add_test(NAME linux_fcitx5_integration_test COMMAND linux_fcitx5_integration_test)
 
 add_executable(linux_uds_probe tests/linux_uds_probe.cpp)
 target_link_libraries(linux_uds_probe PRIVATE autoime_linux_engine_lib)

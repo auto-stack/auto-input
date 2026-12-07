@@ -11,6 +11,7 @@
 namespace {
 constexpr wchar_t kWndClass[] = L"AutoIMECandidateWindow";
 constexpr wchar_t kEmojiExpanded[] = L"AutoInputEmojiExpanded";
+constexpr wchar_t kSymbolExpanded[] = L"AutoInputSymbolExpanded";
 constexpr COLORREF kBackground = RGB(0xE7, 0xEE, 0xF8);
 constexpr COLORREF kFrame = RGB(0x26, 0x63, 0xE8);
 constexpr COLORREF kSelection = kFrame;
@@ -25,6 +26,7 @@ constexpr UINT kRepositionTimer = 1;
 constexpr UINT kPostInputTimer = 2;
 constexpr UINT kRepositionMs = 250;
 wchar_t kEmojiLabel[] = L"表情（F2）";
+wchar_t kSymbolLabel[] = L"符号（F4）";
 wchar_t kForgetLabel[] = L"忘记学习";
 
 int Scale(int value, UINT dpi) {
@@ -106,7 +108,7 @@ void CandidateWindow::EnsureFont(UINT dpi) {
 }
 
 void CandidateWindow::Layout(const RimeEngine::Snapshot& snap,
-                             const RECT& caret, PageStyle style) {
+                             const RECT& caret) {
   items_ = snap.candidates;
   labels_.clear();
   highlighted_ = snap.highlighted;
@@ -139,11 +141,8 @@ void CandidateWindow::Layout(const RimeEngine::Snapshot& snap,
   }
   SelectObject(dc, detail_font_);
   for (size_t i = 0; i < items_.size(); ++i) {
-    std::wstring label;
-    if (style != PageStyle::kLookup) {
-      label = i < snap.labels.size() && !snap.labels[i].empty()
-                  ? snap.labels[i] : std::to_wstring(i + 1);
-    }
+    std::wstring label = i < snap.labels.size() && !snap.labels[i].empty()
+                             ? snap.labels[i] : std::to_wstring(i + 1);
     SIZE label_sz = {};
     GetTextExtentPoint32W(dc, label.c_str(), static_cast<int>(label.size()),
                           &label_sz);
@@ -170,7 +169,7 @@ void CandidateWindow::Layout(const RimeEngine::Snapshot& snap,
 
   layout_ = ComputeCandidateLayout(item_sizes_, label_max, has_preedit_,
                                    preedit_w, metrics_, max_width, !segment_label_.empty(),
-                                   show_forget_, style == PageStyle::kEngine && emoji_handler_);
+                                   show_forget_, emoji_handler_ || symbol_handler_);
 
   const int gap = Scale(2, effective_dpi);
   const int edge = metrics_.margin;
@@ -208,27 +207,15 @@ void CandidateWindow::Resize(const RECT& bounds) {
 }
 
 void CandidateWindow::Show(const RimeEngine::Snapshot& snap,
-                           const RECT& caret, PageStyle style) {
-  if (emoji_.visible()) return;
-  if (!wnd_ || (snap.candidates.empty() &&
-                (style != PageStyle::kLookup || snap.preedit_utf16.empty()))) {
+                           const RECT& caret) {
+  if (PanelVisible()) return;
+  if (!wnd_ || snap.candidates.empty()) {
     Hide();
     return;
   }
-  const UINT dpi = GetDpiForWindow(wnd_);
-  if (style != PageStyle::kEngine && visible() && style == page_style_ &&
-      version_ == snap.version && EqualRect(&caret, &symbol_anchor_) &&
-      (dpi ? dpi : 96) == font_dpi_) return;
-  if (style != page_style_ || (style != PageStyle::kEngine && version_ != snap.version))
-    CancelPress();
-  symbol_anchor_ = caret;
-  const RECT old_bounds = normal_bounds_;
-  const UINT old_dpi = font_dpi_;
+  CancelPress();
   version_ = snap.version;
-  page_style_ = style;
-  Layout(snap, caret, style);
-  if (owns_press_capture_ && (old_dpi != font_dpi_ || !EqualRect(&old_bounds, &normal_bounds_)))
-    CancelPress();
+  Layout(snap, caret);
   Resize(normal_bounds_);
   if (visible()) SetTimer(wnd_, kRepositionTimer, kRepositionMs, nullptr);
 }
@@ -236,10 +223,12 @@ void CandidateWindow::Show(const RimeEngine::Snapshot& snap,
 bool CandidateWindow::OpenEmoji(HWND owner, const RECT& caret, std::string favorites) {
   if (emoji_.visible() || !EnsureCreated(owner)) return false;
   CancelPress();
-  restore_candidate_ = visible_;
-  if (!restore_candidate_) {
-    page_style_ = PageStyle::kEngine;
-    Layout({}, caret);
+  if (symbol_.visible()) {
+    symbol_.Hide();
+    RemovePropW(wnd_, kSymbolExpanded);
+  } else {
+    restore_candidate_ = visible_;
+    if (!restore_candidate_) Layout({}, caret);
   }
   const HMONITOR monitor =
       MonitorFromRect(&normal_bounds_, MONITOR_DEFAULTTONEAREST);
@@ -279,8 +268,55 @@ void CandidateWindow::CloseEmoji(bool restore_candidate) {
   restore_candidate_ = false;
 }
 
+bool CandidateWindow::OpenSymbol(HWND owner, const RECT& caret) {
+  if (symbol_.visible() || !EnsureCreated(owner)) return false;
+  CancelPress();
+  if (emoji_.visible()) {
+    emoji_.Hide();
+    RemovePropW(wnd_, kEmojiExpanded);
+  } else {
+    restore_candidate_ = visible_;
+    if (!restore_candidate_) Layout({}, caret);
+  }
+  const HMONITOR monitor =
+      MonitorFromRect(&normal_bounds_, MONITOR_DEFAULTTONEAREST);
+  MONITORINFO info{sizeof(info)};
+  if (!GetMonitorInfoW(monitor, &info)) return false;
+  RECT bounds = normal_bounds_;
+  const int min_height = layout_.body_top + Scale(96, font_dpi_);
+  const int desired_height = layout_.body_top + Scale(148, font_dpi_);
+  const LONG work_bottom = info.rcWork.bottom - metrics_.border;
+  if (bounds.top + min_height > work_bottom)
+    bounds.top = (std::max)(info.rcWork.top, work_bottom - min_height);
+  bounds.bottom = (std::min)(work_bottom, bounds.top + desired_height);
+  const RECT body{metrics_.border, layout_.body_top, layout_.width - metrics_.border,
+                  bounds.bottom - bounds.top - metrics_.border};
+  KillTimer(wnd_, kRepositionTimer);
+  KillTimer(wnd_, kPostInputTimer);
+  pressed_action_ = MouseAction::kNone;
+  pressed_version_ = 0;
+  symbol_.Show(wnd_, body, layout_.preedit, font_dpi_);
+  SetPropW(wnd_, kSymbolExpanded, reinterpret_cast<HANDLE>(1));
+  Resize(bounds);
+  return visible() && symbol_.visible();
+}
+
+void CandidateWindow::CloseSymbol(bool restore_candidate) {
+  if (!symbol_.visible()) return;
+  symbol_.Hide();
+  RemovePropW(wnd_, kSymbolExpanded);
+  pressed_action_ = MouseAction::kNone;
+  if (restore_candidate && restore_candidate_) {
+    Resize(normal_bounds_);
+    SetTimer(wnd_, kRepositionTimer, kRepositionMs, nullptr);
+  } else {
+    Hide();
+  }
+  restore_candidate_ = false;
+}
+
 void CandidateWindow::RefreshAfterInput() {
-  if (wnd_ && !emoji_.visible()) SetTimer(wnd_, kPostInputTimer, 16, nullptr);
+  if (wnd_ && !PanelVisible()) SetTimer(wnd_, kPostInputTimer, 16, nullptr);
 }
 
 void CandidateWindow::Hide() {
@@ -288,6 +324,10 @@ void CandidateWindow::Hide() {
   if (emoji_.visible()) {
     emoji_.Hide();
     RemovePropW(wnd_, kEmojiExpanded);
+  }
+  if (symbol_.visible()) {
+    symbol_.Hide();
+    RemovePropW(wnd_, kSymbolExpanded);
   }
   if (wnd_) {
     KillTimer(wnd_, kRepositionTimer);
@@ -303,7 +343,7 @@ void CandidateWindow::Hide() {
 void CandidateWindow::Paint(HDC dc) {
   const int border = metrics_.border;
   const int diameter = metrics_.corner_radius * 2;
-  const bool expanded = emoji_.visible();
+  const bool expanded = PanelVisible();
   RECT client{};
   GetClientRect(wnd_, &client);
   FillRounded(dc, client, diameter, kFrame);
@@ -334,7 +374,7 @@ void CandidateWindow::Paint(HDC dc) {
       GetTextExtentPoint32W(dc, text, length, &width);
       x += width.cx;
     };
-    const auto& query = emoji_.query();
+    const auto& query = symbol_.visible() ? symbol_.query() : emoji_.query();
     if (expanded && !query.empty()) {
       draw_span(query.data(), static_cast<int>(query.size()), kText);
     } else if (has_preedit_) {
@@ -345,9 +385,11 @@ void CandidateWindow::Paint(HDC dc) {
       draw_span(preedit_.data() + local_start, local_end - local_start, kAction);
       draw_span(preedit_.data() + local_end, static_cast<int>(preedit_.size()) - local_end, kDetail);
     } else {
-      draw_span(L"搜索表情", 4, kDetail);
+      draw_span(symbol_.visible() ? L"搜索符号" : L"搜索表情", 4, kDetail);
     }
-    if (expanded && emoji_.FocusInInput() && (has_preedit_ || !query.empty()) &&
+    const bool focus_in_input =
+        symbol_.visible() ? symbol_.FocusInInput() : emoji_.FocusInInput();
+    if (expanded && focus_in_input && (has_preedit_ || !query.empty()) &&
         x + border < clip.right) {
       FillSolid(dc, {x, text_y + border, x + border, text_y + tm.tmHeight - border}, kAction);
     }
@@ -356,8 +398,17 @@ void CandidateWindow::Paint(HDC dc) {
   auto icon = [&](const RECT& button, MouseAction action, COLORREF color) {
     if (IsRectEmpty(&button)) return;
     if ((action == MouseAction::kSegment && segment_active_ && !expanded) ||
-        (action == MouseAction::kEmoji && expanded))
+        (action == MouseAction::kEmoji && emoji_.visible()) ||
+        (action == MouseAction::kSymbol && symbol_.visible()))
       FillRounded(dc, button, diameter, kActionBackground);
+    if (action == MouseAction::kSymbol) {
+      RECT btn = button;
+      SelectObject(dc, detail_font_);
+      SetTextColor(dc, color);
+      DrawTextW(dc, L"Ω", 1, &btn, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+      SelectObject(dc, font_);
+      return;
+    }
     const int x = (button.left + button.right) / 2;
     const int y = (button.top + button.bottom) / 2;
     const int r = Scale(8, font_dpi_);
@@ -389,8 +440,14 @@ void CandidateWindow::Paint(HDC dc) {
        expanded || !can_segment() ? kDisabled : segment_active_ ? kSelection : kText);
   icon(layout_.forget_button, MouseAction::kForget, expanded || !show_forget_ ? kDisabled : kText);
   icon(layout_.emoji_button, MouseAction::kEmoji, kSelection);
-  if (expanded) {
+  icon(layout_.symbol_button, MouseAction::kSymbol, kSelection);
+  if (emoji_.visible()) {
     emoji_.Paint(dc);
+    SelectObject(dc, old_font);
+    return;
+  }
+  if (symbol_.visible()) {
+    symbol_.Paint(dc);
     SelectObject(dc, old_font);
     return;
   }
@@ -440,9 +497,10 @@ void CandidateWindow::UpdateTooltips() {
     SendMessageW(tooltip_, exists ? TTM_NEWTOOLRECTW : TTM_ADDTOOLW, 0,
                  reinterpret_cast<LPARAM>(&tool));
   };
-  update(1, !emoji_.visible() && can_segment() ? layout_.segment_button : RECT{});
-  update(2, !emoji_.visible() && show_forget_ ? layout_.forget_button : RECT{});
+  update(1, !PanelVisible() && can_segment() ? layout_.segment_button : RECT{});
+  update(2, !PanelVisible() && show_forget_ ? layout_.forget_button : RECT{});
   update(3, layout_.emoji_button);
+  update(4, layout_.symbol_button);
 }
 
 void CandidateWindow::CancelPress() {
@@ -457,13 +515,22 @@ void CandidateWindow::OnPress(POINT pt) {
   CancelPress();
   pressed_version_ = version_;
   pressed_index_ = -1;
-  if (emoji_.visible()) {
-    pressed_action_ = PtInRect(&layout_.emoji_button, pt) ? MouseAction::kEmoji : MouseAction::kNone;
-    if (pressed_action_ == MouseAction::kNone) emoji_.OnPress(pt);
+  if (PanelVisible()) {
+    if (PtInRect(&layout_.emoji_button, pt)) {
+      pressed_action_ = MouseAction::kEmoji;
+    } else if (PtInRect(&layout_.symbol_button, pt)) {
+      pressed_action_ = MouseAction::kSymbol;
+    } else {
+      pressed_action_ = MouseAction::kNone;
+      if (emoji_.visible()) emoji_.OnPress(pt);
+      else symbol_.OnPress(pt);
+    }
     return;
   }
   pressed_index_ = HitTestCandidate(layout_, pt);
-  if (PtInRect(&layout_.emoji_button, pt)) {
+  if (PtInRect(&layout_.symbol_button, pt)) {
+    pressed_action_ = MouseAction::kSymbol;
+  } else if (PtInRect(&layout_.emoji_button, pt)) {
     pressed_action_ = MouseAction::kEmoji;
   } else if (show_forget_ && PtInRect(&layout_.forget_button, pt)) {
     pressed_action_ = MouseAction::kForget;
@@ -472,31 +539,32 @@ void CandidateWindow::OnPress(POINT pt) {
   } else {
     pressed_action_ = pressed_index_ >= 0 ? MouseAction::kCandidate : MouseAction::kNone;
   }
-  if (page_style_ != PageStyle::kEngine && pressed_action_ == MouseAction::kCandidate) {
-    if (!GetCapture()) {
-      SetCapture(wnd_);
-      owns_press_capture_ = GetCapture() == wnd_;
-    }
-    if (!owns_press_capture_) CancelPress();
-  }
 }
 
 void CandidateWindow::OnClick(POINT pt) {
   const auto action = pressed_action_;
   const int index = pressed_index_;
   const uint64_t pressed = pressed_version_;
-  const bool valid_gesture = page_style_ == PageStyle::kEngine ||
-                             (owns_press_capture_ && GetCapture() == wnd_);
   CancelPress();
-  if (emoji_.visible()) {
-    if (action == MouseAction::kEmoji && PtInRect(&layout_.emoji_button, pt))
-      emoji_.Cancel();
-    else
+  if (PanelVisible()) {
+    if (action == MouseAction::kEmoji && PtInRect(&layout_.emoji_button, pt)) {
+      if (emoji_.visible()) emoji_.Cancel();
+      else if (emoji_handler_) emoji_handler_(version_);
+    } else if (action == MouseAction::kSymbol && PtInRect(&layout_.symbol_button, pt)) {
+      if (symbol_.visible()) symbol_.Cancel();
+      else if (symbol_handler_) symbol_handler_(version_);
+    } else if (emoji_.visible()) {
       emoji_.OnRelease(pt);
+    } else {
+      symbol_.OnRelease(pt);
+    }
     return;
   }
-  if (!valid_gesture || !pressed || pressed != version_) return;
-  if (action == MouseAction::kEmoji && emoji_handler_ &&
+  if (!pressed || pressed != version_) return;
+  if (action == MouseAction::kSymbol && symbol_handler_ &&
+      PtInRect(&layout_.symbol_button, pt)) {
+    symbol_handler_(pressed);
+  } else if (action == MouseAction::kEmoji && emoji_handler_ &&
       PtInRect(&layout_.emoji_button, pt)) {
     emoji_handler_(pressed);
   } else if (action == MouseAction::kForget && show_forget_ && forget_handler_ &&
@@ -527,6 +595,7 @@ LRESULT CALLBACK CandidateWindow::WndProc(HWND wnd, UINT msg, WPARAM wparam,
       if (self && self->wnd_ == wnd) {
         self->CancelPress();
         self->emoji_.Hide();
+        self->symbol_.Hide();
         self->visible_ = false;
         self->restore_candidate_ = false;
         self->version_ = 0;
@@ -570,6 +639,10 @@ LRESULT CALLBACK CandidateWindow::WndProc(HWND wnd, UINT msg, WPARAM wparam,
         self->emoji_.OnWheel(GET_WHEEL_DELTA_WPARAM(wparam));
         return 0;
       }
+      if (self && self->symbol_.visible()) {
+        self->symbol_.OnWheel(GET_WHEEL_DELTA_WPARAM(wparam));
+        return 0;
+      }
       break;
     case WM_NOTIFY:
       if (self && reinterpret_cast<NMHDR*>(lparam)->code == TTN_GETDISPINFOW) {
@@ -577,6 +650,7 @@ LRESULT CALLBACK CandidateWindow::WndProc(HWND wnd, UINT msg, WPARAM wparam,
         if (tip->hdr.idFrom == 1) tip->lpszText = self->segment_label_.data();
         if (tip->hdr.idFrom == 2) tip->lpszText = kForgetLabel;
         if (tip->hdr.idFrom == 3) tip->lpszText = kEmojiLabel;
+        if (tip->hdr.idFrom == 4) tip->lpszText = kSymbolLabel;
         return 0;
       }
       break;
@@ -585,11 +659,11 @@ LRESULT CALLBACK CandidateWindow::WndProc(HWND wnd, UINT msg, WPARAM wparam,
     case WM_TIMER:
       if (wparam == kPostInputTimer) {
         KillTimer(wnd, wparam);
-        if (self && !self->emoji_.visible() && self->refresh_) self->refresh_();
+        if (self && !self->PanelVisible() && self->refresh_) self->refresh_();
         return 0;
       }
       if (self && wparam == kRepositionTimer && self->visible_ &&
-          !self->emoji_.visible() && self->refresh_)
+          !self->PanelVisible() && self->refresh_)
         self->refresh_();
       return 0;
     case WM_DPICHANGED:

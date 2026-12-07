@@ -307,7 +307,8 @@ bool TestSegmentTsfCommit(const std::string& resources, const std::string& profi
     ok = ok && test_key(VK_F1, false) && segment_local() &&
          test_key(VK_F2, true) && window.emoji().visible() &&
          press_key(VK_F2, true) && window.emoji().visible() &&
-         press_key(VK_F2, false) && !window.emoji().visible() &&
+         window.OpenSymbol(nullptr, caret) && window.symbol().visible() && !window.emoji().visible() &&
+         press_key(VK_F4, false) && !window.symbol().visible() &&
          window.visible() && segment_local();
   }
   service->OnSetFocus(FALSE);
@@ -315,27 +316,12 @@ bool TestSegmentTsfCommit(const std::string& resources, const std::string& profi
     std::printf("FAIL candidate key scope or mode transition\n");
     return false;
   }
-  // A repeat after selecting a lookup category has already been claimed by
-  // lookup. If focus invalidates the page between TestKeyDown and KeyDown,
-  // that same event must not reach the ordinary editor/router.
-  constexpr LPARAM repeat = 1L << 30;
-  BOOL eaten = FALSE;
-  service->lookup_confirm_keys_.set('6');
-  ok = service->OnTestKeyDown(&shortcuts, '6', repeat, &eaten) == S_OK && eaten;
-  service->OnSetFocus(FALSE);
-  eaten = FALSE;
-  ok = ok && service->OnKeyDown(&shortcuts, '6', repeat, &eaten) == S_OK && eaten;
+  // Idle bare F4 must pass through to the host when no candidate page or panel is open.
+  BOOL eaten = TRUE;
+  ok = service->OnTestKeyDown(&shortcuts, VK_F4, 0, &eaten) == S_OK && !eaten;
   eaten = TRUE;
-  ok = ok && service->OnKeyDown(&shortcuts, '6', repeat, &eaten) == S_OK && !eaten;
-
-  service->lookup_confirm_keys_.set('6');
-  eaten = FALSE;
-  ok = ok && service->OnTestKeyDown(&shortcuts, '6', repeat, &eaten) == S_OK && eaten;
-  service->OnSetFocus(FALSE);
-  service->OnTestKeyUp(&shortcuts, '6', 0, &eaten);
-  eaten = TRUE;
-  ok = ok && service->OnKeyDown(&shortcuts, '6', repeat, &eaten) == S_OK && !eaten;
-  if (!ok) std::printf("FAIL TSF stale lookup key ownership or release\n");
+  ok = ok && service->OnKeyDown(&shortcuts, VK_F4, 0, &eaten) == S_OK && !eaten;
+  if (!ok) std::printf("FAIL idle bare F4 pass-through\n");
   engine.DestroySession(session);
   service->rime_session_ = 0;
   return ok;

@@ -19,7 +19,7 @@ add_library(autoime_ime SHARED
   autoime.rc
   autoime_ime.def
 )
-target_sources(autoime_ime PRIVATE english_candidates.cpp emoji_panel.cpp)
+target_sources(autoime_ime PRIVATE english_candidates.cpp emoji_panel.cpp symbol_panel.cpp)
 target_compile_features(autoime_ime PRIVATE cxx_std_17)
 target_compile_definitions(autoime_ime PRIVATE _CRT_SECURE_NO_WARNINGS
                                             UNICODE _UNICODE)
@@ -56,7 +56,7 @@ add_executable(autoime_fixture
   ../engine/engine_dialogs.cpp
   ../engine/engine_ui.cpp
 )
-target_sources(autoime_fixture PRIVATE english_candidates.cpp emoji_panel.cpp ../engine/profile_backup.cpp)
+target_sources(autoime_fixture PRIVATE english_candidates.cpp emoji_panel.cpp symbol_panel.cpp ../engine/profile_backup.cpp)
 target_compile_features(autoime_fixture PRIVATE cxx_std_17)
 target_compile_definitions(autoime_fixture PRIVATE _CRT_SECURE_NO_WARNINGS
                                                 UNICODE _UNICODE)

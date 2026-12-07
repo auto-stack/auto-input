@@ -22,6 +22,7 @@
 #include "candidate_layout.h"
 #include "emoji_panel.h"
 #include "rime_engine.h"
+#include "symbol_panel.h"
 
 class CandidateWindow {
  public:
@@ -33,19 +34,22 @@ class CandidateWindow {
   // Creates or re-owners the popup; the host may destroy an owned window.
   bool EnsureCreated(HWND owner);
   // Shows the current page's candidates anchored at `caret` (screen coords).
-  enum class PageStyle { kEngine, kSymbolMenu, kLookup };
-  void Show(const RimeEngine::Snapshot& snap, const RECT& caret,
-            PageStyle style = PageStyle::kEngine);
+  void Show(const RimeEngine::Snapshot& snap, const RECT& caret);
   void Hide();
   bool OpenEmoji(HWND owner, const RECT& caret, std::string favorites);
   void CloseEmoji(bool restore_candidate);
+  bool OpenSymbol(HWND owner, const RECT& caret);
+  void CloseSymbol(bool restore_candidate);
   autoime::EmojiPanel& emoji() { return emoji_; }
+  autoime::SymbolPanel& symbol() { return symbol_; }
+  bool PanelVisible() const { return emoji_.visible() || symbol_.visible(); }
   bool can_segment() const { return !segment_label_.empty(); }
   void RefreshAfterInput();
   bool visible() const { return wnd_ != nullptr && visible_; }
   void SetSelectHandler(SelectHandler handler) { handler_ = std::move(handler); }
   void SetSegmentHandler(SegmentHandler handler) { segment_handler_ = std::move(handler); }
   void SetEmojiHandler(SegmentHandler handler) { emoji_handler_ = std::move(handler); }
+  void SetSymbolHandler(SegmentHandler handler) { symbol_handler_ = std::move(handler); }
   void SetForgetHandler(SelectHandler handler) { forget_handler_ = std::move(handler); }
   // Called on the reposition timer while the popup is visible.
   void SetRefreshHandler(RefreshHandler handler) {
@@ -61,8 +65,7 @@ class CandidateWindow {
   static LRESULT CALLBACK WndProc(HWND wnd, UINT msg, WPARAM wparam,
                                   LPARAM lparam);
   void EnsureFont(UINT dpi);
-  void Layout(const RimeEngine::Snapshot& snap, const RECT& caret,
-              PageStyle style = PageStyle::kEngine);
+  void Layout(const RimeEngine::Snapshot& snap, const RECT& caret);
   void Resize(const RECT& bounds);
   void Paint(HDC dc);
   void OnPress(POINT pt);
@@ -84,10 +87,9 @@ class CandidateWindow {
   int segment_start_ = 0;
   int segment_end_ = 0;
   uint64_t pressed_version_ = 0;
-  enum class MouseAction { kNone, kCandidate, kSegment, kForget, kEmoji };
+  enum class MouseAction { kNone, kCandidate, kSegment, kForget, kEmoji, kSymbol };
   MouseAction pressed_action_ = MouseAction::kNone;
   int pressed_index_ = -1;
-  PageStyle page_style_ = PageStyle::kEngine;
   bool owns_press_capture_ = false;
   bool show_forget_ = false;
   std::vector<std::wstring> items_;   // candidate texts, display order
@@ -96,8 +98,8 @@ class CandidateWindow {
   CandidateMetrics metrics_;
   CandidateLayout layout_;
   RECT normal_bounds_{};
-  RECT symbol_anchor_{};
   autoime::EmojiPanel emoji_;
+  autoime::SymbolPanel symbol_;
   bool restore_candidate_ = false;
   int label_w_ = 0;  // widest measured label
   int highlighted_ = 0;
@@ -108,6 +110,7 @@ class CandidateWindow {
   SegmentHandler segment_handler_;
   SelectHandler forget_handler_;
   SegmentHandler emoji_handler_;
+  SegmentHandler symbol_handler_;
   RefreshHandler refresh_;
 };
 

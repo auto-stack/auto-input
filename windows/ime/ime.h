@@ -177,28 +177,19 @@ class CTextService final : public ITfTextInputProcessor,
   void RefreshCandidateWindow(ITfContext* pic);
   bool CanUseFocusedEditor(ITfContext* context);
   bool OpenEmoji(ITfContext* context);
-  void CloseEmoji(bool restore_candidate = false);
+  bool OpenSymbol(ITfContext* context);
+  bool OpenPanel(ITfContext* context, bool is_symbol);
+  void ClosePanel(bool restore_candidate = false);
   bool EmojiKey(ITfContext* context, const KeyEvent& key, bool apply);
   bool SameEmojiSelection(TfEditCookie ec);
   void SubmitEmoji(std::wstring text);
-  void ShowCandidatePage(ITfContext* pic, const RimeEngine::Snapshot& snap,
-                         CandidateWindow::PageStyle style = CandidateWindow::PageStyle::kEngine);
+  void ShowCandidatePage(ITfContext* pic, const RimeEngine::Snapshot& snap);
   void ObserveChoiceKey(ITfContext* context, const KeyEvent& key);
   bool StartDashChoices();
   bool ShowChoices(ITfContext* context, bool dashes);
   void DismissChoices(const char* reason = "lifecycle");
   void SelectChoice(int index, uint64_t version);
   static bool SymbolScopeAllowed(ITfContext* context, TfEditCookie ec, ITfRange* caret);
-  static bool SymbolSelectionAllowed(ITfContext* context, TfClientId client);
-  bool SameSymbolTarget(ITfContext* context);
-  bool SameSymbolCaret(ITfRange* current, TfEditCookie ec);
-  bool InsertSymbolText(ITfContext* context, uint64_t version, const std::wstring& text);
-  static LRESULT CALLBACK ChoiceEditProc(HWND edit, UINT msg, WPARAM wparam,
-                                         LPARAM lparam, UINT_PTR id, DWORD_PTR data);
-  bool LookupKey(ITfContext* context, const KeyEvent& key, bool apply);
-  void QueryLookup(uint32_t page);
-  void DrawLookup();
-  void ConfirmLookup(int index, uint64_t version);
   wchar_t CharacterBeforeCaret() const;
   void SelectCandidate(int page_index, uint64_t version);
   void ToggleSegmentAt(uint64_t version);
@@ -254,25 +245,6 @@ class CTextService final : public ITfTextInputProcessor,
   HWND choice_edit_ = nullptr;
   DWORD choice_offset_ = 0;
   bool dash_choices_ = false;
-  HWND choice_owner_ = nullptr;
-  uint64_t choice_generation_ = 0;
-  enum class LookupView { kNone = 0, kSymbol = 2 };
-  enum class LookupStatus { kEmpty, kInvalid, kNoMatch, kUnavailable, kResults };
-  LookupView lookup_view_ = LookupView::kNone;
-  LookupStatus lookup_status_ = LookupStatus::kEmpty;
-  std::string lookup_code_;
-  RimeEngine::Snapshot lookup_page_;
-  std::bitset<256> lookup_confirm_keys_;
-  // A previewed lookup key belongs to that page until apply or key-up, even
-  // if an edit/focus notification closes the page between TSF callbacks.
-  struct LookupKeyClaim {
-    WPARAM vk = 0;
-    LPARAM message = 0;
-    uint64_t version = 0;
-    bool Matches(WPARAM key, LPARAM lparam) const {
-      return vk && vk == key && message == lparam;
-    }
-  } lookup_key_claim_;
   ITfContext* text_edit_context_ = nullptr;
   DWORD text_edit_cookie_ = TF_INVALID_COOKIE;
   ITfRange* english_caret_ = nullptr;
@@ -284,6 +256,7 @@ class CTextService final : public ITfTextInputProcessor,
   bool english_query_pending_ = false;
   bool english_key_preserved_ = false;
   bool emoji_keys_preserved_[2]{};
+  bool symbol_key_preserved_ = false;
   bool english_selecting_ = false;
   bool english_applying_ = false;
   bool programmer_flag_ = false;

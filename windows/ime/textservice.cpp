@@ -44,6 +44,9 @@ constexpr TF_PRESERVEDKEY kEmojiKeys[] = {
     {VK_F2, TF_MOD_CONTROL | TF_MOD_SHIFT},
     {VK_F1, TF_MOD_CONTROL | TF_MOD_SHIFT},
 };
+constexpr GUID kSymbolKeyId = {
+    0x7c8e5120, 0x3f44, 0x4b12, {0x9a, 0x41, 0x2c, 0x19, 0x80, 0x6f, 0x55, 0x31}};
+constexpr TF_PRESERVEDKEY kSymbolKey = {VK_F4, TF_MOD_CONTROL | TF_MOD_SHIFT};
 
 bool IsPhraseManagerHost() {
   static const bool is_phrase_manager = [] {
@@ -322,10 +325,6 @@ std::string ClassicEnglishPrefix(HWND edit, DWORD* offset) {
 }
 
 constexpr const wchar_t* kDashChoices[] = {L"--", L"——"};
-constexpr const wchar_t* kSymbolMenuChoices[] = {
-    L"、", L"——", L"√", L"《", L"》", L"符号检索"};
-constexpr int kSymbolMenuCount = ARRAYSIZE(kSymbolMenuChoices);
-constexpr int kSymbolLookupIndex = kSymbolMenuCount - 1;
 
 bool IsFlagCharacter(int keysym) {
   return (keysym >= 'a' && keysym <= 'z') ||
@@ -378,6 +377,10 @@ bool CTextService::AdviseKeyEventSink() {
           client_id_, kEmojiKeyIds[i], &kEmojiKeys[i],
           emoji_description, ARRAYSIZE(emoji_description) - 1));
     }
+    constexpr wchar_t symbol_description[] = L"Open the AutoInput symbol panel";
+    symbol_key_preserved_ = SUCCEEDED(keystroke_mgr->PreserveKey(
+        client_id_, kSymbolKeyId, &kSymbolKey,
+        symbol_description, ARRAYSIZE(symbol_description) - 1));
   }
   keystroke_mgr->Release();
   ImeLog("AdviseKeyEventSink hr=0x%08lx foreground=1",
@@ -397,12 +400,15 @@ void CTextService::UnadviseKeyEventSink() {
       if (emoji_keys_preserved_[i])
         keystroke_mgr->UnpreserveKey(kEmojiKeyIds[i], &kEmojiKeys[i]);
     }
+    if (symbol_key_preserved_)
+      keystroke_mgr->UnpreserveKey(kSymbolKeyId, &kSymbolKey);
     keystroke_mgr->UnadviseKeyEventSink(client_id_);
     keystroke_mgr->Release();
   }
   key_sink_advised_ = false;
   english_key_preserved_ = false;
   for (auto& preserved : emoji_keys_preserved_) preserved = false;
+  symbol_key_preserved_ = false;
 }
 
 bool CTextService::EnsureEngine() {
@@ -482,32 +488,36 @@ STDMETHODIMP CTextService::Activate(ITfThreadMgr* ptim, TfClientId tid) {
     focus.Attach(FocusedContext());
     OpenEmoji(focus.Get());
   });
+  candidate_wnd_.SetSymbolHandler([this](uint64_t version) {
+    if (candidate_generation_ != generation_ || version != candidate_version_) return;
+    ComPtr<ITfContext> focus;
+    focus.Attach(FocusedContext());
+    OpenSymbol(focus.Get());
+  });
   candidate_wnd_.emoji().SetSubmit([this](std::wstring text) { SubmitEmoji(std::move(text)); });
-  candidate_wnd_.emoji().SetCancel([this] { CloseEmoji(true); });
+  candidate_wnd_.emoji().SetCancel([this] { ClosePanel(true); });
   candidate_wnd_.emoji().SetFavorite([this](const std::string& id, bool add, std::string* save) {
     return EnsureEngine() && engine_.SetEmojiFavorite(id, add, save);
+  });
+  candidate_wnd_.symbol().SetSubmit([this](std::wstring text) { SubmitEmoji(std::move(text)); });
+  candidate_wnd_.symbol().SetCancel([this] { ClosePanel(true); });
+  candidate_wnd_.symbol().SetLookup([this](const std::string& code, std::vector<std::wstring>* items) {
+    items->clear();
+    if (!EnsureEngine()) return false;
+    constexpr uint32_t kMaxPages = 20;
+    for (uint32_t page = 0; page < kMaxPages; ++page) {
+      std::vector<std::wstring> chunk;
+      bool more = false;
+      if (!engine_.LookupOffline(autoime::LookupKind::kSymbol, code, page, &chunk, &more))
+        return false;
+      items->insert(items->end(), chunk.begin(), chunk.end());
+      if (!more || chunk.empty()) break;
+    }
+    return true;
   });
   // Caret-follow timer: re-query the host caret while the popup is visible so
   // window moves/zoom are picked up without another keypress.
   candidate_wnd_.SetRefreshHandler([this] {
-    if (choice_ctx_ && !dash_choices_) {
-      ComPtr<ITfContext> context(choice_ctx_);
-      const auto version = candidate_version_;
-      if (!version) return;  // Opening, closing, or synchronously committing.
-      const bool valid = SameSymbolTarget(context.Get());
-      if (version != candidate_version_) return;
-      if (!valid) { DismissChoices("refresh-target"); return; }
-      if (lookup_view_ == LookupView::kNone) {
-        RimeEngine::Snapshot menu;
-        menu.version = version;
-        menu.candidates.assign(std::begin(kSymbolMenuChoices), std::end(kSymbolMenuChoices));
-        ShowCandidatePage(context.Get(), menu, CandidateWindow::PageStyle::kSymbolMenu);
-      } else {
-        const auto snapshot = lookup_page_;
-        ShowCandidatePage(context.Get(), snapshot, CandidateWindow::PageStyle::kLookup);
-      }
-      return;
-    }
     if (english_query_pending_ || !english_prefix_.empty()) {
       RefreshEnglishPage();
       return;
@@ -556,9 +566,7 @@ STDMETHODIMP CTextService::Activate(ITfThreadMgr* ptim, TfClientId tid) {
 STDMETHODIMP CTextService::Deactivate() {
   ImeLog("deactivate");
   diag::Event("service", "deactivate");
-  lookup_key_claim_ = {};
-  lookup_confirm_keys_.reset();
-  CloseEmoji();
+  ClosePanel();
   AbortSegmentCommit();
   DismissChoices();
   candidate_wnd_.Hide();
@@ -571,6 +579,7 @@ STDMETHODIMP CTextService::Deactivate() {
   candidate_wnd_.SetSegmentHandler(nullptr);
   candidate_wnd_.SetForgetHandler(nullptr);
   candidate_wnd_.SetEmojiHandler(nullptr);
+  candidate_wnd_.SetSymbolHandler(nullptr);
   candidate_wnd_.SetRefreshHandler(nullptr);
   UnadviseThreadFocus();
   UpdateTextEditSink(nullptr);
@@ -764,7 +773,7 @@ void CTextService::PublishLangBar(bool enabled) {
 }
 
 STDMETHODIMP CTextService::OnSetFocus(ITfDocumentMgr*, ITfDocumentMgr*) {
-  CloseEmoji();
+  ClosePanel();
   UpdateTextEditSink(nullptr);
   HideModeHint();
   DismissChoices("tsf-doc-focus");
@@ -873,7 +882,7 @@ STDMETHODIMP CTextService::OnEndEdit(ITfContext* context, TfEditCookie cookie,
     if (moved || (SUCCEEDED(record->GetTextAndPropertyUpdates(
           TF_GTP_INCL_TEXT, nullptr, 0, changes.GetAddressOf())) &&
           changes && changes->Next(1, changed.GetAddressOf(), &count) == S_OK && count))
-      CloseEmoji(true);
+      ClosePanel(true);
   }
   if (context != text_edit_context_ || english_applying_ || !record) return S_OK;
   if (!ascii_mode_ || !settings_.Get().english_candidates) {
@@ -1277,7 +1286,7 @@ void CTextService::OnLangBarToggleMode() {
 
 void CTextService::SwitchMode(ITfContext* context, bool show_hint) {
   if (!context || IsSensitiveContext(context) || !EnsureEngine()) return;
-  CloseEmoji();
+  ClosePanel();
   const uint64_t generation = generation_;
   const uintptr_t session = rime_session_;
   bool ascii = false;
@@ -1350,14 +1359,9 @@ void CTextService::HideModeHint() {
 bool CTextService::OpenSymbolChoices() {
   ComPtr<ITfContext> context;
   context.Attach(FocusedContext());
-  bool ascii = false, disabled = false;
-  if (!CanUseFocusedEditor(context.Get()) || !EnsureEngine() ||
-      !engine_.GetStatus(rime_session_, &ascii, &disabled) || ascii || disabled ||
-      composition_ || engine_composing_ || pending_segment_token_)
-    return false;
-  CloseEmoji();
+  if (!CanUseFocusedEditor(context.Get())) return false;
   programmer_flag_ = false;
-  return ShowChoices(context.Get(), false);
+  return OpenSymbol(context.Get());
 }
 
 bool CTextService::StartDashChoices() {
@@ -1377,51 +1381,7 @@ bool CTextService::StartDashChoices() {
 
 bool CTextService::ShowChoices(ITfContext* context, bool dashes) {
   DismissChoices();
-  if (!dashes) {
-    // Classic Edit's real selection is authoritative when CUAS mirrors edits
-    // asynchronously. Other editors must supply both a TSF caret and a sink.
-    const HWND owner = GetFocus();
-    const uint64_t generation = generation_;
-    const HWND edit = FocusedClassicEdit();
-    const uint64_t opening = ++choice_version_;
-    choice_ctx_ = context;
-    choice_ctx_->AddRef();
-    choice_owner_ = owner;
-    choice_generation_ = generation;
-    choice_edit_ = edit;
-    const auto abort_open = [&] {
-      if (opening == choice_version_) DismissChoices();
-      else if (!choice_ctx_ && text_edit_context_ == context) UpdateTextEditSink(nullptr);
-      return false;
-    };
-    if (edit) {
-      if (!SetWindowSubclass(edit, ChoiceEditProc, reinterpret_cast<UINT_PTR>(this),
-                             reinterpret_cast<DWORD_PTR>(this))) return abort_open();
-      DWORD offset = 0;
-      std::wstring unused;
-      if (!ReadClassicSuffix(edit, 0, &offset, &unused) || opening != choice_version_)
-        return abort_open();
-      choice_offset_ = offset;
-    } else {
-      UpdateTextEditSink(context);
-      if (opening != choice_version_ || text_edit_context_ != context) return abort_open();
-      ComPtr<ITfRange> caret;
-      const HRESULT read = RunSyncEdit(context, client_id_, TF_ES_READ, [&](TfEditCookie ec) {
-        caret = RangeBeforeCaret(context, ec, 0);
-        return caret && SymbolScopeAllowed(context, ec, caret.Get()) ? S_OK : S_FALSE;
-      });
-      if (read != S_OK || opening != choice_version_) return abort_open();
-      choice_caret_ = caret.Detach();
-    }
-    if (!SameSymbolTarget(context) || opening != choice_version_) return abort_open();
-    RimeEngine::Snapshot snap;
-    snap.version = opening;
-    snap.candidates.assign(std::begin(kSymbolMenuChoices), std::end(kSymbolMenuChoices));
-    ShowCandidatePage(context, snap, CandidateWindow::PageStyle::kSymbolMenu);
-    if (candidate_wnd_.visible()) return true;
-    DismissChoices();
-    return false;
-  }
+  if (!dashes) return false;
   constexpr LONG chars = 2;
   const HRESULT captured = RunSyncEdit(context, client_id_, TF_ES_READ,
                                       [&](TfEditCookie ec) {
@@ -1449,32 +1409,21 @@ bool CTextService::ShowChoices(ITfContext* context, bool dashes) {
   return true;
 }
 
-void CTextService::DismissChoices(const char* reason) {
+void CTextService::DismissChoices(const char* /*reason*/) {
   if (!choice_ctx_) return;
-  if (!dash_choices_) ImeLog("symbol lookup close stage=%d reason=%s",
-                              static_cast<int>(lookup_view_), reason);
   ComPtr<ITfContext> old;
   old.Attach(choice_ctx_);
   choice_ctx_ = nullptr;
-  const bool symbol = !dash_choices_;
-  const HWND edit = choice_edit_;
   ComPtr<ITfRange> caret;
   caret.Attach(choice_caret_);
   choice_caret_ = nullptr;
   choice_edit_ = nullptr;
-  choice_owner_ = nullptr;
   dash_choices_ = false;
-  lookup_view_ = LookupView::kNone;
-  lookup_code_.clear();
-  lookup_page_ = {};
   ++choice_version_;
   candidate_version_ = 0;
   candidate_count_ = 0;
-  if (symbol && edit)
-    RemoveWindowSubclass(edit, ChoiceEditProc, reinterpret_cast<UINT_PTR>(this));
-  CloseEmoji();
+  ClosePanel();
   candidate_wnd_.Hide();
-  if (symbol && !choice_ctx_ && text_edit_context_ == old.Get()) UpdateTextEditSink(nullptr);
 }
 
 void CTextService::SelectChoice(int index, uint64_t version) {
@@ -1484,16 +1433,7 @@ void CTextService::SelectChoice(int index, uint64_t version) {
   context.Attach(FocusedContext());
   if (version != candidate_version_) return;
   if (!dashes) {
-    const bool same = SameSymbolTarget(context.Get());
-    if (version != candidate_version_ || lookup_view_ != LookupView::kNone) return;
-    if (index < 0 || index >= kSymbolMenuCount || !same) {
-      DismissChoices();
-    } else if (index == kSymbolLookupIndex) {
-      lookup_view_ = LookupView::kSymbol;
-      QueryLookup(0);
-    } else {
-      InsertSymbolText(context.Get(), version, kSymbolMenuChoices[index]);
-    }
+    DismissChoices();
     return;
   }
   if (index < 0 || index >= ARRAYSIZE(kDashChoices) || context.Get() != choice_ctx_ ||
@@ -1539,40 +1479,6 @@ void CTextService::SelectChoice(int index, uint64_t version) {
   DismissChoices();
 }
 
-LRESULT CALLBACK CTextService::ChoiceEditProc(HWND edit, UINT msg, WPARAM wparam,
-                                               LPARAM lparam, UINT_PTR, DWORD_PTR data) {
-  auto* self = reinterpret_cast<CTextService*>(data);
-  const auto invalidate = [&](const char* reason) {
-    if (self->choice_edit_ != edit) return;
-    ImeLog("symbol lookup classic invalidation message=0x%04x", msg);
-    self->DismissChoices(reason);
-  };
-  // A classic Edit can receive programmatic edits and pointer navigation
-  // outside TSF. Invalidate on mutation, even if the caret later returns to
-  // the same offset. Never copy host text into the lookup model.
-  switch (msg) {
-    case WM_KILLFOCUS: case WM_NCDESTROY: case WM_ENABLE:
-    case WM_STYLECHANGED: case EM_SETPASSWORDCHAR:
-    case WM_SETTEXT: case EM_SETSEL: case EM_REPLACESEL: case EM_SETREADONLY:
-    case EM_UNDO: case WM_UNDO: case WM_CLEAR: case WM_PASTE: case WM_CUT:
-    case WM_LBUTTONDOWN: case WM_LBUTTONDBLCLK: case WM_MBUTTONDOWN:
-    case WM_RBUTTONDOWN: case WM_CHAR: case WM_SYSCHAR: case WM_IME_COMPOSITION:
-      invalidate("classic-edit-change");
-      break;
-    case WM_KEYDOWN:
-      if (wparam != VK_SHIFT && wparam != VK_LSHIFT && wparam != VK_RSHIFT)
-        invalidate("classic-keydown");
-      break;
-  }
-  return DefSubclassProc(edit, msg, wparam, lparam);
-}
-
-// InputScope.h defines this as an application-owned property, not an
-// ITfProperty managed by the TIP. CUAS can reject GetProperty(E_FAIL) even
-// for ordinary edit controls whose owner property reads as VT_EMPTY.
-// Always read the exact anchor under an edit lock (the insertion lock at
-// TSF commit). An unsupported property or explicit empty scope is normal;
-// a failed read, ambiguous range, or unrecognized payload is not.
 bool CTextService::SymbolScopeAllowed(ITfContext* context, TfEditCookie ec,
                                       ITfRange* caret) {
   ComPtr<ITfReadOnlyProperty> property;
@@ -1611,291 +1517,6 @@ bool CTextService::SymbolScopeAllowed(ITfContext* context, TfEditCookie ec,
                        static_cast<unsigned>(value.vt));
   VariantClear(&value);
   return allowed;
-}
-
-// A classic Edit's HWND supplies the actual caret, but TSF still owns
-// input-scope and read-only policy (for example, a native PIN control).
-// A stale/missing TSF selection is not proof of an ordinary input scope.
-bool CTextService::SymbolSelectionAllowed(ITfContext* context, TfClientId client) {
-  const HRESULT hr = RunSyncEdit(context, client, TF_ES_READ, [&](TfEditCookie ec) {
-    TF_STATUS status{};
-    if (FAILED(context->GetStatus(&status)) || (status.dwDynamicFlags & TF_SD_READONLY) ||
-        !SymbolKeyboardEnabled(context)) return S_FALSE;
-    const auto caret = RangeBeforeCaret(context, ec, 0);
-    return caret && SymbolScopeAllowed(context, ec, caret.Get()) ? S_OK : S_FALSE;
-  });
-  if (hr != S_OK) ImeLog("symbol lookup selection denied hr=0x%08lx", hr);
-  return hr == S_OK;
-}
-
-bool CTextService::SameSymbolTarget(ITfContext* context) {
-  const auto same = [&] {
-    return context && context == choice_ctx_ && !dash_choices_ &&
-           choice_generation_ == generation_ && choice_owner_ == GetFocus() &&
-           !ascii_mode_ && !composition_ && !engine_composing_ && !pending_segment_token_;
-  };
-  const uint64_t version = choice_version_;
-  if (!same() || !CanUseFocusedEditor(context) || version != choice_version_ || !same())
-    return false;
-  if (!choice_edit_) {
-    // OnEndEdit normally invalidates the page immediately. Also compare the
-    // current selection under a read lock in case a host omits that notice.
-    const HRESULT hr = RunSyncEdit(context, client_id_, TF_ES_READ, [&](TfEditCookie ec) {
-      TF_STATUS status{};
-      if (!same() || version != choice_version_ || text_edit_context_ != context ||
-          FAILED(context->GetStatus(&status)) || (status.dwDynamicFlags & TF_SD_READONLY) ||
-          !SymbolKeyboardEnabled(context)) return S_FALSE;
-      const auto range = RangeBeforeCaret(context, ec, 0);
-      return range && SymbolScopeAllowed(context, ec, range.Get()) &&
-             SameSymbolCaret(range.Get(), ec) ? S_OK : S_FALSE;
-    });
-    return hr == S_OK && version == choice_version_ && same();
-  }
-  if (!SymbolSelectionAllowed(context, client_id_) || version != choice_version_ || !same())
-    return false;
-  DWORD caret = 0;
-  std::wstring unused;
-  const HWND edit = choice_edit_;
-  return edit == FocusedClassicEdit() && !(GetWindowLongPtrW(edit, GWL_STYLE) & ES_READONLY) &&
-         ReadClassicSuffix(edit, 0, &caret, &unused) && same() &&
-         edit == choice_edit_ && caret == choice_offset_;
-}
-
-bool CTextService::SameSymbolCaret(ITfRange* current, TfEditCookie ec) {
-  ComPtr<ITfRange> saved(choice_caret_);
-  LONG start = 0, end = 0;
-  return current && saved &&
-         SUCCEEDED(current->CompareStart(ec, saved.Get(), TF_ANCHOR_START, &start)) &&
-         SUCCEEDED(current->CompareEnd(ec, saved.Get(), TF_ANCHOR_END, &end)) &&
-         start == 0 && end == 0;
-}
-
-bool CTextService::InsertSymbolText(ITfContext* context, uint64_t version,
-                                    const std::wstring& text) {
-  if (!version || version != candidate_version_) return false;
-  const bool valid = candidate_wnd_.visible() && !text.empty() && SameSymbolTarget(context);
-  if (version != candidate_version_) return false;
-  if (!valid) {
-    DismissChoices();
-    return false;
-  }
-  // Invalidate clicks before entering host code; there is no Rime commit (or
-  // fallback edit) if the host refuses this one synchronous insertion.
-  candidate_version_ = 0;
-  const auto matches = [&] {
-    return version == choice_version_ && context == choice_ctx_ &&
-           choice_generation_ == generation_ && choice_owner_ == GetFocus() &&
-           IsWindowEnabled(choice_owner_) &&
-           GetAncestor(choice_owner_, GA_ROOT) == GetForegroundWindow() &&
-           !ascii_mode_ && !composition_ && !engine_composing_ && !pending_segment_token_;
-  };
-  if (const HWND edit = choice_edit_) {
-    const DWORD offset = choice_offset_;
-    DWORD current_offset = 0;
-    std::wstring unused;
-    if (!matches() || !SymbolSelectionAllowed(context, client_id_) || !matches() ||
-        edit != FocusedClassicEdit() || (GetWindowLongPtrW(edit, GWL_STYLE) & ES_READONLY) ||
-        !ReadClassicSuffix(edit, 0, &current_offset, &unused) || current_offset != offset ||
-        !matches()) {
-      if (version == choice_version_) DismissChoices();
-      return false;
-    }
-    // EM_REPLACESEL itself invalidates the anchor through the subclass.
-    SendMessageW(edit, EM_REPLACESEL, TRUE, reinterpret_cast<LPARAM>(text.c_str()));
-    DWORD current = 0;
-    std::wstring actual;
-    return ReadClassicSuffix(edit, static_cast<DWORD>(text.size()), &current, &actual) &&
-           current == offset + text.size() && actual == text;
-  }
-  const HRESULT result = RunSyncEdit(context, client_id_, [&](TfEditCookie ec) {
-    TF_STATUS status{};
-    ComPtr<ITfContext> top;
-    top.Attach(FocusedContext());
-    if (!matches() || top.Get() != context || text_edit_context_ != context ||
-        FAILED(context->GetStatus(&status)) || (status.dwDynamicFlags & TF_SD_READONLY) ||
-        !SymbolKeyboardEnabled(context)) return S_FALSE;
-    auto range = RangeBeforeCaret(context, ec, 0);
-    if (!range || !SymbolScopeAllowed(context, ec, range.Get()) ||
-        !SameSymbolCaret(range.Get(), ec) || !matches()) return S_FALSE;
-    const HRESULT hr = range->SetText(ec, 0, text.c_str(), static_cast<LONG>(text.size()));
-    if (hr == S_OK && SUCCEEDED(range->Collapse(ec, TF_ANCHOR_END))) {
-      TF_SELECTION selection{};
-      selection.range = range.Get();
-      selection.style.ase = TF_AE_END;
-      context->SetSelection(ec, 1, &selection);
-    }
-    return hr;
-  });
-  if (version == choice_version_) DismissChoices();
-  return result == S_OK;
-}
-
-void CTextService::QueryLookup(uint32_t page) {
-  ComPtr<ITfContext> context(choice_ctx_);
-  const uint64_t before = choice_version_;
-  const bool valid = SameSymbolTarget(context.Get());
-  if (before != choice_version_) return;
-  if (!valid) { DismissChoices("query-before-target"); return; }
-  const std::string code = lookup_code_;
-  RimeEngine::Snapshot result;
-  bool more = false;
-  const bool ok = engine_.LookupOffline(autoime::LookupKind::kSymbol, code, page,
-                                        &result.candidates, &more);
-  if (before != choice_version_) return;
-  const bool still_valid = SameSymbolTarget(context.Get());
-  if (before != choice_version_) return;
-  if (!still_valid) { DismissChoices("query-after-target"); return; }
-  result.is_last_page = !more;
-  result.page_no = static_cast<int>(page);
-  lookup_status_ = !ok ? LookupStatus::kUnavailable
-                      : code.empty() ? LookupStatus::kEmpty
-                      : result.candidates.empty() ? LookupStatus::kNoMatch : LookupStatus::kResults;
-  if (lookup_status_ != LookupStatus::kResults) result.candidates.clear();
-  lookup_page_ = std::move(result);
-  DrawLookup();
-}
-
-void CTextService::DrawLookup() {
-  if (!choice_ctx_) return;
-  ComPtr<ITfContext> context(choice_ctx_);
-  lookup_page_.version = ++choice_version_;
-  std::wstring title = L"符号检索　";
-  switch (lookup_status_) {
-    case LookupStatus::kEmpty:
-      title += L"输入名称码（dunhao、jifen）或分类码（bd、sx）";
-      break;
-    case LookupStatus::kInvalid: title += L"非法输入（退格撤销、Delete 清空）"; break;
-    case LookupStatus::kNoMatch: title += L"未命中　"; break;
-    case LookupStatus::kUnavailable: title += L"离线资源不可用　"; break;
-    case LookupStatus::kResults:
-      title += L"第 " + std::to_wstring(lookup_page_.page_no + 1) + L" 页　";
-      break;
-  }
-  if (!lookup_code_.empty() && lookup_status_ != LookupStatus::kInvalid) {
-    const auto begin = lookup_code_.size() > 24 ? lookup_code_.end() - 24 : lookup_code_.begin();
-    if (begin != lookup_code_.begin()) title += L"…";
-    title.append(begin, lookup_code_.end());
-    if (lookup_status_ == LookupStatus::kResults) title += L"　↑↓ · PgUp/PgDn · Enter";
-  }
-  lookup_page_.preedit_utf16 = std::move(title);
-  const auto snapshot = lookup_page_;
-  ShowCandidatePage(context.Get(), snapshot, CandidateWindow::PageStyle::kLookup);
-}
-
-bool CTextService::LookupKey(ITfContext* context, const KeyEvent& key, bool apply) {
-  if (key.vk < lookup_confirm_keys_.size() && lookup_confirm_keys_.test(key.vk)) {
-    if (key.repeat) return true;
-    if (apply) lookup_confirm_keys_.reset(key.vk);
-  }
-  if (!choice_ctx_ || dash_choices_) return false;
-  if (!candidate_wnd_.visible() || !candidate_version_) {
-    if (candidate_version_) DismissChoices("key-page-hidden");
-    return false;
-  }
-  // Let Shift reach the existing mode toggle; a Shift+letter is a single
-  // query character (case distinguishes stock symbol categories).
-  if (key.vk == VK_SHIFT) return false;
-  if (context != choice_ctx_ || choice_generation_ != generation_ || choice_owner_ != GetFocus()) {
-    DismissChoices("key-editor-changed");
-    return false;
-  }
-  if (key.mods.ctrl || key.mods.alt || key.mods.win) {
-    DismissChoices("key-shortcut");
-    return false;
-  }
-  // Treat Num Lock digits as query characters too; keypad navigation arrives
-  // as the corresponding navigation VK and is left unchanged.
-  const uint64_t before = choice_version_;
-  const bool valid = SameSymbolTarget(context);
-  if (before != choice_version_) return false;
-  if (!valid) { DismissChoices("key-target"); return false; }
-  const int sym = lookup_view_ != LookupView::kNone &&
-                          key.vk >= VK_NUMPAD0 && key.vk <= VK_NUMPAD9
-                      ? '0' + static_cast<int>(key.vk - VK_NUMPAD0)
-                      : KeysymForVk(key.vk, key.mods.shift);
-  if (lookup_view_ == LookupView::kNone) {
-    // Let the existing bare-F2 handler replace this menu with the emoji picker.
-    if (key.vk == VK_F2 && !key.mods.shift) return false;
-    if (sym == 0xff1b || (sym >= '1' && sym < '1' + kSymbolMenuCount)) {
-      if (apply) {
-        if (sym == 0xff1b) DismissChoices();
-        else if (!key.repeat) {
-          lookup_confirm_keys_.set(key.vk);
-          SelectChoice(sym - '1', candidate_version_);
-        }
-      }
-      return true;
-    }
-    DismissChoices();
-    return false;
-  }
-  const bool is_printable = sym >= 0x20 && sym <= 0x7e;
-  if (!is_printable && (key.mods.shift ||
-      (key.vk != VK_ESCAPE && key.vk != VK_BACK && key.vk != VK_DELETE &&
-       key.vk != VK_PRIOR && key.vk != VK_NEXT && key.vk != VK_RETURN &&
-       key.vk != VK_UP && key.vk != VK_DOWN))) {
-    DismissChoices();
-    return false;
-  }
-  if (key.mods.shift) router_.ObserveExternalChord();
-  if (!apply) return true;
-  if (key.vk == VK_ESCAPE) {
-    DismissChoices();
-  } else if (key.vk == VK_RETURN) {
-    if (!key.repeat) {
-      lookup_confirm_keys_.set(key.vk);
-      ConfirmLookup(lookup_page_.highlighted, lookup_page_.version);
-    }
-  } else if (key.vk == VK_BACK || key.vk == VK_DELETE) {
-    if (key.vk == VK_DELETE) lookup_code_.clear();
-    else if (lookup_status_ != LookupStatus::kInvalid && !lookup_code_.empty()) lookup_code_.pop_back();
-    QueryLookup(0);
-  } else if (is_printable) {
-    auto code = lookup_code_ + static_cast<char>(sym);
-    if (!autoime::IsOfflineLookupCode(autoime::LookupKind::kSymbol, code)) {
-      lookup_page_ = {};
-      lookup_status_ = LookupStatus::kInvalid;
-      DrawLookup();
-    } else {
-      lookup_code_ = std::move(code);
-      QueryLookup(0);
-    }
-  } else if (lookup_status_ == LookupStatus::kResults) {
-    if (key.vk == VK_PRIOR && lookup_page_.page_no > 0) QueryLookup(lookup_page_.page_no - 1);
-    else if (key.vk == VK_NEXT && !lookup_page_.is_last_page) QueryLookup(lookup_page_.page_no + 1);
-    else if (key.vk == VK_UP || key.vk == VK_DOWN) {
-      const int next = std::clamp(lookup_page_.highlighted + (key.vk == VK_UP ? -1 : 1), 0,
-                                  static_cast<int>(lookup_page_.candidates.size()) - 1);
-      if (next != lookup_page_.highlighted) {
-        lookup_page_.highlighted = next;
-        DrawLookup();
-      }
-    }
-  }
-  return true;
-}
-
-void CTextService::ConfirmLookup(int index, uint64_t version) {
-  if (lookup_status_ != LookupStatus::kResults || version != lookup_page_.version ||
-      !AcceptCandidateClick(version, candidate_version_, index, candidate_count_) ||
-      static_cast<size_t>(index) >= lookup_page_.candidates.size()) return;
-  ComPtr<ITfContext> context(choice_ctx_);
-  const bool valid = SameSymbolTarget(context.Get());
-  if (version != candidate_version_) return;
-  if (!valid) { DismissChoices(); return; }
-  std::vector<std::wstring> fresh;
-  bool more = false;
-  const bool ok = engine_.LookupOffline(autoime::LookupKind::kSymbol, lookup_code_,
-                                        lookup_page_.page_no, &fresh, &more);
-  if (context.Get() != choice_ctx_ || version != candidate_version_) return;
-  if (!ok || fresh != lookup_page_.candidates || more == lookup_page_.is_last_page) {
-    lookup_page_ = {};
-    lookup_status_ = LookupStatus::kUnavailable;
-    DrawLookup();
-    return;
-  }
-  if (InsertSymbolText(context.Get(), version, fresh[index]))
-    diag::Event("offline_lookup", "confirmed");
 }
 
 void CTextService::ObserveChoiceKey(ITfContext* context, const KeyEvent& key) {
@@ -1972,17 +1593,25 @@ bool CTextService::CanUseFocusedEditor(ITfContext* context) {
          !(status.dwDynamicFlags & TF_SD_READONLY);
 }
 
-bool CTextService::OpenEmoji(ITfContext* context) {
-  if (candidate_wnd_.emoji().visible() || !CanUseFocusedEditor(context)) return false;
+bool CTextService::OpenEmoji(ITfContext* context) { return OpenPanel(context, false); }
+bool CTextService::OpenSymbol(ITfContext* context) { return OpenPanel(context, true); }
+
+bool CTextService::OpenPanel(ITfContext* context, bool is_symbol) {
+  if ((is_symbol ? candidate_wnd_.symbol().visible() : candidate_wnd_.emoji().visible()) ||
+      !CanUseFocusedEditor(context))
+    return false;
   if (choice_ctx_ && !dash_choices_) DismissChoices();
-  CloseEmoji();
+  const bool switching = candidate_wnd_.PanelVisible();
+  if (!switching) ClosePanel();
   const bool composing = composition_ && active_ctx_ == context;
   if (composition_ && !composing) return false;
-  emoji_classic_edit_ = FocusedClassicEdit();
-  if (emoji_classic_edit_) {
-    SendMessageW(emoji_classic_edit_, EM_GETSEL,
-                 reinterpret_cast<WPARAM>(&emoji_start_),
-                 reinterpret_cast<LPARAM>(&emoji_end_));
+  if (!switching) {
+    emoji_classic_edit_ = FocusedClassicEdit();
+    if (emoji_classic_edit_) {
+      SendMessageW(emoji_classic_edit_, EM_GETSEL,
+                   reinterpret_cast<WPARAM>(&emoji_start_),
+                   reinterpret_cast<LPARAM>(&emoji_end_));
+    }
   }
   RECT caret{};
   ComPtr<ITfContextView> view;
@@ -1994,12 +1623,13 @@ bool CTextService::OpenEmoji(ITfContext* context) {
         !count || !selection.range) return E_FAIL;
     ComPtr<ITfRange> range;
     range.Attach(selection.range);
-    const HRESULT clone = range->Clone(&emoji_selection_);
+    HRESULT clone = S_OK;
+    if (!switching) clone = range->Clone(&emoji_selection_);
     BOOL clipped = FALSE;
     if (view) view->GetTextExt(ec, range.Get(), &caret, &clipped);
     return clone;
   });
-  if (read != S_OK && !emoji_classic_edit_) { CloseEmoji(); return false; }
+  if (read != S_OK && !emoji_classic_edit_) { ClosePanel(); return false; }
   if (IsRectEmpty(&caret) && caret.left == 0 && caret.top == 0) {
     POINT pt{};
     GetCaretPos(&pt);
@@ -2007,23 +1637,31 @@ bool CTextService::OpenEmoji(ITfContext* context) {
     caret = {pt.x, pt.y, pt.x + 1, pt.y + 20};
   }
   UpdateTextEditSink(context);
-  emoji_context_ = context;
-  emoji_context_->AddRef();
-  emoji_owner_ = GetFocus();
-  emoji_generation_ = generation_;
-  emoji_candidate_version_ = composing ? candidate_version_ : 0;
-  if (!candidate_wnd_.OpenEmoji(emoji_owner_, caret, settings_.Get().emoji_favorites)) {
-    CloseEmoji(true);
+  if (!switching) {
+    if (emoji_context_) emoji_context_->Release();
+    emoji_context_ = context;
+    emoji_context_->AddRef();
+    emoji_owner_ = GetFocus();
+    emoji_generation_ = generation_;
+    emoji_candidate_version_ = composing ? candidate_version_ : 0;
+  }
+  const bool ok = is_symbol
+      ? candidate_wnd_.OpenSymbol(emoji_owner_, caret)
+      : candidate_wnd_.OpenEmoji(emoji_owner_, caret, settings_.Get().emoji_favorites);
+  if (!ok) {
+    ClosePanel(true);
     return false;
   }
   return true;
 }
 
-void CTextService::CloseEmoji(bool restore_candidate) {
+void CTextService::ClosePanel(bool restore_candidate) {
   ComPtr<ITfContext> saved;
   saved.Attach(emoji_context_);
   emoji_context_ = nullptr;
-  candidate_wnd_.CloseEmoji(restore_candidate && saved && emoji_owner_ == GetFocus());
+  const bool restore = restore_candidate && saved && emoji_owner_ == GetFocus();
+  candidate_wnd_.CloseEmoji(restore);
+  candidate_wnd_.CloseSymbol(restore);
   if (emoji_selection_) { emoji_selection_->Release(); emoji_selection_ = nullptr; }
   emoji_owner_ = nullptr;
   emoji_classic_edit_ = nullptr;
@@ -2059,11 +1697,17 @@ bool CTextService::EmojiKey(ITfContext* context, const KeyEvent& key, bool apply
       return !apply || key.repeat || candidate_wnd_.emoji().visible() || OpenEmoji(context);
     }
   }
+  if (key.vk == VK_F4 && key.mods.ctrl && key.mods.shift &&
+      !key.mods.alt && !key.mods.win && CanUseFocusedEditor(context)) {
+    router_.ObserveExternalChord();
+    return !apply || key.repeat || candidate_wnd_.symbol().visible() || OpenSymbol(context);
+  }
   auto& emoji = candidate_wnd_.emoji();
-  const bool expanded = emoji.visible();
+  auto& symbol = candidate_wnd_.symbol();
+  const bool expanded = candidate_wnd_.PanelVisible();
   if (expanded && (emoji_context_ != context || emoji_generation_ != generation_ ||
                    emoji_owner_ != GetFocus())) {
-    if (apply) CloseEmoji();
+    if (apply) ClosePanel();
     return false;
   }
   const bool bare = !key.mods.shift && !key.mods.ctrl && !key.mods.alt && !key.mods.win;
@@ -2072,8 +1716,14 @@ bool CTextService::EmojiKey(ITfContext* context, const KeyEvent& key, bool apply
                               candidate_generation_ == generation_;
     if (key.vk == VK_F2 && (expanded || (current_page && CanUseFocusedEditor(context)))) {
       if (!apply || key.repeat) return true;
-      if (!expanded) return OpenEmoji(context);
-      CloseEmoji(true);
+      if (!emoji.visible()) return OpenEmoji(context);
+      ClosePanel(true);
+      return true;
+    }
+    if (key.vk == VK_F4 && (expanded || (current_page && CanUseFocusedEditor(context)))) {
+      if (!apply || key.repeat) return true;
+      if (!symbol.visible()) return OpenSymbol(context);
+      ClosePanel(true);
       return true;
     }
     if (!expanded && key.vk == VK_F1 && current_page && candidate_wnd_.can_segment() &&
@@ -2083,7 +1733,8 @@ bool CTextService::EmojiKey(ITfContext* context, const KeyEvent& key, bool apply
     }
   }
   if (!expanded) return false;
-  const bool handled = emoji.HandleKey(key, apply);
+  const bool handled = symbol.visible() ? symbol.HandleKey(key, apply)
+                                        : emoji.HandleKey(key, apply);
   if (handled && key.mods.shift) router_.ObserveExternalChord();
   if (handled && apply && key.vk == VK_RETURN) emoji_confirm_key_ = true;
   return handled;
@@ -2093,7 +1744,7 @@ void CTextService::SubmitEmoji(std::wstring text) {
   ComPtr<ITfContext> context(emoji_context_);
   if (!context || emoji_generation_ != generation_ || emoji_owner_ != GetFocus() ||
       !CanUseFocusedEditor(context.Get())) {
-    CloseEmoji();
+    ClosePanel();
     return;
   }
   bool same = false;
@@ -2109,7 +1760,7 @@ void CTextService::SubmitEmoji(std::wstring text) {
     }) == S_OK;
   }
   if (!same) {
-    CloseEmoji();
+    ClosePanel();
     return;
   }
   if (composition_) {
@@ -2119,30 +1770,30 @@ void CTextService::SubmitEmoji(std::wstring text) {
         engine_.GetContext(rime_session_, &page) && page.version == expected &&
         !page.segment_local && page.highlighted >= 0 &&
         static_cast<size_t>(page.highlighted) < page.candidates.size();
-    CloseEmoji();
+    ClosePanel();
     if (!complete || !ApplySelectedCandidate(page.highlighted, page.version, text)) {
       RefreshCandidateWindow(context.Get());
       ShowModeHint(context.Get(), L"请先完成选字");
     }
   } else if (classic) {
-    CloseEmoji();
+    ClosePanel();
     DismissEnglishPage();
     DismissChoices();
     SendMessageW(classic, EM_REPLACESEL, TRUE, reinterpret_cast<LPARAM>(text.c_str()));
   } else {
     RunSyncEdit(context.Get(), client_id_, [&](TfEditCookie ec) {
       if (!SameEmojiSelection(ec)) return E_ABORT;
-      CloseEmoji();
+      ClosePanel();
       DismissEnglishPage();
       DismissChoices();
       return FinalizeComposition(context.Get(), text, &ec);
     });
-    CloseEmoji();
+    ClosePanel();
   }
 }
 
 void CTextService::RefreshCandidateWindow(ITfContext* pic) {
-  if (!pic || candidate_wnd_.emoji().visible()) return;
+  if (!pic || candidate_wnd_.PanelVisible()) return;
   RimeEngine::Snapshot snap;
   const bool have_composition =
       engine_.GetContext(rime_session_, &snap) && !snap.candidates.empty();
@@ -2153,9 +1804,8 @@ void CTextService::RefreshCandidateWindow(ITfContext* pic) {
   ShowCandidatePage(pic, snap);
 }
 
-void CTextService::ShowCandidatePage(ITfContext* pic, const RimeEngine::Snapshot& snap,
-                                    CandidateWindow::PageStyle style) {
-  if (candidate_wnd_.emoji().visible()) return;
+void CTextService::ShowCandidatePage(ITfContext* pic, const RimeEngine::Snapshot& snap) {
+  if (candidate_wnd_.PanelVisible()) return;
   RECT caret = {0, 0, 0, 0};
   ITfContextView* view = nullptr;
   if (SUCCEEDED(pic->GetActiveView(&view)) && view) {
@@ -2199,43 +1849,17 @@ void CTextService::ShowCandidatePage(ITfContext* pic, const RimeEngine::Snapshot
     }
   }
   const HWND focus_wnd = GetFocus();
-  const bool symbol = style != CandidateWindow::PageStyle::kEngine;
-  const auto same = [&] {
-    return pic == choice_ctx_ && generation_ == choice_generation_ &&
-           GetFocus() == choice_owner_ && snap.version == choice_version_;
-  };
-  if (symbol && !same()) return;
-  const bool new_lookup_page = style == CandidateWindow::PageStyle::kLookup &&
-                               snap.version != candidate_version_;
   candidate_version_ = 0;
   candidate_count_ = 0;
   if (candidate_wnd_.EnsureCreated(focus_wnd)) {
-    if (symbol && !same()) return;
-    candidate_wnd_.Show(snap, caret, style);
+    candidate_wnd_.Show(snap, caret);
   } else {
     candidate_wnd_.Hide();
   }
-  if (symbol && !same()) return;
-  if (!candidate_wnd_.visible()) {
-    if (symbol) DismissChoices("show-failed");
-    return;
-  }
+  if (!candidate_wnd_.visible()) return;
   candidate_version_ = snap.version;
   candidate_generation_ = generation_;
   candidate_count_ = snap.candidates.size();
-  if (new_lookup_page) {
-    ImeLog("symbol lookup show stage=%d status=%d items=%zu page=%d",
-           static_cast<int>(lookup_view_), static_cast<int>(lookup_status_),
-           candidate_count_, snap.page_no);
-  } else if (style == CandidateWindow::PageStyle::kSymbolMenu) {
-    const auto& items = candidate_wnd_.layout().items;
-    if (items.size() == kSymbolMenuCount) {
-      const RECT& slot = items[kSymbolLookupIndex];
-      ImeLog("symbol menu items=%zu lookup_center=(%ld,%ld)", items.size(),
-             slot.left + (slot.right - slot.left) / 2,
-             slot.top + (slot.bottom - slot.top) / 2);
-    }
-  }
 }
 
 void CTextService::SelectCandidate(int page_index, uint64_t version) {
@@ -2253,8 +1877,7 @@ void CTextService::SelectCandidate(int page_index, uint64_t version) {
     return;
   }
   if (choice_ctx_) {
-    if (lookup_view_ != LookupView::kNone) ConfirmLookup(page_index, version);
-    else SelectChoice(page_index, version);
+    SelectChoice(page_index, version);
     return;
   }
   ApplySelectedCandidate(page_index, version);
@@ -2705,9 +2328,8 @@ void CTextService::ApplyCompositionState(
 STDMETHODIMP CTextService::OnSetFocus(BOOL fForeground) {
   ImeLog("OnSetFocus foreground=%d", fForeground);
   if (!fForeground) {
-    CloseEmoji();
+    ClosePanel();
     emoji_confirm_key_ = false;
-    lookup_confirm_keys_.reset();
     UpdateTextEditSink(nullptr);
     HideModeHint();
     DismissChoices();
@@ -2731,16 +2353,6 @@ STDMETHODIMP CTextService::OnTestKeyDown(ITfContext* pic, WPARAM wParam,
   *pfEaten = FALSE;
   if (!pic) return S_OK;
   const KeyEvent key = MakeKeyEvent(wParam, lParam);
-  if (lookup_key_claim_.Matches(key.vk, lParam)) {
-    *pfEaten = TRUE;  // A repeated test of the same event still belongs to lookup.
-    return S_OK;
-  }
-  lookup_key_claim_ = {};
-  if (LookupKey(pic, key, false)) {
-    lookup_key_claim_ = {key.vk, lParam, choice_version_};
-    *pfEaten = TRUE;
-    return S_OK;
-  }
   if (EmojiKey(pic, key, false)) { *pfEaten = TRUE; return S_OK; }
   ObserveChoiceKey(pic, key);
   current_ctx_ = pic;
@@ -2759,16 +2371,6 @@ STDMETHODIMP CTextService::OnKeyDown(ITfContext* pic, WPARAM wParam,
   *pfEaten = FALSE;
   if (!pic) return S_OK;
   const KeyEvent key = MakeKeyEvent(wParam, lParam);
-  const auto lookup_claim = lookup_key_claim_;
-  lookup_key_claim_ = {};
-  if (lookup_claim.Matches(key.vk, lParam)) {
-    if (lookup_claim.version != choice_version_ || !LookupKey(pic, key, true)) {
-      ImeLog("symbol lookup dropped stale claimed key");
-    }
-    *pfEaten = TRUE;
-    return S_OK;
-  }
-  if (LookupKey(pic, key, true)) { *pfEaten = TRUE; return S_OK; }
   if (EmojiKey(pic, key, true)) { *pfEaten = TRUE; return S_OK; }
   ObserveChoiceKey(pic, key);
   current_ctx_ = pic;
@@ -2788,11 +2390,6 @@ STDMETHODIMP CTextService::OnTestKeyUp(ITfContext* pic, WPARAM wParam,
   if (!pic) return S_OK;
   current_ctx_ = pic;
   const KeyEvent key = MakeKeyEvent(wParam, lParam);
-  if (lookup_key_claim_.vk == key.vk) lookup_key_claim_ = {};
-  if (key.vk < lookup_confirm_keys_.size() && lookup_confirm_keys_.test(key.vk)) {
-    *pfEaten = TRUE;
-    return S_OK;
-  }
   if (key.vk == VK_RETURN && emoji_confirm_key_) {
     emoji_confirm_key_ = false;
     *pfEaten = TRUE;
@@ -2808,12 +2405,6 @@ STDMETHODIMP CTextService::OnKeyUp(ITfContext* pic, WPARAM wParam,
   if (!pic) return S_OK;
   current_ctx_ = pic;
   const KeyEvent key = MakeKeyEvent(wParam, lParam);
-  if (lookup_key_claim_.vk == key.vk) lookup_key_claim_ = {};
-  if (key.vk < lookup_confirm_keys_.size() && lookup_confirm_keys_.test(key.vk)) {
-    lookup_confirm_keys_.reset(key.vk);
-    *pfEaten = TRUE;
-    return S_OK;
-  }
   if (key.vk == VK_RETURN && emoji_confirm_key_) {
     emoji_confirm_key_ = false;
     *pfEaten = TRUE;
@@ -2825,6 +2416,14 @@ STDMETHODIMP CTextService::OnKeyUp(ITfContext* pic, WPARAM wParam,
 
 STDMETHODIMP CTextService::OnPreservedKey(ITfContext* context, REFGUID command,
                                           BOOL* pfEaten) {
+  if (IsEqualGUID(command, kSymbolKeyId)) {
+    router_.ObserveExternalChord();
+    *pfEaten = !(GetKeyState(VK_MENU) & 0x8000) &&
+               !(GetKeyState(VK_LWIN) & 0x8000) &&
+               !(GetKeyState(VK_RWIN) & 0x8000) &&
+               (candidate_wnd_.symbol().visible() || OpenSymbol(context));
+    return S_OK;
+  }
   const int index = static_cast<int>(settings_.Get().emoji_shortcut) - 1;
   if (index >= 0 && IsEqualGUID(command, kEmojiKeyIds[index])) {
     router_.ObserveExternalChord();
@@ -2906,7 +2505,7 @@ void CTextService::RestoreTerminatedOrigin(TfEditCookie ec) {
 STDMETHODIMP CTextService::OnCompositionTerminated(
     TfEditCookie ecWrite, ITfComposition* pComposition) {
   ImeLog("OnCompositionTerminated");
-  CloseEmoji();
+  ClosePanel();
   AbortSegmentCommit();
   // The host ended the composition. Write the saved original text/selection
   // back through the termination cookie first: Chromium/Edge deletes the

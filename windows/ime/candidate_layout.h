@@ -19,7 +19,7 @@ struct CandidateMetrics {
   int row_h = 30;      // candidate rows
   int preedit_h = 22;
   int toolbar_h = 26;
-  int interactive_min_width = 300;
+  int interactive_min_width = 340;
   int pad_x = 9;       // padding between the frame and the content
   int pad_y = 6;
   int label_gap = 5;   // label -> text gap inside one item
@@ -46,6 +46,7 @@ struct CandidateLayout {
   RECT segment_button = {};
   RECT forget_button = {};
   RECT emoji_button = {};
+  RECT symbol_button = {};
   std::vector<RECT> items;      // one rect per candidate, display order
 };
 

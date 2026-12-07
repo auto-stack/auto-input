@@ -19,6 +19,7 @@
 #include "../edit_model.h"
 #include "../english_candidates.h"
 #include "../emoji_panel.h"
+#include "../symbol_panel.h"
 #include "../key_router.h"
 #include "../rime_engine.h"
 #include "../user_settings.h"
@@ -1214,7 +1215,9 @@ void CaseCandidateLayoutWrapNarrow() {
     CHECK(narrow.items[0].top == narrow.body_top + metrics.preedit_gap);
     CHECK(narrow.segment_button.right == narrow.forget_button.left);
     CHECK(narrow.forget_button.right == narrow.emoji_button.left);
-    CHECK(narrow.segment_button.right - narrow.segment_button.left == metrics.toolbar_h);
+    CHECK(narrow.emoji_button.right == narrow.symbol_button.left);
+    CHECK(narrow.segment_button.right - narrow.segment_button.left > 0 &&
+          narrow.segment_button.right - narrow.segment_button.left <= metrics.toolbar_h);
     CHECK(narrow.emoji_button.bottom < narrow.height);
     CHECK(HitTestCandidate(narrow, {narrow.items[0].right - 1, narrow.items[0].top}) == 0);
     CHECK(HitTestCandidate(narrow, {narrow.items[1].left, narrow.items[1].bottom}) == -1);
@@ -1465,13 +1468,80 @@ void CaseCandidateWindowRenderAndClick() {
   DestroyWindow(owner);
 }
 
-// PLAN-019 T-03: exercise the same popup and window messages as the lookup
-// UI, without sending input to the desktop or touching an editor/profile.
-void CaseOfflineLookupCandidateWindow() {
+void CaseSymbolPanelCatalogAndKeys() {
+  const auto common = autoime::FindSymbols(0, L"");
+  CHECK(!common.empty());
+  const auto dunhao = autoime::FindSymbols(0, L"dunhao");
+  CHECK(!dunhao.empty() && dunhao[0].text == L"、");
+  const auto jifen = autoime::FindSymbols(0, L"jifen");
+  CHECK(!jifen.empty() && jifen[0].text == L"∫");
+  const auto zh_dunhao = autoime::FindSymbols(0, L"顿号");
+  CHECK(!zh_dunhao.empty() && zh_dunhao[0].text == L"、");
+  const auto merged = autoime::FindSymbols(2, L"/sx", {L"±", L"∫", L"∮", L"∎"});
+  CHECK(merged.size() >= 4);
+  size_t integral_hits = 0;
+  bool has_extra = false;
+  for (const auto& item : merged) {
+    if (item.text == L"∫") ++integral_hits;
+    if (item.text == L"∎") has_extra = true;
+  }
+  CHECK(integral_hits == 1 && has_extra);
+
+  HINSTANCE instance = GetModuleHandleW(nullptr);
+  g_hInst = instance;
+  HWND owner = CreateWindowExW(0, L"STATIC", L"sym test", WS_POPUP, 60, 60, 340, 300,
+                               nullptr, nullptr, instance, nullptr);
+  CHECK(owner != nullptr);
+  if (!owner) return;
+  autoime::SymbolPanel panel;
+  std::wstring committed;
+  int cancels = 0;
+  int lookups = 0;
+  panel.SetSubmit([&](std::wstring text) { committed = std::move(text); });
+  panel.SetCancel([&]() { ++cancels; });
+  panel.SetLookup([&](const std::string& code, std::vector<std::wstring>* items) {
+    ++lookups;
+    if (code == "sx") *items = {L"±", L"∫", L"∎"};
+    return code == "sx";
+  });
+  RECT body{2, 52, 338, 200};
+  RECT input{9, 28, 331, 50};
+  panel.Show(owner, body, input, 96);
+  CHECK(panel.visible() && panel.FocusInInput());
+  auto send = [&](WPARAM vk, bool shift = false) {
+    KeyEvent ev{};
+    ev.vk = vk;
+    ev.mods.shift = shift;
+    CHECK(panel.HandleKey(ev, true));
+  };
+  for (WPARAM ch : {'J', 'I', 'F', 'E', 'N'}) send(ch);
+  CHECK(panel.query() == L"jifen");
+  send(VK_RETURN);
+  CHECK(committed == L"∫");
+  committed.clear();
+  send(VK_DELETE);
+  CHECK(panel.query().empty());
+  send(VK_OEM_2);
+  send('S');
+  send('X');
+  CHECK(panel.query() == L"/sx" && lookups >= 1);
+  send(VK_BACK);
+  CHECK(panel.query() == L"/s");
+  send(VK_DELETE);
+  for (WPARAM ch : {'Z', 'Z', 'Z', 'Z', 'Z'}) send(ch);
+  send(VK_RETURN);
+  CHECK(committed.empty());  // Empty match must not commit stale symbol.
+  send(VK_ESCAPE);
+  CHECK(cancels == 1);
+  panel.Hide();
+  DestroyWindow(owner);
+}
+
+void CaseSymbolPanelWindowRenderAndClick() {
   g_hInst = GetModuleHandleW(nullptr);
-  const HWND owner = CreateWindowExW(0, L"STATIC", L"lookup owner", WS_POPUP,
-                                      60, 60, 300, 200, nullptr, nullptr,
-                                      g_hInst, nullptr);
+  const HWND owner = CreateWindowExW(0, L"STATIC", L"sym win owner", WS_POPUP,
+                                     60, 60, 360, 240, nullptr, nullptr,
+                                     g_hInst, nullptr);
   CHECK(owner != nullptr);
   if (!owner) return;
   {
@@ -1479,216 +1549,86 @@ void CaseOfflineLookupCandidateWindow() {
     const bool created = window.EnsureCreated(owner);
     CHECK(created);
     if (created) {
-      using Style = CandidateWindow::PageStyle;
       const HWND popup = window.hwnd();
       const HWND focus = GetFocus();
       const HWND active = GetActiveWindow();
       const RECT caret{70, 70, 72, 90};
-      CHECK(GetWindow(popup, GW_OWNER) == owner);
       CHECK((GetWindowLongPtrW(popup, GWL_EXSTYLE) & WS_EX_NOACTIVATE) != 0);
-      CHECK(SendMessageW(popup, WM_MOUSEACTIVATE,
-                         reinterpret_cast<WPARAM>(owner),
-                         MAKELPARAM(HTCLIENT, WM_LBUTTONDOWN)) == MA_NOACTIVATE);
-
-      int clicks = 0;
-      int index = -1;
-      uint64_t version = 0;
+      int symbol_clicks = 0;
       int emoji_clicks = 0;
-      window.SetSelectHandler([&](int i, uint64_t v) {
-        ++clicks;
-        index = i;
-        version = v;
+      window.SetSymbolHandler([&](uint64_t) {
+        ++symbol_clicks;
+        window.OpenSymbol(owner, caret);
       });
+      window.SetEmojiHandler([&](uint64_t) {
+        ++emoji_clicks;
+        window.OpenEmoji(owner, caret, {});
+      });
+      RimeEngine::Snapshot snap;
+      snap.candidates = {L"你", L"好"};
+      snap.preedit_utf16 = L"nihao";
+      snap.version = 10;
+      window.Show(snap, caret);
+      CHECK(window.visible());
+      CHECK(!IsRectEmpty(&window.layout().symbol_button));
+      CHECK(window.layout().emoji_button.right == window.layout().symbol_button.left);
       const auto center = [](const RECT& r) {
         return POINT{(r.left + r.right) / 2, (r.top + r.bottom) / 2};
       };
-      const auto mouse = [&](UINT message, POINT pt) {
-        SendMessageW(popup, message, 0, MAKELPARAM(pt.x, pt.y));
-      };
       const auto click = [&](POINT pt) {
-        mouse(WM_LBUTTONDOWN, pt);
-        mouse(WM_LBUTTONUP, pt);
+        SendMessageW(popup, WM_LBUTTONDOWN, 0, MAKELPARAM(pt.x, pt.y));
+        SendMessageW(popup, WM_LBUTTONUP, 0, MAKELPARAM(pt.x, pt.y));
       };
-      const auto check_no_toolbar = [&] {
-        const auto& layout = window.layout();
-        CHECK(IsRectEmpty(&layout.toolbar));
-        CHECK(IsRectEmpty(&layout.segment_button));
-        CHECK(IsRectEmpty(&layout.forget_button));
-        CHECK(IsRectEmpty(&layout.emoji_button));
-      };
-      const auto check_lookup_paint = [&] {
-        const auto& layout = window.layout();
-        HDC mem = CreateCompatibleDC(nullptr);
-        BITMAPINFO info{};
-        info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-        info.bmiHeader.biWidth = layout.width;
-        info.bmiHeader.biHeight = -layout.height;
-        info.bmiHeader.biPlanes = 1;
-        info.bmiHeader.biBitCount = 32;
-        info.bmiHeader.biCompression = BI_RGB;
-        void* bits = nullptr;
-        HBITMAP bitmap = mem ? CreateDIBSection(mem, &info, DIB_RGB_COLORS,
-                                                &bits, nullptr, 0) : nullptr;
-        CHECK(bitmap != nullptr);
-        if (bitmap) {
-          const HGDIOBJ old = SelectObject(mem, bitmap);
-          SendMessageW(popup, WM_PRINTCLIENT, reinterpret_cast<WPARAM>(mem),
-                       PRF_CLIENT);
-          const RECT& row = layout.preedit;
-          constexpr COLORREF background = RGB(0xE7, 0xEE, 0xF8);
-          CHECK(GetPixel(mem, row.left, row.top) == background);
-          // A blank status row is solid background, even if its geometry is right.
-          bool has_ink = false;
-          for (LONG y = row.top; y < row.bottom && !has_ink; ++y) {
-            for (LONG x = row.left; x < row.right; ++x) {
-              const COLORREF pixel = GetPixel(mem, x, y);
-              if (pixel != CLR_INVALID && pixel != background) {
-                has_ink = true;
-                break;
-              }
-            }
-          }
-          CHECK(has_ink);
-          if (!layout.items.empty()) {
-            const RECT& highlighted = layout.items.front();
-            CHECK(GetPixel(mem, highlighted.left, center(highlighted).y) ==
-                  RGB(0x26, 0x63, 0xE8));
-          }
-          SelectObject(mem, old);
-          DeleteObject(bitmap);
-        }
-        if (mem) DeleteDC(mem);
-      };
+      click(center(window.layout().symbol_button));
+      CHECK(symbol_clicks == 1 && window.symbol().visible());
+      CHECK(GetPropW(popup, L"AutoInputSymbolExpanded") != nullptr);
+      click(center(window.layout().emoji_button));
+      CHECK(emoji_clicks == 1 && window.emoji().visible() && !window.symbol().visible());
+      CHECK(GetPropW(popup, L"AutoInputSymbolExpanded") == nullptr);
+      CHECK(GetPropW(popup, L"AutoInputEmojiExpanded") != nullptr);
+      click(center(window.layout().symbol_button));
+      CHECK(symbol_clicks == 2 && window.symbol().visible() && !window.emoji().visible());
 
-      RimeEngine::Snapshot menu;
-      menu.candidates = {L"、", L"——", L"√", L"《", L"》"};
-      menu.version = 50;
-      // Compare against the old five-item numbered layout (without actions),
-      // then show the six-item menu with symbol lookup appended.
-      window.Show(menu, caret);
-      const auto legacy = window.layout().items;
-      CHECK(legacy.size() == 5);
-      window.SetEmojiHandler([&](uint64_t) { ++emoji_clicks; });
-      menu.candidates.push_back(L"符号检索");
-      ++menu.version;
-      window.Show(menu, caret, Style::kSymbolMenu);
-      CHECK(window.visible());
-      check_no_toolbar();
-      const auto numbered = window.layout().items;
-      CHECK(numbered.size() == 6);
-      for (size_t i = 0; i < numbered.size(); ++i) {
-        if (i < legacy.size()) CHECK(EqualRect(&numbered[i], &legacy[i]));
-        const int before = clicks;
-        click(center(numbered[i]));
-        CHECK(clicks == before + 1 && index == static_cast<int>(i) &&
-              version == menu.version);
-      }
-
-      RimeEngine::Snapshot lookup;
-      lookup.preedit_utf16 = L"符号检索　第 1 页　dunhao";
-      lookup.candidates = {L"、"};
-      lookup.labels = {L"1"};  // Ignore even an explicitly provided numeric label.
-      lookup.version = 52;
-      window.Show(lookup, caret, Style::kLookup);
-      CHECK(window.visible());
-      check_no_toolbar();
-      auto items = window.layout().items;
-      CHECK(items.size() == 1);
-      if (items.size() == 1 && !numbered.empty()) {
-        // Same glyph and DPI, but no space for a numeric label in lookup.
-        CHECK(items[0].right - items[0].left < numbered[0].right - numbered[0].left);
-      }
-
-      check_lookup_paint();
-
-      const int before_lookup = clicks;
-      RimeEngine::Snapshot status;
-      status.preedit_utf16 = L"符号检索　未命中";
-      status.version = 53;
-      window.Show(status, caret, Style::kLookup);
-      CHECK(window.visible() && window.version() == status.version);
-      check_no_toolbar();
-      CHECK(window.layout().row_count == 0 && window.layout().items.empty());
-      CHECK(!IsRectEmpty(&window.layout().preedit));
-      check_lookup_paint();
-      click(center(window.layout().preedit));
-      if (!items.empty()) click(center(items[0]));  // former candidate slot
-      CHECK(clicks == before_lookup);
-
-      lookup.preedit_utf16 = L"符号检索　第 1 页　sx";
-      lookup.candidates = {L"±", L"÷", L"×", L"∈", L"∏"};
-      lookup.labels.clear();
-      lookup.is_last_page = false;
-      lookup.version = 54;
-      window.Show(lookup, caret, Style::kLookup);
-      items = window.layout().items;
-      CHECK(items.size() == 5);
-      if (!items.empty()) {
-        const POINT pt = center(items[0]);
-        mouse(WM_LBUTTONDOWN, pt);
-        ++lookup.version;
-        ++lookup.page_no;
-        lookup.preedit_utf16 = L"符号检索　第 2 页　sx";
-        lookup.candidates = {L"∑", L"－", L"＋", L"＜", L"≮"};
-        lookup.is_last_page = false;
-        window.Show(lookup, caret, Style::kLookup);
-        CHECK(window.visible() && window.version() == lookup.version);
-        // The same point still hits index zero, so geometry cannot reject it.
-        CHECK(HitTestCandidate(window.layout(), pt) == 0);
-        mouse(WM_LBUTTONUP, pt);
-        CHECK(clicks == before_lookup);
-        mouse(WM_LBUTTONDOWN, pt);
-        CHECK(GetCapture() == popup);
-        mouse(WM_LBUTTONUP, POINT{-10, -10});
-        CHECK(GetCapture() != popup);
-        mouse(WM_LBUTTONUP, pt);  // An orphan up cannot use the abandoned press.
-        CHECK(clicks == before_lookup);
-        mouse(WM_LBUTTONDOWN, pt);
-        if (GetCapture() == popup) ReleaseCapture();
-        mouse(WM_LBUTTONUP, pt);
-        CHECK(clicks == before_lookup);
-        mouse(WM_LBUTTONDOWN, pt);
-        const RECT moved{caret.left + 20, caret.top, caret.right + 20, caret.bottom};
-        window.Show(lookup, moved, Style::kLookup);
-        mouse(WM_LBUTTONUP, pt);
-        CHECK(clicks == before_lookup);
-        click(pt);
-        CHECK(clicks == before_lookup + 1 && index == 0 && version == lookup.version);
-      }
-      CHECK(emoji_clicks == 0);
-      window.Hide();
-      CHECK(window.OpenEmoji(owner, caret, {}));
-      auto& picker = window.emoji();
-      std::wstring emoji;
-      picker.SetSubmit([&](std::wstring value) { emoji = std::move(value); });
+      std::wstring submitted;
+      window.symbol().SetSubmit([&](std::wstring text) {
+        submitted = std::move(text);
+        window.CloseSymbol(true);
+      });
+      window.symbol().SetCancel([&]() { window.CloseSymbol(true); });
       RECT client{};
       CHECK(GetClientRect(popup, &client));
       const UINT dpi = GetDpiForWindow(popup);
       const auto scale = [&](int px) { return MulDiv(px, dpi ? dpi : 96, 96); };
-      // Click the Emoji tab, then the lower-left of its first cell (not its star).
-      click({client.right / 2, client.bottom - scale(16)});
-      click({scale(15), window.layout().height + scale(27)});
-      CHECK(!emoji.empty());
-      CHECK(GetFocus() == focus && GetActiveWindow() == active);
-
-      // An owned window dies with the first host; the same object can recover.
-      CHECK(DestroyWindow(owner));
-      CHECK(!window.hwnd() && !window.visible() && !picker.visible());
-      const HWND second = CreateWindowExW(0, L"STATIC", L"lookup second owner",
-                                           WS_POPUP, 60, 60, 300, 200, nullptr,
-                                           nullptr, g_hInst, nullptr);
-      CHECK(second != nullptr);
-      if (second) {
-        CHECK(window.EnsureCreated(second));
-        window.Show(lookup, caret, Style::kLookup);
-        CHECK(window.visible() && window.version() == lookup.version &&
-              GetWindow(window.hwnd(), GW_OWNER) == second);
-        DestroyWindow(second);
+      HDC mem = CreateCompatibleDC(nullptr);
+      BITMAPINFO info{};
+      info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+      info.bmiHeader.biWidth = client.right;
+      info.bmiHeader.biHeight = -client.bottom;
+      info.bmiHeader.biPlanes = 1;
+      info.bmiHeader.biBitCount = 32;
+      info.bmiHeader.biCompression = BI_RGB;
+      void* bits = nullptr;
+      HBITMAP bitmap = mem ? CreateDIBSection(mem, &info, DIB_RGB_COLORS,
+                                              &bits, nullptr, 0) : nullptr;
+      CHECK(bitmap != nullptr);
+      if (bitmap) {
+        const HGDIOBJ old = SelectObject(mem, bitmap);
+        SendMessageW(popup, WM_PRINTCLIENT, reinterpret_cast<WPARAM>(mem), PRF_CLIENT);
+        SelectObject(mem, old);
+        DeleteObject(bitmap);
       }
-    } else {
-      DestroyWindow(owner);
+      if (mem) DeleteDC(mem);
+
+      // Click the 3rd tab (数学) and then the first cell (∫).
+      click({client.right / 2, client.bottom - scale(14)});
+      click({scale(20), window.layout().body_top + scale(20)});
+      CHECK(submitted == L"∫");
+      CHECK(window.visible() && !window.symbol().visible());
+      CHECK(GetFocus() == focus && GetActiveWindow() == active);
+      window.Hide();
     }
   }
+  DestroyWindow(owner);
 }
 
 void CaseEmojiPanelCatalogAndKeys() {
@@ -4911,7 +4851,8 @@ int main() {
       {"candidate_metrics_dpi", CaseCandidateMetricsScaleWithDpi},
       {"candidate_digit_selection", CaseCandidateDigitSelection},
       {"candidate_window_render_click", CaseCandidateWindowRenderAndClick},
-      {"offline_lookup_candidate_window", CaseOfflineLookupCandidateWindow},
+      {"symbol_panel_catalog_keys", CaseSymbolPanelCatalogAndKeys},
+      {"symbol_panel_window_render_click", CaseSymbolPanelWindowRenderAndClick},
       {"remote_engine_session", CaseRemoteEngineSession},
       {"supplement_learning_shared_db", CaseSupplementLearningSharedDb},
       {"diagnostics_payload_free", CaseDiagnosticsArePayloadFree},

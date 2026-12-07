@@ -139,7 +139,7 @@ autoime_en:
   enable_completion: false
   enable_sentence: false
   enable_user_dict: false
-  initial_quality: 0.1
+  initial_quality: 1.0
 
 # User-editable explicit phrases: %APPDATA%\AutoIME\rime\custom_phrase.txt
 custom_phrase:

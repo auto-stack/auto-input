@@ -76,6 +76,6 @@ auto-input/
 
 ## 6. 分阶段路线（L1 → L2 → L3）
 
-1. **L1（[PLAN-021](../plans/021-linux-shared-engine-and-nix-flake.md)）**：抽取跨平台 C++17 核心库 `core/`，实现 Linux 共享引擎 `autoime-engine`（UDS / `flock` / XDG）与 `autoime-deploy`，通过 `shared/tests/` 语料与双进程学习探针验证，并交付 `flake.nix`（保证 Windows 零回归）。
+1. **L1（[PLAN-021](../plans/archived/021-linux-shared-engine-and-nix-flake.md)，已归档）**：抽取跨平台 C++17 核心库 `core/`，实现 Linux 共享引擎 `autoime-engine`（UDS / `flock` / XDG）与 `autoime-deploy`，通过 `shared/tests/` 语料与双进程学习探针验证，并交付 `flake.nix`（保证 Windows 零回归）。
 2. **L2（[PLAN-022](../plans/022-linux-fcitx5-addon-and-aunix-trial.md)）**：实现 `fcitx5-autoinput` 插件与 `nixosModules.autoinput`，接入 Aunix（`auto-os-distro`）并在 VMware COSMIC Wayland 实机完成 Terminal / Edit / Firefox、跨窗口学习、程序员模式与锁屏解锁验收。
 3. **L3（后续待立项）**：Linux 个人词库管理与设置入口、Windows ↔ Linux `.aipb` 备份恢复互通，以及按实机体验评估 Linux 端 F2 表情 / F4 符号扩展面板。

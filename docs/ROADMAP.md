@@ -6,6 +6,7 @@
 
 | 顺序 | 计划与状态 | 交付门槛 |
 |---|---|---|
+| Linux 共享引擎与 Nix Flake | [PLAN-021](plans/archived/021-linux-shared-engine-and-nix-flake.md) 已归档 | 抽取零 Win32 核心库 core/；Linux UDS 单实例引擎 autoime-engine 与 autoime-deploy 通过 librime 1.16.1 全部语料、双进程学习探针、nix flake check 3/3 及 Windows 零回归。 |
 | Windows 离线符号面板（F4） | [PLAN-019](plans/archived/019-windows-offline-stroke-and-symbol-lookup.md) 已归档 | v0.3.18 r3 安装版。F4 / Ctrl+Shift+F4 / 工具栏 Ω / 语言栏右键打开 5 分类 6 列网格符号面板，支持当前行 1–6 选词、PgUp/PgDn/,/. 切行与离线 symbols.yaml 融合搜索，不写学习库，已实机验收。 |
 | Windows 英文候选 | [PLAN-014](plans/archived/014-windows-english-candidates-and-phrase-initials.md) 已归档 | v0.3.16 安装版。单词前缀和个人短语简写通过双宿主验收，英文直输、命令、路径和中文简拼通过回归。 |
 | Windows 表情面板与独立候选工具栏 | [PLAN-016](plans/archived/016-windows-emoji-panel-and-candidate-toolbar.md) 已归档 | v0.3.17 安装版。离线 Emoji 与颜文字、收藏、快捷键和独立图标工具栏已通过双宿主。 |
@@ -41,7 +42,6 @@
 ## 已立项待实施
 
 - [PLAN-020 Windows 离线笔画查字面板](plans/020-windows-offline-stroke-panel.md) 已建档。采用类似 F2 表情选择器的专用界面，待符号检索交付后单独实施及验收。
-- [PLAN-021 Linux 共享引擎、核心抽取与 Nix Flake 构建](plans/021-linux-shared-engine-and-nix-flake.md) 已建档。抽取平台无关 C++17 核心 `core/`，实现 POSIX UDS 单实例共享引擎与 `flake.nix`，并通过 `librime 1.16.1` 语料及 Windows 双端回归。
 - [PLAN-022 Linux Fcitx 5 插件与 Aunix COSMIC 实机试用](plans/022-linux-fcitx5-addon-and-aunix-trial.md) 已建档（依赖 PLAN-021）。实现 `fcitx5-autoinput` 插件与 `nixosModules.autoinput`，在 Aunix（NixOS 26.05 + COSMIC Wayland）VMware 环境完成实机安装试用。
 
 ## 待立项功能

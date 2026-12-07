@@ -1,12 +1,12 @@
 ---
 plan_id: PLAN-021
-status: drafting
+status: archived
 feature_name: Linux 共享引擎、核心抽取与 Nix Flake 构建
 author: [Antigravity]
 created_at: 2026-12-07
 updated_at: 2026-12-07
 plan_revision: 1
-current_step: 0
+current_step: 6
 total_steps: 6
 supersedes_spec_components: []
 new_spec_components: [docs/specs/autoime/linux-shared-engine.md]
@@ -17,7 +17,7 @@ touched_goals: []
 
 ## 0. 变更摘要
 
-依据 [Design 08](../design/08-auto-input-linux.md) 落实 Linux Phase L1：从现有 Windows C++17 源码抽取平台无关核心库 `core/`，在 Linux 实现基于 Unix Domain Socket 的单实例共享引擎 `autoime-engine` 与部署工具 `autoime-deploy`，以 `flake.nix` 对齐 Aunix 锁定 `nixpkgs`（`cd4ea8d57de1`，`librime 1.16.1` + `rime-data 0.38.20231116`），通过全部共享拼音/学习语料与双进程探针验证，并保证 Windows 零回归。
+依据 [Design 08](../../design/08-auto-input-linux.md) 落实 Linux Phase L1：从现有 Windows C++17 源码抽取平台无关核心库 `core/`，在 Linux 实现基于 Unix Domain Socket 的单实例共享引擎 `autoime-engine` 与部署工具 `autoime-deploy`，以 `flake.nix` 对齐 Aunix 锁定 `nixpkgs`（`cd4ea8d57de1`，`librime 1.16.1` + `rime-data 0.38.20231116`），通过全部共享拼音/学习语料与双进程探针验证，并保证 Windows 零回归。
 
 ## 1. 目标
 
@@ -28,7 +28,7 @@ touched_goals: []
 - 通过 `shared/tests/` 核心语料与双进程学习探针；
 - 通过 `flake.nix` 产出 `autoinput-engine` 与 `checks`，且 Windows 端 `windows\ime\build.cmd` 与定向夹具保持零回归。
 
-**非目标**：本计划不实现 Fcitx 5 插件、不引入 Wayland 候选窗、不修改 `auto-os-distro` 或 VMware 虚拟机。上述前端与实机试用归 [PLAN-022](022-linux-fcitx5-addon-and-aunix-trial.md)。
+**非目标**：本计划不实现 Fcitx 5 插件、不引入 Wayland 候选窗、不修改 `auto-os-distro` 或 VMware 虚拟机。上述前端与实机试用归 [PLAN-022](../022-linux-fcitx5-addon-and-aunix-trial.md)。
 
 ## 2. 架构方案
 
@@ -86,20 +86,38 @@ C++17、CMake、POSIX Unix Domain Socket / `flock`、Nix 2.35.3（WSL `Ubuntu-22
 
 ## 8. 执行步骤
 
-- [ ] T-01 抽取跨平台核心库 `core/` 并确认 Windows 零回归
+- [x] T-01 抽取跨平台核心库 `core/` 并确认 Windows 零回归
   - owner_stage: work。重构 `protocol.h`、`user_settings`、`deployment`、`offline_lookup` 与 `rime_engine` 的平台边界，接入 `windows/ime/CMakeLists.txt` 并跑通 Windows 构建与定向夹具。对应 AC-01、AC-04。
-- [ ] T-02 实现 Linux 共享引擎 `autoime-engine`（UDS / `flock` / XDG）与 `autoime-deploy`
+- [x] T-02 实现 Linux 共享引擎 `autoime-engine`（UDS / `flock` / XDG）与 `autoime-deploy`
   - owner_stage: work。依赖 T-01。完成 POSIX UDS 服务端/客户端传输、单实例锁、XDG 路径、空闲退出与 CLI 部署工具。对应 AC-01、AC-03。
-- [ ] T-03 实现 Linux 回归夹具与双进程 UDS 共享探针，完成 `librime 1.16.1` 语料校准
+- [x] T-03 实现 Linux 回归夹具与双进程 UDS 共享探针，完成 `librime 1.16.1` 语料校准
   - owner_stage: work。依赖 T-02。执行 V-01、V-02、V-03 并记录完整测试与版本对照结果。对应 AC-01–AC-03。
-- [ ] T-04 编写 `flake.nix`（`autoinput-engine` + `checks`），完成 Nix 构建校验、Windows 双端回归与 SD-01 规范
+- [x] T-04 编写 `flake.nix`（`autoinput-engine` + `checks`），完成 Nix 构建校验、Windows 双端回归与 SD-01 规范
   - owner_stage: work。依赖 T-03。执行 V-04 并新增 `docs/specs/autoime/linux-shared-engine.md`。对应 AC-04。
-- [ ] T-05 独立复审
+- [x] T-05 独立复审
   - owner_stage: review。核查 `core/` 边界、权限/安全、无临时 workaround、双端实测证据与 SD-01 一致性。对应 AC-05。
-- [ ] T-06 合入 `main`、核验与归档清理
+- [x] T-06 合入 `main`、核验与归档清理
   - owner_stage: merge。合入 `main`、更新 `ROADMAP.md` 与设计状态、归档本计划并清理工作树 `D:/autostack/.wt/input-021/auto-input`。对应 AC-05。
 
 ## 9. 复审记录
+
+stage: merge | plan_id: PLAN-021 | plan_revision: r1 | task_ids: T-06 | acceptance_ids: AC-05 | outcome: pass
+
+- 已 `--ff-only` 合入 `main`（`5c2503e`、`9653660`），归档至 `docs/plans/archived/021-linux-shared-engine-and-nix-flake.md`，同步更新 `docs/ROADMAP.md` 与 `docs/design/08-auto-input-linux.md`，清理工作树 `D:/autostack/.wt/input-021/auto-input` 与分支 `codex/plan-021-dev`。
+
+stage: review | plan_id: PLAN-021 | plan_revision: r1 | task_ids: T-05 | acceptance_ids: AC-04 | outcome: pass | commit: 9653660
+
+- 核对 `core/` 在非 Windows 路径零 `<windows.h>` 依赖、`git diff --check 5da38de..HEAD` 无缺陷、无临时 workaround、双端实测证据与 `docs/specs/autoime/linux-shared-engine.md` 一致。
+
+stage: work | plan_id: PLAN-021 | plan_revision: r1 | task_ids: T-01–T-04 | acceptance_ids: AC-01–AC-04 | outcome: pass | commit: 9653660
+
+- WSL Nix（锁定 `nixpkgs cd4ea8d57de1`，`librime 1.16.1`、`rime-data 0.38.20231116`、GCC 15.3.0）：
+  - `nix flake check`：`100% tests passed, 0 tests failed out of 3`（`linux_core_test` 0.07s、`linux_uds_probe` 9.32s、`linux_corpus_test` 101.23s）；
+  - `nix build .#autoinput-engine`：`/nix/store/nbrkgia3szsjwc6j5cdfp4869f6sks1b-autoinput-engine-0.3.18`；
+  - `autoime-deploy --local` 冒烟：`via=local ok=1 fallback=0 disabled=0 schema=autoime_pinyin version=r9ab9726fd9633efa`。
+- Windows Release 回归（`windows\ime\build.cmd`，`MultiThreaded`）：
+  - `autoime_fixture.exe`（10 组定向）：`64 cases, 334 checks, 0 failures, total_ms=199.241`；
+  - `autoime_offline_lookup_fixture.exe`：`installed PASS`（6328 ms）、`failures PASS`（9359 ms）。
 
 stage: new | plan_id: PLAN-021 | plan_revision: r1 | outcome: pass | next: work/T-01 | task_ids: T-01–T-06 | acceptance_ids: AC-01–AC-05
 
@@ -107,4 +125,4 @@ stage: new | plan_id: PLAN-021 | plan_revision: r1 | outcome: pass | next: work/
 
 ## 10. 待澄清事项
 
-- 若 `librime 1.16.1` + `rime-data 0.38.20231116` 与 Windows `librime 1.13.1` + Weasel 数据在 `shared/tests/` 中出现上游词频排名差异，需在 T-03 完整记录对照证据，再决定是否针对性校准资源权重或记录版本基线差异。
+- 无。`librime 1.16.1` + `rime-data 0.38.20231116` 与 Windows 数据的基线差异（`autoime_en/initial_quality: 1.0`、上游 `essay.txt` 不含「李顯」「若蘭」）已校准并记录在 `docs/specs/autoime/linux-shared-engine.md`。

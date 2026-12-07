@@ -1,7 +1,16 @@
-// AutoInput per-user input preferences - implementation (PLAN-004).
+// AutoInput per-user input preferences - implementation (PLAN-004, PLAN-021).
 #include "user_settings.h"
 
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include <cerrno>
+#include <chrono>
+#include <fcntl.h>
+#include <filesystem>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 #include <cstdio>
 #include <cstdlib>
@@ -10,6 +19,7 @@
 namespace autoime {
 namespace {
 
+#ifdef _WIN32
 std::wstring Wide(const std::string& utf8) {
   if (utf8.empty()) return std::wstring();
   const int n = MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(),
@@ -32,40 +42,55 @@ std::string Utf8(const std::wstring& wide) {
                       &out[0], n, nullptr, nullptr);
   return out;
 }
+#endif
 
 std::string Env(const char* name) {
+#ifdef _WIN32
   wchar_t buffer[32768];
   const DWORD n = GetEnvironmentVariableW(Wide(name).c_str(), buffer,
                                           static_cast<DWORD>(32768));
   if (n == 0 || n >= 32768) return std::string();
   return Utf8(std::wstring(buffer, n));
+#else
+  const char* val = std::getenv(name);
+  return val ? std::string(val) : std::string();
+#endif
 }
 
 std::string Join(const std::string& a, const std::string& b) {
   if (a.empty()) return b;
   if (!b.empty() && (b[0] == '\\' || b[0] == '/')) return b;
   if (a.back() == '\\' || a.back() == '/') return a + b;
+#ifdef _WIN32
   return a + "\\" + b;
+#else
+  return a + "/" + b;
+#endif
 }
 
-bool ReadAll(const std::string& path, std::string* out) {
+bool ReadAll(const std::string& path, std::string* out, bool* not_found) {
+  *not_found = false;
+#ifdef _WIN32
   HANDLE h = CreateFileW(Wide(path).c_str(), GENERIC_READ,
                          FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                          nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-  if (h == INVALID_HANDLE_VALUE) return false;
+  if (h == INVALID_HANDLE_VALUE) {
+    const DWORD err = GetLastError();
+    *not_found = (err == ERROR_FILE_NOT_FOUND || err == ERROR_PATH_NOT_FOUND);
+    return false;
+  }
   out->clear();
   char buffer[4096];
   DWORD n = 0;
   bool failed = false;
   for (;;) {
     if (!ReadFile(h, buffer, sizeof(buffer), &n, nullptr)) {
-      failed = true;  // a read error is not the end of the file (P004-F8)
+      failed = true;
       break;
     }
-    if (n == 0) break;  // end of file: ReadFile reports TRUE and no bytes
+    if (n == 0) break;
     out->append(buffer, n);
   }
-  // CloseHandle may reset the thread's last error; hand the read error back.
   const DWORD error = failed ? GetLastError() : ERROR_SUCCESS;
   CloseHandle(h);
   if (failed) {
@@ -73,9 +98,31 @@ bool ReadAll(const std::string& path, std::string* out) {
     return false;
   }
   return true;
+#else
+  int fd = ::open(path.c_str(), O_RDONLY);
+  if (fd < 0) {
+    *not_found = (errno == ENOENT || errno == ENOTDIR);
+    return false;
+  }
+  out->clear();
+  char buffer[4096];
+  for (;;) {
+    const ssize_t n = ::read(fd, buffer, sizeof(buffer));
+    if (n < 0) {
+      if (errno == EINTR) continue;
+      ::close(fd);
+      return false;
+    }
+    if (n == 0) break;
+    out->append(buffer, static_cast<size_t>(n));
+  }
+  ::close(fd);
+  return true;
+#endif
 }
 
 bool WriteAllAtomic(const std::string& path, const std::string& data) {
+#ifdef _WIN32
   const std::string tmp = path + ".tmp";
   HANDLE h = CreateFileW(Wide(tmp).c_str(), GENERIC_WRITE, 0, nullptr,
                          CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -101,12 +148,43 @@ bool WriteAllAtomic(const std::string& path, const std::string& data) {
   if (MoveFileExW(Wide(tmp).c_str(), Wide(path).c_str(),
                   MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
     return true;
-  // P004-F8: a failed replace must not leave settings.ini.tmp behind (a later
-  // reader would see a stale partial file next to the untouched real one).
   const DWORD error = GetLastError();
   DeleteFileW(Wide(tmp).c_str());
   SetLastError(error);
   return false;
+#else
+  const std::string tmp = path + ".tmp." + std::to_string(::getpid());
+  int fd = ::open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+  if (fd < 0) return false;
+  size_t off = 0;
+  bool wrote = true;
+  while (off < data.size()) {
+    const ssize_t n = ::write(fd, data.data() + off, data.size() - off);
+    if (n < 0) {
+      if (errno == EINTR) continue;
+      wrote = false;
+      break;
+    }
+    off += static_cast<size_t>(n);
+  }
+  if (wrote && ::fsync(fd) != 0) wrote = false;
+  if (::close(fd) != 0) wrote = false;
+  if (!wrote || ::rename(tmp.c_str(), path.c_str()) != 0) {
+    ::unlink(tmp.c_str());
+    return false;
+  }
+  return true;
+#endif
+}
+
+uint64_t MonotonicMs() {
+#ifdef _WIN32
+  return GetTickCount64();
+#else
+  const auto now = std::chrono::steady_clock::now().time_since_epoch();
+  return static_cast<uint64_t>(
+      std::chrono::duration_cast<std::chrono::milliseconds>(now).count());
+#endif
 }
 
 std::string Trim(const std::string& s) {
@@ -120,7 +198,6 @@ std::string Trim(const std::string& s) {
   return s.substr(a, b - a);
 }
 
-// A value is a boolean switch; anything else keeps the default.
 bool ParseSwitch(const std::string& raw, bool* out) {
   const std::string v = Trim(raw);
   if (v == "1" || v == "true" || v == "on" || v == "yes") {
@@ -139,7 +216,16 @@ bool ParseSwitch(const std::string& raw, bool* out) {
 std::string DefaultSettingsPath() {
   const std::string env = Env("AUTOIME_SETTINGS_FILE");
   if (!env.empty()) return env;
+#ifdef _WIN32
   return Join(Env("LOCALAPPDATA"), "AutoIME\\settings.ini");
+#else
+  std::string config_home = Env("XDG_CONFIG_HOME");
+  if (config_home.empty()) {
+    const std::string home = Env("HOME");
+    if (!home.empty()) config_home = Join(home, ".config");
+  }
+  return Join(Join(config_home, "auto-input"), "settings.ini");
+#endif
 }
 
 bool LoadUserSettings(const std::string& path, UserSettings* out,
@@ -147,9 +233,9 @@ bool LoadUserSettings(const std::string& path, UserSettings* out,
   if (!out) return false;
   UserSettings s;  // defaults keep every key the file does not mention
   std::string body;
-  if (!ReadAll(path, &body)) {
-    const DWORD err = GetLastError();
-    if (err == ERROR_FILE_NOT_FOUND || err == ERROR_PATH_NOT_FOUND) {
+  bool not_found = false;
+  if (!ReadAll(path, &body, &not_found)) {
+    if (not_found) {
       *out = s;  // new profile: documented defaults
       return true;
     }
@@ -160,8 +246,6 @@ bool LoadUserSettings(const std::string& path, UserSettings* out,
       static_cast<unsigned char>(body[1]) == 0xBB &&
       static_cast<unsigned char>(body[2]) == 0xBF)
     body.erase(0, 3);
-  // A file without the line is an older profile of the current format.
-  // A file without the line is an older profile of the current format.
   uint32_t file_version = kSettingsFileVersion;
   bool version_seen = false;
   size_t pos = 0;
@@ -192,9 +276,6 @@ bool LoadUserSettings(const std::string& path, UserSettings* out,
       const long long v = std::atoll(value.c_str());
       if (v > 0 && v < 0x7fffffffLL) s.generation = static_cast<uint32_t>(v);
     } else if (key == "version") {
-      // The version is a property of the whole file, not a value with a
-      // default: a line that is present but not this format's number (0, 2,
-      // "abc") makes the file unreadable instead of silently meaning 1.
       version_seen = true;
       const long long v = std::atoll(value.c_str());
       file_version = (v > 0 && v <= 0x7fffffffLL)
@@ -203,9 +284,6 @@ bool LoadUserSettings(const std::string& path, UserSettings* out,
       (void)version_seen;
     }
   }
-  // P004-F8: the version is written, so it must be read too. A file of a
-  // format this build does not know is refused whole rather than guessed at;
-  // the caller keeps its previous state instead of silently losing keys.
   if (file_version != kSettingsFileVersion) {
     if (error)
       *error = "unsupported settings file version " +
@@ -223,11 +301,20 @@ bool LoadUserSettings(UserSettings* out, std::string* error) {
 bool SaveUserSettings(const std::string& path, UserSettings* in,
                       std::string* error) {
   if (!in) return false;
-  const std::string dir = path.substr(0, path.find_last_of("\\/"));
-  if (!dir.empty()) CreateDirectoryW(Wide(dir).c_str(), nullptr);
+  const size_t slash = path.find_last_of("\\/");
+  if (slash != std::string::npos) {
+    const std::string dir = path.substr(0, slash);
+    if (!dir.empty()) {
+#ifdef _WIN32
+      CreateDirectoryW(Wide(dir).c_str(), nullptr);
+#else
+      std::error_code ec;
+      std::filesystem::create_directories(std::filesystem::path(dir), ec);
+#endif
+    }
+  }
   UserSettings next = *in;
   next.generation = in->generation + 1;
-  // A written file always carries the format this build reads.
   std::string body =
       "# AutoInput 输入设置（PLAN-004）。删掉某一行即恢复该项默认值。\n"
       "version=" + std::to_string(kSettingsFileVersion) + "\n";
@@ -254,17 +341,22 @@ bool SaveUserSettings(UserSettings* in, std::string* error) {
 }
 
 uint64_t FileStamp(const std::string& path) {
+#ifdef _WIN32
   WIN32_FILE_ATTRIBUTE_DATA data{};
   if (!GetFileAttributesExW(Wide(path).c_str(), GetFileExInfoStandard, &data))
     return 0;
   return (static_cast<uint64_t>(data.ftLastWriteTime.dwHighDateTime) << 32) |
          data.ftLastWriteTime.dwLowDateTime;
+#else
+  struct stat st{};
+  if (::stat(path.c_str(), &st) != 0) return 0;
+  return static_cast<uint64_t>(st.st_mtim.tv_sec) * 1000000000ULL +
+         static_cast<uint64_t>(st.st_mtim.tv_nsec);
+#endif
 }
 
 bool UserSettingsCache::RefreshIfStale() {
-  const uint64_t now = GetTickCount64();
-  // Cheap path: another process cannot have saved more than once per second
-  // without the timestamp changing, and the timestamp check is one stat call.
+  const uint64_t now = MonotonicMs();
   const uint64_t stamp = FileStamp(path_);
   if (stamp_valid_ && stamp == stamp_ && now - checked_ms_ < 1000) return false;
   checked_ms_ = now;

@@ -5,22 +5,66 @@
 #include <fstream>
 #include <unordered_set>
 
+#ifdef _WIN32
 #include <windows.h>
+#endif
 
 namespace autoime {
 namespace {
 
-// Bound the read before parsing; the pinned upstream files are much smaller.
 constexpr size_t kMaxResourceBytes = 8u << 20;
 constexpr size_t kMaxItemUnits = 4096;
 
-std::wstring DecodeUtf8(std::string_view text) {
+bool IsValidUtf8(std::string_view text) {
+  if (text.empty() || text.size() > kMaxResourceBytes ||
+      text.find('\0') != std::string_view::npos)
+    return false;
+  const unsigned char* p = reinterpret_cast<const unsigned char*>(text.data());
+  size_t i = 0;
+  while (i < text.size()) {
+    const unsigned char c = p[i];
+    if (c < 0x80) {
+      ++i;
+      continue;
+    }
+    size_t len = 0;
+    uint32_t cp = 0;
+    uint32_t min_cp = 0;
+    if ((c & 0xE0) == 0xC0) {
+      len = 2;
+      cp = c & 0x1F;
+      min_cp = 0x80;
+    } else if ((c & 0xF0) == 0xE0) {
+      len = 3;
+      cp = c & 0x0F;
+      min_cp = 0x800;
+    } else if ((c & 0xF8) == 0xF0) {
+      len = 4;
+      cp = c & 0x07;
+      min_cp = 0x10000;
+    } else {
+      return false;
+    }
+    if (i + len > text.size()) return false;
+    for (size_t j = 1; j < len; ++j) {
+      if ((p[i + j] & 0xC0) != 0x80) return false;
+      cp = (cp << 6) | (p[i + j] & 0x3F);
+    }
+    if (cp < min_cp || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF))
+      return false;
+    i += len;
+  }
+  return true;
+}
+
+#ifdef _WIN32
+std::wstring DecodeUtf8Wide(std::string_view text) {
   if (text.empty() || text.size() > kMaxResourceBytes ||
       text.find('\0') != std::string_view::npos)
     return {};
   const int bytes = static_cast<int>(text.size());
   const int units = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(),
-                                       bytes, nullptr, 0);
+                                        bytes, nullptr, 0);
   if (!units) return {};
   std::wstring wide(units, L'\0');
   if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), bytes,
@@ -28,10 +72,13 @@ std::wstring DecodeUtf8(std::string_view text) {
     return {};
   return wide;
 }
+#endif
 
-bool ReadResource(const std::wstring& dir, const wchar_t* name,
+bool ReadResource(const std::string& dir_utf8, const char* name,
                   std::string* contents) {
-  std::ifstream in(std::filesystem::path(dir) / name, std::ios::binary | std::ios::ate);
+  const std::filesystem::path dir_path = std::filesystem::u8path(dir_utf8);
+  std::ifstream in(dir_path / std::filesystem::u8path(name),
+                   std::ios::binary | std::ios::ate);
   if (!in) return false;
   const std::streamoff bytes = in.tellg();
   if (bytes <= 0 || bytes > static_cast<std::streamoff>(kMaxResourceBytes))
@@ -55,24 +102,18 @@ struct ParsedConfig {
   RimeConfig config{};
   ~ParsedConfig() { if (config.ptr) api->config_close(&config); }
   bool Load(const std::string& yaml) {
-    return RIME_PROVIDED(api, config_init) &&
-           RIME_PROVIDED(api, config_load_string) &&
-           RIME_PROVIDED(api, config_close) &&
+    return api->config_init && api->config_load_string && api->config_close &&
            api->config_init(&config) && api->config_load_string(&config, yaml.c_str());
   }
 };
 
 }  // namespace
 
-bool OfflineLookupCache::LoadSymbols(const std::wstring& dir, RimeApi* api,
+bool OfflineLookupCache::LoadSymbols(const std::string& dir_utf8, RimeApi* api,
                                      Index* index) {
   std::string data;
-  if (!ReadResource(dir, L"symbols.yaml", &data)) return false;
+  if (!ReadResource(dir_utf8, "symbols.yaml", &data)) return false;
 
-  // The C API treats '/' as a path separator, even when the YAML map key is
-  // quoted. Rewrite only the pinned category-key spelling into a separate
-  // namespace in memory. All YAML scalar/sequence parsing, including quoting,
-  // remains with librime. Verify coverage against the parsed map.
   constexpr std::string_view kKeyLead = "    '/";
   constexpr std::string_view kSafePrefix = "offline_code_";
   constexpr char kMap[] = "punctuator/symbols";
@@ -104,10 +145,8 @@ bool OfflineLookupCache::LoadSymbols(const std::wstring& dir, RimeApi* api,
   }
 
   ParsedConfig parsed{api};
-  if (!RIME_PROVIDED(api, config_begin_map) ||
-      !RIME_PROVIDED(api, config_next) || !RIME_PROVIDED(api, config_end) ||
-      !RIME_PROVIDED(api, config_list_size) ||
-      !RIME_PROVIDED(api, config_get_cstring) || !parsed.Load(yaml))
+  if (!api->config_begin_map || !api->config_next || !api->config_end ||
+      !api->config_list_size || !api->config_get_cstring || !parsed.Load(yaml))
     return false;
   struct MapIterator {
     RimeApi* api;
@@ -127,44 +166,47 @@ bool OfflineLookupCache::LoadSymbols(const std::wstring& dir, RimeApi* api,
     if (!count) return false;
     auto [entry, inserted] = symbols.try_emplace(std::string(code));
     if (!inserted) return false;
-    std::unordered_set<std::wstring> seen;
+    std::unordered_set<std::string> seen;
     for (size_t i = 0; i < count; ++i) {
       const auto member = path + "/@" + std::to_string(i);
       const char* value = api->config_get_cstring(&parsed.config, member.c_str());
       if (!value) return false;
-      std::wstring text = DecodeUtf8(value);
-      if (text.empty() || text.size() > kMaxItemUnits) return false;
+      std::string text(value);
+      if (!IsValidUtf8(text) || text.size() > kMaxItemUnits) return false;
       if (seen.insert(text).second) entry->second.push_back(std::move(text));
     }
   }
   if (!rewrites || symbols.size() != rewrites) return false;
 
-  // Aliases are intentionally small and auditable. Their values must exist in
-  // the named upstream category; no independent symbol table is shipped.
-  struct Alias { const char* name; const char* category; const wchar_t* value; };
-  constexpr Alias kAliases[] = {{"dunhao", "bd", L"、"}, {"jifen", "sx", L"∫"}};
+  struct Alias { const char* name; const char* category; const char* value; };
+  constexpr Alias kAliases[] = {
+      {"dunhao", "bd", "\xE3\x80\x81"},
+      {"jifen", "sx", "\xE2\x88\xAB"},
+  };
   for (const auto& alias : kAliases) {
     const auto category = symbols.find(alias.category);
     if (category == symbols.end()) return false;
     const auto& members = category->second;
     const auto value = std::find(members.begin(), members.end(), alias.value);
     if (value == members.end() || !symbols.emplace(alias.name,
-        std::vector<std::wstring>{*value}).second) return false;
+        std::vector<std::string>{*value}).second) return false;
   }
   *index = std::move(symbols);
   return true;
 }
 
-bool OfflineLookupCache::Lookup(const std::string& shared_data_dir, RimeApi* api,
-                                LookupKind kind, const std::string& code,
-                                uint32_t page, std::vector<std::wstring>* items,
-                                bool* more) {
+bool OfflineLookupCache::LookupUtf8(const std::string& shared_data_dir,
+                                    RimeApi* api, LookupKind kind,
+                                    const std::string& code, uint32_t page,
+                                    std::vector<std::string>* items,
+                                    bool* more) {
   items->clear();
   *more = false;
   if (!api || !IsOfflineLookupCode(kind, code)) return false;
   if (symbols_.empty()) {
-    const std::wstring dir = DecodeUtf8(shared_data_dir);
-    if (dir.empty() || !LoadSymbols(dir, api, &symbols_)) return false;
+    if (shared_data_dir.empty() || !IsValidUtf8(shared_data_dir) ||
+        !LoadSymbols(shared_data_dir, api, &symbols_))
+      return false;
   }
   if (code.empty()) return true;
   const auto found = symbols_.find(code);
@@ -179,5 +221,28 @@ bool OfflineLookupCache::Lookup(const std::string& shared_data_dir, RimeApi* api
   *more = offset + count < candidates.size();
   return true;
 }
+
+#ifdef _WIN32
+bool OfflineLookupCache::Lookup(const std::string& shared_data_dir, RimeApi* api,
+                                LookupKind kind, const std::string& code,
+                                uint32_t page, std::vector<std::wstring>* items,
+                                bool* more) {
+  items->clear();
+  std::vector<std::string> utf8_items;
+  if (!LookupUtf8(shared_data_dir, api, kind, code, page, &utf8_items, more))
+    return false;
+  items->reserve(utf8_items.size());
+  for (const auto& s : utf8_items) {
+    std::wstring wide = DecodeUtf8Wide(s);
+    if (wide.empty()) {
+      items->clear();
+      *more = false;
+      return false;
+    }
+    items->push_back(std::move(wide));
+  }
+  return true;
+}
+#endif
 
 }  // namespace autoime

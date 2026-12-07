@@ -6,11 +6,11 @@ add_library(autoime_ime SHARED
   classfactory.cpp
   textservice.cpp
   key_router.cpp
-  diag.cpp
+  ../../core/diag.cpp
   edit_model.cpp
   deployment.cpp
   rime_engine.cpp
-  user_settings.cpp
+  ../../core/user_settings.cpp
   candidate_layout.cpp
   candidate_window.cpp
   lang_bar_item.cpp
@@ -40,11 +40,11 @@ add_executable(autoime_fixture
   textservice.cpp
   lang_bar_item.cpp
   key_router.cpp
-  diag.cpp
+  ../../core/diag.cpp
   edit_model.cpp
   deployment.cpp
   rime_engine.cpp
-  user_settings.cpp
+  ../../core/user_settings.cpp
   candidate_layout.cpp
   candidate_window.cpp
   ../engine/engine_client.cpp
@@ -67,10 +67,10 @@ target_link_libraries(autoime_fixture PRIVATE advapi32 user32 shell32 comdlg32 u
 add_executable(autoime_deploy
   tools/deploy_main.cpp
   deployment.cpp
-  diag.cpp
+  ../../core/diag.cpp
   edit_model.cpp
   rime_engine.cpp
-  user_settings.cpp
+  ../../core/user_settings.cpp
   ../engine/engine_client.cpp
   ../engine/profile_backup.cpp
 )
@@ -92,10 +92,10 @@ add_executable(autoime_engine
   ../engine/personal_reading.cpp
   ../engine/personal_service.cpp
   ../engine/profile_backup.cpp
-  user_settings.cpp
+  ../../core/user_settings.cpp
   key_router.cpp
   deployment.cpp
-  diag.cpp
+  ../../core/diag.cpp
   edit_model.cpp
   rime_engine.cpp
 )
@@ -108,7 +108,7 @@ target_link_libraries(autoime_engine PRIVATE advapi32 user32 shell32 comdlg32 bc
 # PLAN-019 T-02: standalone resource/owner fixture (no TSF or interactive UI).
 add_executable(autoime_offline_lookup_fixture
   tests/offline_lookup_test.cpp
-  deployment.cpp diag.cpp edit_model.cpp rime_engine.cpp
+  deployment.cpp ../../core/diag.cpp edit_model.cpp rime_engine.cpp
   ../engine/engine_client.cpp
 )
 target_compile_features(autoime_offline_lookup_fixture PRIVATE cxx_std_17)
@@ -118,7 +118,7 @@ target_link_libraries(autoime_offline_lookup_fixture PRIVATE advapi32 user32)
 
 foreach(target autoime_ime autoime_fixture autoime_deploy autoime_engine
                autoime_offline_lookup_fixture)
-  target_sources(${target} PRIVATE offline_lookup.cpp)
+  target_sources(${target} PRIVATE ../../core/offline_lookup.cpp)
 endforeach()
 
 if(MSVC)

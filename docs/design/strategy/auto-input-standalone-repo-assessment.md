@@ -4,7 +4,7 @@
 [Design 07](../07-auto-input-shared-engine.md)、
 [App 子模块工作流程](https://github.com/auto-stack/auto-os/blob/main/docs/design/strategy/app-submodule-workflow.md)
 
-本文保存 PLAN-078 的拆分评估。2026-11-25 已确定仓名为 `auto-input`，产品名为 AutoInput。当前工作见[路线](../../ROADMAP.md)。
+本文保存 PLAN-078 的拆分评估。2026-11-25 已确定仓名为 `auto-input`，产品名为 AutoInput。独立仓构建、离线安装和 Windows 日用验收已交付。AutoOS 固定版本装配及内嵌设置仍属后续评估，桌面直连另由 AutoOS PLAN-080 承接。当前工作见[路线](../../ROADMAP.md)。
 
 ## 1. 现状与拆分信号
 
@@ -95,7 +95,7 @@ AutoOS 的 PLAN-074 和 PLAN-076 迁入独立仓后，分别改号为 AutoInput 
 
 | 计划 | 内容 | 归属 | 与本包接口 |
 |---|---|---|---|
-| PLAN-009（`docs/plans/009-auto-input-av-phrase-ui.md`） | 图形短语/术语管理 | 输入法仓（UI 层）；若做 AutoOS 内嵌设置页则正文留在主改面仓并互链 | 复用 `manager/src/phrases.at` 与 `terms.at` 的解析/校验/写回；图形端不得自己重写文件格式或事务 |
+| [PLAN-009](../../plans/archived/009-auto-input-av-phrase-ui.md) | 图形短语管理已交付，个人中文词库和英文术语的图形维护待扩展 | 输入法仓（UI 层）；若做 AutoOS 内嵌设置页则正文留在主改面仓并互链 | 复用 `manager/src/phrases.at` 与 `terms.at` 的解析/校验/写回；图形端不得自己重写文件格式或事务 |
 | PLAN-010（`docs/plans/archived/010-auto-input-segment-selection-learning.md`） | 分段选词与整词确认/撤销学习 | 输入法仓 | 复用共享引擎的 `Confirm`/`Forget` 与 `autoime_user` 学习域（Design 07 §5）；不得再开第二个可写词库所有者 |
 
 两计划迁移到新仓后，`docs/plans/` 编号各自独立取号；auto-os 侧保留指针行。
@@ -105,5 +105,4 @@ AutoOS 的 PLAN-074 和 PLAN-076 迁入独立仓后，分别改号为 AutoInput 
 - 维护者：本仓当前唯一写入者（Codex）；建仓后沿 app 仓纪律「同一 app 一个写入者」。
 - 发布：离线包 + `AutoInput-Setup-x64.exe.sha256` + 本评估记录与规范正本同一提交；
   升级保持 `%LOCALAPPDATA%\AutoIME\rime` 用户数据（短语、个人术语、学习库）。
-- 待用户决定：仓名与远端、迁移时间窗、是否保留 `experimental/autoime` 历史、
-  AutoOS 是否固定装配版本（选项 2）。
+- 独立仓迁移已经完成。AutoOS 是否固定装配版本按后续集成需要另议。

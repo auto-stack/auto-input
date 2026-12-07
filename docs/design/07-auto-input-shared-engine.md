@@ -7,6 +7,8 @@ PLAN-078（`docs/plans/archived/078-autoime-windows-daily-use-closeout.md`）
 提交与学习确认时机、恢复与版本交接，供 T-03/T-04 实施与 T-08 复审核对。
 依据是 T-02 的双进程原型和本机实测，不是设计推演。
 
+2026-12-02 核对。C++ 共享所有者已在 Windows 日用版交付。整档备份恢复与档案写入协调已由 PLAN-005、PLAN-012 交付。进程权限边界和忘记学词后的 `sd` 排序断言仍由债务台账跟踪。 [日用规范](../specs/autoime/windows-daily-use.md) · [档案规范](../specs/autoime/profile-backup.md) · [债务台账](../plans/DEBTS.md)
+
 ## 1. 问题与约束
 
 台账 `AUTOIME-LEARNING-SHARING` 的回放表明：两个宿主进程各自加载 librime

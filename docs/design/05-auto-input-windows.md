@@ -2,7 +2,7 @@
 
 2026-11-17 · 设计 05 · r2 · Windows 11 x64 日常试用版目标设计
 
-2026-11-28 整理现有能力、日用缺口与验收依据，见[日用能力盘点](#8-日用能力盘点)。计划归属及交付顺序见[路线图](../ROADMAP.md)。
+2026-12-02 核对交付与待办，见[日用能力盘点](#8-日用能力盘点)。计划归属及交付顺序见[路线图](../ROADMAP.md)。
 
 r2（2026-11-17，PLAN-070 复审 F2 调和）：§4.2 增补宿主终止组合的有界恢复
 例外，使“Esc/切窗恢复原选区”与“宿主终态优先”不再互相矛盾；其余合同不变。
@@ -29,7 +29,7 @@ AutoInput 通过 Windows 文本服务框架（TSF）向系统注册，以 librim
 | [PIME 新酷音按键处理](https://github.com/EasyIME/PIME/blob/master/python/input_methods/chewing/chewing_ime.py)、[新酷音 Windows 组件](https://github.com/chewing/windows-chewing-tsf) | 过滤按键和执行按键有各自入口；可配置选词键；设置与用户词组编辑独立于文本服务。 | 统一按键归属和候选标签；先允许用户编辑短语表，图形词组管理器可后加。 |
 | [librime ScriptTranslator](https://github.com/rime/librime/blob/master/src/rime/gear/script_translator.cc) | 音节图、系统词典、用户词典、组句和候选去重可在引擎内协作。 | Windows 层读取引擎输出并原序展示。部署合同以实际锁定的引擎版本和能力为准。 |
 | [雾凇方案](https://github.com/iDvel/rime-ice/blob/main/rime_ice.schema.yaml)、[雾凇词库表](https://github.com/iDvel/rime-ice/blob/main/rime_ice.dict.yaml) | 字表、基础词、扩展词分层导入；拼音、英文、中英词与显式短语可设置不同初始权重。 | 采用分层词库和多翻译器结构，首版只启用日常输入所需组件；分别固定实际引入的配置、词表版本与来源。 |
-| [万象拼音方案](https://github.com/amzxyz/rime-wanxiang/blob/wanxiang/wanxiang.schema.yaml) | 组句、学词长度和上下文调频分别配置。 | 保留可选整句模型的方案入口；首版使用基础组句，模型可用性及收益单独验证。 |
+| [万象拼音方案](https://github.com/amzxyz/rime-wanxiang/blob/wanxiang/wanxiang.schema.yaml) | 组句、学词长度和上下文调频分别配置。 | 当前交付基础组句。可选整句模型和上下文调频仍为待研究方向。 |
 
 ## 3. 系统边界与调用合同
 
@@ -82,13 +82,13 @@ TSF DLL 经本机管道取得候选与提交，每个活动编辑目标持有自
 | 项目术语 | 随版本维护小词表，带读音和基础权重，例如「增量编译」「高斯泼溅」。 | 参与普通拼音竞争；引入新术语不应全局压过同音常用词。 |
 | 中英混合 | 英文与混合词独立配置，保留大小写和空格。例如完整别名 `ros` 可召回 `ROS 2`。 | 中文模式优先合理中文匹配，完整技术标识允许精确匹配。显式英文短码区分大小写。 |
 | 用户指定短语 | 用户可编辑的独立文件，可增删和重新部署。 | 显式短码精确命中优先；没有显式指定时继续自然排序。 |
-| 用户学习 | AutoInput 自有数据目录中的 librime 用户词典。 | 普通模式接受引擎原生学习；隐私模式隔离可写用户词典或使用禁学习方案，不能只在界面上隐藏学习结果。 |
+| 用户学习 | AutoInput 自有数据目录中的 librime 用户词典。 | 当前使用引擎原生学习，敏感字段直接交给宿主。独立的禁学习模式属于后续设计，届时需隔离可写词典或使用禁学习方案。 |
 
-首版不引入依据宿主正文的主动重排。当前正在组合的整串拼音可以组句；读取编辑器中已提交的上文属于另一项功能。万象式模型将来以可选资源加入，缺少资源时基础拼音仍能运行。决定是否默认启用时，同时考虑整句输入节省的选词次数、模型大小和首键延迟。
+当前按正在组合的整串拼音组句。依据宿主已提交正文的主动重排与可选整句模型留待单独验证，评估整句输入节省的选词次数、模型大小和首键延迟。
 
 ## 6. 候选窗、部署与隐私
 
-**候选窗。** 默认 Win32 无激活窗口，显示预编辑、当前页候选、真实选择标签和高亮。采用每显示器 DPI，按当前光标所在显示器工作区翻转、夹边。窗口移动、缩放、翻页和布局变化要重新定位；点击候选也不得抢编辑焦点。优先调用 `GetTextExt` 获取折叠到光标处的范围，传入有效的矩形及 `BOOL clipped` 输出参数。现有原型把第四参数传为 `nullptr`，修正后再判断哪些宿主仍需回退。同一焦点内可短暂复用最近有效锚点；无布局时在布局更新后重试，仍无结果再查询同一前台宿主的系统 caret。禁止沿用上一窗口坐标。[Windows GetTextExt](https://learn.microsoft.com/en-us/windows/win32/api/msctf/nf-msctf-itfcontextview-gettextext)
+**候选窗。** 默认 Win32 无激活窗口，显示预编辑、当前页候选、真实选择标签和高亮。采用每显示器 DPI，按当前光标所在显示器工作区翻转、夹边。窗口移动、缩放、翻页和布局变化要重新定位；点击候选也不得抢编辑焦点。优先调用 `GetTextExt` 获取折叠到光标处的范围，传入有效的矩形及 `BOOL clipped` 输出参数。当前 TSF 实现已传入有效的 `BOOL clipped` 输出参数。同一焦点内可短暂复用最近有效锚点；无布局时在布局更新后重试，仍无结果再查询同一前台宿主的系统 caret。禁止沿用上一窗口坐标。[Windows GetTextExt](https://learn.microsoft.com/en-us/windows/win32/api/msctf/nf-msctf-itfcontextview-gettextext)
 
 **启动与升级。** 在安装、方案更新或显式重新部署时准备词库，避免在首个 KeyDown 中同步等待维护线程。多个应用同时启动只触发一次部署。新资源在临时版本目录编译，成功后原子切换；已有组合用完原版本。失败保留最近成功版本，再尝试朙月，完全不可用时让按键直通。保留 PLAN-069 的 TSF 身份和用户当前默认输入法。升级核对实际注册路径与文件版本，已加载的旧 DLL 待宿主释放后清理；卸载默认保留用户词库，重新安装应能恢复。
 
@@ -109,19 +109,16 @@ TSF DLL 经本机管道取得候选与提交，每个活动编辑目标持有自
 
 ## 8. 日用能力盘点
 
-2026-11-28 以 AutoInput `dde5c59`、仓库交付规范、本机注册和构建文件为基线。Windows 已注册并启用 v0.3.4.0，安装的 DLL 与共享引擎匹配本机当前构建，隔离夹具通过 31 例、484 项断言。PLAN-002 记录的首个 v0.3.4 安装包是同版本号的另一构建，需单独绑定安装包、宿主实载文件与交互验收记录。 [Windows 日用规范](../specs/autoime/windows-daily-use.md) · [PLAN-002 实测记录](../plans/archived/002-windows-programmer-mode-and-shift-feedback.md#9-复审记录)
+2026-12-02 以主线 `7b343ab`、仓库交付规范和各归档实测为基线。最新的用词和组句改进已用 v0.3.18 候选包在记事本和 WinForms 验收。沿用相同版本号的构建按包哈希和宿主实载文件区分。旧版 v0.3.4 的实测保留在 PLAN-002。 [Windows 日用规范](../specs/autoime/windows-daily-use.md) · [PLAN-018](../plans/archived/018-windows-word-and-sentence-quality.md) · [PLAN-002](../plans/archived/002-windows-programmer-mode-and-shift-feedback.md#9-复审记录)
 
-对照 Microsoft 拼音和 macOS 中文输入法公开提供的候选、设置、双拼、模糊音及查字入口，按 AutoInput 用户实际能否找到并使用来判定交付。 [Microsoft 简体中文输入法](https://support.microsoft.com/zh-cn/windows/hardware/input-devices/microsoft-simplified-chinese-ime) · [macOS 中文输入源设置](https://support.apple.com/en-vn/guide/chinese-input-method/cim21aa5fa50/mac)
-
-| 常用任务 | 现状 | 缺口和验收方向 |
+| 常用任务 | 已交付 | 后续及验收 |
 |---|---|---|
-| 打汉字、词、短句，翻页选词 | 全拼、首字母简拼、全简混输、基础组句和技术词表均有回放。横排候选按引擎顺序，数字与鼠标可按同一标签选词。 | 保留这组基线，继续用短句、常用新词、人名和中英混输核对冷词库与个人学习后的排序。 [拼音质量](../specs/autoime/pinyin-quality.md) |
-| 确认当前模式，找设置 | 0.3.14 原生模式图标支持 Shift 和点击切换。Shift 短提示及右键程序员模式开关均已验收。 | 后续宿主接入沿用同一模式状态、提示与设置行为。 [PLAN-002](../plans/archived/002-windows-programmer-mode-and-shift-feedback.md) |
-| 写混合文本、数值及常用标点 | 0.3.14 已在记事本和 WinForms 验收三种英文串、即时小数点、中文选词和程序员标点。模式图标菜单可插入常用符号。 | 将这组宿主语料用于后续适配回归。 [按键路由](../../windows/ime/key_router.cpp) · [PLAN-002 AC-07](../plans/archived/002-windows-programmer-mode-and-shift-feedback.md#7-验收标准) |
-| 调输入习惯和输出形态 | 默认方案已有简繁、全半角、ASCII 标点等 Rime 开关。拼音规则含拼写纠错。 | 缺普通用户可达且验收过的简繁、全半角和标点设置，缺可选双拼和按音对配置的模糊音。程序员模式仍有独立预设语义。 [随包方案](../../shared/resources/autoime_pinyin.schema.yaml) |
-| 学习、添加和找回个人词 | 跨应用本地学习和重启保留已交付。CLI 可增删、导入、导出显式短语和英文术语。 | 自然拼音词的粘贴收词由 003 承接，图形短语管理由 009 承接，分段选字、整词学习和忘记误学由 010 承接。还缺学习词库与个人配置的统一备份和恢复。 [词条管理接口](../../manager/README.md#commands) · [Rime 用户词典管理](https://github.com/rime/home/wiki/UserGuide) |
-| 找不认识的字及特殊字符 | 已有基础符号候选，使用锁定的 Rime 资源。 | 查字入口尚未作为产品交付。优先离线笔画反查及符号检索，日期、数字格式和 emoji 候选按需要扩充。 [当前方案](../../shared/resources/autoime_pinyin.schema.yaml) |
-| 在不同应用中保持相同行为 | 已有焦点代次、敏感字段直通、候选锚点和 DPI 测试。 | 版本验收覆盖记事本、WinForms、一个浏览器和一个 CUAS/IMM32 测试宿主，验证升级后实载文件、组合取消、快捷键、密码范围和焦点隔离。显示层单测缩放、高对比和读屏。 [宿主验收脚本](../../windows/ime/tests/host-acceptance.ps1) · [日用规范](../specs/autoime/windows-daily-use.md#5-验收基线) |
+| 打汉字、词、短句，翻页选词 | 全拼、简拼、全简混输、基础组句及 F1 分段选词已交付。PLAN-018 把五处词条缺口提升到前五，「配置容器镜像」一次确认。 | 后续改动沿用空档、学习档、候选排名及实际选词次数对照。 [拼音质量](../specs/autoime/pinyin-quality.md#用词和组句回放plan-018) |
+| 确认当前模式，找设置 | 原生模式图标支持 Shift 和点击切换。Shift 短提示、右键菜单、简繁、字宽、标点与程序员模式已验收。 | 双拼和模糊音已撤项。平台接入沿用已交付的配置语义。 [输入设置](../specs/autoime/input-preferences.md) |
+| 写混合文本、数值及常用标点 | 英文路径、小数、程序员标点、精确技术别名及英文候选已交付。模式图标菜单可插入常用符号。 | PLAN-019 r3 离线符号面板已交付，程序员模式下 `/` 和 `auto/shell` 保持原样。 [标点优先级](../specs/autoime/input-preferences.md#4-标点优先级) |
+| 学习、添加和找回个人词 | 跨应用学习、快速收词、图形短语管理、分段整词学习与忘记、整档 `.aipb` 备份恢复已交付。 | 个人中文词库与英文术语的完整图形维护、文本文件批量收词待立项。 [档案规范](../specs/autoime/profile-backup.md) · [产品路线](../ROADMAP.md#待立项功能) |
+| 找不认识的字、特殊字符与表情 | 现有基础标点及符号候选可用。离线表情、颜文字、收藏、候选窗原位展开及 F4 离线符号面板（PLAN-019 r3）已交付。 | 笔画查字独立面板由 PLAN-020 承接。PLAN-017 的安装和注册已核对，F2、焦点与上屏仍待安装版端到端补验。 [PLAN-019](../plans/archived/019-windows-offline-stroke-and-symbol-lookup.md) · [PLAN-020](../plans/020-windows-offline-stroke-panel.md) · [PLAN-017](../plans/archived/017-windows-classic-candidate-emoji-morph.md#windows-0318-安装) |
+| 在不同应用中保持相同行为 | 记事本、WinForms 的日用链路已有验收，Edge 有分段选词证据。候选版本、焦点、敏感字段和 DPI 各有定向验证。 | PLAN-013 延后，讲述人、高对比和大字号仍待交付。AutoOS 桌面直连由 AutoOS PLAN-080 单独验收。 [计划与平台状态](../ROADMAP.md) |
 
 ### 后续设计约束
 

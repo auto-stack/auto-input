@@ -1,6 +1,6 @@
 # AutoInput 跨平台输入设计
 
-本页保留 AutoLang 的原始跨平台设计。Windows 优先顺序、C++ 向 Auto 的迁移以及 Linux 和 macOS 的平台边界见当前草案。 [共用核心与平台接入设计](auto-input-native-integration.md) · [产品路线](../ROADMAP.md)
+本页保留 AutoLang 的原始跨平台设计。2026-12-02 的核对确认 Windows x64 日用版已独立交付，ACE AV 真库探针已通过。AutoOS 直连仍在草案阶段，Auto 所有者迁移、Linux 和 macOS 的系统前端属于后续；阶段状态以共用核心设计为准。 [共用核心与平台接入设计](auto-input-native-integration.md) · [产品路线](../ROADMAP.md)
 
 > 2026-10-21 版本范围更新：按[月度滚动规划](https://github.com/auto-stack/auto-lang/blob/master/docs/roadmap.md)，v0.6 仅保留工程重构、ACE、AutoGraphics/Forge 雏形与 Linux 四条主线。本文下方旧 v0.6/v0.7 版次和日历按历史排期读取；其余目标进入[远期 TODO](https://github.com/auto-stack/auto-lang/blob/master/docs/roadmap-future.md)，不自动承诺 v0.7 全部交付。技术合同与已批准在途 Plan 的范围/验收保持，四线所需局部能力随所属主线验收。
 
@@ -9,7 +9,7 @@
 ## 1. 长期目标与复用
 
 统一输入引擎和文本交互语义，分别适配 Windows 与 Linux；长期允许与 AutoUI、Shell、compositor 深度融合。初期评估复用 Rime 等引擎及已有系统框架；不在没有实测时宣布替换 TSF、Fcitx/IBus 或重写 Linux 输入栈。
-当前只有讨论依据，本轮未验证可用的 AutoIME 产品、引擎 binding 或平台兼容性；实施前盘点已有 AutoUI 文本/IME 路径，避免再写一套状态。
+早期草案以讨论为依据。后续系统适配沿用已交付的 Windows 回放和真库探针，并核对 AutoUI 文本/IME 路径。
 
 ## 2. 架构与责任
 

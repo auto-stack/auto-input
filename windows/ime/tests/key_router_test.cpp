@@ -1504,20 +1504,51 @@ void CaseSymbolPanelCatalogAndKeys() {
     if (code == "sx") *items = {L"±", L"∫", L"∎"};
     return code == "sx";
   });
-  RECT body{2, 52, 338, 200};
-  RECT input{9, 28, 331, 50};
+  RECT body{2, 52, 358, 224};
+  RECT input{9, 28, 351, 50};
   panel.Show(owner, body, input, 96);
   CHECK(panel.visible() && panel.FocusInInput());
+  CHECK(panel.columns() == 6 && panel.selection() == 0 && panel.active_row() == 0);
+  // Grid alignment: cells in row 0 and row 1 share identical column X bounds, and
+  // content height is an exact multiple of row height (no half-cut bottom row).
+  if (panel.item_count() >= 12) {
+    CHECK(panel.cell_rect(0).left == panel.cell_rect(6).left);
+    CHECK(panel.cell_rect(0).right == panel.cell_rect(6).right);
+    CHECK(panel.cell_rect(1).left == panel.cell_rect(7).left);
+    CHECK((panel.content_rect().bottom - panel.content_rect().top) % 40 == 0);
+  }
   auto send = [&](WPARAM vk, bool shift = false) {
     KeyEvent ev{};
     ev.vk = vk;
     ev.mods.shift = shift;
     CHECK(panel.HandleKey(ev, true));
   };
+  // First arrow key from search focus must move immediately without being swallowed.
+  send(VK_RIGHT);
+  CHECK(!panel.FocusInInput() && panel.selection() == 1);
+  send(VK_DOWN);
+  CHECK(panel.active_row() == 1 && panel.selection() == 7);
+  send(VK_OEM_COMMA);  // ',' moves back to row 0
+  CHECK(panel.active_row() == 0 && panel.selection() == 0);
+  send('3');           // '3' selects 3rd item on row 0 (√)
+  CHECK(committed == L"√");
+  committed.clear();
+  send(VK_OEM_PERIOD); // '.' moves to row 1
+  CHECK(panel.active_row() == 1 && panel.selection() == 6);
+  send('1');           // '1' selects 1st item on row 1 (」)
+  CHECK(committed == L"」");
+  committed.clear();
+  send(VK_PRIOR);      // PgUp back to row 0
+  CHECK(panel.active_row() == 0 && panel.selection() == 0);
   for (WPARAM ch : {'J', 'I', 'F', 'E', 'N'}) send(ch);
   CHECK(panel.query() == L"jifen");
   send(VK_RETURN);
   CHECK(committed == L"∫");
+  committed.clear();
+  send(VK_DELETE);
+  for (WPARAM ch : {'D', 'U', 'N', 'H', 'A', 'O'}) send(ch);
+  send(VK_SPACE);
+  CHECK(committed == L"、");
   committed.clear();
   send(VK_DELETE);
   CHECK(panel.query().empty());

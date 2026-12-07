@@ -35,6 +35,14 @@ class SymbolPanel {
   void Show(HWND window, const RECT& body, const RECT& input, UINT dpi);
   bool FocusInInput() const { return focus_ == Focus::kSearch; }
   const std::wstring& query() const { return query_; }
+  int selection() const { return selection_; }
+  int columns() const { return columns_; }
+  int active_row() const { return columns_ > 0 ? selection_ / columns_ : 0; }
+  size_t item_count() const { return cells_.size(); }
+  RECT cell_rect(size_t index) const {
+    return index < cells_.size() ? cells_[index].rect : RECT{};
+  }
+  RECT content_rect() const { return content_; }
   void Paint(HDC dc);
   void OnPress(POINT point);
   void OnRelease(POINT point);
@@ -64,13 +72,16 @@ class SymbolPanel {
   HWND window_ = nullptr;
   HFONT font_ = nullptr;
   HFONT symbol_font_ = nullptr;
+  HFONT compact_symbol_font_ = nullptr;
+  HFONT index_font_ = nullptr;
   UINT dpi_ = 96;
   bool visible_ = false;
   int page_ = 0;
   int selection_ = 0;
   int scroll_ = 0;
   int max_scroll_ = 0;
-  int columns_ = 7;
+  int row_height_ = 40;
+  int columns_ = 6;
   enum class Focus { kSearch, kTabs, kItems };
   Focus focus_ = Focus::kSearch;
   POINT pressed_point_{};

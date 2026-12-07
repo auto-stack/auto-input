@@ -238,7 +238,7 @@ class CTextService final : public ITfTextInputProcessor,
   DWORD emoji_end_ = 0;
   uint64_t emoji_generation_ = 0;
   uint64_t emoji_candidate_version_ = 0;
-  bool emoji_confirm_key_ = false;
+  WPARAM emoji_confirm_vk_ = 0;
   HWND mode_hint_ = nullptr;
   ITfContext* choice_ctx_ = nullptr;
   ITfRange* choice_caret_ = nullptr;

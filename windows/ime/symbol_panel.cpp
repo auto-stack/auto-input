@@ -12,6 +12,9 @@ namespace autoime {
 namespace {
 
 constexpr COLORREF kLine = RGB(173, 194, 224);
+constexpr COLORREF kSoftLine = RGB(212, 224, 240);
+constexpr COLORREF kCardBg = RGB(242, 246, 252);
+constexpr COLORREF kRowCardBg = RGB(255, 255, 255);
 constexpr COLORREF kText = RGB(24, 37, 54);
 constexpr COLORREF kDetail = RGB(89, 107, 128);
 constexpr COLORREF kBlue = RGB(38, 99, 232);
@@ -97,6 +100,14 @@ std::wstring ClipboardQuery(HWND owner) {
   return result;
 }
 
+int RowNumberDigit(const KeyEvent& key) {
+  if (key.mods.shift || key.mods.ctrl || key.mods.alt || key.mods.win) return -1;
+  if (key.vk >= '1' && key.vk <= '6') return static_cast<int>(key.vk - '1');
+  if (key.vk >= VK_NUMPAD1 && key.vk <= VK_NUMPAD6)
+    return static_cast<int>(key.vk - VK_NUMPAD1);
+  return -1;
+}
+
 }  // namespace
 
 std::vector<SymbolResult> FindSymbols(int category, const std::wstring& raw_query,
@@ -140,6 +151,8 @@ std::vector<SymbolResult> FindSymbols(int category, const std::wstring& raw_quer
 SymbolPanel::~SymbolPanel() {
   if (font_) DeleteObject(font_);
   if (symbol_font_) DeleteObject(symbol_font_);
+  if (compact_symbol_font_) DeleteObject(compact_symbol_font_);
+  if (index_font_) DeleteObject(index_font_);
 }
 
 int SymbolPanel::Scale(int value) const { return MulDiv(value, dpi_, 96); }
@@ -157,7 +170,9 @@ void SymbolPanel::Show(HWND window, const RECT& body, const RECT& input, UINT dp
                          CLEARTYPE_QUALITY, DEFAULT_PITCH, face);
     };
     make_font(font_, 14, FW_NORMAL, L"Microsoft YaHei UI");
-    make_font(symbol_font_, 20, FW_NORMAL, L"Segoe UI Symbol");
+    make_font(symbol_font_, 18, FW_NORMAL, L"Segoe UI Symbol");
+    make_font(compact_symbol_font_, 13, FW_NORMAL, L"Segoe UI Symbol");
+    make_font(index_font_, 11, FW_SEMIBOLD, L"Microsoft YaHei UI");
   }
   query_.clear();
   last_lookup_code_.clear();
@@ -196,28 +211,33 @@ void SymbolPanel::Reflow() {
     tabs_[i] = {body_.left + i * tab_width, tabs_top,
                 i == 4 ? body_.right : body_.left + (i + 1) * tab_width, body_.bottom};
   }
-  const int status_h = Scale(20);
-  content_ = {body_.left + pad, body_.top + Scale(5), body_.right - pad,
-              (std::max)(body_.top + Scale(5), tabs_top - status_h)};
+  const int status_h = Scale(22);
+  const int top = body_.top + Scale(5);
+  const int max_bottom = (std::max)(top, static_cast<int>(tabs_top) - status_h);
+  row_height_ = Scale(40);
+  const int visible_rows = (std::max)(1, (max_bottom - top) / row_height_);
+  const int snapped_bottom = (std::min)(max_bottom, top + visible_rows * row_height_);
+  content_ = {body_.left + pad, top, body_.right - pad, snapped_bottom};
+
   int y = content_.top;
   const int width = (std::max)(1L, content_.right - content_.left);
-  columns_ = std::clamp(width / Scale(40), 1, 8);
-  const int cell_width = width / columns_;
+  columns_ = std::clamp(width / Scale(50), 1, 6);
   const int gap = Scale(4);
-  const int row = Scale(36);
+  const int cell_width = (width + gap) / columns_;
   UpdateExtraLookup();
   const auto found = FindSymbols(page_, query_, extra_items_);
   cells_.clear();
   int col = 0;
   for (const auto& item : found) {
     const int x = content_.left + col * cell_width;
-    cells_.push_back({item, {x, y, x + cell_width - gap, y + row - gap}});
+    const int right = (col + 1 == columns_) ? content_.right : x + cell_width - gap;
+    cells_.push_back({item, {x, y, right, y + row_height_ - gap}});
     if (++col == columns_) {
       col = 0;
-      y += row;
+      y += row_height_;
     }
   }
-  if (col) y += row;
+  if (col) y += row_height_;
   max_scroll_ = (std::max)(0, y - static_cast<int>(content_.bottom));
   scroll_ = std::clamp(scroll_, 0, max_scroll_);
   selection_ = cells_.empty() ? 0 :
@@ -237,9 +257,11 @@ void SymbolPanel::SetPage(int page) {
 void SymbolPanel::Select(int index) {
   if (cells_.empty()) return;
   selection_ = std::clamp(index, 0, static_cast<int>(cells_.size()) - 1);
-  const RECT rect = cells_[selection_].rect;
-  if (rect.top - scroll_ < content_.top) scroll_ = rect.top - content_.top;
-  if (rect.bottom - scroll_ > content_.bottom) scroll_ = rect.bottom - content_.bottom;
+  const int row = selection_ / columns_;
+  const int row_top = content_.top + row * row_height_;
+  const int row_bottom = row_top + row_height_;
+  if (row_top - scroll_ < content_.top) scroll_ = row_top - content_.top;
+  if (row_bottom - scroll_ > content_.bottom) scroll_ = row_bottom - content_.bottom;
   scroll_ = std::clamp(scroll_, 0, max_scroll_);
   Refresh();
 }
@@ -259,9 +281,37 @@ bool SymbolPanel::HandleKey(const KeyEvent& key, bool apply) {
     }
     return true;
   }
+
+  const int row_digit = RowNumberDigit(key);
+  if (row_digit >= 0) {
+    if (apply && !cells_.empty()) {
+      const int row_start = active_row() * columns_;
+      const int target = row_start + row_digit;
+      if (target >= 0 && target < static_cast<int>(cells_.size())) {
+        selection_ = target;
+        Submit();
+      }
+    }
+    return true;
+  }
+
+  const bool row_prev = !key.mods.shift &&
+      (key.vk == VK_PRIOR || key.vk == VK_OEM_COMMA || key.vk == VK_OEM_MINUS);
+  const bool row_next = !key.mods.shift &&
+      (key.vk == VK_NEXT || key.vk == VK_OEM_PERIOD || key.vk == VK_OEM_PLUS);
+  if (row_prev || row_next) {
+    if (apply && !cells_.empty()) {
+      focus_ = Focus::kItems;
+      const int total_rows = (static_cast<int>(cells_.size()) + columns_ - 1) / columns_;
+      const int next_row = std::clamp(active_row() + (row_prev ? -1 : 1), 0, total_rows - 1);
+      Select(next_row * columns_);
+    }
+    return true;
+  }
+
   const bool slash = key.vk == VK_OEM_2 && !key.mods.shift;
-  const bool letter = (key.vk >= 'A' && key.vk <= 'Z') ||
-                      (key.vk >= '0' && key.vk <= '9') || key.vk == VK_SPACE || slash;
+  const bool digit = (key.vk >= '0' && key.vk <= '9') && !key.mods.shift;
+  const bool letter = (key.vk >= 'A' && key.vk <= 'Z') || digit;
   switch (key.vk) {
     case VK_ESCAPE:
       if (apply && cancel_) cancel_();
@@ -273,27 +323,37 @@ bool SymbolPanel::HandleKey(const KeyEvent& key, bool apply) {
         Refresh();
       }
       return true;
+    case VK_SPACE:
+      if (focus_ == Focus::kTabs) {
+        if (apply) { focus_ = Focus::kItems; Refresh(); }
+      } else {
+        if (apply) Submit();
+      }
+      return true;
     case VK_RETURN:
       if (apply && focus_ == Focus::kTabs) { focus_ = Focus::kItems; Refresh(); }
       else if (apply) Submit();
       return true;
     case VK_LEFT: case VK_RIGHT: case VK_UP: case VK_DOWN:
-    case VK_PRIOR: case VK_NEXT:
       if (apply) {
-        const bool backward = key.vk == VK_LEFT || key.vk == VK_UP || key.vk == VK_PRIOR;
+        const bool backward = key.vk == VK_LEFT || key.vk == VK_UP;
         const int dir = backward ? -1 : 1;
         if (focus_ == Focus::kTabs) {
           SetPage((page_ + dir + 5) % 5);
         } else {
-          if (focus_ == Focus::kSearch) {
-            focus_ = Focus::kItems;
-            Select(selection_);
-          } else {
-            const bool vertical = key.vk == VK_UP || key.vk == VK_DOWN ||
-                                  key.vk == VK_PRIOR || key.vk == VK_NEXT;
-            const int per_row = vertical ? columns_ : 1;
-            const int pages = key.vk == VK_PRIOR || key.vk == VK_NEXT ? 4 : 1;
-            Select(selection_ + dir * per_row * pages);
+          focus_ = Focus::kItems;
+          if (!cells_.empty()) {
+            const bool vertical = key.vk == VK_UP || key.vk == VK_DOWN;
+            if (vertical) {
+              const int total_rows = (static_cast<int>(cells_.size()) + columns_ - 1) / columns_;
+              const int cur_row = active_row();
+              const int col = selection_ % columns_;
+              const int next_row = std::clamp(cur_row + dir, 0, total_rows - 1);
+              Select((std::min)(next_row * columns_ + col,
+                                static_cast<int>(cells_.size()) - 1));
+            } else {
+              Select(selection_ + dir);
+            }
           }
         }
       }
@@ -316,7 +376,8 @@ bool SymbolPanel::HandleKey(const KeyEvent& key, bool apply) {
       }
       return true;
     default:
-      if (!letter || (key.mods.shift && key.vk >= '0' && key.vk <= '9')) return false;
+      if (!letter && !slash) return false;
+      if (digit && (query_.empty() || query_.front() != L'/')) return true;
       if (apply && query_.size() < kQueryLimit) {
         wchar_t ch = L'\0';
         if (slash) ch = L'/';
@@ -370,25 +431,48 @@ void SymbolPanel::Paint(HDC dc) {
   }
   if (cells_.empty()) {
     Label(dc, query_.empty() ? L"暂无符号" : L"没有匹配的符号",
-          {pad, content_.top, content_.right, content_.top + Scale(42)}, kDetail);
+          {pad, content_.top, content_.right, content_.top + Scale(40)}, kDetail);
   }
   const int saved = SaveDC(dc);
   IntersectClipRect(dc, content_.left, content_.top, content_.right, content_.bottom);
-  SelectObject(dc, symbol_font_);
+  const int cur_row = active_row();
   for (size_t i = 0; i < cells_.size(); ++i) {
     RECT rect = cells_[i].rect;
     OffsetRect(&rect, 0, -scroll_);
     if (rect.bottom <= content_.top || rect.top >= content_.bottom) continue;
+    const int row = static_cast<int>(i) / columns_;
+    const int col = static_cast<int>(i) % columns_;
     const bool selected = static_cast<int>(i) == selection_;
-    if (selected) Box(dc, rect, kTint, kBlue, Scale(7));
-    Label(dc, cells_[i].item.text.c_str(), rect, kText, DT_CENTER | DT_VCENTER);
+    const bool on_active_row = row == cur_row;
+    if (selected) {
+      Box(dc, rect, kTint, kBlue, Scale(6));
+    } else if (on_active_row) {
+      Box(dc, rect, kRowCardBg, kLine, Scale(6));
+    } else {
+      Box(dc, rect, kCardBg, kSoftLine, Scale(6));
+    }
+    if (on_active_row) {
+      wchar_t num[2] = {static_cast<wchar_t>(L'1' + col), L'\0'};
+      SelectObject(dc, index_font_);
+      RECT idx_rect{rect.left + Scale(4), rect.top + Scale(2),
+                    rect.left + Scale(15), rect.top + Scale(15)};
+      Label(dc, num, idx_rect, selected ? kBlue : kDetail, DT_LEFT | DT_TOP);
+    }
+    const std::wstring& text = cells_[i].item.text;
+    SelectObject(dc, text.size() >= 2 ? compact_symbol_font_ : symbol_font_);
+    RECT glyph_rect = rect;
+    if (on_active_row) glyph_rect.left += Scale(4);
+    Label(dc, text.c_str(), glyph_rect, kText, DT_CENTER | DT_VCENTER);
   }
   RestoreDC(dc, saved);
   SelectObject(dc, font_);
+  const RECT status_rect{pad, content_.bottom, content_.right - pad, tabs_[0].top};
   if (!cells_.empty()) {
-    const std::wstring& status = cells_[selection_].item.label;
-    Label(dc, status.c_str(), {pad, content_.bottom, content_.right - pad, tabs_[0].top},
-          kDetail);
+    const std::wstring status =
+        cells_[selection_].item.label + L"  |  1-6选词 · ,/.换行";
+    Label(dc, status.c_str(), status_rect, kDetail);
+  } else {
+    Label(dc, L"Esc 收起 · Backspace/Del 清除", status_rect, kDetail);
   }
   SelectObject(dc, old);
 }
@@ -408,7 +492,7 @@ void SymbolPanel::OnRelease(POINT point) {
 
 void SymbolPanel::OnWheel(int delta) {
   pressed_ = false;
-  scroll_ = std::clamp(scroll_ - delta * Scale(88) / WHEEL_DELTA, 0, max_scroll_);
+  scroll_ = std::clamp(scroll_ - delta * row_height_ / WHEEL_DELTA, 0, max_scroll_);
   Refresh();
 }
 

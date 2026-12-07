@@ -1685,9 +1685,9 @@ bool CTextService::SameEmojiSelection(TfEditCookie ec) {
 }
 
 bool CTextService::EmojiKey(ITfContext* context, const KeyEvent& key, bool apply) {
-  if (key.vk == VK_RETURN && emoji_confirm_key_) {
+  if (emoji_confirm_vk_ && key.vk == emoji_confirm_vk_) {
     if (key.repeat) return true;
-    if (apply) emoji_confirm_key_ = false;
+    if (apply) emoji_confirm_vk_ = 0;
   }
   if ((key.vk == VK_F1 || key.vk == VK_F2) && key.mods.ctrl && key.mods.shift &&
       !key.mods.alt && !key.mods.win) {
@@ -1736,7 +1736,13 @@ bool CTextService::EmojiKey(ITfContext* context, const KeyEvent& key, bool apply
   const bool handled = symbol.visible() ? symbol.HandleKey(key, apply)
                                         : emoji.HandleKey(key, apply);
   if (handled && key.mods.shift) router_.ObserveExternalChord();
-  if (handled && apply && key.vk == VK_RETURN) emoji_confirm_key_ = true;
+  const bool confirm_key = key.vk == VK_RETURN ||
+      (symbol.visible() && (key.vk == VK_SPACE ||
+       (!key.mods.shift && ((key.vk >= '1' && key.vk <= '6') ||
+        (key.vk >= VK_NUMPAD1 && key.vk <= VK_NUMPAD6)))));
+  if (handled && apply && confirm_key && !candidate_wnd_.PanelVisible()) {
+    emoji_confirm_vk_ = key.vk;
+  }
   return handled;
 }
 
@@ -2329,7 +2335,7 @@ STDMETHODIMP CTextService::OnSetFocus(BOOL fForeground) {
   ImeLog("OnSetFocus foreground=%d", fForeground);
   if (!fForeground) {
     ClosePanel();
-    emoji_confirm_key_ = false;
+    emoji_confirm_vk_ = 0;
     UpdateTextEditSink(nullptr);
     HideModeHint();
     DismissChoices();
@@ -2390,8 +2396,8 @@ STDMETHODIMP CTextService::OnTestKeyUp(ITfContext* pic, WPARAM wParam,
   if (!pic) return S_OK;
   current_ctx_ = pic;
   const KeyEvent key = MakeKeyEvent(wParam, lParam);
-  if (key.vk == VK_RETURN && emoji_confirm_key_) {
-    emoji_confirm_key_ = false;
+  if (emoji_confirm_vk_ && key.vk == emoji_confirm_vk_) {
+    emoji_confirm_vk_ = 0;
     *pfEaten = TRUE;
     return S_OK;
   }
@@ -2405,8 +2411,8 @@ STDMETHODIMP CTextService::OnKeyUp(ITfContext* pic, WPARAM wParam,
   if (!pic) return S_OK;
   current_ctx_ = pic;
   const KeyEvent key = MakeKeyEvent(wParam, lParam);
-  if (key.vk == VK_RETURN && emoji_confirm_key_) {
-    emoji_confirm_key_ = false;
+  if (emoji_confirm_vk_ && key.vk == emoji_confirm_vk_) {
+    emoji_confirm_vk_ = 0;
     *pfEaten = TRUE;
     return S_OK;
   }

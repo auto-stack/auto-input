@@ -283,8 +283,8 @@ bool CandidateWindow::OpenSymbol(HWND owner, const RECT& caret) {
   MONITORINFO info{sizeof(info)};
   if (!GetMonitorInfoW(monitor, &info)) return false;
   RECT bounds = normal_bounds_;
-  const int min_height = layout_.body_top + Scale(96, font_dpi_);
-  const int desired_height = layout_.body_top + Scale(148, font_dpi_);
+  const int min_height = layout_.body_top + Scale(102, font_dpi_);
+  const int desired_height = layout_.body_top + Scale(182, font_dpi_);
   const LONG work_bottom = info.rcWork.bottom - metrics_.border;
   if (bounds.top + min_height > work_bottom)
     bounds.top = (std::max)(info.rcWork.top, work_bottom - min_height);

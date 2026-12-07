@@ -198,6 +198,15 @@ int main() {
   ctx1.SendKey(&c1, '/');
   REQUIRE(ctx1.committed == "/");
   ctx1.committed.clear();
+  const char auto_shell[] = "auto/shell";
+  for (size_t i = 0; auto_shell[i]; ++i) {
+    ctx1.SendKey(&c1, static_cast<unsigned char>(auto_shell[i]));
+  }
+  REQUIRE(ctx1.composing);
+  ctx1.SendKey(&c1, ' ');
+  REQUIRE(ctx1.committed == "auto/shell");
+  REQUIRE(!ctx1.composing);
+  ctx1.committed.clear();
 
   // 2. Visible-page digit select prevents SQ+1 merge: SQ + '1' -> SQLite.
   ctx1.SendKey(&c1, 'S', true);

@@ -253,13 +253,14 @@ void AutoInputEngine::keyEvent(const fcitx::InputMethodEntry&,
   const UserSettings& prefs = settings_cache_.Get();
 
   const fcitx::Key key = keyEvent.key();
+  const fcitx::KeyStates raw_states = keyEvent.rawKey().states();
   RouteInput in;
   in.keysym = static_cast<uint32_t>(key.sym());
   in.is_release = keyEvent.isRelease();
-  in.shift = key.states().test(fcitx::KeyState::Shift);
-  in.ctrl = key.states().test(fcitx::KeyState::Ctrl);
-  in.alt = key.states().test(fcitx::KeyState::Alt);
-  in.super = key.states().test(fcitx::KeyState::Super);
+  in.shift = raw_states.test(fcitx::KeyState::Shift);
+  in.ctrl = raw_states.test(fcitx::KeyState::Ctrl);
+  in.alt = raw_states.test(fcitx::KeyState::Alt);
+  in.super = raw_states.test(fcitx::KeyState::Super);
   in.composing = state->composing;
   in.ascii_mode = state->ascii_mode;
   in.sensitive = false;

@@ -128,11 +128,19 @@ class LinuxRimeEngine {
     std::string code;
     std::string text;
   };
+  struct LiteralComposition {
+    std::string text;
+    size_t caret = 0;
+    bool committed = false;
+  };
 
   bool InitializeLocked(bool force_full_check, std::string* error);
   void ShutdownRimeLocked();
   void WriteDefaultCustomYaml(const std::string& primary_schema) const;
   bool ToggleSegmentLocked(uintptr_t session, uint64_t version);
+  bool StartLiteralComposition(uintptr_t session, int keysym);
+  bool ProcessLiteralKey(uintptr_t session, LiteralComposition& literal,
+                         int keysym);
   std::string SegmentQuery(uintptr_t session, const std::string& request);
   size_t SegmentBoundary(uintptr_t session);
   bool QuerySegmentState(uintptr_t session, bool* available, bool* local,
@@ -171,6 +179,7 @@ class LinuxRimeEngine {
   std::unordered_map<uintptr_t, std::string> last_codes_;
   std::unordered_map<uintptr_t, SegmentSession> segment_sessions_;
   std::unordered_map<uintptr_t, SegmentCommit> segment_commits_;
+  std::unordered_map<uintptr_t, LiteralComposition> literal_compositions_;
 };
 
 bool EnglishPunctuationText(int keysym, int modifiers, std::string* utf8);

@@ -114,6 +114,14 @@ void TestCandidateDigitsAndSegment() {
   tab.engine_ready = true;
   REQUIRE(router.Route(tab).action == RouteAction::kToggleSegment);
 
+  // '|' toggles segment even if frontend normalized away Shift modifier.
+  RouteInput bar{};
+  bar.keysym = '|';
+  bar.shift = false;
+  bar.composing = true;
+  bar.engine_ready = true;
+  REQUIRE(router.Route(bar).action == RouteAction::kToggleSegment);
+
   std::printf("[PASS] V-01 Visible-page digit select & segment toggle\n");
 }
 

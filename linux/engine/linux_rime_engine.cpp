@@ -41,6 +41,8 @@ bool IsAsciiLetter(unsigned char ch) {
 
 bool IsAsciiDigit(int ch) { return ch >= '0' && ch <= '9'; }
 
+bool IsTokenSeparator(int ch) { return ch == '-' || ch == '/' || ch == '.'; }
+
 }  // namespace
 
 bool EnglishPunctuationText(int keysym, int modifiers, std::string* utf8) {
@@ -75,6 +77,7 @@ void LinuxRimeEngine::ShutdownRimeLocked() {
   last_codes_.clear();
   segment_sessions_.clear();
   segment_commits_.clear();
+  literal_compositions_.clear();
 }
 
 bool LinuxRimeEngine::EnsureReady(std::string* error) {
@@ -286,6 +289,7 @@ void LinuxRimeEngine::DestroySession(uintptr_t session) {
   if (!api_ || !session) return;
   EndSegment(session, false);
   segment_commits_.erase(session);
+  literal_compositions_.erase(session);
   snapshot_versions_.erase(session);
   session_settings_gen_.erase(session);
   pending_commits_.erase(session);
@@ -451,6 +455,18 @@ bool LinuxRimeEngine::ProcessKey(uintptr_t session, int keysym, int modifiers) {
     return eaten;
   }
 
+  if ((modifiers & ~1) == 0) {
+    auto literal = literal_compositions_.find(session);
+    if (literal != literal_compositions_.end() && !literal->second.committed) {
+      snapshot_versions_.erase(session);
+      return ProcessLiteralKey(session, literal->second, keysym);
+    }
+    if (IsTokenSeparator(keysym) && StartLiteralComposition(session, keysym)) {
+      snapshot_versions_.erase(session);
+      return true;
+    }
+  }
+
   snapshot_versions_.erase(session);
   const Bool consumed = api_->process_key(session, keysym, modifiers);
   const char* after_input = api_->get_input(session);
@@ -464,6 +480,33 @@ bool LinuxRimeEngine::GetContext(uintptr_t session, Utf8Snapshot* out) {
   std::lock_guard<std::mutex> lock(mutex_);
   if (!out || !ready_ || !api_ || !session) return false;
   *out = Utf8Snapshot{};
+
+  const auto lit_it = literal_compositions_.find(session);
+  if (lit_it != literal_compositions_.end() && !lit_it->second.committed) {
+    const LiteralComposition& lit = lit_it->second;
+    out->is_composing = !lit.text.empty();
+    out->preedit = lit.text;
+    out->preedit_cursor = static_cast<int>(lit.caret);
+    out->preedit_sel_start = 0;
+    out->preedit_sel_end = static_cast<int>(lit.text.size());
+    out->commit_preview = lit.text;
+    if (!lit.text.empty()) {
+      out->candidates.push_back(lit.text);
+      out->comments.emplace_back("");
+      out->labels.emplace_back("1");
+    }
+    out->highlighted = 0;
+    out->page_no = 0;
+    out->is_last_page = true;
+    uint64_t ver = snapshot_versions_[session];
+    if (!ver) {
+      ver = NextSnapshotVersion();
+      snapshot_versions_[session] = ver;
+    }
+    out->version = ver;
+    return true;
+  }
+
   RIME_STRUCT(RimeContext, ctx);
   if (!api_->get_context(session, &ctx)) return false;
 
@@ -592,6 +635,13 @@ bool LinuxRimeEngine::SelectCandidateOnPage(uintptr_t session,
     return false;
   if (segment_sessions_.count(session))
     return SelectSegmentCandidate(session, page_index);
+  const auto lit_it = literal_compositions_.find(session);
+  if (lit_it != literal_compositions_.end() && !lit_it->second.committed) {
+    if (page_index != 0) return false;
+    lit_it->second.committed = true;
+    snapshot_versions_.erase(session);
+    return true;
+  }
   snapshot_versions_.erase(session);
   if (api_->select_candidate_on_current_page)
     return api_->select_candidate_on_current_page(session, page_index) != False;
@@ -604,6 +654,13 @@ bool LinuxRimeEngine::ConsumeCommit(uintptr_t session, std::string* utf8,
   if (!utf8 || !ready_ || !api_ || !session) return false;
   utf8->clear();
   if (token) *token = 0;
+
+  const auto lit_it = literal_compositions_.find(session);
+  if (lit_it != literal_compositions_.end() && lit_it->second.committed) {
+    *utf8 = lit_it->second.text;
+    literal_compositions_.erase(lit_it);
+    return !utf8->empty();
+  }
 
   const auto seg_commit = segment_commits_.find(session);
   if (seg_commit != segment_commits_.end() && !seg_commit->second.consumed) {
@@ -670,6 +727,7 @@ void LinuxRimeEngine::Clear(uintptr_t session) {
   if (!ready_ || !api_ || !session) return;
   EndSegment(session, true);
   segment_commits_.erase(session);
+  literal_compositions_.erase(session);
   snapshot_versions_.erase(session);
   pending_commits_.erase(session);
   last_codes_.erase(session);
@@ -883,6 +941,119 @@ int LinuxRimeEngine::LearnedCommitCount(uintptr_t session,
   return parsed.ec == std::errc{} && parsed.ptr == count.data() + count.size()
              ? commits
              : -1;
+}
+
+bool LinuxRimeEngine::StartLiteralComposition(uintptr_t session, int keysym) {
+  if (schema_ != "autoime_pinyin" || !api_->get_input ||
+      !api_->get_caret_pos || !api_->set_input || !api_->set_caret_pos ||
+      !api_->get_option || api_->get_option(session, "ascii_mode")) {
+    return false;
+  }
+  const char* input = api_->get_input(session);
+  if (!input) return false;
+  std::string raw(input);
+  if (raw.size() < 2 || api_->get_caret_pos(session) != raw.size() ||
+      !std::all_of(raw.begin(), raw.end(),
+                   [](unsigned char c) { return IsAsciiLetter(c); })) {
+    return false;
+  }
+
+  RIME_STRUCT(RimeContext, ctx);
+  if (!api_->get_context(session, &ctx)) return false;
+  if (keysym == '.' && ctx.menu.page_no > 0) {
+    api_->free_context(&ctx);
+    return false;
+  }
+  bool unconverted = false;
+  if (ctx.composition.preedit && ctx.composition.sel_start == 0 &&
+      ctx.commit_text_preview) {
+    std::string preedit(ctx.composition.preedit);
+    const int end = ctx.composition.sel_end;
+    size_t covered = 0;
+    if (end > 0 && static_cast<size_t>(end) <= preedit.size()) {
+      covered = static_cast<size_t>(end) -
+                static_cast<size_t>(
+                    std::count(preedit.begin(), preedit.begin() + end, ' '));
+    }
+    preedit.erase(std::remove(preedit.begin(), preedit.end(), ' '),
+                  preedit.end());
+    const std::string preview(ctx.commit_text_preview);
+    if (preedit == raw && ctx.menu.num_candidates == 0) {
+      unconverted = (preview == raw);
+    } else if (preedit == raw && covered > 0 && covered < raw.size() &&
+               ctx.menu.candidates) {
+      const std::string tail = raw.substr(covered);
+      const size_t prefix_size =
+          preview.size() > tail.size() ? preview.size() - tail.size() : 0;
+      const bool raw_tail =
+          prefix_size && preview.compare(prefix_size, tail.size(), tail) == 0;
+      for (int i = 0; raw_tail && i < ctx.menu.num_candidates; ++i) {
+        const char* candidate = ctx.menu.candidates[i].text;
+        if (!candidate) continue;
+        if (preview == candidate) {
+          unconverted = false;
+          break;
+        }
+        if (std::strlen(candidate) == prefix_size &&
+            preview.compare(0, prefix_size, candidate) == 0) {
+          unconverted = true;
+        }
+      }
+    }
+  }
+  api_->free_context(&ctx);
+  if (!unconverted) return false;
+  api_->clear_composition(session);
+  raw.push_back(static_cast<char>(keysym));
+  const size_t caret = raw.size();
+  literal_compositions_[session] = {std::move(raw), caret, false};
+  return true;
+}
+
+bool LinuxRimeEngine::ProcessLiteralKey(uintptr_t session,
+                                        LiteralComposition& literal,
+                                        int keysym) {
+  switch (keysym) {
+    case 0xff1b:  // Escape
+      literal_compositions_.erase(session);
+      return true;
+    case 0xff0d:  // Return
+    case ' ':     // Space
+      literal.committed = true;
+      return true;
+    case 0xff50:  // Home
+      literal.caret = 0;
+      return true;
+    case 0xff57:  // End
+      literal.caret = literal.text.size();
+      return true;
+    case 0xff51:  // Left
+      if (literal.caret > 0) --literal.caret;
+      return true;
+    case 0xff53:  // Right
+      if (literal.caret < literal.text.size()) ++literal.caret;
+      return true;
+    case 0xff08:  // Backspace
+      if (literal.caret > 0) literal.text.erase(--literal.caret, 1);
+      break;
+    case 0xffff:  // Delete
+      if (literal.caret < literal.text.size())
+        literal.text.erase(literal.caret, 1);
+      break;
+    default:
+      if (keysym <= ' ' || keysym >= 0x7f) return false;
+      literal.text.insert(literal.caret++, 1, static_cast<char>(keysym));
+      return true;
+  }
+  if (literal.text.empty()) {
+    literal_compositions_.erase(session);
+  } else if (std::all_of(literal.text.begin(), literal.text.end(),
+                         [](unsigned char c) { return IsAsciiLetter(c); }) &&
+             api_->set_input(session, literal.text.c_str())) {
+    api_->set_caret_pos(session, literal.caret);
+    literal_compositions_.erase(session);
+  }
+  return true;
 }
 
 }  // namespace linux_engine

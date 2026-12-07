@@ -107,8 +107,7 @@ RouteDecision XkbKeyRouter::Route(const RouteInput& in) {
   const int rime_mods = in.shift ? 1 : 0;
 
   if (in.composing) {
-    if ((in.keysym == kKeyTab && !in.shift) ||
-        (in.keysym == '|' && in.shift)) {
+    if ((in.keysym == kKeyTab && !in.shift) || (in.keysym == '|')) {
       out.action = RouteAction::kToggleSegment;
       return out;
     }

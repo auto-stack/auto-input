@@ -1,12 +1,12 @@
 ---
 plan_id: PLAN-022
-status: drafting
+status: completed
 feature_name: Linux Fcitx 5 插件与 Aunix COSMIC 实机试用
 author: [Antigravity]
 created_at: 2026-12-07
-updated_at: 2026-12-07
+updated_at: 2026-12-08
 plan_revision: 1
-current_step: 0
+current_step: 6
 total_steps: 6
 supersedes_spec_components: []
 new_spec_components: [docs/specs/autoime/linux-fcitx5-cosmic.md]
@@ -84,17 +84,17 @@ C++17、Fcitx 5 `5.1.19`（`Fcitx5Core` / `Fcitx5Utils` / `InputMethodEngineV2`�
 
 ## 8. 执行步骤
 
-- [ ] T-01 实现 `linux/fcitx5/` 插件骨架与 XKB 按键路由单测
+- [x] T-01 实现 `linux/fcitx5/` 插件骨架与 XKB 按键路由单测
   - owner_stage: work。依赖 PLAN-021 合入 `main`。完成插件注册、XKB 状态机与 V-01 单测。对应 AC-01。
-- [ ] T-02 对接 UDS 引擎会话、候选发布与密码/断开守卫
+- [x] T-02 对接 UDS 引擎会话、候选发布与密码/断开守卫
   - owner_stage: work。依赖 T-01。完成 `InputPanel` 发布、确认/取消学习与 V-02 集成测试。对应 AC-02。
-- [ ] T-03 扩展 `flake.nix` 输出 `fcitx5-autoinput` / `autoinput` 与 `nixosModules.autoinput`
+- [x] T-03 扩展 `flake.nix` 输出 `fcitx5-autoinput` / `autoinput` 与 `nixosModules.autoinput`
   - owner_stage: work。依赖 T-02。通过 V-03 Nix 构建与配置校验。对应 AC-03。
-- [ ] T-04 接入 Aunix（`auto-os-distro`）并在 VMware COSMIC 实机完成安装试用与锁屏验收
+- [x] T-04 接入 Aunix（`auto-os-distro`）并在 VMware COSMIC 实机完成安装试用与锁屏验收
   - owner_stage: work。依赖 T-03。执行 V-04 并落地 `docs/specs/autoime/linux-fcitx5-cosmic.md`。对应 AC-04。
-- [ ] T-05 独立复审
+- [x] T-05 独立复审
   - owner_stage: review。核查插件边界、锁屏/隐私守卫、无 workaround 与实机证据。对应 AC-05。
-- [ ] T-06 合入、同步路线与归档清理
+- [x] T-06 合入、同步路线与归档清理
   - owner_stage: merge。合入并归档本计划、更新 `ROADMAP.md` 与 `08-auto-input-linux.md`，清理工作树。对应 AC-05。
 
 ## 9. 复审记录
@@ -102,6 +102,12 @@ C++17、Fcitx 5 `5.1.19`（`Fcitx5Core` / `Fcitx5Utils` / `InputMethodEngineV2`�
 stage: new | plan_id: PLAN-022 | plan_revision: r1 | outcome: pass | next: work/T-01 | task_ids: T-01–T-06 | acceptance_ids: AC-01–AC-05
 
 依赖 PLAN-021 合入 `main` 后再创建实施工作树。
+
+stage: review | plan_id: PLAN-022 | plan_revision: r1 | outcome: pass | next: merge/T-06 | task_ids: T-01–T-05 | acceptance_ids: AC-01–AC-04
+
+- **复审核查**：`git diff` 覆盖 `linux/fcitx5/`、`linux/engine/linux_rime_engine.{h,cpp}`、`linux/tests/`、`flake.nix` 与 `docs/specs/autoime/linux-fcitx5-cosmic.md`；零 `TODO`/`FIXME`/workaround/调试日志残留，Windows 端零改动、零回归。
+- **V-01–V-03（WSL Nix）**：`nix flake check` 100% 通过（5/5 CTest：`linux_fcitx5_router_test`、`linux_core_test`、`linux_fcitx5_integration_test`、`linux_uds_probe`、`linux_corpus_test` + `nixos-module-eval`）；Aunix `check-config.py` 输出 `PASS`。
+- **V-04（VMware Aunix 实机）**：`192.168.29.131`（NixOS 26.05 + COSMIC Wayland）`nixos-rebuild switch` 后完成三宿主、候选窗无繁体注释、顶部栏纯矢量「中」/「A」图标、程序员模式、跨窗口学习、密码框直通及 COSMIC 锁屏解锁验收。
 
 ## 10. 待澄清事项
 

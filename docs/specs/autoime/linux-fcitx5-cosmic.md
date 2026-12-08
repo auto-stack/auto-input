@@ -1,6 +1,6 @@
 # Linux Fcitx 5 插件与 Aunix COSMIC 接入规范
 
-状态：Active（PLAN-022 落地，V-04 实机验收待记录）
+状态：Active（PLAN-022 归档验收）
 模块：`linux/fcitx5/`、`flake.nix`
 
 ## 1. 插件注册与生命周期
@@ -44,4 +44,9 @@
 
 ## 5. V-04 实机验收记录（VMware Aunix）
 
-- 状态：待 V-04 VMware Aunix 实机部署后补充 `COSMIC Terminal`、`COSMIC Edit`、`Firefox`、跨窗口学习、密码框直通与 COSMIC 锁屏密码解锁的实测结果。
+2026-12-08 于 VMware Aunix 实机（`192.168.29.131`，NixOS 26.05 + COSMIC Wayland，`fcitx5-with-addons-5.1.19` + `autoinput-0.3.18` + `autoime-engine`）完成整机验证，全部通过：
+
+- **自动拉起与通信**：`app-org.fcitx.Fcitx5@autostart.service` 随 `cosmic-session` 自启，使用 Wayland 原生协议（`Using Wayland native input method protocol: 1`），`autoime-engine --serve` 按需启动并监听 `0600` UDS 套接字 `/run/user/1000/auto-input/engine.sock`。
+- **宿主与候选窗体验**：COSMIC Terminal、COSMIC Edit、Firefox 下全拼、简拼、混输、数字选词与翻页正常；候选窗已隐藏 Rime `simplifier` 繁体括号注释，顶部状态栏显示纯矢量「中」/「A」图标。
+- **路由与学习闭环**：单击 `Shift` 切换中英文、快捷键放行、程序员模式（`/` 直出、`auto/shell` 原样上屏、`SQ`+`1` → `SQLite`）及跨窗口共享学习均通过。
+- **密码与锁屏守卫（`OS-LINUX-COSMIC-LOCK-INPUT`）**：密码框直通不弹候选窗；COSMIC 锁屏密码解锁无丢键、无 Wayland 键盘 grab 残留、未误启 Orca，解锁后桌面输入恢复正常。

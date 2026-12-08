@@ -59,13 +59,9 @@ class AutoInputCandidateList : public fcitx::CandidateList,
       const std::string lbl =
           i < snap.labels.size() ? snap.labels[i] : std::to_string(i + 1);
       labels_.emplace_back(lbl + ". ");
-      fcitx::Text comment;
-      if (i < snap.comments.size() && !snap.comments[i].empty()) {
-        comment.append(snap.comments[i]);
-      }
       words_.push_back(std::make_unique<AutoInputCandidateWord>(
           engine_, static_cast<int>(i), snap.version,
-          fcitx::Text(snap.candidates[i]), std::move(comment)));
+          fcitx::Text(snap.candidates[i]), fcitx::Text{}));
     }
   }
 
@@ -130,7 +126,7 @@ std::vector<fcitx::InputMethodEntry> AutoInputEngine::listInputMethods() {
   fcitx::InputMethodEntry entry("autoinput", "AutoInput Pinyin", "zh_CN",
                                 "autoinput");
   entry.setLabel("中")
-      .setIcon("fcitx-rime")
+      .setIcon("autoinput-zh")
       .setConfigurable(false);
   entries.push_back(std::move(entry));
   return entries;
@@ -422,8 +418,9 @@ std::string AutoInputEngine::subModeLabelImpl(const fcitx::InputMethodEntry&,
 }
 
 std::string AutoInputEngine::subModeIconImpl(const fcitx::InputMethodEntry&,
-                                             fcitx::InputContext&) {
-  return "fcitx-rime";
+                                             fcitx::InputContext& ic) {
+  AutoInputState* state = ic.propertyFor(&factory_);
+  return (state && state->ascii_mode) ? "autoinput-en" : "autoinput-zh";
 }
 
 }  // namespace linux_fcitx5

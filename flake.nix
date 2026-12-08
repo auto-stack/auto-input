@@ -77,10 +77,15 @@
         buildFlags = [ "autoinput" ];
         installPhase = ''
           runHook preInstall
-          mkdir -p $out/lib/fcitx5 $out/share/fcitx5/addon $out/share/fcitx5/inputmethod
+          mkdir -p $out/lib/fcitx5 $out/share/fcitx5/addon $out/share/fcitx5/inputmethod \
+            $out/share/icons/hicolor/scalable/apps $out/share/icons/hicolor/scalable/status
           cp libautoinput.so $out/lib/fcitx5/
           cp ../linux/fcitx5/autoinput.conf $out/share/fcitx5/addon/autoinput.conf
           cp ../linux/fcitx5/autoinput-im.conf $out/share/fcitx5/inputmethod/autoinput.conf
+          cp ../linux/fcitx5/icons/autoinput-zh.svg $out/share/icons/hicolor/scalable/apps/
+          cp ../linux/fcitx5/icons/autoinput-en.svg $out/share/icons/hicolor/scalable/apps/
+          cp ../linux/fcitx5/icons/autoinput-zh.svg $out/share/icons/hicolor/scalable/status/
+          cp ../linux/fcitx5/icons/autoinput-en.svg $out/share/icons/hicolor/scalable/status/
           runHook postInstall
         '';
 
@@ -114,7 +119,7 @@
             };
           };
         };
-        environment.systemPackages = [ autoinput-engine ];
+        environment.systemPackages = [ autoinput ];
         environment.sessionVariables = {
           AUTOIME_RESOURCES_DIR = "${autoinput-engine}/share/auto-input/resources";
           AUTOIME_RIME_SHARED_DATA_DIR = "${pkgs.rime-data}/share/rime-data";

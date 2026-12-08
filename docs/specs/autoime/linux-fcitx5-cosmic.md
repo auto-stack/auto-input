@@ -7,7 +7,7 @@
 
 - 插件库：`libautoinput.so`（C++20 编译，`FCITX_ADDON_FACTORY_V2_BACKWARDS`），安装至 `lib/fcitx5/libautoinput.so`。
 - Addon 描述：`share/fcitx5/addon/autoinput.conf`，设置 `Type=SharedLibrary`、`Library=libautoinput`、`Category=InputMethod`、`Configurable=False`、`OnDemand=True`，仅在激活 `autoinput` 输入法时按需加载。
-- 输入法描述：`share/fcitx5/inputmethod/autoinput.conf`（`Addon=autoinput`、`LangCode=zh_CN`、`Label=中`、`Icon=fcitx-rime`）。
+- 输入法描述：`share/fcitx5/inputmethod/autoinput.conf`（`Addon=autoinput`、`LangCode=zh_CN`、`Label=中`、`Icon=autoinput-zh`）。随插件捆绑纯矢量图标 `autoinput-zh.svg` / `autoinput-en.svg` 至 `share/icons/hicolor/scalable/{apps,status}/`，由 `subModeIconImpl` 按 `ascii_mode` 动态切换状态栏图标。
 - 引擎连接：`AutoInputEngine` 通过 `UdsEngineClient` 连接 `$XDG_RUNTIME_DIR/auto-input/engine.sock`（权限 `0600`），按需拉起 `autoime-engine`（优先 `$AUTOIME_ENGINE_BIN`，回退编译期 `AUTOIME_DEFAULT_ENGINE_BIN`）。
 - 断开与冷却：连接失败后进入 2 秒冷却窗口；引擎异常退出或未就绪时所有按键透明放行，下次按键自动重连并重建会话，不阻塞宿主或桌面锁屏。
 
@@ -24,7 +24,7 @@
 
 ## 3. 预编辑、候选发布与学习闭环
 
-- 预编辑同时更新 `panel.setPreedit` 与 `panel.setClientPreedit`（当宿主支持 `CapabilityFlag::Preedit` 时），复用 Fcitx 5 原生 Wayland 候选窗。
+- 预编辑同时更新 `panel.setPreedit` 与 `panel.setClientPreedit`（当宿主支持 `CapabilityFlag::Preedit` 时），复用 Fcitx 5 原生 Wayland 候选窗。为与 Windows 候选条保持一致，Linux 前端不透传 Rime `simplifier` 产生的繁体对照注释（`〔這裏〕`）。
 - `AutoInputCandidateList` 实现 `PageableCandidateList` 与可点击 `AutoInputCandidateWord`。
 - 上屏流程：`ic->commitString(text)` 成功后立即回报 `client_.Confirm(session, token, true)`；失焦、`deactivate` 或 `reset` 调用 `client_.Clear` 并清理面板，不发送确认学习。
 

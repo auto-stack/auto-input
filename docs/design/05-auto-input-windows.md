@@ -109,6 +109,8 @@ TSF DLL 经本机管道取得候选与提交，每个活动编辑目标持有自
 
 ## 8. 日用能力盘点
 
+长句优化、F4 助手、F1 语音增强和选区快查的规划见[智能输入与快查设计](09-intelligent-input.md)。下表保留当前交付状态。
+
 2026-12-02 以主线 `7b343ab`、仓库交付规范和各归档实测为基线。最新的用词和组句改进已用 v0.3.18 候选包在记事本和 WinForms 验收。沿用相同版本号的构建按包哈希和宿主实载文件区分。旧版 v0.3.4 的实测保留在 PLAN-002。 [Windows 日用规范](../specs/autoime/windows-daily-use.md) · [PLAN-018](../plans/archived/018-windows-word-and-sentence-quality.md) · [PLAN-002](../plans/archived/002-windows-programmer-mode-and-shift-feedback.md#9-复审记录)
 
 | 常用任务 | 已交付 | 后续及验收 |

@@ -1,12 +1,12 @@
 ---
 plan_id: PLAN-023
-status: executing
+status: reviewed
 feature_name: Windows 离线语音输入与候选快捷键顺延
 author: [Codex]
 created_at: 2026-12-13
 updated_at: 2026-12-13
 plan_revision: 1
-current_step: 0
+current_step: 3
 total_steps: 3
 supersedes_spec_components: [docs/specs/autoime/emoji-panel.md, docs/specs/autoime/segment-selection-learning.md, docs/specs/autoime/symbol-panel.md, docs/specs/autoime/input-preferences.md, docs/specs/autoime/windows-daily-use.md]
 new_spec_components: [docs/specs/autoime/voice-panel.md]
@@ -57,13 +57,28 @@ work 在隔离目录构建 Debug，运行语音工具对上游 zh.wav 做非空�
 
 ## 8. 执行步骤
 
-- [ ] T-01 work 独立实现 windows/voice 语音包准备、采集和识别，验证 AC-01。
-- [ ] T-02 work 依赖 T-01，接入 windows/ime 候选窗、TSF、设置和夹具，验证 AC-02。
-- [ ] T-03 work 依赖 T-02，安装器、文档、构建回归和复审，验证 AC-03。
+- [x] T-01 work 独立实现 windows/voice 语音包准备、采集和识别，验证 AC-01。
+- [x] T-02 work 依赖 T-01，接入 windows/ime 候选窗、TSF、设置和夹具，验证 AC-02。
+- [x] T-03 work 依赖 T-02，安装器、文档、构建回归和复审，验证 AC-03。
 
 ## 9. 复审记录
 
 - stage: new | PLAN-023 r1 | outcome: pass | next: work。按 AGENTS.md 于 D:/autostack/auto-input main 执行，依据用户本轮指示和 §1–8。
+
+- stage: work | r1 | outcome: pass | next: review。38a4250 登记，a7641538ad8984a44c259e6a42fbb2c470289ac9 实施，main。T-01 至 T-03 和 AC-01 至 AC-03 证据如下。
+
+### 运行记录（2026-12-13，Windows x64 Debug）
+
+MSVC 19.43、Ninja，仓内 shared/resources、windows/installer/stage/rime/{rime.dll,data}，TEMP、TMP、AUTOIME_SETTINGS_FILE、AUTOIME_RIME_USER_DATA_DIR 指向独立目录。已检查机器占用，存在其他仓 Cargo 工作，使用本仓定向构建和筛选，未跑跨仓统一测试。资源等待未单独计时。没有访问真实麦克风、修改注册、替换安装或发布。
+
+- T-01 运行 windows/voice/prepare.ps1 -Directory <assets>，已有压缩包校验重解压用时 130.028 s。SDK v1.12.29、2024-07-17 INT8 均按脚本 SHA256 校验，模型 SHA256 c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51。构建参数见 windows/README.md，产物在 D:/autostack/plan-artifacts/plan-023/auto-input/build。autoime_voice 首次准备总耗时未单独记录。
+- AC-01 在 build/voice 运行 autoime_voice.exe --wav <上游 test_wavs/zh.wav>，输出「开放时间早上9点至下午5点。」返回 0，首测 2.310160 s，复验 2.678308 s。相同命令输入 16000 Hz 单声道 PCM16 一秒全零，返回 2 且无文本，0.016085 / 1.348861 s。均含子进程退出。用例不代表实时速度或通用准确率。
+- T-02/03 首次 IME 编译 19.482 s 因 volatile 峰值类型不匹配失败，修正后 24.810 s 成功。工具栏增量 7.202 s。重解压占用模型时 CMake 复制失败 79.675 s，顺序准备后 autoime_voice_trial、autoime_fixture、autoime_ime、autoime_engine 构建通过 32.286 s，夹具最终增量 4.160 s。无 SDK 的全新 Debug 目标 autoime_ime 通过 51.500 s。ISCC /Q /O- windows/installer/autoime-setup.iss 通过 0.608 s。试用窗口隐藏启动、等待空闲、确认未启动采集子进程并关闭 0.492515 s。
+- AC-02 首次面板 11 例中 voice_panel 失败（4.042401 s，工具栏缺麦克风槽位），修正独立语音回调与注册时机，重测 0.344902 s 通过。最终 autoime_fixture.exe voice_panel user_settings_store candidate_layout_horizontal candidate_layout_wrap_narrow candidate_window_render_click candidate_metrics_dpi candidate_click_version emoji_panel_catalog_keys symbol_panel_catalog_keys symbol_panel_window_render_click shortcuts sensitive_unready stale_focus emoji_conversion diagnostics_payload_free 实际 15/15，449 断言，进程 0.610095 s，例内合计 0.577125 s。新增 voice_panel 0.236912 s，匿名映射模拟录音、缺包、按钮停录、预览、切页取消、恢复原页与隐藏。设置兼容 user_settings_store 0.088023 s。
+- autoime_fixture.exe tsf_segment_commit 初测 0.250122 s。加测语音后初次失败 8.674523 s，原断言将分词预编辑和失焦恢复误当成听写写入。改为比较开录前后写入数与原选区。最终 1/1，进程 29.541661 s，独立词典准备 23.187546 s，例内 4.715538 s，验证 F1 探测、长按、停止、Esc、切焦、F2/F3/F5 及原有提交。两次最终筛选合计 16/65，另 49 项未选，选中项无跳过。各用例均低于 10 s，发现和清理未单独计时。
+- AC-03 已检查基础与可选构建、试用入口、安装器清单与规范。模型、运行库和试用窗口仅留本地，未生成新发行包。端到端语音确认实际插入、真实设备、敏感字段和安装版双宿主仍需手工实测。
+
+- stage: review | r1 | review_scope: final | outcome: pass | next: merge。Codex 同会话复核 a764153，开发版检查通过。见[复审记录](../reviews/023-windows-offline-voice.md)。
 
 ## 10. 待澄清事项
 

@@ -4,7 +4,7 @@
 
 ## 当前开发版
 
-[PLAN-023 Windows 离线语音输入](plans/023-windows-offline-voice.md) 使用可选本地模型。候选状态 F1 语音、F2 分词、F3 表情、F5 符号，空闲默认 Ctrl+Shift+F1 听写。下表中的旧快捷键保留各版本验收时的记录。真实设备与安装版待复验。
+[PLAN-023 Windows 离线语音输入](plans/archived/023-windows-offline-voice.md) 使用可选本地模型。候选状态 F1 语音、F2 分词、F3 表情、F5 符号，空闲默认 Ctrl+Shift+F1 听写。下表中的旧快捷键保留各版本验收时的记录。真实设备与安装版待复验。
 
 ## 已交付计划与验收记录
 

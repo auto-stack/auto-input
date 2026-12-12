@@ -1,6 +1,6 @@
 ---
 plan_id: PLAN-023
-status: reviewed
+status: archived
 feature_name: Windows 离线语音输入与候选快捷键顺延
 author: [Codex]
 created_at: 2026-12-13
@@ -33,7 +33,7 @@ C++17、Win32、WinMM、sherpa-onnx C API、SenseVoice INT8 CPU、CMake、PowerS
 
 ## 4. 需求分析与背景调查
 
-基线 main fd8f1bd，见 [路线](../ROADMAP.md#待立项功能)、[设计](../design/05-auto-input-windows.md)、[表情](../specs/autoime/emoji-panel.md)。windows/ime/textservice.cpp 的 OpenPanel / SubmitEmoji 已检查敏感目标、选区与拼音版本。原分词 F1、表情 F2、符号 F4。020 是未执行草案，引用旧表情键时以本计划为准。本次仅改 auto-input，保留现有 DEBTS.md 工作区编辑，不发布、不替换用户已安装输入法。
+基线 main fd8f1bd，见 [路线](../../ROADMAP.md#待立项功能)、[设计](../../design/05-auto-input-windows.md)、[表情](../../specs/autoime/emoji-panel.md)。windows/ime/textservice.cpp 的 OpenPanel / SubmitEmoji 已检查敏感目标、选区与拼音版本。原分词 F1、表情 F2、符号 F4。020 是未执行草案，引用旧表情键时以本计划为准。本次仅改 auto-input，保留现有 DEBTS.md 工作区编辑，不发布、不替换用户已安装输入法。
 
 ## 5. 详细设计
 
@@ -78,7 +78,9 @@ MSVC 19.43、Ninja，仓内 shared/resources、windows/installer/stage/rime/{rim
 - autoime_fixture.exe tsf_segment_commit 初测 0.250122 s。加测语音后初次失败 8.674523 s，原断言将分词预编辑和失焦恢复误当成听写写入。改为比较开录前后写入数与原选区。最终 1/1，进程 29.541661 s，独立词典准备 23.187546 s，例内 4.715538 s，验证 F1 探测、长按、停止、Esc、切焦、F2/F3/F5 及原有提交。两次最终筛选合计 16/65，另 49 项未选，选中项无跳过。各用例均低于 10 s，发现和清理未单独计时。
 - AC-03 已检查基础与可选构建、试用入口、安装器清单与规范。模型、运行库和试用窗口仅留本地，未生成新发行包。端到端语音确认实际插入、真实设备、敏感字段和安装版双宿主仍需手工实测。
 
-- stage: review | r1 | review_scope: final | outcome: pass | next: merge。Codex 同会话复核 a764153，开发版检查通过。见[复审记录](../reviews/023-windows-offline-voice.md)。
+- stage: review | r1 | review_scope: final | outcome: pass | next: merge。Codex 同会话复核 a764153，开发版检查通过。见[复审记录](../../reviews/023-windows-offline-voice.md)。
+
+- stage: merge | r1 | outcome: pass。按本仓 main 直开发约定核验 a764153，79d0e22 仅复审文档。已核对 SD-01–03、路线与归档路径，无独立工作树。保留本地 plan-023/auto-input 供用户试用，由 AutoInput 维护者在试用结束后清理。见[交付报告](../../reports/023-windows-offline-voice.md)。
 
 ## 10. 待澄清事项
 

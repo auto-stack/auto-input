@@ -10,6 +10,16 @@
 
 [智能输入与快查设计](design/09-intelligent-input.md) 记录本地组句、神经候选、AutoAI 文本处理、离线语音升级与 AutoLookup 分工。现有 F1 语音继续可用，F4 助手为拟议入口。先比较原版、语法模型、神经重排和两者叠加的效果，再决定默认配置。远程处理只在用户主动选择并允许时使用。
 
+| 计划 | 优先级 | 依赖与交付条件 |
+|---|---|---|
+| [PLAN-024 Rime 万象语法模型与长句组词](plans/024-rime-grammar-and-long-sentences.md) | P0 | 先建长句基线。原方案与可选语法模型完成 A/B 对照，冻结供神经重排复用的语料和指标。 |
+| [PLAN-025 本地神经候选重排与上下文预测](plans/025-local-neural-candidate-ranking.md) | P0 | 复用 PLAN-024 的冻结基线。比较 A/B/C/D，验证数字键、上屏和学习身份一致。 |
+| [PLAN-026 Windows F4 助手与 AutoAI 文本处理](plans/026-windows-autoai-assistant.md) | P0 | 可独立于候选模型推进。F4 对完整候选、选区和问题执行显式操作，验证本地限定与确认写入。 |
+| [PLAN-027 Windows 语音热词、流式预览与听写整理](plans/027-windows-voice-hotwords-and-streaming.md) | P1 | 本地 ASR 可先行，整理依赖 PLAN-026。比较热词、首字和定稿延迟，保留原转写与离线回退。 |
+| [PLAN-028 Windows AutoLookup 快查与有来源的 AI 查询](plans/028-windows-autolookup-and-ai-query.md) | P1 | 衔接 AutoLookup 001 与 AutoOS 087。先验证离线选区快查，再按 PLAN-026 与各来源交付情况接通知识库、网页及 AI 解释。 |
+
+以上五项已立项，均为草案。优先建立长句基线和 F4 文本动作接口。涉及同一候选窗、协议或设置文件的改动按 main 顺序交付。语音与快查的后续任务分别复用助手的定稿回填、显式查询入口。
+
 ## 已交付计划与验收记录
 
 | 顺序 | 计划与状态 | 交付门槛 |

@@ -2,7 +2,7 @@
 
 AutoInput 原名 AutoIME，是 AutoStack 的独立输入法项目。当前交付 Windows x64 离线拼音输入法，使用 TSF、librime 和原生候选窗，支持全拼、简拼与混输、跨应用个人词频、个人短语和技术术语。
 
-- [Windows 构建与使用](windows/README.md)
+- [Windows 构建与使用](windows/README.md) · [离线语音试用与可选包](windows/README.md#离线语音输入)
 - [离线打包](windows/installer/README.md)与[第三方声明](windows/installer/THIRD-PARTY-NOTICES.md)
 - [Windows 设计](docs/design/05-auto-input-windows.md)与[共享引擎](docs/design/07-auto-input-shared-engine.md)
 - [开发路线与后续计划](docs/ROADMAP.md)

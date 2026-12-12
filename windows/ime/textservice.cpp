@@ -39,14 +39,16 @@ constexpr TF_PRESERVEDKEY kEnglishSelectionChord = {
 constexpr GUID kEmojiKeyIds[] = {
     {0xf62f8739, 0xaf01, 0x41d7, {0x8c, 0xb6, 0xb3, 0x77, 0x34, 0x55, 0x1b, 0xd0}},
     {0xd3388aa9, 0xe45a, 0x4d28, {0xa7, 0xad, 0x13, 0x7a, 0x1f, 0x04, 0x08, 0xd8}},
+    {0xb3d19acd, 0xfe63, 0x43c2, {0x89, 0x8a, 0xec, 0xb0, 0xe3, 0x64, 0x56, 0x15}},
 };
 constexpr TF_PRESERVEDKEY kEmojiKeys[] = {
     {VK_F2, TF_MOD_CONTROL | TF_MOD_SHIFT},
     {VK_F1, TF_MOD_CONTROL | TF_MOD_SHIFT},
+    {VK_F3, TF_MOD_CONTROL | TF_MOD_SHIFT},
 };
 constexpr GUID kSymbolKeyId = {
     0x7c8e5120, 0x3f44, 0x4b12, {0x9a, 0x41, 0x2c, 0x19, 0x80, 0x6f, 0x55, 0x31}};
-constexpr TF_PRESERVEDKEY kSymbolKey = {VK_F4, TF_MOD_CONTROL | TF_MOD_SHIFT};
+constexpr TF_PRESERVEDKEY kSymbolKey = {VK_F5, TF_MOD_CONTROL | TF_MOD_SHIFT};
 
 bool IsPhraseManagerHost() {
   static const bool is_phrase_manager = [] {
@@ -371,7 +373,7 @@ bool CTextService::AdviseKeyEventSink() {
     english_key_preserved_ = SUCCEEDED(keystroke_mgr->PreserveKey(
         client_id_, kEnglishSelectionGuid, &kEnglishSelectionChord,
         description, ARRAYSIZE(description) - 1));
-    constexpr wchar_t emoji_description[] = L"Open the AutoInput emoji panel";
+    constexpr wchar_t emoji_description[] = L"Open the AutoInput input panel";
     for (size_t i = 0; i < ARRAYSIZE(kEmojiKeys); ++i) {
       emoji_keys_preserved_[i] = SUCCEEDED(keystroke_mgr->PreserveKey(
           client_id_, kEmojiKeyIds[i], &kEmojiKeys[i],
@@ -482,14 +484,26 @@ STDMETHODIMP CTextService::Activate(ITfThreadMgr* ptim, TfClientId tid) {
       RefreshCandidateWindow(active_ctx_);
     }
   });
+  candidate_wnd_.SetVoiceCheck([this] {
+    if (!VoiceTargetValid()) ClosePanel();
+  });
+  candidate_wnd_.SetVoiceHandler([this](uint64_t version) {
+    if (!candidate_wnd_.PanelVisible() &&
+        (candidate_generation_ != generation_ || version != candidate_version_)) return;
+    ComPtr<ITfContext> focus;
+    focus.Attach(FocusedContext());
+    VoiceAction(focus.Get());
+  });
   candidate_wnd_.SetEmojiHandler([this](uint64_t version) {
-    if (candidate_generation_ != generation_ || version != candidate_version_) return;
+    if (!candidate_wnd_.PanelVisible() &&
+        (candidate_generation_ != generation_ || version != candidate_version_)) return;
     ComPtr<ITfContext> focus;
     focus.Attach(FocusedContext());
     OpenEmoji(focus.Get());
   });
   candidate_wnd_.SetSymbolHandler([this](uint64_t version) {
-    if (candidate_generation_ != generation_ || version != candidate_version_) return;
+    if (!candidate_wnd_.PanelVisible() &&
+        (candidate_generation_ != generation_ || version != candidate_version_)) return;
     ComPtr<ITfContext> focus;
     focus.Attach(FocusedContext());
     OpenSymbol(focus.Get());
@@ -692,7 +706,9 @@ bool CTextService::IsSensitiveContext(ITfContext* pic) {
           if (SUCCEEDED(scope->GetInputScopes(&scopes, &count)) && scopes) {
             for (UINT i = 0; i < count; ++i) {
               if (scopes[i] == IS_PASSWORD ||
-                  scopes[i] == IS_NUMERIC_PASSWORD)
+                  scopes[i] == IS_NUMERIC_PASSWORD ||
+                  scopes[i] == IS_NUMERIC_PIN || scopes[i] == IS_ALPHANUMERIC_PIN ||
+                  scopes[i] == IS_ALPHANUMERIC_PIN_SET)
                 sensitive = true;
             }
             CoTaskMemFree(scopes);
@@ -783,6 +799,7 @@ STDMETHODIMP CTextService::OnSetFocus(ITfDocumentMgr*, ITfDocumentMgr*) {
 }
 
 STDMETHODIMP CTextService::OnPushContext(ITfContext*) {
+  ClosePanel();
   DismissChoices("tsf-context-push");
   UpdateTextEditSink(nullptr);
   RefreshLangBar();
@@ -790,6 +807,7 @@ STDMETHODIMP CTextService::OnPushContext(ITfContext*) {
 }
 
 STDMETHODIMP CTextService::OnPopContext(ITfContext*) {
+  ClosePanel();
   DismissChoices("tsf-context-pop");
   UpdateTextEditSink(nullptr);
   RefreshLangBar();
@@ -1593,18 +1611,75 @@ bool CTextService::CanUseFocusedEditor(ITfContext* context) {
          !(status.dwDynamicFlags & TF_SD_READONLY);
 }
 
-bool CTextService::OpenEmoji(ITfContext* context) { return OpenPanel(context, false); }
-bool CTextService::OpenSymbol(ITfContext* context) { return OpenPanel(context, true); }
+bool CTextService::OpenEmoji(ITfContext* context) { return OpenPanel(context, PanelKind::Emoji); }
+bool CTextService::OpenSymbol(ITfContext* context) { return OpenPanel(context, PanelKind::Symbol); }
 
-bool CTextService::OpenPanel(ITfContext* context, bool is_symbol) {
-  if ((is_symbol ? candidate_wnd_.symbol().visible() : candidate_wnd_.emoji().visible()) ||
-      !CanUseFocusedEditor(context))
+bool CTextService::VoiceTargetValid() {
+  ComPtr<ITfContext> target(emoji_context_);
+  if (!target || emoji_owner_ != GetFocus() || emoji_generation_ != generation_ ||
+      !CanUseFocusedEditor(target.Get()) || target.Get() != emoji_context_ ||
+      (emoji_candidate_version_ && (!composition_ || active_ctx_ != target.Get() ||
+                                   emoji_candidate_version_ != candidate_version_))) return false;
+  if (emoji_classic_edit_) {
+    if (emoji_classic_edit_ != FocusedClassicEdit()) return false;
+    DWORD start = 0, end = 0;
+    SendMessageW(emoji_classic_edit_, EM_GETSEL, reinterpret_cast<WPARAM>(&start),
+                 reinterpret_cast<LPARAM>(&end));
+    if (start != emoji_start_ || end != emoji_end_) return false;
+  }
+  return RunSyncEdit(target.Get(), client_id_, TF_ES_READ, [&](TfEditCookie ec) {
+    return (emoji_classic_edit_ || SameEmojiSelection(ec)) && emoji_selection_ &&
+           SymbolScopeAllowed(target.Get(), ec, emoji_selection_)
+        ? S_OK : S_FALSE;
+  }) == S_OK;
+}
+
+bool CTextService::VoiceAction(ITfContext* context) {
+  auto& voice = candidate_wnd_.voice();
+  if (candidate_wnd_.PanelVisible() && (context != emoji_context_ ||
+      emoji_generation_ != generation_ || emoji_owner_ != GetFocus())) {
+    ClosePanel();
     return false;
+  }
+  if (voice.visible()) {
+    // Stopping capture needs no edit lock. Retrying starts a new worker and
+    // therefore requires a fresh validation of the original target.
+    if (voice.state() == autoime::VoicePanel::State::Error && !VoiceTargetValid()) {
+      ClosePanel();
+      return false;
+    }
+    if (voice.state() == autoime::VoicePanel::State::Preview) ClosePanel(true);
+    else if (voice.state() == autoime::VoicePanel::State::Error)
+      return OpenPanel(context, PanelKind::Voice);
+    else voice.Stop();
+    return true;
+  }
+  return OpenPanel(context, PanelKind::Voice);
+}
+
+bool CTextService::OpenPanel(ITfContext* context, PanelKind kind) {
+  if ((kind == PanelKind::Symbol && candidate_wnd_.symbol().visible()) ||
+      (kind == PanelKind::Emoji && candidate_wnd_.emoji().visible()) ||
+      !CanUseFocusedEditor(context)) return false;
+  if (candidate_wnd_.PanelVisible() && (context != emoji_context_ ||
+      emoji_generation_ != generation_ || emoji_owner_ != GetFocus())) {
+    ClosePanel();
+    return false;
+  }
   if (choice_ctx_ && !dash_choices_) DismissChoices();
   const bool switching = candidate_wnd_.PanelVisible();
   if (!switching) ClosePanel();
   const bool composing = composition_ && active_ctx_ == context;
   if (composition_ && !composing) return false;
+  if (kind == PanelKind::Voice && composing) {
+    RimeEngine::Snapshot page;
+    if (!engine_.GetContext(rime_session_, &page) || page.version != candidate_version_ ||
+        page.segment_local || page.highlighted < 0 ||
+        static_cast<size_t>(page.highlighted) >= page.candidates.size()) {
+      ShowModeHint(context, L"请先完成选字");
+      return true;
+    }
+  }
   if (!switching) {
     emoji_classic_edit_ = FocusedClassicEdit();
     if (emoji_classic_edit_) {
@@ -1623,13 +1698,19 @@ bool CTextService::OpenPanel(ITfContext* context, bool is_symbol) {
         !count || !selection.range) return E_FAIL;
     ComPtr<ITfRange> range;
     range.Attach(selection.range);
+    if (kind == PanelKind::Voice && !SymbolScopeAllowed(context, ec, range.Get()))
+      return E_ACCESSDENIED;
     HRESULT clone = S_OK;
-    if (!switching) clone = range->Clone(&emoji_selection_);
+    if (!switching || (kind == PanelKind::Voice && !emoji_selection_))
+      clone = range->Clone(&emoji_selection_);
     BOOL clipped = FALSE;
     if (view) view->GetTextExt(ec, range.Get(), &caret, &clipped);
     return clone;
   });
-  if (read != S_OK && !emoji_classic_edit_) { ClosePanel(); return false; }
+  if (read != S_OK && (!emoji_classic_edit_ || kind == PanelKind::Voice)) {
+    ClosePanel(true);
+    return false;
+  }
   if (IsRectEmpty(&caret) && caret.left == 0 && caret.top == 0) {
     POINT pt{};
     GetCaretPos(&pt);
@@ -1645,9 +1726,8 @@ bool CTextService::OpenPanel(ITfContext* context, bool is_symbol) {
     emoji_generation_ = generation_;
     emoji_candidate_version_ = composing ? candidate_version_ : 0;
   }
-  const bool ok = is_symbol
-      ? candidate_wnd_.OpenSymbol(emoji_owner_, caret)
-      : candidate_wnd_.OpenEmoji(emoji_owner_, caret, settings_.Get().emoji_favorites);
+  const bool ok = candidate_wnd_.OpenPanel(kind, emoji_owner_, caret,
+      kind == PanelKind::Emoji ? settings_.Get().emoji_favorites : std::string{});
   if (!ok) {
     ClosePanel(true);
     return false;
@@ -1660,8 +1740,7 @@ void CTextService::ClosePanel(bool restore_candidate) {
   saved.Attach(emoji_context_);
   emoji_context_ = nullptr;
   const bool restore = restore_candidate && saved && emoji_owner_ == GetFocus();
-  candidate_wnd_.CloseEmoji(restore);
-  candidate_wnd_.CloseSymbol(restore);
+  candidate_wnd_.ClosePanel(restore);
   if (emoji_selection_) { emoji_selection_->Release(); emoji_selection_ = nullptr; }
   emoji_owner_ = nullptr;
   emoji_classic_edit_ = nullptr;
@@ -1689,15 +1768,19 @@ bool CTextService::EmojiKey(ITfContext* context, const KeyEvent& key, bool apply
     if (key.repeat) return true;
     if (apply) emoji_confirm_vk_ = 0;
   }
-  if ((key.vk == VK_F1 || key.vk == VK_F2) && key.mods.ctrl && key.mods.shift &&
+  if ((key.vk == VK_F1 || key.vk == VK_F2 || key.vk == VK_F3) && key.mods.ctrl && key.mods.shift &&
       !key.mods.alt && !key.mods.win) {
     const int index = static_cast<int>(settings_.Get().emoji_shortcut) - 1;
     if (index >= 0 && key.vk == kEmojiKeys[index].uVKey && CanUseFocusedEditor(context)) {
       router_.ObserveExternalChord();
       return !apply || key.repeat || candidate_wnd_.emoji().visible() || OpenEmoji(context);
     }
+    if (key.vk == VK_F1 && CanUseFocusedEditor(context)) {
+      router_.ObserveExternalChord();
+      return !apply || key.repeat || candidate_wnd_.voice().visible() || VoiceAction(context);
+    }
   }
-  if (key.vk == VK_F4 && key.mods.ctrl && key.mods.shift &&
+  if (key.vk == VK_F5 && key.mods.ctrl && key.mods.shift &&
       !key.mods.alt && !key.mods.win && CanUseFocusedEditor(context)) {
     router_.ObserveExternalChord();
     return !apply || key.repeat || candidate_wnd_.symbol().visible() || OpenSymbol(context);
@@ -1714,25 +1797,49 @@ bool CTextService::EmojiKey(ITfContext* context, const KeyEvent& key, bool apply
   if (bare) {
     const bool current_page = candidate_wnd_.visible() && candidate_version_ != 0 &&
                               candidate_generation_ == generation_;
-    if (key.vk == VK_F2 && (expanded || (current_page && CanUseFocusedEditor(context)))) {
+    if (key.vk == VK_F1 && (candidate_wnd_.voice().visible() ||
+        ((expanded || current_page) && CanUseFocusedEditor(context)))) {
+      return !apply || key.repeat || VoiceAction(context);
+    }
+    if (key.vk == VK_F3 && (expanded || (current_page && CanUseFocusedEditor(context)))) {
       if (!apply || key.repeat) return true;
       if (!emoji.visible()) return OpenEmoji(context);
       ClosePanel(true);
       return true;
     }
-    if (key.vk == VK_F4 && (expanded || (current_page && CanUseFocusedEditor(context)))) {
+    if (key.vk == VK_F5 && (expanded || (current_page && CanUseFocusedEditor(context)))) {
       if (!apply || key.repeat) return true;
       if (!symbol.visible()) return OpenSymbol(context);
       ClosePanel(true);
       return true;
     }
-    if (!expanded && key.vk == VK_F1 && current_page && candidate_wnd_.can_segment() &&
+    if (!expanded && key.vk == VK_F2 && current_page && candidate_wnd_.can_segment() &&
         composition_ && active_ctx_ == context && !ascii_mode_ && !IsSensitiveContext(context)) {
       if (apply && !key.repeat) ToggleSegmentAt(candidate_version_);
       return true;
     }
   }
   if (!expanded) return false;
+  auto& voice = candidate_wnd_.voice();
+  if (voice.visible()) {
+    if (bare && (key.vk == VK_ESCAPE || key.vk == VK_RETURN ||
+                 key.vk == VK_UP || key.vk == VK_DOWN)) {
+      if (!apply || key.repeat) return true;
+      if (key.vk == VK_ESCAPE) ClosePanel(true);
+      else if (key.vk == VK_UP || key.vk == VK_DOWN) voice.Scroll(key.vk == VK_UP ? -1 : 1);
+      else if (voice.state() == autoime::VoicePanel::State::Preview) {
+        if (VoiceTargetValid()) SubmitEmoji(voice.text());
+        else ClosePanel();
+        emoji_confirm_vk_ = VK_RETURN;
+      } else voice.Stop();
+      return true;
+    }
+    // Modifier-only presses may precede a panel chord. Pass shortcuts to the
+    // host, and close the voice session before regular typing resumes.
+    if (key.vk == VK_CONTROL || key.vk == VK_SHIFT || key.vk == VK_MENU) return false;
+    if (apply) ClosePanel(true);
+    return false;
+  }
   const bool handled = symbol.visible() ? symbol.HandleKey(key, apply)
                                         : emoji.HandleKey(key, apply);
   if (handled && key.mods.shift) router_.ObserveExternalChord();
@@ -2437,6 +2544,14 @@ STDMETHODIMP CTextService::OnPreservedKey(ITfContext* context, REFGUID command,
                !(GetKeyState(VK_LWIN) & 0x8000) &&
                !(GetKeyState(VK_RWIN) & 0x8000) &&
                (candidate_wnd_.emoji().visible() || OpenEmoji(context));
+    return S_OK;
+  }
+  if (IsEqualGUID(command, kEmojiKeyIds[1])) {
+    router_.ObserveExternalChord();
+    *pfEaten = !(GetKeyState(VK_MENU) & 0x8000) &&
+               !(GetKeyState(VK_LWIN) & 0x8000) &&
+               !(GetKeyState(VK_RWIN) & 0x8000) &&
+               (candidate_wnd_.voice().visible() || VoiceAction(context));
     return S_OK;
   }
   *pfEaten = IsEqualGUID(command, kEnglishSelectionGuid) &&

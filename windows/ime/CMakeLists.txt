@@ -1,6 +1,16 @@
 cmake_minimum_required(VERSION 3.20)
 project(autoime_windows_ime CXX)
 
+set(AUTOIME_VOICE_ROOT "" CACHE PATH "Prepared offline speech SDK and model")
+if(AUTOIME_VOICE_ROOT)
+  add_subdirectory(../voice voice)
+  add_executable(autoime_voice_trial WIN32 ../voice/trial.cpp voice_panel.cpp)
+  target_compile_features(autoime_voice_trial PRIVATE cxx_std_17)
+  target_compile_definitions(autoime_voice_trial PRIVATE UNICODE _UNICODE)
+  target_compile_options(autoime_voice_trial PRIVATE /W4 /permissive- /EHsc /utf-8)
+  add_dependencies(autoime_voice_trial autoime_voice)
+endif()
+
 add_library(autoime_ime SHARED
   dllmain.cpp
   classfactory.cpp
@@ -19,7 +29,7 @@ add_library(autoime_ime SHARED
   autoime.rc
   autoime_ime.def
 )
-target_sources(autoime_ime PRIVATE english_candidates.cpp emoji_panel.cpp symbol_panel.cpp)
+target_sources(autoime_ime PRIVATE english_candidates.cpp emoji_panel.cpp symbol_panel.cpp voice_panel.cpp)
 target_compile_features(autoime_ime PRIVATE cxx_std_17)
 target_compile_definitions(autoime_ime PRIVATE _CRT_SECURE_NO_WARNINGS
                                             UNICODE _UNICODE)
@@ -56,9 +66,9 @@ add_executable(autoime_fixture
   ../engine/engine_dialogs.cpp
   ../engine/engine_ui.cpp
 )
-target_sources(autoime_fixture PRIVATE english_candidates.cpp emoji_panel.cpp symbol_panel.cpp ../engine/profile_backup.cpp)
+target_sources(autoime_fixture PRIVATE english_candidates.cpp emoji_panel.cpp symbol_panel.cpp voice_panel.cpp ../engine/profile_backup.cpp)
 target_compile_features(autoime_fixture PRIVATE cxx_std_17)
-target_compile_definitions(autoime_fixture PRIVATE _CRT_SECURE_NO_WARNINGS
+target_compile_definitions(autoime_fixture PRIVATE _CRT_SECURE_NO_WARNINGS AUTOIME_VOICE_FIXTURE
                                                 UNICODE _UNICODE)
 target_link_libraries(autoime_fixture PRIVATE advapi32 user32 shell32 comdlg32 uuid ole32 bcrypt comctl32 d2d1 dwrite)
 

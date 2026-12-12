@@ -9,6 +9,23 @@ Windows x64 离线安装包，并把方案资源与回放用例升为跨平台�
 管理器（`autoime-config`）、短语部署事务与规范
 [docs/specs/autoime/phrase-management.md](../docs/specs/autoime/phrase-management.md)。
 
+## 离线语音输入
+
+Windows x64 的可选语音包使用默认麦克风和本机 CPU。候选态 F1 或麦克风按钮开始，空闲默认 Ctrl+Shift+F1。再按 F1 停止，预览后 Enter 确认，Esc 取消。分词、表情、符号现在使用 F2、F3、F5。旧档的表情组合键优先，见[面板规范](../docs/specs/autoime/voice-panel.md)。
+
+在仓库根目录准备固定版本的 SDK 和模型。准备阶段需联网，已有校验通过的压缩包时可离线重用。请在构建前完成解压。
+
+```powershell
+$assets = Join-Path $env:LOCALAPPDATA 'AutoInputBuild\voice'
+pwsh -NoProfile -File windows/voice/prepare.ps1 -Directory $assets
+.\windows\ime\build.cmd -DCMAKE_BUILD_TYPE=Debug "-DAUTOIME_VOICE_ROOT=$assets"
+.\windows\ime\build\autoime_voice_trial.exe
+```
+
+试用窗口不注册输入法，按 F1 后才录音。要验证样音，在 `windows/ime/build/voice` 下运行 `./autoime_voice.exe --wav <文件路径>`，接受最长 30 秒的单声道 PCM16 WAV，输出 UTF-8 文本。无声返回 2。试用程序与夹具不进入安装包。
+
+基础构建无需语音依赖，已配置的构建目录可用 `-DAUTOIME_VOICE_ROOT=` 关闭。需要带语音的离线安装包时，沿用[发布流程](installer/README.md)，在 IME 构建时传入同一语音资源目录，打包前在当前终端设置 `$env:AUTOIME_WITH_VOICE='1'`。安装到主 DLL 旁的 `voice` 子目录。发布前核对[模型与运行库的许可和声明](installer/THIRD-PARTY-NOTICES.md)。
+
 ## 目录
 
 ```

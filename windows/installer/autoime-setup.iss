@@ -41,6 +41,7 @@ SetupLogging=yes
 LicenseFile=stage\licenses\THIRD-PARTY-NOTICES.txt
 
 [Files]
+Source: "stage\voice\*"; DestDir: "{app}\voice"; Flags: ignoreversion restartreplace skipifsourcedoesntexist
 Source: "stage\autoime_ime.dll"; DestDir: "{app}"; Flags: ignoreversion restartreplace
 Source: "stage\autoime_deploy.exe"; DestDir: "{app}"; Flags: ignoreversion
 ; PLAN-078 T-03: per-user engine owner (TSF DLL forwards session ops to it).

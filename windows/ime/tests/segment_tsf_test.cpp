@@ -271,7 +271,7 @@ bool TestSegmentTsfCommit(const std::string& resources, const std::string& profi
     return service->OnKeyDown(&shortcuts, vk, repeat ? (1L << 30) : 0, &eaten) == S_OK &&
            eaten != FALSE;
   };
-  if (!test_key(VK_F1, false) || !test_key(VK_F2, false)) return false;
+  if (!test_key(VK_F1, false) || !test_key(VK_F2, false) || !test_key(VK_F3, false)) return false;
   engine.ClearComposition(session);
   for (const unsigned char key : std::string("shide"))
     if (!engine.ProcessKey(session, key, 0)) return false;
@@ -295,33 +295,53 @@ bool TestSegmentTsfCommit(const std::string& resources, const std::string& profi
     RimeEngine::Snapshot current;
     return engine.GetContext(session, &current) && current.segment_local;
   };
-  bool ok = test_key(VK_F1, true) && !segment_local() &&
-            press_key(VK_F1, false) && segment_local() &&
-            press_key(VK_F1, true) && segment_local();
+  bool ok = test_key(VK_F2, true) && !segment_local() &&
+            press_key(VK_F2, false) && segment_local() &&
+            press_key(VK_F2, true) && segment_local();
   ok = ok && window.OpenEmoji(nullptr, caret, {});
   if (window.emoji().visible()) {
     service->emoji_context_ = &shortcuts;
     shortcuts.AddRef();
     service->emoji_owner_ = GetFocus();
     service->emoji_generation_ = service->generation_;
-    ok = ok && test_key(VK_F1, false) && segment_local() &&
-         test_key(VK_F2, true) && window.emoji().visible() &&
-         press_key(VK_F2, true) && window.emoji().visible() &&
+    ok = ok && test_key(VK_F2, false) && segment_local() &&
+         test_key(VK_F3, true) && window.emoji().visible() &&
+         press_key(VK_F3, true) && window.emoji().visible() &&
          window.OpenSymbol(nullptr, caret) && window.symbol().visible() && !window.emoji().visible() &&
-         press_key(VK_F4, false) && !window.symbol().visible() &&
+         press_key(VK_F5, false) && !window.symbol().visible() &&
          window.visible() && segment_local();
   }
+  // Simulated capture uses the real keyboard sink. Probe and auto-repeat
+  // cannot stop recording, and Escape must restore the exact candidate page.
+  const int writes_before_voice = shortcuts.writes;
+  const auto before_voice = shortcuts.text;
+  if (ok && window.OpenPanel(PanelKind::Voice, nullptr, caret)) {
+    service->emoji_context_ = &shortcuts;
+    shortcuts.AddRef();
+    service->emoji_owner_ = GetFocus();
+    service->emoji_generation_ = service->generation_;
+    using State = autoime::VoicePanel::State;
+    ok = test_key(VK_F1, true) && press_key(VK_F1, true) &&
+         window.voice().state() == State::Starting &&
+         press_key(VK_F1, false) && window.voice().state() == State::Decoding &&
+         press_key(VK_ESCAPE, false) && !window.voice().visible() &&
+         window.visible() && segment_local() && shortcuts.writes == writes_before_voice &&
+         shortcuts.text == before_voice;
+  } else ok = false;
+  ok = ok && window.OpenPanel(PanelKind::Voice, nullptr, caret);
   service->OnSetFocus(FALSE);
+  // Focus loss restores the original selection, which is itself a TSF write.
+  ok = ok && !window.voice().visible() && shortcuts.text == L"原选区";
   if (!ok) {
     std::printf("FAIL candidate key scope or mode transition\n");
     return false;
   }
-  // Idle bare F4 must pass through to the host when no candidate page or panel is open.
+  // Idle bare F5 must pass through to the host when no candidate page or panel is open.
   BOOL eaten = TRUE;
-  ok = service->OnTestKeyDown(&shortcuts, VK_F4, 0, &eaten) == S_OK && !eaten;
+  ok = service->OnTestKeyDown(&shortcuts, VK_F5, 0, &eaten) == S_OK && !eaten;
   eaten = TRUE;
-  ok = ok && service->OnKeyDown(&shortcuts, VK_F4, 0, &eaten) == S_OK && !eaten;
-  if (!ok) std::printf("FAIL idle bare F4 pass-through\n");
+  ok = ok && service->OnKeyDown(&shortcuts, VK_F5, 0, &eaten) == S_OK && !eaten;
+  if (!ok) std::printf("FAIL idle bare F5 pass-through\n");
   engine.DestroySession(session);
   service->rime_session_ = 0;
   return ok;

@@ -2142,6 +2142,7 @@ void CaseUserSettingsStore() {
   CHECK(settings.programmer_mode);
   CHECK(!settings.english_candidates);
   CHECK(settings.generation == 0);
+  CHECK(settings.emoji_shortcut == autoime::EmojiShortcut::kCtrlShiftF3);
   // 2. Saving persists and bumps the generation.
   settings.traditional = true;
   settings.ascii_punct = true;
@@ -2157,6 +2158,13 @@ void CaseUserSettingsStore() {
   CHECK(!reloaded.programmer_mode);
   CHECK(reloaded.english_candidates);
   CHECK(reloaded.generation == 1);
+  for (const auto chord : {autoime::EmojiShortcut::kCtrlShiftF1, autoime::EmojiShortcut::kCtrlShiftF2,
+                           autoime::EmojiShortcut::kDisabled, autoime::EmojiShortcut::kCtrlShiftF3}) {
+    reloaded.emoji_shortcut = chord;
+    CHECK(autoime::SaveUserSettings(path, &reloaded, &error));
+    autoime::UserSettings roundtrip;
+    CHECK(autoime::LoadUserSettings(path, &roundtrip, &error) && roundtrip.emoji_shortcut == chord);
+  }
   // 3. A profile written by an older version keeps the keys it carries and
   //    takes defaults for the rest (no reset of existing choices).
   {
@@ -4830,6 +4838,80 @@ void CaseSettingsWindowLoadError() {
   DestroyWindow(owner_window);
 }
 
+// Test the real inherited mapping without accessing a microphone or model.
+int SimulateVoice(HANDLE mapping) {
+  auto* channel = static_cast<voice::Channel*>(
+      MapViewOfFile(mapping, FILE_MAP_WRITE, 0, 0, sizeof(voice::Channel)));
+  if (!channel) return voice::kInvalid;
+  InterlockedExchange(&channel->recording, 1);
+  const DWORD start = GetTickCount();
+  while (!channel->stop && GetTickCount() - start < 3000) Sleep(5);
+  if (!channel->stop) return voice::kInvalid;
+  InterlockedExchange(&channel->recording, 0);
+  strcpy_s(channel->text, "你好，AutoInput。");
+  UnmapViewOfFile(channel);
+  CloseHandle(mapping);
+  return voice::kOk;
+}
+
+void CaseVoicePanel() {
+  using State = autoime::VoicePanel::State;
+  g_hInst = GetModuleHandleW(nullptr);
+  CandidateWindow window;
+  auto& voice = window.voice();
+  voice.Show({});
+  CHECK(voice.state() == State::Error);
+  voice.Hide();
+  CHECK(!voice.visible() && voice.text().empty());
+  CHECK(window.EnsureCreated(nullptr));
+  RimeEngine::Snapshot snap;
+  snap.candidates = {L"你好"};
+  snap.version = 101;
+  snap.preedit_utf16 = L"ni hao";
+  const RECT caret{70, 70, 72, 90};
+  const HWND focus = GetFocus();
+  window.SetVoiceHandler([&](uint64_t version) {
+    CHECK(version == snap.version);
+    if (voice.visible()) voice.Stop();
+    else CHECK(window.OpenPanel(PanelKind::Voice, nullptr, caret));
+  });
+  window.Show(snap, caret);
+  auto mic = [&] {
+    const RECT& r = window.layout().voice_button;
+    CHECK(!IsRectEmpty(&r) && r.right == window.layout().segment_button.left);
+    const auto pt = MAKELPARAM((r.left+r.right)/2, (r.top+r.bottom)/2);
+    SendMessageW(window.hwnd(), WM_LBUTTONDOWN, MK_LBUTTON, pt);
+    SendMessageW(window.hwnd(), WM_LBUTTONUP, 0, pt);
+  };
+  const DWORD start = GetTickCount();
+  auto await_state = [&](State expected) {
+    while (voice.state() != expected && voice.state() != State::Error &&
+           GetTickCount() - start < 4000) {
+      voice.Poll();
+      Sleep(5);
+    }
+    CHECK(voice.state() == expected);
+  };
+  mic();
+  await_state(State::Recording);
+  mic();
+  CHECK(voice.state() == State::Decoding);
+  await_state(State::Preview);
+  CHECK(voice.text() == L"你好，AutoInput。" && GetFocus() == focus);
+  UpdateWindow(window.hwnd());
+  window.ClosePanel(true);
+  CHECK(voice.text().empty() && window.visible() && window.version() == 101);
+  mic();
+  await_state(State::Recording);
+  CHECK(window.OpenEmoji(nullptr, caret, {}));
+  CHECK(!voice.visible() && voice.text().empty() && window.emoji().visible());
+  window.ClosePanel(true);
+  CHECK(window.visible() && window.version() == 101 && GetFocus() == focus);
+  mic();
+  window.Hide();
+  CHECK(!voice.visible() && !window.visible());
+}
+
 struct CaseEntry {
   const char* name;
   void (*run)();
@@ -4838,6 +4920,8 @@ struct CaseEntry {
 }  // namespace
 
 int main() {
+  if (__argc == 3 && strcmp(__argv[1], "--capture") == 0)
+    return SimulateVoice(reinterpret_cast<HANDLE>(_strtoui64(__argv[2], nullptr, 10)));
   SetConsoleOutputCP(CP_UTF8);
   // Final-review finding: cases that start a real owner inherited the real
   // user's settings file, so a profile with traditional=1 turned checks into
@@ -4868,6 +4952,7 @@ int main() {
       {"cuas_shift_test_only_toggle", CaseCuasShiftTestOnlySequenceTogglesOnce},
       {"shift_symbols_real_engine", CaseShiftSymbolsRealEngine},
       {"composition_plan", CaseCompositionApplyPlan},
+      {"voice_panel", CaseVoicePanel},
       {"emoji_conversion", CaseEmojiConversionKeepsPrefixAndSuffix},
       {"emoji_panel_catalog_keys", CaseEmojiPanelCatalogAndKeys},
       {"offset_mapping", CaseOffsetMapping},

@@ -131,3 +131,9 @@ not be used in advertising or otherwise to promote the sale, use or other
 dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
 ```
+
+## Optional offline speech package / 可选离线语音包
+
+- [sherpa-onnx v1.12.29](https://github.com/k2-fsa/sherpa-onnx/tree/v1.12.29) and [license](https://github.com/k2-fsa/sherpa-onnx/blob/v1.12.29/LICENSE).
+- [ONNX Runtime](https://github.com/microsoft/onnxruntime) and [license](https://github.com/microsoft/onnxruntime/blob/main/LICENSE).
+- [SenseVoice](https://github.com/FunAudioLLM/SenseVoice), [INT8 model and tokens](https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2). See the upstream model notice in voice\LICENSE and [FunASR model terms](https://github.com/modelscope/FunASR#license).

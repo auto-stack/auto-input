@@ -98,7 +98,7 @@ CandidateLayout ComputeCandidateLayout(const std::vector<SIZE>& item_sizes,
   }
   if (content_w < 1) content_w = 1;
 
-  const int controls = show_emoji ? 4 : static_cast<int>(show_segment) +
+  const int controls = show_emoji ? 5 : static_cast<int>(show_segment) +
                                         static_cast<int>(show_forget);
   const int tool_width = controls ? (std::min)(m.toolbar_h, inner / controls) : 0;
   if (show_emoji) {
@@ -120,6 +120,7 @@ CandidateLayout ComputeCandidateLayout(const std::vector<SIZE>& item_sizes,
     if (show_emoji) out.emoji_button = slot();
     if (show_forget || show_emoji) out.forget_button = slot();
     if (show_segment || show_emoji) out.segment_button = slot();
+    if (show_emoji) out.voice_button = slot();
   }
 
   const bool show_input_line = has_preedit || show_emoji;

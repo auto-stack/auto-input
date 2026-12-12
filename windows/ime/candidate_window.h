@@ -23,6 +23,9 @@
 #include "emoji_panel.h"
 #include "rime_engine.h"
 #include "symbol_panel.h"
+#include "voice_panel.h"
+
+enum class PanelKind { Voice, Emoji, Symbol };
 
 class CandidateWindow {
  public:
@@ -36,13 +39,18 @@ class CandidateWindow {
   // Shows the current page's candidates anchored at `caret` (screen coords).
   void Show(const RimeEngine::Snapshot& snap, const RECT& caret);
   void Hide();
+  bool OpenPanel(PanelKind kind, HWND owner, const RECT& caret, std::string favorites = {});
+  void ClosePanel(bool restore_candidate);
+  autoime::VoicePanel& voice() { return voice_; }
+  void SetVoiceHandler(SegmentHandler handler) { voice_handler_ = std::move(handler); }
+  void SetVoiceCheck(RefreshHandler handler) { voice_check_ = std::move(handler); }
   bool OpenEmoji(HWND owner, const RECT& caret, std::string favorites);
   void CloseEmoji(bool restore_candidate);
   bool OpenSymbol(HWND owner, const RECT& caret);
   void CloseSymbol(bool restore_candidate);
   autoime::EmojiPanel& emoji() { return emoji_; }
   autoime::SymbolPanel& symbol() { return symbol_; }
-  bool PanelVisible() const { return emoji_.visible() || symbol_.visible(); }
+  bool PanelVisible() const { return voice_.visible() || emoji_.visible() || symbol_.visible(); }
   bool can_segment() const { return !segment_label_.empty(); }
   void RefreshAfterInput();
   bool visible() const { return wnd_ != nullptr && visible_; }
@@ -87,7 +95,7 @@ class CandidateWindow {
   int segment_start_ = 0;
   int segment_end_ = 0;
   uint64_t pressed_version_ = 0;
-  enum class MouseAction { kNone, kCandidate, kSegment, kForget, kEmoji, kSymbol };
+  enum class MouseAction { kNone, kCandidate, kSegment, kForget, kVoice, kEmoji, kSymbol };
   MouseAction pressed_action_ = MouseAction::kNone;
   int pressed_index_ = -1;
   bool owns_press_capture_ = false;
@@ -98,6 +106,10 @@ class CandidateWindow {
   CandidateMetrics metrics_;
   CandidateLayout layout_;
   RECT normal_bounds_{};
+  void ResetPanels();
+  autoime::VoicePanel voice_;
+  SegmentHandler voice_handler_;
+  RefreshHandler voice_check_;
   autoime::EmojiPanel emoji_;
   autoime::SymbolPanel symbol_;
   bool restore_candidate_ = false;

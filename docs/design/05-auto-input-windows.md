@@ -113,11 +113,12 @@ TSF DLL 经本机管道取得候选与提交，每个活动编辑目标持有自
 
 | 常用任务 | 已交付 | 后续及验收 |
 |---|---|---|
-| 打汉字、词、短句，翻页选词 | 全拼、简拼、全简混输、基础组句及 F1 分段选词已交付。PLAN-018 把五处词条缺口提升到前五，「配置容器镜像」一次确认。 | 后续改动沿用空档、学习档、候选排名及实际选词次数对照。 [拼音质量](../specs/autoime/pinyin-quality.md#用词和组句回放plan-018) |
+| 语音听写 | Windows 可选离线包，候选态 F1，空闲默认 Ctrl+Shift+F1。 | [语音面板](../specs/autoime/voice-panel.md) 需真实设备和安装版复验。 |
+| 打汉字、词、短句，翻页选词 | 全拼、简拼、全简混输、基础组句及 F2 分段选词已交付。PLAN-018 把五处词条缺口提升到前五，「配置容器镜像」一次确认。 | 后续改动沿用空档、学习档、候选排名及实际选词次数对照。 [拼音质量](../specs/autoime/pinyin-quality.md#用词和组句回放plan-018) |
 | 确认当前模式，找设置 | 原生模式图标支持 Shift 和点击切换。Shift 短提示、右键菜单、简繁、字宽、标点与程序员模式已验收。 | 双拼和模糊音已撤项。平台接入沿用已交付的配置语义。 [输入设置](../specs/autoime/input-preferences.md) |
 | 写混合文本、数值及常用标点 | 英文路径、小数、程序员标点、精确技术别名及英文候选已交付。模式图标菜单可插入常用符号。 | PLAN-019 r3 离线符号面板已交付，程序员模式下 `/` 和 `auto/shell` 保持原样。 [标点优先级](../specs/autoime/input-preferences.md#4-标点优先级) |
 | 学习、添加和找回个人词 | 跨应用学习、快速收词、图形短语管理、分段整词学习与忘记、整档 `.aipb` 备份恢复已交付。 | 个人中文词库与英文术语的完整图形维护、文本文件批量收词待立项。 [档案规范](../specs/autoime/profile-backup.md) · [产品路线](../ROADMAP.md#待立项功能) |
-| 找不认识的字、特殊字符与表情 | 现有基础标点及符号候选可用。离线表情、颜文字、收藏、候选窗原位展开及 F4 离线符号面板（PLAN-019 r3）已交付。 | 笔画查字独立面板由 PLAN-020 承接。PLAN-017 的安装和注册已核对，F2、焦点与上屏仍待安装版端到端补验。 [PLAN-019](../plans/archived/019-windows-offline-stroke-and-symbol-lookup.md) · [PLAN-020](../plans/020-windows-offline-stroke-panel.md) · [PLAN-017](../plans/archived/017-windows-classic-candidate-emoji-morph.md#windows-0318-安装) |
+| 找不认识的字、特殊字符与表情 | 现有基础标点及符号候选可用。离线表情、颜文字、收藏、候选窗原位展开及 F5 离线符号面板（PLAN-019 r3）已交付。 | 笔画查字独立面板由 PLAN-020 承接。PLAN-017 的安装和注册已核对，表情切换、焦点与上屏仍待安装版端到端补验。 [PLAN-019](../plans/archived/019-windows-offline-stroke-and-symbol-lookup.md) · [PLAN-020](../plans/020-windows-offline-stroke-panel.md) · [PLAN-017](../plans/archived/017-windows-classic-candidate-emoji-morph.md#windows-0318-安装) |
 | 在不同应用中保持相同行为 | 记事本、WinForms 的日用链路已有验收，Edge 有分段选词证据。候选版本、焦点、敏感字段和 DPI 各有定向验证。 | PLAN-013 延后，讲述人、高对比和大字号仍待交付。AutoOS 桌面直连由 AutoOS PLAN-080 单独验收。 [计划与平台状态](../ROADMAP.md) |
 
 ### 后续设计约束

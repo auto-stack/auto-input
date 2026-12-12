@@ -178,7 +178,9 @@ class CTextService final : public ITfTextInputProcessor,
   bool CanUseFocusedEditor(ITfContext* context);
   bool OpenEmoji(ITfContext* context);
   bool OpenSymbol(ITfContext* context);
-  bool OpenPanel(ITfContext* context, bool is_symbol);
+  bool OpenPanel(ITfContext* context, PanelKind kind);
+  bool VoiceAction(ITfContext* context);
+  bool VoiceTargetValid();
   void ClosePanel(bool restore_candidate = false);
   bool EmojiKey(ITfContext* context, const KeyEvent& key, bool apply);
   bool SameEmojiSelection(TfEditCookie ec);
@@ -255,7 +257,7 @@ class CTextService final : public ITfTextInputProcessor,
   uint64_t english_version_ = uint64_t{1} << 62;
   bool english_query_pending_ = false;
   bool english_key_preserved_ = false;
-  bool emoji_keys_preserved_[2]{};
+  bool emoji_keys_preserved_[3]{};
   bool symbol_key_preserved_ = false;
   bool english_selecting_ = false;
   bool english_applying_ = false;

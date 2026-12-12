@@ -44,6 +44,14 @@ copy /y "%IME_BUILD%\verify_registered.exe" "%STAGE%\" >nul || exit /b 1
 copy /y "%AUTOIME%\windows\scripts\enable-user-list.ps1" "%STAGE%\" >nul || exit /b 1
 copy /y "%AUTOIME%\windows\scripts\disable-user-list.ps1" "%STAGE%\" >nul || exit /b 1
 
+rem Optional offline dictation. Explicit opt-in avoids picking up an old SDK.
+if "%AUTOIME_WITH_VOICE%"=="1" (
+  mkdir "%STAGE%\voice" || exit /b 1
+  for %%F in (autoime_voice.exe sherpa-onnx-c-api.dll onnxruntime.dll onnxruntime_providers_shared.dll model.int8.onnx tokens.txt LICENSE) do (
+    copy /y "%IME_BUILD%\voice\%%F" "%STAGE%\voice\" >nul || exit /b 1
+  )
+)
+
 rem 1b. AV phrase manager: CLI and desktop host, Auto business sources,
 rem prepared ui980 provider and build identities. See prepare.ps1 and
 rem prepare-ui.ps1 in manager\scripts.

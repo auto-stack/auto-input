@@ -16,10 +16,10 @@ namespace autoime {
 // the line is an older profile of the same format (P004-F8).
 constexpr uint32_t kSettingsFileVersion = 1;
 
-enum class EmojiShortcut { kDisabled, kCtrlShiftF2, kCtrlShiftF1 };
+enum class EmojiShortcut { kDisabled, kCtrlShiftF2, kCtrlShiftF1, kCtrlShiftF3 };
 #ifdef _WIN32
 inline constexpr const wchar_t* kEmojiShortcutLabels[] = {
-    L"关闭", L"Ctrl + Shift + F2", L"Ctrl + Shift + F1"};
+    L"关闭", L"Ctrl + Shift + F2", L"Ctrl + Shift + F1", L"Ctrl + Shift + F3"};
 #endif
 
 struct UserSettings {
@@ -32,7 +32,7 @@ struct UserSettings {
   // Programmer preset: ASCII punctuation for idle Chinese input.
   bool programmer_mode = true;
   bool english_candidates = false;
-  EmojiShortcut emoji_shortcut = EmojiShortcut::kCtrlShiftF2;
+  EmojiShortcut emoji_shortcut = EmojiShortcut::kCtrlShiftF3;
   std::string emoji_favorites;
   // Bumped on every successful save; 0 means "never saved".
   uint32_t generation = 0;

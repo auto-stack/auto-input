@@ -43,6 +43,7 @@ struct CandidateLayout {
   RECT preedit = {0, 0, 0, 0};  // empty (all zero) when the input row is omitted
   RECT card = {};
   RECT toolbar = {};
+  RECT voice_button = {};
   RECT segment_button = {};
   RECT forget_button = {};
   RECT emoji_button = {};

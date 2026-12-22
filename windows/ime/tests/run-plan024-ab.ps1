@@ -650,17 +650,17 @@ try {
     }
   }
 
-  $latencyRuns = [ordered]@{}
+  $latencyRunMap = [ordered]@{}
   foreach ($label in 'a0', 'a1', 'b') {
     $runsList = @()
     for ($r = 1; $r -le $LatencyRuns; ++$r) {
       $runsList += ,(Measure-SharedLatency $builds[$label] "$label-lat-$r")
     }
-    $latencyRuns[$label] = $runsList
+    $latencyRunMap[$label] = $runsList
   }
   $latency = [ordered]@{}
   foreach ($label in 'a0', 'a1', 'b') {
-    $runs = $latencyRuns[$label]
+    $runs = $latencyRunMap[$label]
     $p95s = @($runs | ForEach-Object { [double]$_['p95_ms'] })
     $p50s = @($runs | ForEach-Object { [double]$_['p50_ms'] })
     $expectGram = ($label -eq 'b')

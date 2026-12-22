@@ -597,8 +597,8 @@ try {
         }
         $commitIds = if ($Case) { @($Case) } else { @($corpus.cases.id) }
         foreach ($id in $commitIds) {
-          $rr = Read-RowsLog (Join-Path $reuseDir "$state-commit-$id.log")
-          if (@($rr).Count -ne 1 -or $rr[0]['attempts'].Count -eq 0) { throw "Invalid reused commit row: $state/$id" }
+          $rr = @(Read-RowsLog (Join-Path $reuseDir "$state-commit-$id.log"))
+          if ($rr.Count -ne 1 -or $rr[0]['attempts'].Count -eq 0) { throw "Invalid reused commit row: $state/$id" }
           if ([double]$rr[0]['ms'] -gt 10000) { throw "Reused commit probe ms >10s: $state/$id" }
           $commits += $rr[0]
         }

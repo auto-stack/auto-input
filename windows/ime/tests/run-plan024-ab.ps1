@@ -15,6 +15,7 @@ param(
   [string]$NewRevision = '',
   [ValidatePattern('^[a-z0-9-]+$')][string]$Case,
   [string]$ExistingRunDir = '',
+  [string]$LatencyLogDir = '',
   [int]$LatencyRuns = 3
 )
 
@@ -653,8 +654,27 @@ try {
   $latencyRunMap = [ordered]@{}
   foreach ($label in 'a0', 'a1', 'b') {
     $runsList = @()
-    for ($r = 1; $r -le $LatencyRuns; ++$r) {
-      $runsList += ,(Measure-SharedLatency $builds[$label] "$label-lat-$r")
+    if ($LatencyRuns -gt 0) {
+      for ($r = 1; $r -le $LatencyRuns; ++$r) {
+        $runsList += ,(Measure-SharedLatency $builds[$label] "$label-lat-$r")
+      }
+    } else {
+      if (-not $LatencyLogDir) { $LatencyLogDir = $reuseDir }
+      if (-not $LatencyLogDir) { throw 'LatencyRuns 0 requires latency log dir' }
+      foreach ($r in 1, 2, 3) {
+        $slog = Get-Content -Raw -LiteralPath (Join-Path $LatencyLogDir "$label-lat-$r-shared.log")
+        $m = [regex]::Match($slog, 'ipc_key_to_snapshot_latency=([A-Z]+)\s+ms=[0-9.]+\s+detail:\s+n=(\d+)\s+p50=([0-9.]+)ms\s+p95=([0-9.]+)ms')
+        if (-not $m.Success) { throw "No saved latency log for $label run $r" }
+        $logsDir = Join-Path $LatencyLogDir "logs-shared-$label-lat-$r"
+        $ltxt = (Get-ChildItem -LiteralPath $logsDir -File | ForEach-Object { Get-Content -Raw $_.FullName }) -join "`n"
+        $runsList += ,[ordered]@{
+          p50_ms = [double]$m.Groups[3].Value; p95_ms = [double]$m.Groups[4].Value
+          samples = [int]$m.Groups[2].Value; latency_pass = ($m.Groups[1].Value -eq 'PASS')
+          owner_max_working_set_mb = 0.0; owner_peak_working_set_mb = 0.0
+          log_loaded_gram = [regex]::IsMatch($ltxt, 'gram_db\.cc:\d+\] loading gram db:')
+          suite_all_pass = (-not $slog.Contains('=FAIL')); failed_checks = @(); wall_seconds = 0.0
+        }
+      }
     }
     $latencyRunMap[$label] = $runsList
   }
@@ -690,8 +710,8 @@ try {
     $pairs = @()
     foreach ($r in $Before) {
       if ($OnlyIds.Count -gt 0 -and $r['id'] -cnotin $OnlyIds) { continue }
-      $after = Get-RowOrNull $After ([string]$r['id'])
-      if ($null -ne $after) { $pairs += ,@($r, $after) }
+      $afterRow = Get-RowOrNull $After ([string]$r['id'])
+      if ($null -ne $afterRow) { $pairs += ,@($r, $afterRow) }
     }
     $top1B = 0; $top1A = 0; $top5B = 0; $top5A = 0
     $rankDiffs = 0

@@ -197,6 +197,48 @@ grammar:
   真实提交）、`Upgrade`（旧学习档用候选资源重新部署并重开验证计数、名字召回
   与容器短语提交）。所有临时档案在仓库与用户档案目录之外的暂存根内，结束时
   删除当例可写副本。
+- **V-02 模型实际读取判据**：通过 `AUTOIME_RIME_LOG_DIR`（`RimeEngine` 传给
+  librime `RimeTraits.log_dir`）收集 INFO 日志时，必须以来源文件为 `gram_db.cc`
+  的日志行判定：`gram_db.cc:<行号>] loading gram db: <绝对模型路径>` 与紧随的
+  `gram_db.cc:<行号>] found double array image of size <size>` 同时存在，且
+  `use grammar:` 存在、无 `failed to load grammar database`。不能直接匹配裸
+  字符串 `found double array image`，因为音节图 `prism.cc` 也打印同字样（本次
+  编排脚本曾因此把 A1 误判为加载了模型）；也不能只看模块注册日志
+  （`grammar_module.cc`），因为 A1 默认同样注册 `grammar` 组件。Linux 侧用
+  `/proc/self/maps` 中 `.gram` 映射路径与 `<user>/logs` 中 ERROR 级
+  `failed to load grammar database` 交叉核验。
+- A/B 对照编排入口 `windows/ime/tests/run-plan024-ab.ps1` 使用 A0（改动前原版布局与
+  原版部署器）、A1（新部署代码 + 新可选补丁方案但 `ENABLE=0` 关闭语法）和 B
+  （同 A1 代码与方案但启用经清单核验的模型）三档，`Prepare` 后把构建与配置身份
+  写入 `ab-identity.json`，后续阶段逐一核对身份不变：
+  - `Prepare`：三档独立冷档部署、固定 `training` 训练出学习档、`counts` 计数
+    断言（冷档全 -1，学习档等于语料预期）以及四个主档在一次性副本上的只读
+    构建戳预检（主档从不被探针打开）。
+  - `Boundary`：逐例独立档案副本跑 `boundary` 与 `boundary-remote`，墙钟含
+    `robocopy /COPY:DAT` 副本建立、探针运行和 `rd /s /q` 清理（单例 ≤10s）。
+  - `Fallback`：在 B 冷档副本上分别部署关闭、缺目录/缺文件、坏大小与坏哈希
+    模型，断言池与 A1 完全一致且 `autoime_grammar.yaml` 移除、计数不变，并用
+    `gram_db.cc` 日志核验 B 真实加载且 A1 未加载、B 改变候选或前五；同时验证
+    已切到缺模型的档案在清空语法环境变量的新进程中仍保持 A1 候选。
+  - `Upgrade`：把 A0 学习档分别升级部署为 B 启用与 B 缺模型回退，验证学习计数
+    全保留以及 `prot-container`、`learn-mohe` 一次提交成功。
+  - `Replay`：每档每态一个只读池会话输出候选池，另对每个用例在独立可写副本
+    跑一次 `commit`（含副本、探针与清理的 `case_seconds` ≤10s）；随后按
+    `-LatencyRuns`（默认 3）轮在 A0/A1/B 上各跑 §7 同口径 `rime_shared_probe`
+    （n=200 预热 key→候选快照 IPC 往返），记录每轮 P50/P95、所有者工作集
+    采样峰值与 `gram_db` 加载日志是否符合该档预期。`-ExistingRunDir` 只在
+    同一 `Root` 且当前 `identity` 与 `ab-identity.json` 完全一致时复用已落盘
+    且 `valid=true`、`attempts` 非空的池/提交行，并重新跑延迟测量；此时行内
+    只有探针内部 `ms`，脚本不把复用行标注为含准备清理的 `case_seconds`，正式
+    报告须另附新跑的准备+执行+清理墙钟证据。探针行仍受 `ms` ≤10s 校验。
+    `-LatencyRuns 0` 仅作离线重算已有延迟日志的调试模式（读取
+    `LatencyLogDir`/`ExistingRunDir` 的 `*-lat-<n>-shared.log` 与 glog 目录，
+    所有者内存字段记 0，不得用于交付延迟/内存结论）；正式矩阵用默认
+    `-LatencyRuns 3` 全新实测。
+- 保护样例判定规则：非跳过形态的 `cases` 按语料 `match` 字段判 `text_rank`
+  1–5 或 `top5_hit`；`form` 为 `raw`、`segmented`、`cancel` 的保护用例不参与
+  池名次判定（池阶段标记 `skipped`），保护通过以同档 `commit` 阶段
+  `attempts[0].success` 为准。保护新增失败只统计「A0 通过而 B 不通过」。
 - 原有强制回归入口不变：Windows 预备档上运行
   `rime_probe --rime-dll <DLL> --shared-data-dir <data> --user-data-dir <隔离副本> --require-prepared --schema autoime_pinyin --cases shared/tests/pinyin-quality.json --cases-only`，
   Linux 在 `nix develop` 环境运行

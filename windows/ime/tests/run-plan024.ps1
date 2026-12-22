@@ -80,24 +80,40 @@ function Seed-FixturePhrase([string]$Profile) {
   [IO.File]::WriteAllText((Join-Path $Profile 'custom_phrase.txt'), $body, [Text.UTF8Encoding]::new($false))
 }
 
+function Remove-TreeFast([string]$ResolvedPath) {
+  if (-not (Test-Path -LiteralPath $ResolvedPath)) { return }
+  $psi = [System.Diagnostics.ProcessStartInfo]::new()
+  $psi.FileName = 'cmd.exe'
+  $psi.Arguments = '/c rd /s /q "' + $ResolvedPath + '"'
+  $psi.UseShellExecute = $false
+  $psi.CreateNoWindow = $true
+  $p = [System.Diagnostics.Process]::Start($psi)
+  $null = $p.WaitForExit(30000)
+}
+
 function Copy-Profile([string]$Source, [string]$Destination, [string]$LearningSource = '') {
-  New-Item -ItemType Directory -Path $Destination | Out-Null
-  foreach ($item in (Get-ChildItem -Force -LiteralPath $Source)) {
-    $from = $item.FullName
-    if ($LearningSource -and $item.Name -ceq 'autoime_user.userdb') {
-      $from = Join-Path $LearningSource $item.Name
-    }
-    Copy-Item -Recurse -Force -LiteralPath $from -Destination $Destination
+  Remove-TreeFast $Destination
+  $argsR = @($Source, $Destination, '/E', '/COPY:DAT', '/DCOPY:DAT', '/R:0', '/W:0', '/NFL', '/NDL', '/NJH', '/NJS', '/NP', '/MT:8')
+  & robocopy.exe @argsR | Out-Null
+  if ($LASTEXITCODE -ge 8) { throw "robocopy failed ($LASTEXITCODE): $Source -> $Destination" }
+  if ($LearningSource) {
+    $dstDb = Join-Path $Destination 'autoime_user.userdb'
+    Remove-TreeFast $dstDb
+    $srcDb = Join-Path $LearningSource 'autoime_user.userdb'
+    $argsDb = @($srcDb, $dstDb, '/E', '/COPY:DAT', '/DCOPY:DAT', '/R:0', '/W:0', '/NFL', '/NDL', '/NJH', '/NJS', '/NP', '/MT:8')
+    & robocopy.exe @argsDb | Out-Null
+    if ($LASTEXITCODE -ge 8) { throw "robocopy userdb failed ($LASTEXITCODE)" }
   }
 }
 
 function Remove-OwnedDir([string]$Path, [string]$RunRoot) {
   if (-not (Test-Path -LiteralPath $Path)) { return }
   $resolved = (Resolve-Path -LiteralPath $Path).Path
-  if (-not $resolved.StartsWith($RunRoot + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
+  $base = [IO.Path]::GetFullPath($RunRoot).TrimEnd('\')
+  if (-not $resolved.StartsWith($base + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
     throw "Refusing to remove path outside run root: $resolved"
   }
-  Remove-Item -LiteralPath $resolved -Recurse -Force
+  Remove-TreeFast $resolved
 }
 
 function Deploy-Profile($Build, [string]$Profile, [string]$Log, [switch]$SeedPhrase) {

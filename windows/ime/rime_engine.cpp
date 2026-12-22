@@ -407,6 +407,8 @@ bool RimeEngine::EnsureReady(std::string* error) {
     resources_ok = st.ok;
     deployment_version_ = st.version;
     deployment_detail_ = st.detail;
+    grammar_state_ = st.grammar_state;
+    grammar_detail_ = st.grammar_detail;
     ImeLog("deploy resources=%s version=%s copied=%d unchanged=%d ms=%llu "
            "detail=%s",
            resources_dir_.c_str(), st.version.c_str(), st.copied ? 1 : 0,
@@ -1693,6 +1695,12 @@ bool RimeEngine::CandidateCoversInput(uintptr_t session, size_t page_index) {
   const size_t length = input ? std::strlen(input) : 0;
   return length != 0 &&
       ParseSize(SegmentQuery(session, "candidate_end:" + std::to_string(absolute))) == length;
+}
+
+std::string RimeEngine::RawInput(uintptr_t session) {
+  if (remote_ || !api_ || !session || !RIME_PROVIDED(api_, get_input)) return {};
+  const char* input = api_->get_input(session);
+  return input ? std::string(input) : std::string();
 }
 
 void RimeEngine::SelectCandidate(uintptr_t session, size_t index) {

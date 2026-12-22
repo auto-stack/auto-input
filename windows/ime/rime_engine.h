@@ -127,6 +127,8 @@ class RimeEngine {
   bool deploying() const { return started_.load() && !finished_.load(); }
   const std::string& deployment_version() const { return deployment_version_; }
   const std::string& deployment_detail() const { return deployment_detail_; }
+  std::string grammar_state() const { return grammar_state_; }
+  std::string grammar_detail() const { return grammar_detail_; }
 
 
   const std::string& dll_path() const { return dll_path_; }
@@ -173,6 +175,8 @@ class RimeEngine {
                              uint64_t version = 0, bool require_complete = false);
   // Read-only coverage of a candidate on the current native page.
   bool CandidateCoversInput(uintptr_t session, size_t page_index);
+  // Local read-only librime input buffer; empty in remote mode (PLAN-024).
+  std::string RawInput(uintptr_t session);
   void SelectCandidate(uintptr_t session, size_t index);
   // Removes the user-dictionary entry behind a page candidate (PLAN-078 T-02:
   // the compensating action when the host failed to insert an already
@@ -271,6 +275,8 @@ class RimeEngine {
   std::string schema_override_;
   std::string deployment_version_;
   std::string deployment_detail_;
+  std::string grammar_state_ = "disabled";
+  std::string grammar_detail_ = "disabled";
   // Shared-engine state (PLAN-078 T-03).
   bool remote_ = false;
   std::string engine_exe_override_;

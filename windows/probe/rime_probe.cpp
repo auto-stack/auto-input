@@ -764,6 +764,7 @@ int PrintUsageError(const char* msg) {
               " [--resources-dir DIR] [--cases FILE] [--cases-only]"
               " [--segment-cases FILE] [--segment-case ID]"
               " [--quality-cases FILE --quality-phase rank|commit|train|counts"
+              "|boundary|boundary-remote|sentence"
               " [--quality-case ID]]"
               " [--require-prepared] [--keep]\n");
   return 2;

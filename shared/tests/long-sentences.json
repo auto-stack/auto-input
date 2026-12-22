@@ -1,0 +1,1071 @@
+{
+  "format": "autoime-long-sentences@1",
+  "frozen_baseline_revision": "161e51a445515c968c3520a9559be198a7bdbe73",
+  "frozen_date": "2026-12-22",
+  "purpose": "PLAN-024 long-sentence boundary and Octagram A/B frozen corpus",
+  "fixture": {
+    "custom_phrase_extra_line": "长句保护短语\tzcbh\t100",
+    "note": "在初始部署前追加到隔离档案 custom_phrase.txt；所有 A/B 与升级档使用同一初始文件。"
+  },
+  "settings": {
+    "simplification": true,
+    "full_shape": false,
+    "ascii_punct": false,
+    "max_code_length": 32,
+    "page_size": 5
+  },
+  "boundary_cases": [
+    {
+      "id": "full-31",
+      "kind": "full-letters",
+      "keys": "querenshujuwuwutongbuyonghuciku",
+      "letters": 31,
+      "syllables": 12,
+      "target": "确认数据无误同步用户词库",
+      "backspace": 1,
+      "segment_keys": "",
+      "note": "自然全拼精确字母数 31"
+    },
+    {
+      "id": "full-32-anchor",
+      "kind": "full-letters",
+      "keys": "womenxuyaochongxingoujianxiangmu",
+      "letters": 32,
+      "syllables": 10,
+      "target": "我们需要重新构建项目",
+      "backspace": 1,
+      "segment_keys": "",
+      "note": "自然全拼精确字母数 32"
+    },
+    {
+      "id": "full-32-container",
+      "kind": "full-letters",
+      "keys": "peizhirongqijingxiangjiasubianyi",
+      "letters": 32,
+      "syllables": 10,
+      "target": "配置容器镜像加速编译",
+      "backspace": 3,
+      "segment_keys": "",
+      "note": "自然全拼精确字母数 32"
+    },
+    {
+      "id": "full-33",
+      "kind": "full-letters",
+      "keys": "zhecihuiyitaolunxiangmujinduanpai",
+      "letters": 33,
+      "syllables": 12,
+      "target": "这次会议讨论项目进度安排",
+      "backspace": 1,
+      "segment_keys": "",
+      "note": "自然全拼精确字母数 33"
+    },
+    {
+      "id": "full-longer-a",
+      "kind": "full-longer",
+      "keys": "jintiantianqihenhaoshihechumensanbu",
+      "letters": 35,
+      "syllables": 12,
+      "target": "今天天气很好适合出门散步",
+      "backspace": 5,
+      "segment_keys": "",
+      "note": "超过 32 的自然全拼 35 字母"
+    },
+    {
+      "id": "full-longer-b",
+      "kind": "full-longer",
+      "keys": "womenxuyaochongxingoujianxiangmuquerenshujuwuwudakaishezhi",
+      "letters": 58,
+      "syllables": 20,
+      "target": "我们需要重新构建项目确认数据无误打开设置",
+      "backspace": 2,
+      "segment_keys": "",
+      "note": "超过 32 的自然全拼 58 字母"
+    },
+    {
+      "id": "full-longer-c",
+      "kind": "full-longer",
+      "keys": "womenxuyaochongxingoujianxiangmupeizhirongqijingxiangjiasubianyiquerenshujuwuwu",
+      "letters": 79,
+      "syllables": 26,
+      "target": "我们需要重新构建项目配置容器镜像加速编译确认数据无误",
+      "backspace": 8,
+      "segment_keys": "",
+      "note": "超过 32 的自然全拼 79 字母"
+    },
+    {
+      "id": "sylcount-31",
+      "kind": "syllable-count",
+      "keys": "womendelemazinihaoshiyanwomendelemazinihaoshiyanwomendelemazinihaoshiyanwo",
+      "letters": 74,
+      "syllables": 31,
+      "target": "",
+      "backspace": 2,
+      "segment_keys": "",
+      "note": "31 个真实双字母为主的音节（共 74 字母），区分字母上限与音节上限"
+    },
+    {
+      "id": "sylcount-32",
+      "kind": "syllable-count",
+      "keys": "womendelemazinihaoshiyanwomendelemazinihaoshiyanwomendelemazinihaoshiyanwomen",
+      "letters": 77,
+      "syllables": 32,
+      "target": "",
+      "backspace": 2,
+      "segment_keys": "",
+      "note": "32 个真实双字母为主的音节（共 77 字母），区分字母上限与音节上限"
+    },
+    {
+      "id": "sylcount-33",
+      "kind": "syllable-count",
+      "keys": "womendelemazinihaoshiyanwomendelemazinihaoshiyanwomendelemazinihaoshiyanwomende",
+      "letters": 79,
+      "syllables": 33,
+      "target": "",
+      "backspace": 2,
+      "segment_keys": "",
+      "note": "33 个真实双字母为主的音节（共 79 字母），区分字母上限与音节上限"
+    },
+    {
+      "id": "short-syl-31",
+      "kind": "short-syllables",
+      "keys": "aeaeaeaeaeaeaeaeaeaeaeaeaeaeaea",
+      "letters": 31,
+      "syllables": 31,
+      "target": "",
+      "backspace": 1,
+      "segment_keys": "",
+      "note": "31 个单字母音节 a/e 交替（31 字母）"
+    },
+    {
+      "id": "short-syl-32",
+      "kind": "short-syllables",
+      "keys": "aeaeaeaeaeaeaeaeaeaeaeaeaeaeaeae",
+      "letters": 32,
+      "syllables": 32,
+      "target": "",
+      "backspace": 1,
+      "segment_keys": "",
+      "note": "32 个单字母音节 a/e 交替（32 字母）"
+    },
+    {
+      "id": "short-syl-33",
+      "kind": "short-syllables",
+      "keys": "aeaeaeaeaeaeaeaeaeaeaeaeaeaeaeaea",
+      "letters": 33,
+      "syllables": 33,
+      "target": "",
+      "backspace": 1,
+      "segment_keys": "",
+      "note": "33 个单字母音节 a/e 交替（33 字母）"
+    },
+    {
+      "id": "jianpin-31",
+      "kind": "jianpin-letters",
+      "keys": "jtwmxycxgjxmbqyzlxsrfdwdxhxysdq",
+      "letters": 31,
+      "syllables": 31,
+      "target": "",
+      "backspace": 3,
+      "segment_keys": "",
+      "note": "首字母简拼 31 键（对应 31 个待选音节）"
+    },
+    {
+      "id": "jianpin-32",
+      "kind": "jianpin-letters",
+      "keys": "jtwmxycxgjxmbqyzlxsrfdwdxhxysdqb",
+      "letters": 32,
+      "syllables": 32,
+      "target": "",
+      "backspace": 3,
+      "segment_keys": "",
+      "note": "首字母简拼 32 键（对应 32 个待选音节）"
+    },
+    {
+      "id": "jianpin-33",
+      "kind": "jianpin-letters",
+      "keys": "jtwmxycxgjxmbqyzlxsrfdwdxhxysdqby",
+      "letters": 33,
+      "syllables": 33,
+      "target": "",
+      "backspace": 3,
+      "segment_keys": "",
+      "note": "首字母简拼 33 键（对应 33 个待选音节）"
+    },
+    {
+      "id": "mixed-31",
+      "kind": "mixed-letters",
+      "keys": "womenxuyaochongxgjxmupzrqjxjsby",
+      "letters": 31,
+      "syllables": 20,
+      "target": "我们需要重新构建项目配置容器镜像加速编译",
+      "backspace": 4,
+      "segment_keys": "",
+      "note": "全简混输精确 31 字母"
+    },
+    {
+      "id": "mixed-32",
+      "kind": "mixed-letters",
+      "keys": "womenxuyaochongxingjxmpzrqjxjsby",
+      "letters": 32,
+      "syllables": 20,
+      "target": "我们需要重新构建项目配置容器镜像加速编译",
+      "backspace": 4,
+      "segment_keys": "",
+      "note": "全简混输精确 32 字母"
+    },
+    {
+      "id": "mixed-33",
+      "kind": "mixed-letters",
+      "keys": "womenxuyaochongxingjxmupzrqjxjsby",
+      "letters": 33,
+      "syllables": 20,
+      "target": "我们需要重新构建项目配置容器镜像加速编译",
+      "backspace": 4,
+      "segment_keys": "",
+      "note": "全简混输精确 33 字母"
+    },
+    {
+      "id": "seg-xian",
+      "kind": "segment",
+      "keys": "xian",
+      "letters": 4,
+      "syllables": 2,
+      "target": "西安",
+      "backspace": 1,
+      "segment_keys": "xi'an",
+      "note": "显式单引号分词控制 xi'an 与连写 xian"
+    },
+    {
+      "id": "seg-long-anchor",
+      "kind": "segment",
+      "keys": "womenxuyaochongxingoujianxiangmu",
+      "letters": 32,
+      "syllables": 10,
+      "target": "我们需要重新构建项目",
+      "backspace": 2,
+      "segment_keys": "women'xuyao'chongxin'goujian'xiangmu",
+      "note": "32 字母长句插入单引号分段控制"
+    }
+  ],
+  "cases": [
+    {
+      "id": "ls-anchor",
+      "group": "long-sentence",
+      "keys": "womenxuyaochongxingoujianxiangmu",
+      "target": "我们需要重新构建项目",
+      "form": "full",
+      "scan_pages": 60,
+      "match": "cover",
+      "steps": [
+        {
+          "keys": "women",
+          "target": "我们"
+        },
+        {
+          "keys": "xuyao",
+          "target": "需要"
+        },
+        {
+          "keys": "chongxin",
+          "target": "重新"
+        },
+        {
+          "keys": "goujian",
+          "target": "构建"
+        },
+        {
+          "keys": "xiangmu",
+          "target": "项目"
+        }
+      ]
+    },
+    {
+      "id": "ls-container-build",
+      "group": "long-sentence",
+      "keys": "peizhirongqijingxiangjiasubianyi",
+      "target": "配置容器镜像加速编译",
+      "form": "full",
+      "scan_pages": 60,
+      "match": "cover",
+      "steps": [
+        {
+          "keys": "peizhi",
+          "target": "配置"
+        },
+        {
+          "keys": "rongqi",
+          "target": "容器"
+        },
+        {
+          "keys": "jingxiang",
+          "target": "镜像"
+        },
+        {
+          "keys": "jiasu",
+          "target": "加速"
+        },
+        {
+          "keys": "bianyi",
+          "target": "编译"
+        }
+      ]
+    },
+    {
+      "id": "ls-today-build",
+      "group": "long-sentence",
+      "keys": "jintianwomenxuyaochongxingoujianxiangmu",
+      "target": "今天我们需要重新构建项目",
+      "form": "full",
+      "scan_pages": 60,
+      "match": "cover",
+      "steps": [
+        {
+          "keys": "jintian",
+          "target": "今天"
+        },
+        {
+          "keys": "women",
+          "target": "我们"
+        },
+        {
+          "keys": "xuyao",
+          "target": "需要"
+        },
+        {
+          "keys": "chongxin",
+          "target": "重新"
+        },
+        {
+          "keys": "goujian",
+          "target": "构建"
+        },
+        {
+          "keys": "xiangmu",
+          "target": "项目"
+        }
+      ]
+    },
+    {
+      "id": "ls-model-accuracy",
+      "group": "long-sentence",
+      "keys": "bendiyufamoxingtigaochangjuzhunquelv",
+      "target": "本地语法模型提高长句准确率",
+      "form": "full",
+      "scan_pages": 60,
+      "match": "cover",
+      "steps": [
+        {
+          "keys": "bendi",
+          "target": "本地"
+        },
+        {
+          "keys": "yufa",
+          "target": "语法"
+        },
+        {
+          "keys": "moxing",
+          "target": "模型"
+        },
+        {
+          "keys": "tigao",
+          "target": "提高"
+        },
+        {
+          "keys": "changju",
+          "target": "长句"
+        },
+        {
+          "keys": "zhunquelv",
+          "target": "准确率"
+        }
+      ]
+    },
+    {
+      "id": "ls-missing-rollback",
+      "group": "long-sentence",
+      "keys": "ruguomoxingwenjianqueshijiuzidonghuitui",
+      "target": "如果模型文件缺失就自动回退",
+      "form": "full",
+      "scan_pages": 60,
+      "match": "cover",
+      "steps": [
+        {
+          "keys": "ruguo",
+          "target": "如果"
+        },
+        {
+          "keys": "moxing",
+          "target": "模型"
+        },
+        {
+          "keys": "wenjian",
+          "target": "文件"
+        },
+        {
+          "keys": "queshi",
+          "target": "缺失"
+        },
+        {
+          "keys": "jiu",
+          "target": "就"
+        },
+        {
+          "keys": "zidong",
+          "target": "自动"
+        },
+        {
+          "keys": "huitui",
+          "target": "回退"
+        }
+      ]
+    },
+    {
+      "id": "ls-disable-option",
+      "group": "long-sentence",
+      "keys": "yonghukeyizaishezhiliguanbizhegexuanxiang",
+      "target": "用户可以在设置里关闭这个选项",
+      "form": "full",
+      "scan_pages": 60,
+      "match": "cover",
+      "steps": [
+        {
+          "keys": "yonghu",
+          "target": "用户"
+        },
+        {
+          "keys": "keyi",
+          "target": "可以"
+        },
+        {
+          "keys": "zai",
+          "target": "在"
+        },
+        {
+          "keys": "shezhi",
+          "target": "设置"
+        },
+        {
+          "keys": "li",
+          "target": "里"
+        },
+        {
+          "keys": "guanbi",
+          "target": "关闭"
+        },
+        {
+          "keys": "zhege",
+          "target": "这个"
+        },
+        {
+          "keys": "xuanxiang",
+          "target": "选项"
+        }
+      ]
+    },
+    {
+      "id": "ls-unit-tests",
+      "group": "long-sentence",
+      "keys": "tijiaodaimazhiqianxianyunxingdanyuanceshi",
+      "target": "提交代码之前先运行单元测试",
+      "form": "full",
+      "scan_pages": 60,
+      "match": "cover",
+      "steps": [
+        {
+          "keys": "tijiao",
+          "target": "提交"
+        },
+        {
+          "keys": "daima",
+          "target": "代码"
+        },
+        {
+          "keys": "zhiqian",
+          "target": "之前"
+        },
+        {
+          "keys": "xian",
+          "target": "先"
+        },
+        {
+          "keys": "yunxing",
+          "target": "运行"
+        },
+        {
+          "keys": "danyuan",
+          "target": "单元"
+        },
+        {
+          "keys": "ceshi",
+          "target": "测试"
+        }
+      ]
+    },
+    {
+      "id": "ls-meeting-plan",
+      "group": "long-sentence",
+      "keys": "zhecihuiyitaolunxiangmujinduanpai",
+      "target": "这次会议讨论项目进度安排",
+      "form": "full",
+      "scan_pages": 60,
+      "match": "cover",
+      "steps": [
+        {
+          "keys": "zheci",
+          "target": "这次"
+        },
+        {
+          "keys": "huiyi",
+          "target": "会议"
+        },
+        {
+          "keys": "taolun",
+          "target": "讨论"
+        },
+        {
+          "keys": "xiangmu",
+          "target": "项目"
+        },
+        {
+          "keys": "jindu",
+          "target": "进度"
+        },
+        {
+          "keys": "anpai",
+          "target": "安排"
+        }
+      ]
+    },
+    {
+      "id": "ls-check-deploy-log",
+      "group": "long-sentence",
+      "keys": "qingjianchashurufadebushurizhi",
+      "target": "请检查输入法的部署日志",
+      "form": "full",
+      "scan_pages": 60,
+      "match": "cover",
+      "steps": [
+        {
+          "keys": "qing",
+          "target": "请"
+        },
+        {
+          "keys": "jiancha",
+          "target": "检查"
+        },
+        {
+          "keys": "shurufa",
+          "target": "输入法"
+        },
+        {
+          "keys": "de",
+          "target": "的"
+        },
+        {
+          "keys": "bushu",
+          "target": "部署"
+        },
+        {
+          "keys": "rizhi",
+          "target": "日志"
+        }
+      ]
+    },
+    {
+      "id": "ls-base-behavior",
+      "group": "long-sentence",
+      "keys": "jichushurubaochiyuanyouxingwei",
+      "target": "基础输入保持原有行为",
+      "form": "full",
+      "scan_pages": 60,
+      "match": "cover",
+      "steps": [
+        {
+          "keys": "jichu",
+          "target": "基础"
+        },
+        {
+          "keys": "shuru",
+          "target": "输入"
+        },
+        {
+          "keys": "baochi",
+          "target": "保持"
+        },
+        {
+          "keys": "yuanyou",
+          "target": "原有"
+        },
+        {
+          "keys": "xingwei",
+          "target": "行为"
+        }
+      ]
+    },
+    {
+      "id": "ls-context-prefix",
+      "group": "long-sentence",
+      "keys": "womenxuyaoyiqichongxingoujianxiangmu",
+      "target": "我们需要一起重新构建项目",
+      "form": "full",
+      "scan_pages": 60,
+      "match": "cover",
+      "steps": [
+        {
+          "keys": "women",
+          "target": "我们"
+        },
+        {
+          "keys": "xuyao",
+          "target": "需要"
+        },
+        {
+          "keys": "yiqi",
+          "target": "一起"
+        },
+        {
+          "keys": "chongxin",
+          "target": "重新"
+        },
+        {
+          "keys": "goujian",
+          "target": "构建"
+        },
+        {
+          "keys": "xiangmu",
+          "target": "项目"
+        }
+      ]
+    },
+    {
+      "id": "ls-longer-chain",
+      "group": "long-sentence",
+      "keys": "querenshujuwuwutongbuyonghuciku",
+      "target": "确认数据无误同步用户词库",
+      "form": "full",
+      "scan_pages": 60,
+      "match": "cover",
+      "steps": [
+        {
+          "keys": "queren",
+          "target": "确认"
+        },
+        {
+          "keys": "shuju",
+          "target": "数据"
+        },
+        {
+          "keys": "wuwu",
+          "target": "无误"
+        },
+        {
+          "keys": "tongbu",
+          "target": "同步"
+        },
+        {
+          "keys": "yonghu",
+          "target": "用户"
+        },
+        {
+          "keys": "ciku",
+          "target": "词库"
+        }
+      ]
+    },
+    {
+      "id": "ctx-gongsi-company",
+      "group": "context-homophone",
+      "keys": "tazhunbeichengliyijiagongsi",
+      "target": "他准备成立一家公司",
+      "form": "full",
+      "scan_pages": 60,
+      "match": "cover"
+    },
+    {
+      "id": "ctx-gongshi-formula",
+      "group": "context-homophone",
+      "keys": "jisuanmianjiyaoyonggongshi",
+      "target": "计算面积要用公式",
+      "form": "full",
+      "scan_pages": 60,
+      "match": "cover"
+    },
+    {
+      "id": "ctx-gongsi-register",
+      "group": "context-homophone",
+      "keys": "womenxuyaozhucegongsi",
+      "target": "我们需要注册公司",
+      "form": "full",
+      "scan_pages": 60,
+      "match": "cover"
+    },
+    {
+      "id": "ctx-gongshi-area",
+      "group": "context-homophone",
+      "keys": "zhegegongshiyongyujisuanmianji",
+      "target": "这个公式用于计算面积",
+      "form": "full",
+      "scan_pages": 60,
+      "match": "cover"
+    },
+    {
+      "id": "ctx-jiu-jiu",
+      "group": "context-homophone",
+      "keys": "womenwanshangyiqijucanhejiu",
+      "target": "我们晚上一起聚餐喝酒",
+      "form": "full",
+      "scan_pages": 60,
+      "match": "cover"
+    },
+    {
+      "id": "syn-qita",
+      "group": "synonym",
+      "keys": "qita",
+      "target": "其他",
+      "form": "full",
+      "scan_pages": 5,
+      "match": "text",
+      "alternatives": [
+        "其它"
+      ]
+    },
+    {
+      "id": "syn-qita-long",
+      "group": "synonym",
+      "keys": "xuanzeqitafanganjixuzhixing",
+      "target": "选择其他方案继续执行",
+      "form": "full",
+      "scan_pages": 60,
+      "match": "cover",
+      "alternatives": [
+        "选择其它方案继续执行"
+      ]
+    },
+    {
+      "id": "prot-container",
+      "group": "protected",
+      "keys": "peizhirongqijingxiang",
+      "target": "配置容器镜像",
+      "form": "full",
+      "scan_pages": 20,
+      "match": "cover"
+    },
+    {
+      "id": "prot-term-zlby",
+      "group": "protected",
+      "keys": "zlby",
+      "target": "增量编译",
+      "form": "abbr",
+      "scan_pages": 20,
+      "match": "cover"
+    },
+    {
+      "id": "prot-term-full",
+      "group": "protected",
+      "keys": "zengliangbianyi",
+      "target": "增量编译",
+      "form": "full",
+      "scan_pages": 20,
+      "match": "cover"
+    },
+    {
+      "id": "prot-lxpy",
+      "group": "protected",
+      "keys": "lxpy",
+      "target": "离线拼音",
+      "form": "abbr",
+      "scan_pages": 20,
+      "match": "cover"
+    },
+    {
+      "id": "prot-shide",
+      "group": "protected",
+      "keys": "shide",
+      "target": "是的",
+      "form": "full",
+      "scan_pages": 20,
+      "match": "cover"
+    },
+    {
+      "id": "prot-single-a",
+      "group": "protected",
+      "keys": "a",
+      "target": "啊",
+      "form": "abbr",
+      "scan_pages": 20,
+      "match": "text"
+    },
+    {
+      "id": "prot-single-s",
+      "group": "protected",
+      "keys": "s",
+      "target": "是",
+      "form": "abbr",
+      "scan_pages": 20,
+      "match": "text"
+    },
+    {
+      "id": "prot-jianpin-nh",
+      "group": "protected",
+      "keys": "nh",
+      "target": "你好",
+      "form": "abbr",
+      "scan_pages": 20,
+      "match": "text"
+    },
+    {
+      "id": "prot-alias-sqlite",
+      "group": "protected",
+      "keys": "sqlite",
+      "target": "SQLite",
+      "form": "alias",
+      "scan_pages": 20,
+      "match": "text"
+    },
+    {
+      "id": "prot-trigger-SQ",
+      "group": "protected",
+      "keys": "SQ",
+      "target": "SQLite",
+      "form": "alias",
+      "scan_pages": 20,
+      "match": "text"
+    },
+    {
+      "id": "prot-explicit-short",
+      "group": "protected",
+      "keys": "zcbh",
+      "target": "长句保护短语",
+      "form": "short-code",
+      "scan_pages": 5,
+      "match": "cover"
+    },
+    {
+      "id": "prot-custom-shipped",
+      "group": "protected",
+      "keys": "gaosuhuancun",
+      "target": "高速缓存",
+      "form": "short-code",
+      "scan_pages": 5,
+      "match": "text"
+    },
+    {
+      "id": "prot-raw-git",
+      "group": "protected",
+      "keys": "",
+      "target": "Git",
+      "form": "raw",
+      "scan_pages": 60,
+      "match": "cover",
+      "steps": [
+        {
+          "keys": "Git",
+          "target": "Git",
+          "op": "raw"
+        }
+      ]
+    },
+    {
+      "id": "prot-english-path",
+      "group": "protected",
+      "keys": "",
+      "target": "C:/work/auto-input",
+      "form": "segmented",
+      "scan_pages": 60,
+      "match": "cover",
+      "steps": [
+        {
+          "keys": "C:/work/auto-input",
+          "target": "C:/work/auto-input",
+          "op": "direct"
+        }
+      ]
+    },
+    {
+      "id": "prot-mixed-git",
+      "group": "protected",
+      "keys": "",
+      "target": "用 Git 查看变更",
+      "form": "segmented",
+      "scan_pages": 60,
+      "match": "cover",
+      "steps": [
+        {
+          "keys": "yong",
+          "target": "用"
+        },
+        {
+          "keys": " Git ",
+          "target": " Git ",
+          "op": "direct"
+        },
+        {
+          "keys": "chakanbiangeng",
+          "target": "查看变更"
+        }
+      ]
+    },
+    {
+      "id": "prot-cancel",
+      "group": "protected",
+      "keys": "",
+      "target": "",
+      "form": "cancel",
+      "scan_pages": 60,
+      "match": "cover",
+      "steps": [
+        {
+          "keys": "womenxuyaochongxingoujianxiangmu",
+          "op": "cancel"
+        }
+      ]
+    },
+    {
+      "id": "learn-mohe",
+      "group": "learned",
+      "keys": "mohe",
+      "target": "漠河",
+      "form": "learned",
+      "scan_pages": 5,
+      "match": "text"
+    },
+    {
+      "id": "learn-de-cold",
+      "group": "protected",
+      "keys": "de",
+      "target": "的",
+      "form": "full",
+      "scan_pages": 5,
+      "match": "text"
+    },
+    {
+      "id": "prot-jiu",
+      "group": "protected",
+      "keys": "jiu",
+      "target": "就",
+      "form": "full",
+      "scan_pages": 5,
+      "match": "text",
+      "note": "V-03 jiu/guo 保护例：jiu 空档通用首选 就（DEBTS 基线第 1）"
+    },
+    {
+      "id": "prot-guo",
+      "group": "protected",
+      "keys": "guo",
+      "target": "过",
+      "form": "full",
+      "scan_pages": 5,
+      "match": "text",
+      "note": "V-03 jiu/guo 保护例：guo 空档「过／国」在前二，锁前五保护过不跌出前五"
+    }
+  ],
+  "training": [
+    {
+      "id": "train-mohe-peer",
+      "keys": "mohe",
+      "target": "磨合",
+      "reading": "mo he",
+      "times": 1
+    },
+    {
+      "id": "train-mohe",
+      "keys": "mohe",
+      "target": "漠河",
+      "reading": "mo he",
+      "times": 3
+    },
+    {
+      "id": "train-de",
+      "keys": "de",
+      "target": "的",
+      "reading": "de",
+      "times": 2
+    }
+  ],
+  "learning_checks": [
+    {
+      "id": "train-mohe-peer",
+      "reading": "mo he",
+      "target": "磨合",
+      "expected": 1
+    },
+    {
+      "id": "train-mohe",
+      "reading": "mo he",
+      "target": "漠河",
+      "expected": 3
+    },
+    {
+      "id": "train-de",
+      "reading": "de",
+      "target": "的",
+      "expected": 2
+    },
+    {
+      "id": "wrong-reading-a",
+      "reading": "a",
+      "target": "的",
+      "expected": -1
+    }
+  ],
+  "baseline_observations": {},
+  "assertions": {
+    "cold_protected_ids": [
+      "prot-container",
+      "prot-term-zlby",
+      "prot-term-full",
+      "prot-lxpy",
+      "prot-shide",
+      "prot-single-a",
+      "prot-single-s",
+      "prot-jianpin-nh",
+      "prot-alias-sqlite",
+      "prot-trigger-SQ",
+      "prot-explicit-short",
+      "prot-custom-shipped",
+      "prot-raw-git",
+      "prot-english-path",
+      "prot-mixed-git",
+      "prot-cancel",
+      "learn-de-cold",
+      "prot-jiu",
+      "prot-guo"
+    ],
+    "learned_only_ids": [
+      "learn-mohe"
+    ],
+    "ab_candidate_ids": [
+      "ls-anchor",
+      "ls-container-build",
+      "ls-today-build",
+      "ls-model-accuracy",
+      "ls-missing-rollback",
+      "ls-disable-option",
+      "ls-unit-tests",
+      "ls-meeting-plan",
+      "ls-check-deploy-log",
+      "ls-base-behavior",
+      "ls-context-prefix",
+      "ls-longer-chain",
+      "ctx-gongsi-company",
+      "ctx-gongshi-formula",
+      "ctx-gongsi-register",
+      "ctx-gongshi-area",
+      "ctx-jiu-jiu",
+      "syn-qita",
+      "syn-qita-long",
+      "prot-container",
+      "prot-term-zlby",
+      "prot-term-full",
+      "prot-lxpy",
+      "prot-shide",
+      "prot-single-a",
+      "prot-single-s",
+      "prot-jianpin-nh",
+      "learn-de-cold",
+      "prot-jiu",
+      "prot-guo"
+    ],
+    "p95_key_limit_ms": 10.0
+  }
+}

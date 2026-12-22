@@ -4912,6 +4912,170 @@ void CaseVoicePanel() {
   CHECK(!voice.visible() && !window.visible());
 }
 
+void CaseGrammarPackDeploymentFallback() {
+  const std::string root = TempDirUtf8() + "autoime-grammar-pack-" +
+      std::to_string(GetCurrentProcessId()) + "-" +
+      std::to_string(GetTickCount64());
+  const std::string res = root + "\\resources";
+  const std::string user = root + "\\profile";
+  const std::string res_lua = res + "\\lua";
+  CreateDirectoryW(U8ToWide(root).c_str(), nullptr);
+  CreateDirectoryW(U8ToWide(res).c_str(), nullptr);
+  CreateDirectoryW(U8ToWide(res_lua).c_str(), nullptr);
+  const std::string shipped = ResourcesDirUtf8();
+  WIN32_FIND_DATAW fd{};
+  HANDLE find = FindFirstFileW(U8ToWide(shipped + "\\*").c_str(), &fd);
+  if (find != INVALID_HANDLE_VALUE) {
+    do {
+      if (wcscmp(fd.cFileName, L".") == 0 || wcscmp(fd.cFileName, L"..") == 0)
+        continue;
+      if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+      const std::string name = WideToU8(fd.cFileName);
+      CopyFileW(U8ToWide(shipped + "\\" + name).c_str(),
+                U8ToWide(res + "\\" + name).c_str(), FALSE);
+    } while (FindNextFileW(find, &fd));
+    FindClose(find);
+  }
+  CopyFileW(U8ToWide(shipped + "\\lua\\autoime_segment.lua").c_str(),
+            U8ToWide(res + "\\lua\\autoime_segment.lua").c_str(), FALSE);
+
+  std::string body = "Rime::Grammar/1.0";
+  for (int i = 0; i < 4096 - 17; ++i) body.push_back(char('A' + (i % 23)));
+  const std::string model = root + "\\synthetic.gram";
+  WriteTextFile(model, body);
+  const std::string manifest =
+      "{\n"
+      "  \"language\": \"wanxiang-lts-zh-hans\",\n"
+      "  \"file_name\": \"wanxiang-lts-zh-hans.gram\",\n"
+      "  \"bytes\": 4096,\n"
+      "  \"sha256\": \"09CEBB30AC4D04C5144390AF0FC00C6E7034928D2D776E10CF30EC4F3470CB95\",\n"
+      "  \"collocation_max_length\": 6,\n"
+      "  \"collocation_min_length\": 2,\n"
+      "  \"collocation_penalty\": -14,\n"
+      "  \"non_collocation_penalty\": -6,\n"
+      "  \"weak_collocation_penalty\": -100,\n"
+      "  \"rear_penalty\": -18\n"
+      "}\n";
+  const std::string manifest_path = res + "\\grammar-model.json";
+  WriteTextFile(manifest_path, manifest);
+
+  std::string stem = model;
+  for (char& c : stem) if (c == '\\') c = '/';
+  stem.resize(stem.size() - 5);  // drop ".gram"
+
+  EnvOverride en("AUTOIME_GRAMMAR_ENABLE", "1");
+  EnvOverride mp("AUTOIME_GRAMMAR_MODEL", model);
+
+  const deployment::GrammarPackStatus ready =
+      deployment::InspectGrammarPack(res, model, true);
+  CHECK(ready.state == deployment::GrammarPackState::kReady);
+  CHECK(ready.yaml_content.find("language: \"" + stem + "\"") != std::string::npos);
+
+  const deployment::Status st1 = deployment::Prepare(res, user);
+  const std::string grammar_yaml = user + "\\autoime_grammar.yaml";
+  CHECK(st1.ok && st1.copied && st1.grammar_state == std::string("ready"));
+  CHECK(ExistsUtf8(grammar_yaml) &&
+        ReadFileUtf8(grammar_yaml).find(stem) != std::string::npos);
+  deployment::Commit(user);
+
+  en.Set("0");
+  const deployment::Status st2 = deployment::Prepare(res, user);
+  CHECK(st2.ok && st2.copied && st2.grammar_state == std::string("disabled"));
+  CHECK(!ExistsUtf8(grammar_yaml) && st2.version != st1.version);
+
+  std::string detail;
+  CHECK(deployment::Rollback(user, &detail));
+  CHECK(ExistsUtf8(grammar_yaml) &&
+        ReadFileUtf8(grammar_yaml).find(stem) != std::string::npos);
+
+  en.Set("1");
+  mp.Set(model);
+  const deployment::Status st_reen = deployment::Prepare(res, user);
+  CHECK(st_reen.ok && st_reen.grammar_state == std::string("ready"));
+  deployment::Commit(user);
+
+  en.Set("");
+  mp.Set("");
+  const deployment::Status st_on_persist = deployment::Prepare(res, user);
+  CHECK(st_on_persist.ok && st_on_persist.unchanged &&
+        st_on_persist.grammar_state == std::string("ready"));
+  CHECK(ExistsUtf8(grammar_yaml));
+
+  const auto missing = deployment::InspectGrammarPack(
+      res, user + "\\no-such-model.gram", true);
+  CHECK(missing.state == deployment::GrammarPackState::kMissing);
+  mp.Set(user + "\\no-such-model.gram");
+  const deployment::Status st4 = deployment::Prepare(res, user);
+  CHECK(st4.ok && st4.grammar_state == std::string("missing"));
+  CHECK(!ExistsUtf8(grammar_yaml));
+  CHECK(deployment::Rollback(user, &detail) && ExistsUtf8(grammar_yaml));
+
+  en.Set("1");
+  mp.Set(model);
+  std::string bad_magic = body;
+  bad_magic[0] = 'X';
+  WriteTextFile(model, bad_magic);
+  const auto bad_fmt = deployment::InspectGrammarPack(res, model, true);
+  CHECK(bad_fmt.state == deployment::GrammarPackState::kCorrupt &&
+        bad_fmt.detail == "model-format-mismatch");
+
+  WriteTextFile(model, body.substr(0, 512));
+  const auto bad_size = deployment::InspectGrammarPack(res, model, true);
+  CHECK(bad_size.state == deployment::GrammarPackState::kCorrupt &&
+        bad_size.detail == "model-size-mismatch");
+
+  std::string bad_hash = body;
+  bad_hash[100] = bad_hash[100] == 'A' ? 'B' : 'A';
+  WriteTextFile(model, bad_hash);
+  const auto hash_mismatch = deployment::InspectGrammarPack(res, model, true);
+  CHECK(hash_mismatch.state == deployment::GrammarPackState::kCorrupt &&
+        hash_mismatch.detail == "model-sha256-mismatch");
+  const deployment::Status st5 = deployment::Prepare(res, user);
+  CHECK(st5.ok && st5.grammar_state == std::string("corrupt"));
+  CHECK(!ExistsUtf8(grammar_yaml));
+  deployment::Commit(user);
+
+  en.Set("");
+  mp.Set("");
+  const deployment::Status st_corrupt_committed = deployment::Prepare(res, user);
+  CHECK(st_corrupt_committed.ok &&
+        st_corrupt_committed.grammar_state == std::string("corrupt"));
+  CHECK(!ExistsUtf8(grammar_yaml));
+
+  WriteTextFile(model, body);
+  const deployment::Status st_recovered = deployment::Prepare(res, user);
+  CHECK(st_recovered.ok && st_recovered.copied &&
+        st_recovered.grammar_state == std::string("ready"));
+  deployment::Commit(user);
+  CHECK(ExistsUtf8(grammar_yaml));
+
+  en.Set("0");
+  mp.Set(model);
+  const deployment::Status st_off = deployment::Prepare(res, user);
+  CHECK(st_off.ok && st_off.grammar_state == std::string("disabled"));
+  deployment::Commit(user);
+  en.Set("");
+  mp.Set("");
+  const deployment::Status st_off_persist = deployment::Prepare(res, user);
+  CHECK(st_off_persist.ok && st_off_persist.unchanged &&
+        st_off_persist.grammar_state == std::string("disabled"));
+  CHECK(!ExistsUtf8(grammar_yaml));
+
+  DeleteFileW(U8ToWide(manifest_path).c_str());
+  const auto no_manifest = deployment::InspectGrammarPack(res, model, true);
+  CHECK(no_manifest.state == deployment::GrammarPackState::kUnsupported &&
+        no_manifest.detail == "manifest-missing");
+  WriteTextFile(manifest_path, manifest);
+
+  const auto real_manifest_missing_model =
+      deployment::InspectGrammarPack(shipped, user + "\\absent.gram", true);
+  CHECK(real_manifest_missing_model.state ==
+        deployment::GrammarPackState::kMissing);
+
+  RemoveTreeUtf8(root);
+  CHECK(!ExistsUtf8(root));
+}
+
 struct CaseEntry {
   const char* name;
   void (*run)();
@@ -4998,6 +5162,7 @@ int main() {
       {"personal_build_stamp_upgrade", CasePersonalBuildStampUpgrade},
       {"tray_first_run_hint", CaseTrayFirstRunHint},
       {"quickadd_window_save", CaseQuickAddWindowSave},
+      {"grammar_pack_deployment_fallback", CaseGrammarPackDeploymentFallback},
   };
   // Optional subset: `autoime_fixture.exe case_a case_b` (default: all).
   int argc = 0;

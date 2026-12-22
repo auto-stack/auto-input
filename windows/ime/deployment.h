@@ -36,6 +36,26 @@ struct Manifest {
   bool empty() const { return files.empty(); }
 };
 
+enum class GrammarPackState { kDisabled, kReady, kMissing, kCorrupt, kUnsupported };
+
+struct GrammarPackStatus {
+  GrammarPackState state = GrammarPackState::kDisabled;
+  std::string model_path;    // resolved .gram path when inspected
+  std::string yaml_content;  // optional autoime_grammar.yaml body when ready
+  std::string detail;        // short ASCII reason code
+  bool enabled() const { return state == GrammarPackState::kReady; }
+  const char* state_name() const {
+    switch (state) {
+      case GrammarPackState::kDisabled: return "disabled";
+      case GrammarPackState::kReady: return "ready";
+      case GrammarPackState::kMissing: return "missing";
+      case GrammarPackState::kCorrupt: return "corrupt";
+      case GrammarPackState::kUnsupported: return "unsupported";
+    }
+    return "unknown";
+  }
+};
+
 struct Status {
   bool ok = false;
   bool copied = false;
@@ -43,9 +63,18 @@ struct Status {
   bool restored_backup = false;
   std::string resources_dir;
   std::string user_dir;
-  std::string version;  // "r<hex digest>"
+  std::string version;  // "r<hex digest>" over managed files + grammar yaml
   std::string detail;
+  std::string grammar_state = "disabled";
+  std::string grammar_detail = "disabled";
 };
+
+// Verifies an external optional grammar model against resources/grammar-model.json
+// (size, Rime::Grammar/1.0 header and streaming SHA-256). Only a verified pack
+// produces an autoime_grammar.yaml body; all other states fall back to disabled.
+GrammarPackStatus InspectGrammarPack(const std::string& resources_dir,
+                                     const std::string& model_path,
+                                     bool enable_requested);
 
 // Cross-process deployment gate: two hosts cold-starting at the same time
 // serialize on this lock so only one compiles the dictionaries. The phrase

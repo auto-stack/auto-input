@@ -9,7 +9,8 @@
 
 | 文件 | 作用 | 字节 | SHA-256 |
 |---|---|---|---|
-| `autoime_pinyin.schema.yaml` | 默认方案 `autoime_pinyin`（全拼/简拼/全简混输、术语、常用词修正、中英混输、简体输出） | 6695 | `FF48A2A961B0A032CD8A576B8F8DD8BC263026E1913994CBDAC1BA16B0677D3C` |
+| `autoime_pinyin.schema.yaml` | 默认方案 `autoime_pinyin`（全拼/简拼/全简混输、术语、常用词修正、中英混输、简体输出；PLAN-024 含嵌套可选 `autoime_grammar` 补丁） | 7243 | `CDC197DE35B01DA91B2B17B356E4BB03E84B58227D44AE59E842B8460ADF20A3` |
+| `grammar-model.json` | 可选外部万象语法模型锁定清单（字节、SHA-256、参数与许可登记；不含模型本体，PLAN-024） | 777 | `52B241E55FC10D58CBE97C0A311E4E15F87F7BD6605100F6A3148B8A036BF2F1` |
 | `lua/autoime_segment.lua` | 分段与旧学习候选过滤、原生音节解码和个人词条更新 | 6272 | `5F01063CDAD6FE2B36B273E1053E84418D8337D4ACF0B578121B60B8025B1038` |
 | `autoime_terms.dict.yaml` | 项目术语词表（原创条目，逐字拼音码） | 775 | `BB08D34D11E31F87ECBB7D2E5FE235D576C72D01F1149289840A08AC506154DC` |
 | `autoime_terms.schema.yaml` | 术语表部署入口（依赖方案，不在切换器展示；含拼音代数） | 1412 | `38CFA81B07D9D166D08C78E3357C38555037736654BBECF24B52337EA303D62E` |
@@ -115,6 +116,13 @@ AutoIME 复用已安装的小狼毫 0.17.4 的 `rime.dll` 与共享数据；本�
 - librime 为 BSD-3-Clause；小狼毫（Weasel）为 GPL-3.0；其共享数据词表源自
   CC-CEDICT、开放词典等上游资源，逐文件许可与署名以 Weasel 0.17.4 发行包
   为准。AutoIME 仅在本机调用已安装的小狼毫，不在本仓再分发这些文件。
+- 可选语法模型 `wanxiang-lts-zh-hans.gram` 来自
+  `amzxyz/rime-wanxiang-data` release `LTS`（根许可 CC BY 4.0；
+  `LICENSE-SCOPE.md` 未单独逐名点出 `.gram` 模型）。模型文件不进入 git 与安装包
+  （`redistribute_in_installer: false`）；用户自行获取后由
+  `deployment.cpp` 对照 `grammar-model.json` 核验大小、格式头与 SHA-256，
+  验证通过才写入部署管理的 `autoime_grammar.yaml`。合同详见
+  `docs/specs/autoime/sentence-models.md`。
 - 若后续改为自带共享数据，需按上述来源逐项补充许可与版本登记。
 
 ## 版本 0.3.0（PLAN-078 T-01）：英文别名完整码准入

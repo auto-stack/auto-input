@@ -4,8 +4,11 @@ AutoInput 默认方案 `autoime_pinyin` 的自然拼音召回口径：项目术�
 简拼与全简混输下进入候选的判据，固定初态与用户学习的独立证据，以及随包词库
 /方案改动的部署约束。个人显式短语的数据与事务合同见
 [phrase-management.md](phrase-management.md)；TSF 宿主行为见
-[Design 05](../../design/05-auto-input-windows.md)。整句语言模型、第三方大词库
-替换与 Linux 前端不属于本规范。
+[Design 05](../../design/05-auto-input-windows.md)。第三方大词库替换与 Linux
+前端不属于本规范；可选整句语法模型与长句语料的边界、A/B 对照和启用条件见
+[可选语法模型与长句规范](sentence-models.md)（PLAN-024）。本规范中的自然召回
+强制集、`shide`/`sd` 前五、单字学习、Shift/英文准入与个人显式短码约束在引入
+可选语法模型后继续作为保护项执行。
 
 ## 自然召回与个人短码的区分
 
@@ -237,9 +240,10 @@ librime 1.13.1 的部署器（源码核对：`lever/deployment_tasks.cc` 的
   读取并回正选区），连续符号顺序不纳入本规范；如需修复应另立 TSF 编辑顺序调查。
 - 性能口径：prism 体积 1340→3792 字节，部署耗时同机可比；候选就绪后的响应
   以 probe 记录的中位数/P95 为准，不把引擎微秒级查询称为屏幕延迟。
-- 未覆盖边界：整句语言模型、第三方大词库替换、Linux 前端；宿主方面记事本与
-  WinForms TSF 窗口已通过（见上），Edge 与 VS Code 未复验（VS Code 在本机无窗口，
-  当前环境记 NOT_RUN）。
+- 未覆盖边界：第三方大词库替换、Linux 前端（Linux 共享引擎与 Fcitx 5 前端另见
+  `linux-shared-engine.md`/`linux-fcitx5-cosmic.md`）；可选整句语法模型与长句
+  回放分界见 `sentence-models.md`。宿主方面记事本与 WinForms TSF 窗口已通过
+  （见上），Edge 与 VS Code 未复验（VS Code 在本机无窗口，当前环境记 NOT_RUN）。
 
 ## 用词和组句回放（PLAN-018）
 
@@ -262,3 +266,19 @@ librime 1.13.1 的部署器（源码核对：`lever/deployment_tasks.cc` 的
 - 训练对照保留 `di/的`、`de/的`、同音的 `mo he/磨合` 与 `mo he/漠河`，
   以及原始词条 `li xian/李顯`。训练完成后的取消不改变这些记录。默认词频使用空档
   评估，学习只计入各构建自己的学习档。
+
+## 与长句及可选语法模型的分界（PLAN-024 SD-01）
+
+- 本规范全部强制断言（术语 `zlby`/`lxpy`/`hxck` 前五、「是的」五种输入前五、
+  `must-*` 集合、`a`/`s` 空档首选与学习归属、英文别名完整码与显式触发码、
+  Shift 键位与标点）在启用可选语法模型或不启用时都必须原样通过，不因长句平均分
+  提高而放宽。
+- 长句与 31/32/33 边界语料（`shared/tests/long-sentences.json`）与候选池、误改率、
+  分组计数使用独立文件和独立回放入口；`speller/max_code_length: 32` 在无
+  `auto_select`/`auto_clear` 时不是输入截断长度，长句边界改动必须在边界结论中有
+  实测阻断证据才允许调整（实测结论见
+  [sentence-models.md](sentence-models.md#与拼音质量规范的分界)）。
+- 可选语法包只在模型文件经 `grammar-model.json` 大小与 SHA-256 核验并启用时写入
+  `grammar/language`；关闭、缺包、坏包或回退后的 A 行为须与本规范空档基线一致。
+  对应的 `jiu`/`guo` 保护例、配置容器镜像、增量编译、个人学习、显式短码和英文
+  路径在 A/B 对照中的保护口径见 `sentence-models.md` 的「回放与观测入口」。

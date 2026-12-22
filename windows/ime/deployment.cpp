@@ -9,6 +9,10 @@
 #include <cstdlib>
 #include <cstring>
 #include <algorithm>
+#include <cctype>
+
+#include <bcrypt.h>
+#pragma comment(lib, "bcrypt.lib")
 
 #include "diag.h"
 
@@ -41,6 +45,9 @@ const char* const kUserTerms = "autoime_user_terms.dict.yaml";
 // only when absent, never overwritten and never part of the resource version
 // hash (the quick-add transaction owns the content; deployment compiles it).
 const char* const kPersonal = "autoime_personal.dict.yaml";
+const char* const kGrammarFile = "autoime_grammar.yaml";
+const char* const kGrammarSource = ".autoime-grammar-source";
+const char* const kGrammarManifest = "grammar-model.json";
 const char* const kMarker = ".autoime-resources";
 const char* const kPhraseMarker = ".autoime-phrase-version";
 const char* const kPending = ".autoime-resources.pending";
@@ -463,7 +470,41 @@ Status Prepare(const std::string& resources_dir, const std::string& user_dir) {
     diag::Event("deploy", "resources_missing");
     return status;
   }
-  status.version = VersionString(manifest.digest);
+  std::string prev_source, prev_model;
+  bool prev_enable = false;
+  if (ReadAll(Join(user_dir, kGrammarSource), &prev_source)) {
+    const size_t nl = prev_source.find('\n');
+    if (nl != std::string::npos) {
+      prev_enable = Trim(prev_source.substr(0, nl)) == "1";
+      prev_model = Trim(prev_source.substr(nl + 1));
+    }
+  }
+  const std::string e_enable = Env("AUTOIME_GRAMMAR_ENABLE");
+  const std::string e_model = Env("AUTOIME_GRAMMAR_MODEL");
+  bool grammar_enable = prev_enable;
+  std::string model_input = prev_model;
+  if (e_enable == "1" || e_enable == "0") {
+    grammar_enable = (e_enable == "1");
+    model_input = e_model.empty() ? prev_model : e_model;
+  } else if (!e_model.empty()) {
+    grammar_enable = true;
+    model_input = e_model;
+  }
+  if (!model_input.empty()) {
+    std::string abs_model = Utf8(std::filesystem::absolute(Wide(model_input))
+                                     .lexically_normal().wstring());
+    model_input = abs_model;
+  }
+  const GrammarPackStatus grammar = InspectGrammarPack(
+      resources_dir, model_input, grammar_enable);
+  const std::string& grammar_yaml = grammar.yaml_content;
+  status.grammar_state = grammar.state_name();
+  status.grammar_detail = grammar.detail;
+  const std::string version_seed =
+      std::to_string(manifest.digest) + "\n" + grammar_yaml;
+  status.version = grammar_yaml.empty()
+      ? VersionString(manifest.digest)
+      : VersionString(Fnv1a(version_seed.data(), version_seed.size()));
   if (!EnsureDir(user_dir)) {
     status.detail = "cannot create user data dir";
     return status;
@@ -504,6 +545,12 @@ Status Prepare(const std::string& resources_dir, const std::string& user_dir) {
   if (FileExists(PhraseMarkerPath(user_dir)))
     CopyFileW(Wide(PhraseMarkerPath(user_dir)).c_str(),
               Wide(Join(backup, kPhraseMarker)).c_str(), FALSE);
+  if (FileExists(Join(user_dir, kGrammarFile)))
+    CopyFileW(Wide(Join(user_dir, kGrammarFile)).c_str(),
+              Wide(Join(backup, kGrammarFile)).c_str(), FALSE);
+  if (FileExists(Join(user_dir, kGrammarSource)))
+    CopyFileW(Wide(Join(user_dir, kGrammarSource)).c_str(),
+              Wide(Join(backup, kGrammarSource)).c_str(), FALSE);
 
   // Stage the new files, verify their hashes, then move them into place.
   const std::string stage = Join(user_dir, kStageDir);
@@ -536,6 +583,32 @@ Status Prepare(const std::string& resources_dir, const std::string& user_dir) {
         copied_all = false;
         break;
       }
+    }
+  }
+  if (copied_all) {
+    if (!grammar_yaml.empty()) {
+      const std::string staged_g = Join(stage, kGrammarFile);
+      if (!WriteAll(staged_g, grammar_yaml) ||
+          !MoveFileExW(Wide(staged_g).c_str(),
+                       Wide(Join(user_dir, kGrammarFile)).c_str(),
+                       MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        status.detail = "install failed: " + std::string(kGrammarFile);
+        copied_all = false;
+      }
+    } else {
+      DeleteIfPresent(Join(user_dir, kGrammarFile));
+    }
+  }
+  if (copied_all) {
+    const std::string desired_source =
+        std::string(grammar_enable ? "1\n" : "0\n") + model_input + "\n";
+    const std::string staged_s = Join(stage, kGrammarSource);
+    if (!WriteAll(staged_s, desired_source) ||
+        !MoveFileExW(Wide(staged_s).c_str(),
+                     Wide(Join(user_dir, kGrammarSource)).c_str(),
+                     MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+      status.detail = "install failed: grammar source";
+      copied_all = false;
     }
   }
   RemoveTree(stage);
@@ -613,8 +686,22 @@ bool Rollback(const std::string& user_dir, std::string* detail) {
       CopyFileW(Wide(Join(backup, kPhraseMarker)).c_str(),
                 Wide(PhraseMarkerPath(user_dir)).c_str(), FALSE);
     }
+    if (FileExists(Join(backup, kGrammarFile))) {
+      CopyFileW(Wide(Join(backup, kGrammarFile)).c_str(),
+                Wide(Join(user_dir, kGrammarFile)).c_str(), FALSE);
+    } else {
+      DeleteIfPresent(Join(user_dir, kGrammarFile));
+    }
+    if (FileExists(Join(backup, kGrammarSource))) {
+      CopyFileW(Wide(Join(backup, kGrammarSource)).c_str(),
+                Wide(Join(user_dir, kGrammarSource)).c_str(), FALSE);
+    } else {
+      DeleteIfPresent(Join(user_dir, kGrammarSource));
+    }
     restored = true;
   } else {
+    DeleteIfPresent(Join(user_dir, kGrammarFile));
+    DeleteIfPresent(Join(user_dir, kGrammarSource));
     for (const char* name : kManaged)
       DeleteFileW(Wide(Join(user_dir, name)).c_str());
     DeleteFileW(Wide(marker).c_str());
@@ -932,6 +1019,232 @@ void AppendDirListing(std::string* out, const char* tag,
 }
 
 }  // namespace
+
+namespace {
+
+bool JsonSpan(const std::string& text, const std::string& key, size_t* begin,
+              size_t* end) {
+  const std::string needle = "\"" + key + "\"";
+  size_t pos = text.find(needle);
+  if (pos == std::string::npos) return false;
+  pos = text.find(':', pos + needle.size());
+  if (pos == std::string::npos) return false;
+  ++pos;
+  while (pos < text.size() && (text[pos] == ' ' || text[pos] == '\t' ||
+                               text[pos] == '\r' || text[pos] == '\n')) ++pos;
+  *begin = pos;
+  if (pos >= text.size()) return false;
+  if (text[pos] == '"') {
+    for (size_t j = pos + 1; j < text.size(); ++j) {
+      if (text[j] == '\\') { ++j; continue; }
+      if (text[j] == '"') { *end = j + 1; return true; }
+    }
+    return false;
+  }
+  size_t j = pos;
+  while (j < text.size() && text[j] != ',' && text[j] != '}' &&
+         text[j] != '\n' && text[j] != '\r') ++j;
+  while (j > pos && (text[j - 1] == ' ' || text[j - 1] == '\t')) --j;
+  *end = j;
+  return j > pos;
+}
+
+bool JsonString(const std::string& text, const std::string& key,
+                std::string* out) {
+  size_t b = 0, e = 0;
+  if (!JsonSpan(text, key, &b, &e) || text[b] != '"' || e - b < 2) return false;
+  const std::string raw = text.substr(b + 1, e - b - 2);
+  if (raw.find('\\') != std::string::npos) return false;
+  *out = raw;
+  return true;
+}
+
+bool JsonNumberToken(const std::string& text, const std::string& key,
+                     std::string* token, bool integer_only) {
+  size_t b = 0, e = 0;
+  if (!JsonSpan(text, key, &b, &e)) return false;
+  const std::string t = text.substr(b, e - b);
+  if (t.empty()) return false;
+  bool dot = false;
+  for (size_t i = 0; i < t.size(); ++i) {
+    const char c = t[i];
+    if (c == '-' && i == 0) continue;
+    if (c >= '0' && c <= '9') continue;
+    if (!integer_only && c == '.' && !dot && i + 1 < t.size()) {
+      dot = true;
+      continue;
+    }
+    return false;
+  }
+  *token = t;
+  return true;
+}
+
+std::string VerifyModelFile(const std::string& path, uint64_t expected_bytes,
+                            std::string* reason) {
+  HANDLE fh = CreateFileW(Wide(path).c_str(), GENERIC_READ,
+                          FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                          nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (fh == INVALID_HANDLE_VALUE) {
+    *reason = (GetLastError() == ERROR_FILE_NOT_FOUND ||
+               GetLastError() == ERROR_PATH_NOT_FOUND) ? "missing" : "open-failed";
+    return std::string();
+  }
+  LARGE_INTEGER size{};
+  if (!GetFileSizeEx(fh, &size) ||
+      size.QuadPart < static_cast<LONGLONG>(sizeof("Rime::Grammar/1.0") - 1) ||
+      static_cast<uint64_t>(size.QuadPart) != expected_bytes) {
+    CloseHandle(fh);
+    *reason = "model-size-mismatch";
+    return std::string();
+  }
+  BCRYPT_ALG_HANDLE alg = nullptr;
+  BCRYPT_HASH_HANDLE hash = nullptr;
+  ULONG obj_len = 0, copied = 0;
+  bool good = BCRYPT_SUCCESS(BCryptOpenAlgorithmProvider(
+      &alg, BCRYPT_SHA256_ALGORITHM, nullptr, 0));
+  if (good) {
+    good = BCRYPT_SUCCESS(BCryptGetProperty(
+        alg, BCRYPT_OBJECT_LENGTH, reinterpret_cast<PUCHAR>(&obj_len),
+        sizeof(obj_len), &copied, 0)) && obj_len > 0;
+  }
+  std::vector<unsigned char> obj(obj_len), digest(32);
+  if (good) {
+    good = BCRYPT_SUCCESS(BCryptCreateHash(alg, &hash, obj.data(), obj_len,
+                                          nullptr, 0, 0));
+  }
+  std::vector<char> buf(4 * 1024 * 1024);
+  bool first = true;
+  uint64_t total = 0;
+  while (good) {
+    DWORD n = 0;
+    if (!ReadFile(fh, buf.data(), static_cast<DWORD>(buf.size()), &n, nullptr)) {
+      good = false;
+      if (reason->empty()) *reason = "read-failed";
+      break;
+    }
+    if (n == 0) break;
+    if (first) {
+      first = false;
+      if (n < sizeof("Rime::Grammar/1.0") - 1 ||
+          std::memcmp(buf.data(), "Rime::Grammar/1.0",
+                      sizeof("Rime::Grammar/1.0") - 1) != 0) {
+        good = false;
+        *reason = "model-format-mismatch";
+        break;
+      }
+    }
+    total += n;
+    if (!BCRYPT_SUCCESS(BCryptHashData(hash,
+        reinterpret_cast<PUCHAR>(buf.data()), n, 0))) {
+      good = false;
+      break;
+    }
+  }
+  if (good && (total != expected_bytes ||
+               !BCRYPT_SUCCESS(BCryptFinishHash(hash, digest.data(), 32, 0)))) {
+    good = false;
+    *reason = "model-size-mismatch";
+  }
+  if (hash) BCryptDestroyHash(hash);
+  if (alg) BCryptCloseAlgorithmProvider(alg, 0);
+  CloseHandle(fh);
+  if (!good) {
+    if (reason->empty()) *reason = "model-hash-failed";
+    return std::string();
+  }
+  static const char* hex = "0123456789ABCDEF";
+  std::string out;
+  out.reserve(64);
+  for (unsigned char b : digest) {
+    out.push_back(hex[b >> 4]);
+    out.push_back(hex[b & 15]);
+  }
+  return out;
+}
+
+}  // namespace
+
+GrammarPackStatus InspectGrammarPack(const std::string& resources_dir,
+                                     const std::string& model_path,
+                                     bool enable_requested) {
+  GrammarPackStatus result;
+  if (!enable_requested || model_path.empty()) {
+    result.detail = model_path.empty() ? "not-configured" : "disabled";
+    return result;
+  }
+  std::string manifest;
+  if (!ReadAll(Join(resources_dir, kGrammarManifest), &manifest)) {
+    result.state = GrammarPackState::kUnsupported;
+    result.detail = "manifest-missing";
+    return result;
+  }
+  std::string language, file_name, expected_sha;
+  std::string bytes_token, tok_max, tok_min, tok_cp, tok_ncp, tok_wcp, tok_rp;
+  if (!JsonString(manifest, "language", &language) || language.empty() ||
+      !JsonString(manifest, "file_name", &file_name) || file_name.size() < 6 ||
+      file_name.compare(file_name.size() - 5, 5, ".gram") != 0 ||
+      file_name.find_first_of("/\\") != std::string::npos ||
+      !JsonString(manifest, "sha256", &expected_sha) || expected_sha.size() != 64 ||
+      !JsonNumberToken(manifest, "bytes", &bytes_token, true) ||
+      !JsonNumberToken(manifest, "collocation_max_length", &tok_max, true) ||
+      !JsonNumberToken(manifest, "collocation_min_length", &tok_min, true) ||
+      !JsonNumberToken(manifest, "collocation_penalty", &tok_cp, false) ||
+      !JsonNumberToken(manifest, "non_collocation_penalty", &tok_ncp, false) ||
+      !JsonNumberToken(manifest, "weak_collocation_penalty", &tok_wcp, false) ||
+      !JsonNumberToken(manifest, "rear_penalty", &tok_rp, false)) {
+    result.state = GrammarPackState::kUnsupported;
+    result.detail = "manifest-invalid";
+    return result;
+  }
+  const uint64_t expected_bytes =
+      std::strtoull(bytes_token.c_str(), nullptr, 10);
+  const std::string resolved =
+      DirExists(model_path) ? Join(model_path, file_name) : model_path;
+  result.model_path = resolved;
+  std::string reason;
+  const std::string actual_sha = VerifyModelFile(resolved, expected_bytes, &reason);
+  if (reason == "missing") {
+    result.state = GrammarPackState::kMissing;
+    result.detail = reason;
+    return result;
+  }
+  if (actual_sha.empty()) {
+    result.state = GrammarPackState::kCorrupt;
+    result.detail = reason.empty() ? "model-hash-failed" : reason;
+    return result;
+  }
+  for (char& c : expected_sha)
+    c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+  if (actual_sha != expected_sha) {
+    result.state = GrammarPackState::kCorrupt;
+    result.detail = "model-sha256-mismatch";
+    return result;
+  }
+  std::string abs_u8 = Utf8(std::filesystem::absolute(Wide(resolved))
+                                .lexically_normal().wstring());
+  std::replace(abs_u8.begin(), abs_u8.end(), '\\', '/');
+  std::string stem = abs_u8;
+  if (stem.size() >= 5) {
+    std::string tail = stem.substr(stem.size() - 5);
+    for (char& c : tail)
+      c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    if (tail == ".gram") stem.resize(stem.size() - 5);
+  }
+  std::string yaml =
+      "# Managed by AutoInput deployment (PLAN-024); do not edit.\n";
+  yaml += "language: \"" + stem + "\"\n";
+  yaml += "collocation_max_length: " + tok_max + "\n";
+  yaml += "collocation_min_length: " + tok_min + "\n";
+  yaml += "collocation_penalty: " + tok_cp + "\n";
+  yaml += "non_collocation_penalty: " + tok_ncp + "\n";
+  yaml += "weak_collocation_penalty: " + tok_wcp + "\n";
+  yaml += "rear_penalty: " + tok_rp + "\n";
+  result.yaml_content = yaml;
+  result.state = GrammarPackState::kReady;
+  result.detail = "verified";
+  return result;
+}
 
 std::string BuildStampIdentity(const std::string& user_dir,
                                const std::string& shared_data_dir,

@@ -11,7 +11,7 @@ __include: luna_pinyin.schema:/
 schema:
   schema_id: autoime_pinyin
   name: AutoInput 拼音
-  version: "0.3.4"
+  version: "0.3.5"
   author:
     - AutoIME
   description: |
@@ -28,6 +28,8 @@ schema:
     全拼、简拼与全简混输召回同一条个人记录。
     0.3.4（PLAN-011）：常用词和朙月词表在同一拼音译码器学习，避免用另一份
     音节编号解释已选词。保留 autoime_user 中的有效个人学习和显式短码。
+    0.3.5（PLAN-024）：提供嵌套可选 autoime_grammar 补丁入口；未部署经核验的
+    autoime_grammar.yaml 时不设置 grammar/language，默认输入行为不变。
   dependencies:
     - autoime_terms
     - autoime_en
@@ -185,3 +187,11 @@ recognizer:
   import_preset: default
   patterns:
     punct: '^/([0-9]0?|[A-Za-z]+)$'
+
+# PLAN-024 optional grammar model: deployment writes autoime_grammar.yaml only
+# when explicitly enabled and the model matches grammar-model.json size/SHA-256.
+# With the file absent grammar/language stays unset (original default path).
+# Nested under grammar/ so root auto-patch of autoime_pinyin.custom.yaml remains.
+grammar:
+  __patch:
+    - autoime_grammar:/?

@@ -1,10 +1,10 @@
 ---
 plan_id: PLAN-024
-status: drafting
+status: executing
 feature_name: Rime 万象语法模型与长句组词
 author: [Codex]
 created_at: 2026-12-13
-updated_at: 2026-12-13
+updated_at: 2026-12-22
 plan_revision: 1
 current_step: 0
 total_steps: 4
@@ -82,6 +82,20 @@ librime、Octagram、万象 .gram、Rime YAML、C++ 探针、PowerShell 与 Linu
 stage: new | plan_id: PLAN-024 | plan_revision: r1 | outcome: pass | next: work（待单独启动，按 §8 依赖执行） | task_ids: T-01–T-04 | acceptance_ids: AC-01–AC-03
 
 2026-12-13 已登记 §1–8，尚未实施或完成产品验收。
+
+2026-12-22 work 启动（goal：完成计划024；单负责人单会话顺序执行 work→review→merge，无分角色单独复审人指派，最终复审将注明同会话独立复核的限制）。执行树按 §8 为主检出 `D:/autostack/auto-input` 分支 `main`（基线 `161e51a445515c968c3520a9559be198a7bdbe73`）；`DEBTS.md` 存在用户未提交改动，全程保留且不纳入本计划提交。暂存根使用 `D:/autostack/plan-artifacts/input-plan-024`（目录 `plan-024` 属于无关仓 `auto-forge`，未触碰）。
+
+T-01/T-02 已确认的中间事实：
+- Windows 随包 `rime.dll` 1.13.1 的 `kDefaultModules` 实测为 `default,lua,octagram,predict`，Nix 锁定 `librime` 1.16.1 为 `default,lua,octagram`；两端默认已加载 Octagram 模块与 `grammar` 组件，未设 `grammar/language` 时 `db_` 为空且 `Poet` 走 BeamSearch。因此 A/B 单变量定为「仅 B 设置经核验的 `grammar/language` 与语法参数」，另以 `no-octagram` 模块列表作解释性参照。
+- 模型选定简体 LTS `wanxiang-lts-zh-hans.gram`：383,997,996 字节，SHA-256 `f524299e34277883f36068ec2cd036bac91d16656c39f66279c91408aa0a742b`，与 GitHub API 资产摘要一致；文件头 17 字节 `Rime::Grammar/1.0`，建模键为汉字序列（脚本构建与 `Octagram::Query` 源码核实），与无调拼音兼容。许可边界：根许可 CC BY 4.0，`LICENSE-SCOPE.md` 未逐名点出 `.gram`，故 `redistribute_in_installer: false`，模型不入 git/安装包，只分发锁定清单与本地路径校验加载。
+- `speller/max_code_length: 32` 源码仅作用于 `auto_select`/`auto_clear`（当前方案均未开启）；`t01-clean` 干净预备档上 `Prepare`（45.924s）与 `Boundary`（248.111s，84 个逐例独立副本行，每行含副本、本地或远程探针、所有者退出与删除清理）全部通过：最大单例墙钟 **4.287s**（≤10s）；本地 84/84 行 `raw_matches_keys=true`（31–79 字母、31–33 音节、简拼、全简混输全部完整保留）、退格后原始串长度精确等于 `字母数-退格数`、自动提交 0 次、`retype_matches_straight` 全部 true、空格提交恰好 1 次且残余预编辑为空；`segment_keys` 用例 Esc 后无组合无提交，`xi'an` 首选「西安」。本地与远程基线的预编辑、首选、空格上屏 0 差异，同构建基线/候选重复回放 0 差异。逐键 `ProcessKey`+`GetContext` 预热 p95：本地最大 6.838ms，远程全拼最长 5.838ms，极端 31–33 简拼/混输尾键远程单点最高 11.127ms（基线 A 自身的简拼长码开销，非截断；AC-03 的 10ms 门槛仍按 §7 标准 n=200 单键 IPC 口径另测）。
+- Linux（WSL `nix develop` 锁定 librime 1.16.1、Debug、`/home/visus/.cache/autoinput-build-024`）：`ctest --test-dir <build> -R linux_corpus_test --output-on-failure` 129.09s 通过，既有 6 组全过（13/61/20/5/15/2）；新增 `long-sentences.json` 11 例边界子集 11/11 通过，逐例 79.176–302.500ms（含进程内会话建立、退格重输与提交清理；11 例共用一次引擎部署，部署在 `linux_corpus_test` 既有准备阶段），straight 与退格重输后预编辑逐例一致，空格一次提交，分词 Esc 取消干净。
+- T-02 部署侧单测 `grammar_pack_deployment_fallback` 在 Debug `autoime_fixture` 通过：30 checks、362.699ms（≤10s），覆盖合成小模型+匹配清单正路径、启用/关闭持久化、未提交回滚恢复语法文件、已提交坏包持续回退及模型修复后无环境变量自动恢复、坏 magic/坏大小/坏 SHA-256/缺清单分类。T-02 完整真模型 V-02 与 Linux A/B 待 `t01-clean` 的 Replay/Upgrade 完成后在无并发回放的环境下执行。
+
+### T-01 最终冻结与首超记录
+
+- 语料最终冻结提交 `5f7f2994e4e8cc1b56e0b8f8601b8d90d4b044ad`（`shared/tests/long-sentences.json` 39 条 `cases` + 21 条 `boundary_cases`，新增 `jiu`/`guo` 独立保护例，长句备用 `steps` 改为自然词边界；冻结后不再改语料键流或目标）。前一轮同构语料（37 例 `cases`，`t01-clean`）已完成 `Prepare`（45.924s）、`Boundary`（248.111s，84 行最大单例 4.287s）和 `Replay`（453.398s：四态各 32/37 整句直出成功，其余 5 例均为整句未召回且旧 4 字硬切备用段中途未匹配；各态提交最大单例 7.052s，均 ≤10s）；其 `Upgrade` 因自检时基线与候选同布局触发 light 维护未重写戳而失败，正式升级在跨版本 A0→B 的 `run-plan024-ab.ps1 -Phase Upgrade` 中执行。
+- 最终冻结语料首轮 `Boundary`（`t01-frozen`）保留首超结果：`candidate/boundary-remote/sylcount-32` `case_seconds=11.532967s`（>10s 失败，不隐藏）。当时另有其他 agent 的 `cargo test --release`（PID 15268/63144）、`cargo install typst-cli`（PID 71016）及多个 Python 测试并发，6+ 个 `rustc.exe` 活跃；该例探针内部 `QUALITY_PREPARE ms=1508.546`、用例行 `ms=2747.764`、日志文件活动跨度约 4.53s，说明大部分超出在探针外/系统 I/O 或退出等待。已给脚本补充 `copy_seconds`/`probe_seconds`/`cleanup_seconds` 和探针 `QUALITY_TEARDOWN` 分项计时（首超报告原中断未落盘 JSON，原始日志保留在 `t01-frozen/Boundary-d81a18463bc34d0a9764125bf38b6412/`），在机器编译占用消退后的干净窗口重跑正式计时。
 
 ## 10. 待澄清事项
 

@@ -124,9 +124,11 @@ function Read-Probe($Build, [string]$Profile, [string]$Action, [string]$Log,
     '--quality-phase', $phaseName)
   if ($Id) { $argsList += @('--quality-case', $Id) }
   $errLog = "$Log.stderr"
+  $pwatch = [Diagnostics.Stopwatch]::StartNew()
   $proc = Start-Process -FilePath $Probe -ArgumentList $argsList -PassThru `
     -WindowStyle Hidden -RedirectStandardOutput $Log -RedirectStandardError $errLog
   $finished = $proc.WaitForExit(30000)
+  $pwatch.Stop()
   if (-not $finished) {
     Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
     $proc.WaitForExit()
@@ -134,8 +136,17 @@ function Read-Probe($Build, [string]$Profile, [string]$Action, [string]$Log,
   }
   $code = $proc.ExitCode
   $lines = @(Get-Content -LiteralPath $Log -Encoding utf8)
+  $teardownMs = 0.0
+  foreach ($l in $lines) {
+    if ($l.StartsWith('QUALITY_TEARDOWN ms=')) { $teardownMs = [double]$l.Substring(20) }
+  }
   $rows = @($lines | Where-Object { $_.StartsWith('QUALITY_ROW ', [StringComparison]::Ordinal) } |
-    ForEach-Object { $_.Substring(12) | ConvertFrom-Json -AsHashtable })
+    ForEach-Object {
+      $r = $_.Substring(12) | ConvertFrom-Json -AsHashtable
+      $r['probe_wall_seconds'] = [math]::Round($pwatch.Elapsed.TotalSeconds, 6)
+      $r['probe_teardown_ms'] = $teardownMs
+      $r
+    })
   if ($code -ne 0 -or $rows.Count -eq 0 -or ($rows | Where-Object { -not $_.valid })) {
     throw "$phaseName exited $code or invalid rows. See $Log"
   }
@@ -240,35 +251,53 @@ try {
   if ($Phase -eq 'Boundary') {
     $ids = if ($Case) { @($Case) } else { @($corpus.boundary_cases.id) }
     $rows = @()
+    $overruns = @()
     foreach ($id in $ids) {
-      $meta = Find-Row $corpus.boundary_cases $id
       foreach ($label in 'baseline', 'candidate') {
         $build = $builds[$label]
         foreach ($mode in 'boundary', 'boundary-remote') {
           $watch = [Diagnostics.Stopwatch]::StartNew()
           $profile = Join-Path $run "$label-$mode-$id"
+          $copySeconds = 0.0; $probeSeconds = 0.0; $cleanupSeconds = 0.0
           try {
+            $copyWatch = [Diagnostics.Stopwatch]::StartNew()
             Copy-Profile (Join-Path $Root "$label-cold") $profile
+            $copyWatch.Stop()
+            $copySeconds = $copyWatch.Elapsed.TotalSeconds
+            $probeStart = [Diagnostics.Stopwatch]::StartNew()
             $result = @(Read-Probe $build $profile 'boundary' (Join-Path $run "$label-$mode-$id.log") $id $mode)
+            $probeStart.Stop()
+            $probeSeconds = $probeStart.Elapsed.TotalSeconds
             if ($result.Count -ne 1) { throw "Expected one boundary row for $id" }
             $row = $result[0]
             $row['case_id'] = $id
             $row['label'] = $label
             $row['mode'] = $mode
-            $row['case_seconds'] = $watch.Elapsed.TotalSeconds
           } finally {
+            $cleanWatch = [Diagnostics.Stopwatch]::StartNew()
             Remove-OwnedDir $profile $run
+            $cleanWatch.Stop()
+            $cleanupSeconds = $cleanWatch.Elapsed.TotalSeconds
+            $watch.Stop()
           }
-          if ([double]$row.case_seconds -gt 10) {
-            throw "Boundary case exceeded 10s: $label/$mode/$id ($($row.case_seconds))"
-          }
+          $row['copy_seconds'] = [math]::Round($copySeconds, 4)
+          $row['probe_seconds'] = [math]::Round($probeSeconds, 4)
+          $row['cleanup_seconds'] = [math]::Round($cleanupSeconds, 4)
+          $row['case_seconds'] = [math]::Round($watch.Elapsed.TotalSeconds, 4)
           $rows += $row
+          if ([double]$row['case_seconds'] -gt 10) {
+            $overruns += "$label/$mode/${id}:$($row['case_seconds'])"
+          }
         }
       }
     }
     $report = Join-Path $run 'boundary.json'
-    Save-Json $report ([ordered]@{ identity = $identity; rows = $rows; elapsed_seconds = $wall.Elapsed.TotalSeconds })
+    Save-Json $report ([ordered]@{
+      identity = $identity; rows = $rows; overruns = $overruns
+      elapsed_seconds = $wall.Elapsed.TotalSeconds
+    })
     Write-Output $report
+    if ($overruns.Count -gt 0) { throw "Boundary overruns: $($overruns -join ', ')" }
     return
   }
 

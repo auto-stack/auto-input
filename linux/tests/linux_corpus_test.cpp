@@ -1,4 +1,5 @@
 // AutoInput Linux - shared/tests corpus regression runner (PLAN-021 V-02).
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -477,6 +478,79 @@ bool RunEventSuite(const std::string& filename, const std::string& suite) {
 
 }  // namespace
 
+bool RunLongSentenceBoundary() {
+  using Clock = std::chrono::steady_clock;
+  const std::string user_dir = MakeTempUserDir("lsb");
+  const std::string settings = user_dir + "/settings.ini";
+  linux_engine::LinuxRimeEngine engine;
+  engine.SetPaths(AUTOIME_TEST_RESOURCES_DIR, user_dir,
+                  autoime::linux_deploy::ResolveSharedDataDir(), user_dir);
+  engine.SetSettingsPath(settings);
+  std::string err;
+  REQUIRE(engine.EnsureReady(&err));
+  const json doc = LoadJson("long-sentences.json");
+  const std::unordered_set<std::string> subset = {
+      "full-31", "full-32-anchor", "full-32-container", "full-33",
+      "sylcount-32", "jianpin-31", "jianpin-32", "jianpin-33", "mixed-32",
+      "seg-xian", "seg-long-anchor"};
+  int executed = 0;
+  bool all_ok = true;
+  for (const auto& tc : doc.at("boundary_cases")) {
+    const std::string id = tc.at("id").get<std::string>();
+    if (!subset.count(id)) continue;
+    ++executed;
+    const auto start = Clock::now();
+    const std::string keys = tc.at("keys").get<std::string>();
+    const int backspace = tc.value("backspace", 1);
+    bool ok = true;
+
+    const uintptr_t straight = engine.CreateSession();
+    REQUIRE(straight != 0);
+    FeedKeys(&engine, straight, keys);
+    linux_engine::Utf8Snapshot snap;
+    ok = engine.GetContext(straight, &snap) && ok;
+    const std::string straight_preedit = snap.preedit;
+    engine.DestroySession(straight);
+
+    const uintptr_t edited = engine.CreateSession();
+    REQUIRE(edited != 0);
+    FeedKeys(&engine, edited, keys);
+    for (int i = 0; i < backspace; ++i) engine.ProcessKey(edited, 0xff08, 0);
+    ok = engine.GetContext(edited, &snap) && ok;
+    const std::string tail = keys.substr(keys.size() - backspace);
+    FeedKeys(&engine, edited, tail);
+    ok = engine.GetContext(edited, &snap) && ok;
+    ok = ok && (snap.preedit == straight_preedit);
+    engine.ProcessKey(edited, ' ', 0);
+    std::string committed;
+    uint64_t token = 0;
+    engine.ConsumeCommit(edited, &committed, &token);
+    ok = engine.GetContext(edited, &snap) && ok;
+    engine.DestroySession(edited);
+
+    if (!tc.value("segment_keys", std::string()).empty()) {
+      const uintptr_t seg = engine.CreateSession();
+      REQUIRE(seg != 0);
+      FeedKeys(&engine, seg, tc.at("segment_keys").get<std::string>());
+      engine.ProcessKey(seg, 0xff1b, 0);
+      ok = engine.GetContext(seg, &snap) && ok && !snap.is_composing;
+      engine.DestroySession(seg);
+    }
+    const double ms = std::chrono::duration<double, std::milli>(
+                          Clock::now() - start).count();
+    std::printf("[LSB] %s keys=%zu post_space_preedit='%s' space_commit_bytes=%zu ms=%.3f\n",
+                id.c_str(), keys.size(), snap.preedit.c_str(),
+                committed.size(), ms);
+    if (ms > 10000.0) ok = false;
+    if (!ok) all_ok = false;
+  }
+  engine.Finalize();
+  fs::remove_all(user_dir);
+  std::printf("[%s] long-sentence boundary subset: executed=%d\n",
+              all_ok && executed > 0 ? "PASS" : "FAIL", executed);
+  return all_ok && executed > 0;
+}
+
 int main() {
   bool all_ok = true;
   all_ok &= RunSimpleCases("cases.json", "cases");
@@ -485,5 +559,6 @@ int main() {
   all_ok &= RunWordSentenceQuality();
   all_ok &= RunEventSuite("segment-selection.json", "segment-selection");
   all_ok &= RunEventSuite("single-letter-ranking.json", "single-letter-ranking");
+  all_ok &= RunLongSentenceBoundary();
   return all_ok ? 0 : 1;
 }

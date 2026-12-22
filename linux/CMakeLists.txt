@@ -81,6 +81,7 @@ install(DIRECTORY ../shared/resources/
     PATTERN "*.txt"
     PATTERN "*.lua"
     PATTERN "*.inc"
+    PATTERN "grammar-model.json"
     PATTERN "README.md"
 )
 
@@ -122,4 +123,14 @@ if(nlohmann_json_FOUND)
     AUTOIME_TEST_CORPUS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../shared/tests"
   )
   add_test(NAME linux_corpus_test COMMAND linux_corpus_test)
+
+  add_executable(linux_grammar_probe tests/linux_grammar_probe.cpp)
+  target_link_libraries(linux_grammar_probe PRIVATE
+    autoime_linux_engine_lib
+    nlohmann_json::nlohmann_json
+  )
+  target_compile_definitions(linux_grammar_probe PRIVATE
+    AUTOIME_TEST_RESOURCES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../shared/resources"
+    AUTOIME_TEST_CORPUS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../shared/tests"
+  )
 endif()

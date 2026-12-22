@@ -356,13 +356,15 @@ int main(int argc, char** argv) {
       "\"disabled\": %d, \"schema\": \"%s\", \"resources_dir\": \"%s\", "
       "\"user_data_dir\": \"%s\", \"resources_version\": \"%s\", "
       "\"detail\": \"%s\", \"latency_n\": %d, \"median_us\": %lld, "
-      "\"p95_us\": %lld, \"max_us\": %lld, \"error\": \"%s\"}\n",
+      "\"p95_us\": %lld, \"max_us\": %lld, \"grammar_state\": \"%s\", "
+      "\"grammar_detail\": \"%s\", \"error\": \"%s\"}\n",
       deploy_ms, ok ? 1 : 0, fallback ? 1 : 0, engine.disabled() ? 1 : 0,
       JsonEscape(engine.schema()).c_str(), JsonEscape(resources_dir).c_str(),
       JsonEscape(user_dir).c_str(),
       JsonEscape(engine.deployment_version()).c_str(),
       JsonEscape(engine.deployment_detail()).c_str(), latency.samples,
       latency.median_us, latency.p95_us, latency.max_us,
+      engine.grammar_state().c_str(), engine.grammar_detail().c_str(),
       JsonEscape(error).c_str());
   const int code = !ok ? (engine.disabled() ? 3 : 2) : (fallback ? 5 : 0);
   engine.Shutdown();

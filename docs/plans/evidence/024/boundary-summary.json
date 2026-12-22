@@ -1,0 +1,57 @@
+[
+  {
+    "label": "t01-final-boundary",
+    "source_sha256": "5293C3FC371CB46747332D31AFAD4A60716CD5BD5646DC537C48A26A44DD17D3",
+    "row_count": 84,
+    "overruns": [],
+    "max_case_seconds": 5.0697,
+    "max_case_id": "short-syl-31",
+    "max_row_case_seconds_breakdown": {
+      "copy_seconds": 0.0503,
+      "probe_seconds": 4.9826,
+      "cleanup_seconds": 0.0366,
+      "case_seconds": 5.0697
+    },
+    "invariant_checks": {
+      "retype_matches_straight_all_ok": true,
+      "retype_matches_straight_n": 84,
+      "auto_commits_all_ok": true,
+      "auto_commits_n": 84,
+      "space_commit_count_all_ok": true,
+      "space_commit_count_n": 84,
+      "space_remaining_preedit_all_ok": true,
+      "space_remaining_preedit_n": 84,
+      "space_is_composing_all_ok": false,
+      "space_is_composing_n": 84,
+      "segment_cancel_clean_all_ok": true,
+      "segment_cancel_clean_n": 84
+    },
+    "identity_sha256": "21682EA727890FA4AD4BABB2B715858B99DCAF6CCCE50DCAE393CAEC3E0E35AB"
+  },
+  {
+    "label": "ab-accept-boundary",
+    "source_sha256": "CFCF9E5FAD31890D25A1EAA8B0E07ECCDEE778D552EE8FDE2923D4FEB630E757",
+    "row_count": 126,
+    "overruns": [],
+    "max_case_seconds": 3.9942948,
+    "max_case_id": "full-longer-a",
+    "max_row_case_seconds_breakdown": {
+      "case_seconds": 3.9942948
+    },
+    "invariant_checks": {
+      "retype_matches_straight_all_ok": true,
+      "retype_matches_straight_n": 126,
+      "auto_commits_all_ok": true,
+      "auto_commits_n": 126,
+      "space_commit_count_all_ok": true,
+      "space_commit_count_n": 126,
+      "space_remaining_preedit_all_ok": true,
+      "space_remaining_preedit_n": 126,
+      "space_is_composing_all_ok": false,
+      "space_is_composing_n": 126,
+      "segment_cancel_clean_all_ok": true,
+      "segment_cancel_clean_n": 126
+    },
+    "identity_sha256": null
+  }
+]

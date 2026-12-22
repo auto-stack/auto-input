@@ -1,0 +1,156 @@
+{
+  "corrupt_fallback": {
+    "deploy": {
+      "tag": "corrupt-fallback2",
+      "rc": 0,
+      "deploy_wall_s": 14.5334,
+      "copy_s": 0.3256,
+      "total_incl_copy_s": 14.859,
+      "json": {
+        "deploy_ms": 14136,
+        "ready": 1,
+        "fallback": 0,
+        "disabled": 0,
+        "schema": "autoime_pinyin",
+        "resources_dir": "D:\\autostack\\plan-artifacts\\input-plan-024\\layout-b\\resources",
+        "user_data_dir": "D:\\autostack\\plan-artifacts\\input-plan-024-review\\corrupt-fallback2-profile",
+        "resources_version": "r1fbf732939cbc4aa",
+        "detail": "",
+        "latency_n": 0,
+        "median_us": 0,
+        "p95_us": 0,
+        "max_us": 0,
+        "grammar_state": "corrupt",
+        "grammar_detail": "model-size-mismatch",
+        "error": ""
+      },
+      "yaml_present": false,
+      "yaml_body": "",
+      "compiled_language_lines": [],
+      "source_file": "1\nD:\\autostack\\plan-artifacts\\input-plan-024-review\\fake-small.gram\n"
+    },
+    "probe": {
+      "rc": 0,
+      "wall_s": 2.4794,
+      "all_valid": true,
+      "gram_loading": []
+    },
+    "non_skip_compared": 35,
+    "diff_ids_vs_fresh_A1": []
+  },
+  "dirmode_enable": {
+    "deploy": {
+      "tag": "dirmode-enable2",
+      "rc": 0,
+      "deploy_wall_s": 10.9162,
+      "copy_s": 0.2337,
+      "total_incl_copy_s": 11.1498,
+      "json": {
+        "deploy_ms": 10571,
+        "ready": 1,
+        "fallback": 0,
+        "disabled": 0,
+        "schema": "autoime_pinyin",
+        "resources_dir": "D:\\autostack\\plan-artifacts\\input-plan-024\\layout-b\\resources",
+        "user_data_dir": "D:\\autostack\\plan-artifacts\\input-plan-024-review\\dirmode-enable2-profile",
+        "resources_version": "r06b187f225bb2204",
+        "detail": "",
+        "latency_n": 0,
+        "median_us": 0,
+        "p95_us": 0,
+        "max_us": 0,
+        "grammar_state": "ready",
+        "grammar_detail": "verified",
+        "error": ""
+      },
+      "yaml_present": true,
+      "yaml_body": "# Managed by AutoInput deployment (PLAN-024); do not edit.\nlanguage: \"D:/autostack/plan-artifacts/input-plan-024/downloads/wanxiang-lts-zh-hant\"\ncollocation_max_length: 6\ncollocation_min_length: 2\ncollocation_penalty: -14\nnon_collocation_penalty: -6\nweak_collocation_penalty: -100\nrear_penalty: -18\n",
+      "compiled_language_lines": [
+        "\"D:/autostack/plan-artifacts/input-plan-024/downloads/wanxiang-lts-zh-hant\""
+      ],
+      "source_file": "1\nD:\\autostack\\plan-artifacts\\input-plan-024\\downloads\n"
+    },
+    "probe": {
+      "rc": 0,
+      "wall_s": 0.6079,
+      "all_valid": true,
+      "gram_loading": [
+        "I20261223 00:56:51.066663 46340 gram_db.cc:14] loading gram db: D:\\autostack\\plan-artifacts\\input-plan-024\\downloads\\wanxiang-lts-zh-hant.gram"
+      ]
+    },
+    "probe_rows": [
+      {
+        "id": "ls-disable-option",
+        "keys": "yonghukeyizaishezhiliguanbizhegexuanxiang",
+        "target": "用户可以在设置里关闭这个选项",
+        "first": "用户可以在设置里关闭这个选项",
+        "top5": [
+          "用户可以在设置里关闭这个选项",
+          "用户可以",
+          "用户",
+          "拥护",
+          "用"
+        ],
+        "rank": 1,
+        "text_rank": 1,
+        "alt_rank": 0,
+        "top5_hit": true,
+        "status": "found",
+        "scanned": 5,
+        "pages_scanned": 1,
+        "flips": 0,
+        "last": false,
+        "pool_count": 1,
+        "snapshot_version": 1,
+        "pool": [
+          {
+            "rank": 1,
+            "text": "用户可以在设置里关闭这个选项",
+            "comment": "〔用戶可以在設置裏關閉這個選項〕"
+          }
+        ],
+        "valid": true,
+        "ms": 99.509,
+        "working_set_mb": 17.957,
+        "peak_working_set_mb": 24.258
+      }
+    ]
+  },
+  "dirmode_disable": {
+    "deploy": {
+      "tag": "dirmode-disable2",
+      "rc": 0,
+      "deploy_wall_s": 10.5321,
+      "copy_s": 0.1488,
+      "total_incl_copy_s": 10.6809,
+      "json": {
+        "deploy_ms": 10214,
+        "ready": 1,
+        "fallback": 0,
+        "disabled": 0,
+        "schema": "autoime_pinyin",
+        "resources_dir": "D:\\autostack\\plan-artifacts\\input-plan-024\\layout-b\\resources",
+        "user_data_dir": "D:\\autostack\\plan-artifacts\\input-plan-024-review\\dirmode-disable2-profile",
+        "resources_version": "r1fbf732939cbc4aa",
+        "detail": "",
+        "latency_n": 0,
+        "median_us": 0,
+        "p95_us": 0,
+        "max_us": 0,
+        "grammar_state": "disabled",
+        "grammar_detail": "disabled",
+        "error": ""
+      },
+      "yaml_present": false,
+      "yaml_body": "",
+      "compiled_language_lines": [],
+      "source_file": "0\nD:\\autostack\\plan-artifacts\\input-plan-024\\downloads\n"
+    }
+  },
+  "fixture": {
+    "rc": 0,
+    "wall_s": 0.703559,
+    "stdout": "CASE grammar_pack_deployment_fallback ms=593.694 failures=0\nSUMMARY {\"fixture\": \"key_router\", \"cases\": 66, \"checks\": 30, \"failures\": 0, \"total_ms\": 593.694}\n",
+    "stderr_tail": ""
+  }
+}

@@ -1,0 +1,95 @@
+{
+  "note": "PLAN-024 durable folded evidence. Originals lived under D:/autostack/plan-artifacts/input-plan-024 and input-plan-024-review and were removed by delete-at-merge cleanup; each entry records the original SHA-256.",
+  "files": {
+    "ab-identity.json": {
+      "bytes": 12732,
+      "sources": [
+        {
+          "path": "input-plan-024/ab-accept/ab-identity.json",
+          "sha256": "6D4E50443C927CA198DEE6BF2C633D3E648C1C47671CE3D31DDDDE739AFB83CF"
+        }
+      ]
+    },
+    "ab-matrix-summary.json": {
+      "bytes": 10363,
+      "sources": [
+        {
+          "path": "input-plan-024/ab-accept-matrix.json",
+          "sha256": "928EEF53C9909254DEDA396B3B7CF055C5D71E9B7AEA2556613CD45515E2BE5F"
+        }
+      ]
+    },
+    "boundary-summary.json": {
+      "bytes": 1853,
+      "sources": [
+        {
+          "path": "boundary.json files (t01-final-boundary and ab-accept)",
+          "sha256": "5293C3FC371CB46747332D31AFAD4A60716CD5BD5646DC537C48A26A44DD17D3, CFCF9E5FAD31890D25A1EAA8B0E07ECCDEE778D552EE8FDE2923D4FEB630E757"
+        }
+      ]
+    },
+    "fallback.json": {
+      "bytes": 15671,
+      "sources": [
+        {
+          "path": "input-plan-024\\ab-accept\\Fallback-dee8c70e10c94e23b543a67a65f2da84\\fallback.json",
+          "sha256": "7FF2049A4B113105DD1CC19C1CD9297C01FAD3B4D8626BECC1897F9DE1B35992"
+        }
+      ]
+    },
+    "upgrade.json": {
+      "bytes": 13953,
+      "sources": [
+        {
+          "path": "input-plan-024\\ab-accept\\Upgrade-598477fe4b6547fca9f97a7b15c5974d\\upgrade.json",
+          "sha256": "A87F3533D75292D837AEC8D531322384E6117B12F49F785ECDD2A1BF746D3AE5"
+        }
+      ]
+    },
+    "linux-hant-ab-summary.json": {
+      "bytes": 1021,
+      "sources": [
+        {
+          "path": "input-plan-024/linux-hant-ab-summary.json",
+          "sha256": "AB0FE046FEDA069D61CDD3B3E88C46B21360B766E4768F876F521CBA76A094E2"
+        }
+      ]
+    },
+    "clean-latency-and-followup.json": {
+      "bytes": 7831,
+      "sources": [
+        {
+          "path": "input-plan-024/clean-latency-and-followup.json",
+          "sha256": "F77037ABAC446E5187ED4712611B4887190992F9A1F040EDF3AAA89A49A0EF2D"
+        }
+      ]
+    },
+    "model-digests-verified.json": {
+      "bytes": 913,
+      "sources": [
+        {
+          "path": "input-plan-024/downloads/model-digests-verified.json",
+          "sha256": "298F87223DD4C25113FA6F4A9ACBE777AA3119428EB8D450B1DD4CF1A7A60F47"
+        }
+      ]
+    },
+    "selection-summary.json": {
+      "bytes": 1504,
+      "sources": [
+        {
+          "path": "input-plan-024/selection-run/selection-summary.json",
+          "sha256": "4104DFD26BDDFC71C706DCE68C45E4A3DA7DAAA6DB9FE98E05C7E01C065636BE"
+        }
+      ]
+    },
+    "review-fresh-spot-checks.json": {
+      "bytes": 5109,
+      "sources": [
+        {
+          "path": "input-plan-024-review/fresh-fallback-and-fixture.json",
+          "sha256": "C636F57128EC5822945D80BC6E720CB42D89502CDDE3CA40C7A8709592862D7C"
+        }
+      ]
+    }
+  }
+}

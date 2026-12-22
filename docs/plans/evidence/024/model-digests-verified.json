@@ -1,0 +1,20 @@
+{
+  "wanxiang-lts-zh-hans.gram": {
+    "api_digest": "sha256:f524299e34277883f36068ec2cd036bac91d16656c39f66279c91408aa0a742b",
+    "api_size": 383997996,
+    "api_updated_at": "2026-12-22T09:05:10Z",
+    "url": "https://github.com/amzxyz/rime-wanxiang-data/releases/download/LTS/wanxiang-lts-zh-hans.gram",
+    "local_sha256": "f524299e34277883f36068ec2cd036bac91d16656c39f66279c91408aa0a742b",
+    "local_size": 383997996,
+    "verified_match": true
+  },
+  "wanxiang-lts-zh-hant.gram": {
+    "api_digest": "sha256:00f747b9b0df1867e638244b599c2dd2faf394c2986b07748440a4a5d9c10175",
+    "api_size": 384967724,
+    "api_updated_at": "2026-12-22T09:07:49Z",
+    "url": "https://github.com/amzxyz/rime-wanxiang-data/releases/download/LTS/wanxiang-lts-zh-hant.gram",
+    "local_sha256": "00f747b9b0df1867e638244b599c2dd2faf394c2986b07748440a4a5d9c10175",
+    "local_size": 384967724,
+    "verified_match": true
+  }
+}

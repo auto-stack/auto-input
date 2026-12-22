@@ -1,0 +1,53 @@
+{
+  "rule": "max main_top1 -> max main_top5 -> fewer protected fails -> b-hant",
+  "selected_variant": "zh-hant",
+  "selected_model_file": "wanxiang-lts-zh-hant.gram",
+  "metrics": {
+    "a1": {
+      "deploy_grammar_state": "disabled",
+      "deploy_grammar_detail": "not-configured",
+      "main_top1": 15,
+      "main_top5": 15,
+      "main_n": 25,
+      "protected_pass": 5,
+      "protected_total": 5,
+      "protected_fail_ids": [],
+      "gram_load_lines": 0,
+      "gram_paths": [],
+      "mean_row_ms": 62.421,
+      "mean_peak_ws_mb": 22.26
+    },
+    "b-hans": {
+      "deploy_grammar_state": "ready",
+      "deploy_grammar_detail": "verified",
+      "main_top1": 17,
+      "main_top5": 17,
+      "main_n": 25,
+      "protected_pass": 5,
+      "protected_total": 5,
+      "protected_fail_ids": [],
+      "gram_load_lines": 1,
+      "gram_paths": [
+        "D:\\autostack\\plan-artifacts\\input-plan-024\\downloads\\wanxiang-lts-zh-hans.gram"
+      ],
+      "mean_row_ms": 61.343,
+      "mean_peak_ws_mb": 35.48
+    },
+    "b-hant": {
+      "deploy_grammar_state": "ready",
+      "deploy_grammar_detail": "verified",
+      "main_top1": 19,
+      "main_top5": 19,
+      "main_n": 25,
+      "protected_pass": 5,
+      "protected_total": 5,
+      "protected_fail_ids": [],
+      "gram_load_lines": 1,
+      "gram_paths": [
+        "D:\\autostack\\plan-artifacts\\input-plan-024\\downloads\\wanxiang-lts-zh-hant.gram"
+      ],
+      "mean_row_ms": 60.651,
+      "mean_peak_ws_mb": 45.7
+    }
+  }
+}

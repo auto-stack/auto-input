@@ -1,6 +1,6 @@
 ---
 plan_id: PLAN-024
-status: execution_done
+status: reviewed
 feature_name: Rime 万象语法模型与长句组词
 author: [Codex]
 created_at: 2026-12-13
@@ -110,7 +110,7 @@ stage: new | plan_id: PLAN-024 | plan_revision: r1 | outcome: pass | next: work�
 
 - Windows 1.13.1 `kDefaultModules` 为 `default,lua,octagram,predict`，Nix `librime` 1.16.1 为 `default,lua,octagram`；两端默认已加载 `grammar` 组件，未设 `grammar/language` 时 `db_` 空、`Poet` 走 BeamSearch，因此 A/B 单变量为仅 B 写入经核验的 `grammar/language` 与语法参数。两端 `.gram` 均为 `Rime::Grammar/1.0`（17 字节头，汉字键与无调拼音兼容）；初探模型 `zh-hans`（383,997,996B，SHA-256 `f524299e…`）与选定模型 `zh-hant` 均经 GitHub API `digest` 与本地哈希双重核对。许可边界：根许可 CC BY 4.0，`LICENSE-SCOPE.md` 未逐名点出 `.gram`，故 `redistribute_in_installer: false`，模型不入 git/安装包。
 - `speller/max_code_length: 32` 源码仅作用于 `auto_select`/`auto_clear`（本方案均未开启），不是截断长度。早期同构语料 `t01-clean` 已证 31–79 字母及 31–33 音节全保留；终版语料证据见下节 T-01 关闭记录。
-- Linux（锁定 `nix develop`，librime 1.16.1 + rime-data 0.38.20231116，Debug）两轮 `ctest --test-dir <build> -R linux_corpus_test --output-on-failure` 均通过：首轮 129.09s，最终标签修正版 102.63s；既有 6 组全过（13/61/20/5/15/2），新增 `long-sentences.json` 11 例边界子集 11/11 通过（单例 79.176–302.500ms，含会话建立与清理，共用一次引擎部署），straight 与退格重输预编辑一致，空格一次提交，Esc 取消干净。`zh-hans` 初探轮 Linux B 35/35 行 `/proc/self/maps` 均映射 `.gram`（A 为 0），缺包时无映射且 `<user>/logs` 有 ERROR 加载失败日志；选定 `zh-hant` 的 Linux 正式 A/B 在终版证据步单独汇总。
+- Linux（锁定 `nix develop`，librime 1.16.1 + rime-data 0.38.20231116，Debug）两轮 `ctest --test-dir <build> -R linux_corpus_test --output-on-failure` 均通过：首轮 129.09s，最终标签修正版 102.63s；既有 6 组全过（13/61/20/5/15/2），新增 `long-sentences.json` 11 例边界子集 11/11 通过（首轮单例 79.176–302.500ms；现存第二轮 `LastTest.log` 为 99.786–328.579ms，两轮首轮日志覆盖情况见下节注记，含会话建立与清理，共用一次引擎部署），straight 与退格重输预编辑一致，空格一次提交，Esc 取消干净。`zh-hans` 初探轮 Linux B 35/35 行 `/proc/self/maps` 均映射 `.gram`（A 为 0），缺包时无映射且 `<user>/logs` 有 ERROR 加载失败日志；选定 `zh-hant` 的 Linux 正式 A/B 在终版证据步单独汇总。
 - T-02 部署侧单测 `grammar_pack_deployment_fallback` 在 Debug `autoime_fixture` 通过：30 checks，多次运行 362.699ms–563.710ms（均 ≤10s），覆盖合成模型就绪、启停持久化、未提交回滚恢复、已提交坏包持续回退与修复后自动恢复、三类坏包与缺清单分类；兄弟用例 `phrase_rollback_retains_recovery` 35.746ms 通过。
 
 ### T-01 最终冻结与首超记录
@@ -125,7 +125,7 @@ stage: new | plan_id: PLAN-024 | plan_revision: r1 | outcome: pass | next: work�
 
 - **AC-01（T-01）**：冻结语料 `shared/tests/long-sentences.json`（提交 `5f7f299` 起未改；39 `cases` + 21 `boundary_cases`）。终版 T-01 `Prepare` 49.41s、`Boundary` 233.41s：84 行逐例独立副本（含副本、探针、所有者关闭与清理）`overruns=[]`，最大 `case_seconds=5.0697s`（最慢 `candidate/boundary-remote/short-syl-31`）。A0 原始输入 31–79 字母与 31–33 音节全部 `raw_matches_keys=true`、零自动提交、退格重输一致、空格恰好 1 次提交且无残余预编辑，`xi'an` 分词首选「西安」、Esc 取消干净。码长结论：`max_code_length: 32` 在非 `auto_select`/`auto_clear` 下不截断，故未改边界。基线误差归类：长句整句未召回/排序错（如「加速便宜」「锦缎拍」「确实就自动回退」「礼冠比」）与极端长简拼/混输尾键延迟开销（基线 A 自身在 31–33 简拼上远程单轮 p95 可达 ~12ms，非码长阻断）。`t01-final-boundary` 边界 JSON SHA-256 `5293C3FC371CB46747332D31AFAD4A60716CD5BD5646DC537C48A26A44DD17D3`。
 - **AC-02（T-02）**：`ab-accept` `Prepare`（67.11s）+ `Fallback`（111.19s，`ok=true`，SHA-256 `7FF2049A4B113105DD1CC19C1CD9297C01FAD3B4D8626BECC1897F9DE1B35992`）+ `Upgrade`（37.68s，`ok=true`，SHA-256 `A87F3533D75292D837AEC8D531322384E6117B12F49F785ECDD2A1BF746D3AE5`）+ 单测 `grammar_pack_deployment_fallback`（30 checks，实测 362.7–1213.3ms）全过。真实模型加载判据为 `gram_db.cc` 日志 + 候选变化：B 与 A1 相比在 `ls-disable-option`/`ls-meeting-plan` 上改变 `first`/`top5`。关闭、缺目录/文件、坏大小、坏 SHA-256 五种回退池与 A1 35/35 行完全一致，学习计数保持，清环境变量重启仍回退 A1。A0 旧学习档升级启用或升级后缺包回退均保持计数且「漠河」「配置容器镜像」各 1 次确认提交。Linux 模块/模型能力用 `/proc/self/maps` 与 ERROR 日志独立核验。
-- **AC-03（T-03/T-04）**：正式 `matrix.json`（SHA-256 `928EEF53C9909254DEDA396B3B7CF055C5D71E9B7AEA2556613CD45515E2BE5F`，`runner_script_sha256` 与提交脚本一致，`identity` 与 `ab-identity.json` 完全一致）及低编译占用延迟批次 `clean-latency-and-followup.json`。质量与保护结果满足判据；延迟上正式矩阵批次 B 三轮 [6.820, 8.246, **10.493**]ms 触发该批严格全轮 `enable_recommended=false`（已保留在矩阵内，不隐藏），低编译占用批次 B 三轮 [5.292, 4.884, 5.159]ms 全部 ≤10ms（同批 A0 也全 ≤10ms；A1 控制档 14.611ms 那一轮开始时外部重型编译器并发跳到 8）。按 B 档在无外部编译突发时的 §7 延迟判据满足 AC-03。**分平台建议**：Windows 对已安装并核验模型的用户建议可选启用（产品出厂默认仍关闭、模型不入安装包）；Linux 因首选/前五净增均为 0 且 `VmRSS` 均值 +221.21MB 不建议启用并保持默认关闭。候选池观测办法（`sentence` 的 `pool`/`text_rank`/`rank`/`snapshot_version` 字段、扫描与覆盖边界、Python/PowerShell 入口）已写入 `docs/specs/autoime/sentence-models.md`「交给 PLAN-025 的候选池观测约定」及 `docs/design/09-intelligent-input.md` §3，供 PLAN-025 直接复用。
+- **AC-03（T-03/T-04）**：正式 `matrix.json`（SHA-256 `928EEF53C9909254DEDA396B3B7CF055C5D71E9B7AEA2556613CD45515E2BE5F`，`runner_script_sha256` 与提交脚本一致，`identity` 与 `ab-identity.json` 完全一致）及低编译占用延迟批次 `clean-latency-and-followup.json`。质量与保护结果满足判据；延迟上正式矩阵批次 B 三轮 [6.820, 8.246, **10.493**]ms 触发该批严格全轮 `enable_recommended=false`（已保留在矩阵内，不隐藏），低编译占用批次 B 三轮 [5.292, 4.884, 5.159]ms 全部 ≤10ms（同批 A0 也全 ≤10ms；A1 控制档第 2 轮 14.611ms 当轮开始编译器采样为 0，`heavy_compilers_during_runs` 中的 8 为第 3 轮开始采样，尖峰未完全归因于外部编译突发，已保留记录——复审 N1 更正）。按 B 档在无外部编译突发时的 §7 延迟判据满足 AC-03。**分平台建议**：Windows 对已安装并核验模型的用户建议可选启用（产品出厂默认仍关闭、模型不入安装包）；Linux 因首选/前五净增均为 0 且 `VmRSS` 均值 +221.21MB 不建议启用并保持默认关闭。候选池观测办法（`sentence` 的 `pool`/`text_rank`/`rank`/`snapshot_version` 字段、扫描与覆盖边界、Python/PowerShell 入口）已写入 `docs/specs/autoime/sentence-models.md`「交给 PLAN-025 的候选池观测约定」及 `docs/design/09-intelligent-input.md` §3，供 PLAN-025 直接复用。
 
 #### 本会话实际运行的检查（准备/发现/测试/清理与总墙钟，秒）
 
@@ -144,7 +144,7 @@ stage: new | plan_id: PLAN-024 | plan_revision: r1 | outcome: pass | next: work�
 | 含准备清理的提交墙钟抽检（Python subprocess + robocopy，A0/B 各 6 例） | 12/12 成功且 ≤10s（最大 2.1596s） | 无编译 | 固定 6 例 ×2 档 | 与复制/清理合计在单例行内 | 单例最大 2.1596 | 含在 35.648 步内（该步后续在夹具环境处停） |
 | 原语料 `pinyin-quality.json` / `cases.json` / `en-admission.json`（`--require-prepared --cases-only`，A0 与 B） | A0 与 B 均 61/61、13/13、20/20 全过，exit 0 | 构建戳匹配跳过维护 | 61/13/20 例 | 每次含 robocopy 与删副本：A0 4.406/0.257/0.897；B 4.756/0.331/0.602 | 含在每次墙钟内 | 合计 11.249 |
 | `autoime_fixture` 子集（`grammar_pack_deployment_fallback`、`phrase_rollback_retains_recovery`、`shift_symbols_real_engine`） | 首次 `shift_symbols` 因未设 `AUTOIME_RIME_DLL`/共享数据目录环境变量未就绪失败（0.794ms，已保留记录）；补齐环境重跑 **3/3 通过、84 checks、0 失败** | 复用已编 Debug fixture | 指定 3 例 | 重跑夹具总墙钟 10.851（`shift_symbols` 10230.918ms、`phrase_rollback` 56.201ms、`grammar_pack` 515.151ms） | 含在 CASE ms | 10.851 |
-| 干净低占用延迟批次 + Linux `zh-hant` 正式 A/B（Python 串行脚本） | 批次 B 3/3 p95≤10ms、A0 3/3≤10ms；A1 第 2 轮 14.611ms（开始并发编译器 8）保留；Linux A/B 完整跑通且模型/缺包映射证据全过 | 批次前 3.03s 占用平滑 | 固定 n=200×9 延迟 + 35 行×3 Linux | 脚本整段 219.745（其中 Linux 5 次探针运行合计 28.086） | Linux 探针每次进程墙钟 9.455/8.398/0.648/0.692/8.893s | 219.745 |
+| 干净低占用延迟批次 + Linux `zh-hant` 正式 A/B（Python 串行脚本） | 批次 B 3/3 p95≤10ms、A0 3/3≤10ms；A1 第 2 轮 14.611ms（当轮开始编译器采样 0、第 3 轮开始采样 8，原因未完全归因）保留；Linux A/B 完整跑通且模型/缺包映射证据全过 | 批次前 3.03s 占用平滑 | 固定 n=200×9 延迟 + 35 行×3 Linux | 脚本整段 219.745（其中 Linux 5 次探针运行合计 28.086） | Linux 探针每次进程墙钟 9.455/8.398/0.648/0.692/8.893s | 219.745 |
 | 部署单测兄弟定向复验（前期定向） | `grammar_pack` + `phrase_rollback` 全过 | 增量构建 fixture | 2 例 | 合计 ~0.46–0.49s | 含在 CASE ms | ~0.5 |
 
 #### 新增用例 / 可执行入口的耗时核对（≤10s 纪律）
@@ -153,7 +153,7 @@ stage: new | plan_id: PLAN-024 | plan_revision: r1 | outcome: pass | next: work�
 - 新增探针阶段 `boundary`/`boundary-remote` 的 21 个 `boundary_cases`：终版 T-01 批次每例含准备与清理最大 **5.0697s**（`short-syl-31` 远程），A/B 批次 126 行含准备与清理最大 **3.994s**（`full-longer-a` 远程）——全部 ≤10s。保留的首超批次 `t01-frozen` 有一例 11.532967s（并发 rustc/cargo 高峰 + 旧 PowerShell 复制清理），原始日志留存未删。
 - 新增 `sentence` 池阶段 35 个非跳过观测例：池内单行 `ms` 最大 **1238.904 ms**（1.239s）；每态共享会话 `QUALITY_PREPARE` 为 56.142–764.209 ms（与行 `ms` 之和合计最大约 6.77s/35 行，即便全部摊给最差单例也 <2.1s）；池阶段不写学习库。被跳过的 4 个提交形态用例在 `commit` 阶段覆盖。
 - `commit` 形态新语料行：正式矩阵复用行探针内部 `ms` 最大 **2723.839 ms**（2.724s，`a1-learned`）；终版新跑的含准备+探针+删除清理 12 个抽检单例最大 **2.1596s**；同架构早期 37 例全量逐例独立副本 `Replay` 的含准备清理 `case_seconds` 最大 **7.052s**（`t01-clean`，已完整落盘 `matrix.json`）。所有新增提交观测均 ≤10s；未重跑完整 234 次含清理墙钟的部分明确标为复用（上表已标）。
-- Linux 新增边界子集 11 例在 `linux_corpus_test` 内逐例计时：单例 **79.176–302.500 ms**（含会话建立、键流、退格重输、提交与断言；引擎部署共享在套件准备阶段）。Linux 新增独立探针 `linux_grammar_probe`（包装器单独计时）：在 `zh-hant` 批次 5 次进程调用墙钟 **9.455 / 8.398 / 0.648 / 0.692 / 8.893s**（含两次首次部署与模型复制后哈希核对），单次最大 9.455s ≤10s（5 次合计 28.086s）。
+- Linux 新增边界子集 11 例在 `linux_corpus_test` 内逐例计时：首轮单例 **79.176–302.500 ms**（含会话建立、键流、退格重输、提交与断言；引擎部署共享在套件准备阶段）。注：首轮 `LastTest.log` 已被第二轮覆盖未单独留存；现存 `LastTest.log` 属第二轮 102.63s，其中 LSB 单例 **99.786–328.579 ms**、`post_space_preedit=''`、`space_commit_bytes>0`、11/11 通过（复审 N2 补充）。Linux 新增独立探针 `linux_grammar_probe`（包装器单独计时）：在 `zh-hant` 批次 5 次进程调用墙钟 **9.455 / 8.398 / 0.648 / 0.692 / 8.893s**（含两次首次部署与模型复制后哈希核对），单次最大 9.455s ≤10s（5 次合计 28.086s）。
 - 编排脚本 `run-plan024.ps1` / `run-plan024-ab.ps1` 不是单一 CTest `add_test` 用例，而是多例回放器；其每次调用总墙钟已在上表逐项给出，内部逐例强制 ≤10s。既有 CTest `linux_corpus_test` 保持原注册与样本规模，其实际总墙钟 129.09s/102.63s 如实报告。
 
 #### 复用证据与尚未执行/延后项
@@ -163,6 +163,8 @@ stage: new | plan_id: PLAN-024 | plan_revision: r1 | outcome: pass | next: work�
 - 真实安装版 TSF 宿主（记事本/WinForms）逐键试打未在本轮重跑（本计划验证范围以探针本地与真实共享所有者 `autoime_engine.exe` 键路、回放及 Linux 引擎为口径；出厂默认行为关闭时与基线零差异已由 A1=A0 证明，启用态宿主走同一已测 `autoime_engine.exe` 会话/键路）。后续用户本机安装试打可在 manager 触发启用部署后进行。
 
 stage: work | plan_id: PLAN-024 | plan_revision: r1 | status: execution_done | outcome: pass | worktree_path: D:/autostack/auto-input | branch: main | base_commit: 161e51a445515c968c3520a9559be198a7bdbe73 | code_commit: 545e2b9f5211d52310702a1ac38686886fabd68f | dependency_revisions: librime 1.13.1 Weasel 0.17.4 rime.dll sha256 2D8F1BC3…C45B, Nix librime 1.16.1 + librime-octagram dfcc151, model wanxiang-lts-zh-hant.gram sha256 00f747b9…0175 | task_ids: T-01–T-04 done (current_step=4/4) | acceptance_ids: AC-01 AC-02 AC-03 (work-owned evidenced; review/merge pending) | next: review (最终复审；单会话无分派独立复审人时按规约标注限制，并优先使用独立上下文复核) | matrix: ab-accept-matrix.json sha256 928EEF53C9909254DEDA396B3B7CF055C5D71E9B7AEA2556613CD45515E2BE5F | next_responsible_role: review
+
+stage: review | plan_id: PLAN-024 | plan_revision: r1 | review_scope: final | outcome: pass | reviewed_commit: d4518f1ecd92a0fb170f4a85dcf577b4eaecb5cd | code_commit: 545e2b9f5211d52310702a1ac38686886fabd68f | base_commit: 161e51a445515c968c3520a9559be198a7bdbe73 | reviewer: 独立 explore 子代理上下文（仓内只读、复审临时副本已清）+ 主会话落盘成文 | task_ids: T-01–T-04 verified | acceptance_ids: AC-01 AC-02 AC-03 pass | findings: 0 blocking (非阻断 N1/N2 文档精度已在本 documentation-only 提交更正，N3/N4 记录于 Review) | review: [../reviews/024-rime-grammar-and-long-sentences.md](../reviews/024-rime-grammar-and-long-sentences.md) | folded_evidence: [evidence/024/manifest.json](evidence/024/manifest.json) | next: merge | next_responsible_role: merge
 
 ## 10. 待澄清事项
 

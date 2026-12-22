@@ -1,0 +1,286 @@
+{
+  "batch1_prior_run": {
+    "note": "Retained prior official batch where B run3 p95=10.493ms while A0 run3 also drifted up to 6.708ms (machine-wide tail drift).",
+    "labels": {
+      "a0": {
+        "p95_values_ms": [
+          5.088,
+          6.149,
+          6.708
+        ],
+        "all_pass": true
+      },
+      "a1": {
+        "p95_values_ms": [
+          6.169,
+          6.693,
+          6.2
+        ],
+        "all_pass": true
+      },
+      "b": {
+        "p95_values_ms": [
+          6.82,
+          8.246,
+          10.493
+        ],
+        "all_pass": false
+      }
+    }
+  },
+  "occupancy_smooth_seconds": 3.03,
+  "heavy_compilers_at_batch_start": 0,
+  "clean_batch2": {
+    "a0": {
+      "p95_values_ms": [
+        5.531,
+        5.142,
+        5.13
+      ],
+      "p50_values_ms": [
+        3.592,
+        3.74,
+        3.572
+      ],
+      "p95_max_ms": 5.531,
+      "p95_median_ms": 5.142,
+      "strict_all_3_p95_le_10": true,
+      "heavy_compilers_during_runs": [
+        0,
+        0,
+        0
+      ],
+      "gram_loaded_all_expected": true,
+      "owner_max_rss_mb_max": 277.195,
+      "owner_max_peak_ws_mb_max": 280.73,
+      "runs": [
+        {
+          "run": 1,
+          "heavy_compilers_at_start": 0,
+          "latency_status": "PASS",
+          "latency_pass": true,
+          "samples": 200,
+          "p50_ms": 3.592,
+          "p95_ms": 5.531,
+          "owner_max_rss_mb": 273.594,
+          "owner_max_peak_ws_mb": 279.969,
+          "gram_db_loaded": false,
+          "suite_failed_checks": [],
+          "wall_seconds": 14.783
+        },
+        {
+          "run": 2,
+          "heavy_compilers_at_start": 0,
+          "latency_status": "PASS",
+          "latency_pass": true,
+          "samples": 200,
+          "p50_ms": 3.74,
+          "p95_ms": 5.142,
+          "owner_max_rss_mb": 277.195,
+          "owner_max_peak_ws_mb": 280.73,
+          "gram_db_loaded": false,
+          "suite_failed_checks": [],
+          "wall_seconds": 14.48
+        },
+        {
+          "run": 3,
+          "heavy_compilers_at_start": 0,
+          "latency_status": "PASS",
+          "latency_pass": true,
+          "samples": 200,
+          "p50_ms": 3.572,
+          "p95_ms": 5.13,
+          "owner_max_rss_mb": 275.598,
+          "owner_max_peak_ws_mb": 280.035,
+          "gram_db_loaded": false,
+          "suite_failed_checks": [],
+          "wall_seconds": 14.671
+        }
+      ]
+    },
+    "a1": {
+      "p95_values_ms": [
+        5.665,
+        14.611,
+        5.23
+      ],
+      "p50_values_ms": [
+        3.901,
+        4.198,
+        3.803
+      ],
+      "p95_max_ms": 14.611,
+      "p95_median_ms": 5.665,
+      "strict_all_3_p95_le_10": false,
+      "heavy_compilers_during_runs": [
+        0,
+        0,
+        8
+      ],
+      "gram_loaded_all_expected": true,
+      "owner_max_rss_mb_max": 278.402,
+      "owner_max_peak_ws_mb_max": 281.605,
+      "runs": [
+        {
+          "run": 1,
+          "heavy_compilers_at_start": 0,
+          "latency_status": "PASS",
+          "latency_pass": true,
+          "samples": 200,
+          "p50_ms": 3.901,
+          "p95_ms": 5.665,
+          "owner_max_rss_mb": 271.625,
+          "owner_max_peak_ws_mb": 281.527,
+          "gram_db_loaded": false,
+          "suite_failed_checks": [],
+          "wall_seconds": 14.776
+        },
+        {
+          "run": 2,
+          "heavy_compilers_at_start": 0,
+          "latency_status": "FAIL",
+          "latency_pass": false,
+          "samples": 200,
+          "p50_ms": 4.198,
+          "p95_ms": 14.611,
+          "owner_max_rss_mb": 278.402,
+          "owner_max_peak_ws_mb": 280.164,
+          "gram_db_loaded": false,
+          "suite_failed_checks": [
+            "ipc_key_to_snapshot_latency"
+          ],
+          "wall_seconds": 22.254
+        },
+        {
+          "run": 3,
+          "heavy_compilers_at_start": 8,
+          "latency_status": "PASS",
+          "latency_pass": true,
+          "samples": 200,
+          "p50_ms": 3.803,
+          "p95_ms": 5.23,
+          "owner_max_rss_mb": 275.559,
+          "owner_max_peak_ws_mb": 281.605,
+          "gram_db_loaded": false,
+          "suite_failed_checks": [],
+          "wall_seconds": 19.269
+        }
+      ]
+    },
+    "b": {
+      "p95_values_ms": [
+        5.292,
+        4.884,
+        5.159
+      ],
+      "p50_values_ms": [
+        3.628,
+        3.624,
+        3.548
+      ],
+      "p95_max_ms": 5.292,
+      "p95_median_ms": 5.159,
+      "strict_all_3_p95_le_10": true,
+      "heavy_compilers_during_runs": [
+        8,
+        0,
+        0
+      ],
+      "gram_loaded_all_expected": true,
+      "owner_max_rss_mb_max": 277.355,
+      "owner_max_peak_ws_mb_max": 280.969,
+      "runs": [
+        {
+          "run": 1,
+          "heavy_compilers_at_start": 8,
+          "latency_status": "PASS",
+          "latency_pass": true,
+          "samples": 200,
+          "p50_ms": 3.628,
+          "p95_ms": 5.292,
+          "owner_max_rss_mb": 274.035,
+          "owner_max_peak_ws_mb": 280.969,
+          "gram_db_loaded": true,
+          "suite_failed_checks": [],
+          "wall_seconds": 16.25
+        },
+        {
+          "run": 2,
+          "heavy_compilers_at_start": 0,
+          "latency_status": "PASS",
+          "latency_pass": true,
+          "samples": 200,
+          "p50_ms": 3.624,
+          "p95_ms": 4.884,
+          "owner_max_rss_mb": 277.355,
+          "owner_max_peak_ws_mb": 279.703,
+          "gram_db_loaded": true,
+          "suite_failed_checks": [],
+          "wall_seconds": 15.746
+        },
+        {
+          "run": 3,
+          "heavy_compilers_at_start": 0,
+          "latency_status": "PASS",
+          "latency_pass": true,
+          "samples": 200,
+          "p50_ms": 3.548,
+          "p95_ms": 5.159,
+          "owner_max_rss_mb": 275.539,
+          "owner_max_peak_ws_mb": 280.723,
+          "gram_db_loaded": true,
+          "suite_failed_checks": [],
+          "wall_seconds": 15.267
+        }
+      ]
+    }
+  },
+  "clean_batch2_strict_pass_all_labels_and_model_logs": false,
+  "fixture_rerun": {
+    "rc": 0,
+    "wall_seconds": 10.851,
+    "lines": [
+      "CASE shift_symbols_real_engine ms=10230.918 failures=0",
+      "CASE phrase_rollback_retains_recovery ms=56.201 failures=0",
+      "CASE grammar_pack_deployment_fallback ms=515.151 failures=0",
+      "SUMMARY {\"fixture\": \"key_router\", \"cases\": 66, \"checks\": 84, \"failures\": 0, \"total_ms\": 10802.270}"
+    ],
+    "prior_env_missing_attempt_note": "First attempt failed shift_symbols_real_engine because WeaselRoot absent and AUTOIME_RIME_DLL/AUTOIME_RIME_SHARED_DATA_DIR unset (0.794ms setup failure); fixed env for rerun."
+  },
+  "linux_zh_hant_ab": {
+    "model": "wanxiang-lts-zh-hant.gram",
+    "model_sha256": "00f747b9b0df1867e638244b599c2dd2faf394c2986b07748440a4a5d9c10175",
+    "preselected_from_commit": "c23a51582f690791fa5c57d005d61ce35bd37952",
+    "wall": "LINUX_HANT_AB_WALL=28.086",
+    "A_compiled_language": false,
+    "B_compiled_language": true,
+    "B_all_rows_mapped_gram": true,
+    "B_mapped_gram_paths": [
+      "/home/visus/.cache/wanxiang-lts-zh-hant.gram"
+    ],
+    "A_any_row_mapped_gram": false,
+    "B_missing_any_mapped_gram": false,
+    "B_missing_error_logged": true,
+    "main_n": 17,
+    "main_A_top1": 13,
+    "main_B_top1": 13,
+    "main_A_top5": 13,
+    "main_B_top5": 13,
+    "main_top1_net_gain": 0,
+    "main_top5_net_gain": 0,
+    "all_cold_A_top1": 29,
+    "all_cold_B_top1": 29,
+    "all_cold_A_top5": 30,
+    "all_cold_B_top5": 30,
+    "protected_regressions": [],
+    "main_diff_first_ids": [],
+    "mean_main_case_ms_A": 24.07,
+    "mean_main_case_ms_B": 24.92,
+    "mean_rss_mb_A": 25.67,
+    "mean_rss_mb_B": 246.88,
+    "mean_peak_rss_mb_A": 25.67,
+    "mean_peak_rss_mb_B": 246.88
+  },
+  "linux_step_wall_seconds": 57.582,
+  "all_ok": true
+}

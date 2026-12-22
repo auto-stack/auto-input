@@ -36,26 +36,26 @@ C++17、Rime、ONNX Runtime／ORT，优先试水杉逐键 8M 和 25M。生成式
 
 [路线与依赖](../ROADMAP.md#智能输入与快查) · [智能输入设计 §3、§7、§8](../design/09-intelligent-input.md) · 优先级 P0。立项依据为设计提交 `2df080b` 和产品基线 `5fc3370`。
 
-先取得 [PLAN-024](024-rime-grammar-and-long-sentences.md) 的语料、原版 A 和语法版 B，可复现实验即可，不要求 B 成为默认。[引擎快照](../../windows/ime/rime_engine.h)只有当前页，`CandidateCoversInput` 可判断完整覆盖。现有[分词合同](../specs/autoime/segment-selection-learning.md)要求前缀、提交与学习一致。参考[水杉模型](https://github.com/metasequoiaime/chinese-ime-lm)和 [librime-ai-predict](https://github.com/openbankai/librime-ai-predict)。
+先取得 [PLAN-024](archived/024-rime-grammar-and-long-sentences.md) 的语料、原版 A 和语法版 B，可复现实验即可，不要求 B 成为默认。[引擎快照](../../windows/ime/rime_engine.h)只有当前页，`CandidateCoversInput` 可判断完整覆盖。现有[分词合同](../specs/autoime/segment-selection-learning.md)要求前缀、提交与学习一致。参考[水杉模型](https://github.com/metasequoiaime/chinese-ime-lm)和 [librime-ai-predict](https://github.com/openbankai/librime-ai-predict)。
 
 本轮授权限 AutoInput 文档与立项。实施时复核 main 基线和上游版本，跨仓接口只读对照。保留原注册、方案、安装标识与用户数据兼容。
 
 ## 5. 详细设计
 
 1. 从引擎只读枚举多于一页的合理范围，验证枚举不改变页号、高亮或学习。带上覆盖范围、来源、稳定选择标识和候选版本。原生索引重映射覆盖点击、数字、空格、翻页和忘记。不稳定的来源先排除。
-2. 仅当至少两个完整候选竞争时允许重排。用「成立一家」「计算面积要用」加同一拼音 `gongshi` 检查相反的排序倾向。保护个人显式词、可信词典命中、单字、标识符和分词局部态。只取本会话已确认的短上下文，切焦或撤销时作废。Windows 逐键往返沿用 [PLAN-024](024-rime-grammar-and-long-sentences.md) 同口径 p95 10 ms，Linux 独立冻结预算。首帧未赶上的结果用独立建议位，当前数字键不变。
+2. 仅当至少两个完整候选竞争时允许重排。用「成立一家」「计算面积要用」加同一拼音 `gongshi` 检查相反的排序倾向。保护个人显式词、可信词典命中、单字、标识符和分词局部态。只取本会话已确认的短上下文，切焦或撤销时作废。Windows 逐键往返沿用 [PLAN-024](archived/024-rime-grammar-and-long-sentences.md) 同口径 p95 10 ms，Linux 独立冻结预算。首帧未赶上的结果用独立建议位，当前数字键不变。
 3. 原池缺词时再评估生成式预测，要求拼音一致、去重、单独标记并显式采用。评测和日志不记录真实键流。新旧协议不兼容时关闭增强，保持正常拼音。
 
 ### 规范增量
 
-- SD-01 `docs/specs/autoime/sentence-models.md` 在 [PLAN-024](024-rime-grammar-and-long-sentences.md) 拟新增的语法基线之上增加整句重排、上下文清理、独立预测与降级。对应 AC-01、AC-02、AC-03。
+- SD-01 `docs/specs/autoime/sentence-models.md` 在 [PLAN-024](archived/024-rime-grammar-and-long-sentences.md) 拟新增的语法基线之上增加整句重排、上下文清理、独立预测与降级。对应 AC-01、AC-02、AC-03。
 - SD-02 `docs/specs/autoime/segment-selection-learning.md` 原生选择扩展到重排视图，确认、补偿和忘记继续绑定同一原生词，新增预测无隐式学习。对应 AC-02。
 
 交付时更新路线状态和设计中的已验证范围。草案阶段不修改已交付的行为规范。
 
 ## 6. 测试设计
 
-扩展 `windows/ime/tests/key_router_test.cpp`，拟新增 `autoime_fixture.exe neural_rank_identity neural_rank_stale`，复跑 `autoime_fixture.exe tsf_segment_commit candidate_click_version stale_focus`。使用 [PLAN-024](024-rime-grammar-and-long-sentences.md) 回放入口，Linux 运行 `ctest --test-dir <build> -R "linux_corpus_test|linux_uds_probe|linux_fcitx5" --output-on-failure`。
+扩展 `windows/ime/tests/key_router_test.cpp`，拟新增 `autoime_fixture.exe neural_rank_identity neural_rank_stale`，复跑 `autoime_fixture.exe tsf_segment_commit candidate_click_version stale_focus`。使用 [PLAN-024](archived/024-rime-grammar-and-long-sentences.md) 回放入口，Linux 运行 `ctest --test-dir <build> -R "linux_corpus_test|linux_uds_probe|linux_fcitx5" --output-on-failure`。
 
 - V-01（AC-01）固定 A（原版）和 B（仅语法模型），分别加同一重排模型得到 C（仅神经重排）和 D（语法与重排叠加）。8M 与 25M 逐键模型分别评测，有无上下文、简拼、混输、无正确候选分开计数。
 - V-02（AC-02）设置第一与第三候选互换且存在同形不同来源，用鼠标、空格、数字逐一确认，比较正文、学习计数、忘记和失败补偿。切页、F2、失焦、延迟倒序和跨应用不得串会话。
@@ -73,7 +73,7 @@ C++17、Rime、ONNX Runtime／ORT，优先试水杉逐键 8M 和 25M。生成式
 
 按 AGENTS.md 在 `D:/autostack/auto-input` 主检出 `main` 执行。work 负责以下任务，review 逐项核实证据，merge 核对交付范围与归档链接。
 
-- [ ] T-01 依赖 [PLAN-024](024-rime-grammar-and-long-sentences.md) 基线。扩展 `windows/ime/rime_engine.cpp` 与共享候选回放，冻结候选身份、池宽和保护项。AC-01。
+- [ ] T-01 依赖 [PLAN-024](archived/024-rime-grammar-and-long-sentences.md) 基线。扩展 `windows/ime/rime_engine.cpp` 与共享候选回放，冻结候选身份、池宽和保护项。AC-01。
 - [ ] T-02 依赖 T-01。在 `core/` 增加可选本地打分适配及上下文缓存，比较两档模型，记录 CPU、内存和无模型结果。AC-01、AC-03。
 - [ ] T-03 依赖 T-02。核对 `core/protocol.h`、Windows TSF 与 `linux/fcitx5/autoinput_fcitx5.cpp` 的映射、失效与学习，单独试验停顿预测。AC-02、AC-03。
 - [ ] T-04 依赖 T-03。跑四组对照和真实两端选择回归，提交模型启用结论和规范。AC-01 至 AC-03。

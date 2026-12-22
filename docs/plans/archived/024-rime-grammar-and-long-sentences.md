@@ -1,6 +1,7 @@
 ---
 plan_id: PLAN-024
-status: reviewed
+status: archived
+completion_kind: delivered
 feature_name: Rime 万象语法模型与长句组词
 author: [Codex]
 created_at: 2026-12-13
@@ -33,9 +34,9 @@ librime、Octagram、万象 .gram、Rime YAML、C++ 探针、PowerShell 与 Linu
 
 ## 4. 需求分析与背景调查
 
-[路线与依赖](../ROADMAP.md#智能输入与快查) · [智能输入设计 §2、§3、§7、§8](../design/09-intelligent-input.md) · 优先级 P0。立项依据为设计提交 `2df080b` 和产品基线 `5fc3370`。
+[路线与依赖](../../ROADMAP.md#智能输入与快查) · [智能输入设计 §2、§3、§7、§8](../../design/09-intelligent-input.md) · 优先级 P0。立项依据为设计提交 `2df080b` 和产品基线 `5fc3370`。
 
-[拼音质量规范](../specs/autoime/pinyin-quality.md)原先排除了整句模型。`shared/resources/autoime_pinyin.schema.yaml` 当前无独立语法模型，配置码长 32、页长 5。Windows 使用清单锁定的 1.13.1，Linux 1.16.1 见[设计](../design/08-auto-input-linux.md)。现有 `essay.txt` 参与排序，不能删掉后冒充对照。参考[万象数据](https://github.com/amzxyz/rime-wanxiang-data)。本计划不替换整套万象输入方案。
+[拼音质量规范](../../specs/autoime/pinyin-quality.md)原先排除了整句模型。`shared/resources/autoime_pinyin.schema.yaml` 当前无独立语法模型，配置码长 32、页长 5。Windows 使用清单锁定的 1.13.1，Linux 1.16.1 见[设计](../../design/08-auto-input-linux.md)。现有 `essay.txt` 参与排序，不能删掉后冒充对照。参考[万象数据](https://github.com/amzxyz/rime-wanxiang-data)。本计划不替换整套万象输入方案。
 
 本轮授权限 AutoInput 文档与立项。实施时复核 main 基线和上游版本，跨仓接口只读对照。保留原注册、方案、安装标识与用户数据兼容。
 
@@ -43,7 +44,7 @@ librime、Octagram、万象 .gram、Rime YAML、C++ 探针、PowerShell 与 Linu
 
 1. 在空档和固定学习档逐键记录 31、32、33 字母和更长的合法全拼、简拼、混输。追踪原始串、预编辑、截断、自动提交与候选覆盖。仅在证实存在阻断时调整边界，同时验证退格、分词和长词部署兼容。
 2. 准备配对的上下文、目标、可接受同义项和保护样例。冻结评测集后再调参，调参集与验收集分离。记录硬件、DLL、方案、模型版本和摘要，按平台独立统计。至少记录候选池召回、首选和前五命中、原本正确却被改错的比例、更正次数、延迟和内存。
-3. 建立可选资源清单、完整性检查、启停及重新部署回退。核验许可后才纳入分发。保持旧方案键、档案路径和原生学习库。Windows 按键往返 p95 沿用[共享引擎 §7](../design/07-auto-input-shared-engine.md#7-计时与实测证据)同口径 10 ms 上限，冷部署另计。
+3. 建立可选资源清单、完整性检查、启停及重新部署回退。核验许可后才纳入分发。保持旧方案键、档案路径和原生学习库。Windows 按键往返 p95 沿用[共享引擎 §7](../../design/07-auto-input-shared-engine.md#7-计时与实测证据)同口径 10 ms 上限，冷部署另计。
 
 ### 规范增量
 
@@ -164,7 +165,13 @@ stage: new | plan_id: PLAN-024 | plan_revision: r1 | outcome: pass | next: work�
 
 stage: work | plan_id: PLAN-024 | plan_revision: r1 | status: execution_done | outcome: pass | worktree_path: D:/autostack/auto-input | branch: main | base_commit: 161e51a445515c968c3520a9559be198a7bdbe73 | code_commit: 545e2b9f5211d52310702a1ac38686886fabd68f | dependency_revisions: librime 1.13.1 Weasel 0.17.4 rime.dll sha256 2D8F1BC3…C45B, Nix librime 1.16.1 + librime-octagram dfcc151, model wanxiang-lts-zh-hant.gram sha256 00f747b9…0175 | task_ids: T-01–T-04 done (current_step=4/4) | acceptance_ids: AC-01 AC-02 AC-03 (work-owned evidenced; review/merge pending) | next: review (最终复审；单会话无分派独立复审人时按规约标注限制，并优先使用独立上下文复核) | matrix: ab-accept-matrix.json sha256 928EEF53C9909254DEDA396B3B7CF055C5D71E9B7AEA2556613CD45515E2BE5F | next_responsible_role: review
 
-stage: review | plan_id: PLAN-024 | plan_revision: r1 | review_scope: final | outcome: pass | reviewed_commit: d4518f1ecd92a0fb170f4a85dcf577b4eaecb5cd | code_commit: 545e2b9f5211d52310702a1ac38686886fabd68f | base_commit: 161e51a445515c968c3520a9559be198a7bdbe73 | reviewer: 独立 explore 子代理上下文（仓内只读、复审临时副本已清）+ 主会话落盘成文 | task_ids: T-01–T-04 verified | acceptance_ids: AC-01 AC-02 AC-03 pass | findings: 0 blocking (非阻断 N1/N2 文档精度已在本 documentation-only 提交更正，N3/N4 记录于 Review) | review: [../reviews/024-rime-grammar-and-long-sentences.md](../reviews/024-rime-grammar-and-long-sentences.md) | folded_evidence: [evidence/024/manifest.json](evidence/024/manifest.json) | next: merge | next_responsible_role: merge
+stage: review | plan_id: PLAN-024 | plan_revision: r1 | review_scope: final | outcome: pass | reviewed_commit: d4518f1ecd92a0fb170f4a85dcf577b4eaecb5cd | code_commit: 545e2b9f5211d52310702a1ac38686886fabd68f | base_commit: 161e51a445515c968c3520a9559be198a7bdbe73 | reviewer: 独立 explore 子代理上下文（仓内只读、复审临时副本已清）+ 主会话落盘成文 | task_ids: T-01–T-04 verified | acceptance_ids: AC-01 AC-02 AC-03 pass | findings: 0 blocking (非阻断 N1/N2 文档精度已在本 documentation-only 提交更正，N3/N4 记录于 Review) | review: [../reviews/024-rime-grammar-and-long-sentences.md](../../reviews/024-rime-grammar-and-long-sentences.md) | folded_evidence: [evidence/024/manifest.json](../evidence/024/manifest.json) | next: merge | next_responsible_role: merge
+
+stage: merge | plan_id: PLAN-024 | plan_revision: r1 | outcome: pass(partial: archived, cleaned pending)
+- checkpoint `prepared`: PASS。`status: reviewed`、`review_scope: final` 通过（0 阻断 findings），`reviewed_commit` `d4518f1ecd92a0fb170f4a85dcf577b4eaecb5cd` 为 `main` HEAD `a99733591012b44201b486fa917a6b473b735ba8` 祖先，`reviewed_commit..a997335` 与 `code_commit` `545e2b9f5211d52310702a1ac38686886fabd68f` 之后改动均为文档/折叠证据（仅 Plan、Review、`sentence-models.md` 的 N1 事实更正与 `docs/plans/evidence/024/`），交付代码与依赖未变；冻结语料自 `5f7f299` 起 0 差异；`DEBTS.md` 用户未提交改动未纳入。
+- checkpoint `landed`: PASS（本仓按 AGENTS.md 与 §8 直接在 `main` 主检出开发，无独立 worktree/分支需 rebase 或 `git merge`，已提交代码 `545e2b9` 与复审文档 `a997335` 均已在本地 `main`，未执行 `git push`）。
+- checkpoint `canonical_verified`: PASS。SD-01 `docs/specs/autoime/pinyin-quality.md` 与 SD-02 `docs/specs/autoime/sentence-models.md`（含 N1 更正后文本）、`docs/design/09-intelligent-input.md` 已与交付代码行为逐项核对一致（Review §5）；无 `specs.json`。
+- checkpoint `archived`: 计划移入 `docs/plans/archived/024-rime-grammar-and-long-sentences.md`，`status: archived`、`completion_kind: delivered`、`current_step: 4/4`、T-01–T-04 `[x]`；交付报告 `docs/reports/024-rime-grammar-and-long-sentences.md` 与路线 `docs/ROADMAP.md`、PLAN-025 引用链接同步更新，相对链接程序校验 0 失效；折叠证据保留于 `docs/plans/evidence/024/`。`cleaned` 待受控清理后另记。
 
 ## 10. 待澄清事项
 

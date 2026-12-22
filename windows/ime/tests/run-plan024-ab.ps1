@@ -867,3 +867,4 @@ try {
     [Environment]::SetEnvironmentVariable($key, $previous[$key])
   }
 }
+exit 0

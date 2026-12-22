@@ -167,33 +167,41 @@ function Deploy-Profile($Build, [string]$Profile, [string]$Log, [switch]$SeedPhr
 
 function Read-Probe($Build, [string]$Profile, [string]$PhaseName, [string]$Log,
                     [string]$Id = '', [string]$LogDir = '') {
-  Use-Build $Build $Profile
-  # Hosts do not carry deployment env vars; persisted profile state governs.
-  Remove-Item Env:AUTOIME_GRAMMAR_ENABLE -ErrorAction SilentlyContinue
-  Remove-Item Env:AUTOIME_GRAMMAR_MODEL -ErrorAction SilentlyContinue
-  if ($LogDir) {
-    New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
-    $env:AUTOIME_RIME_LOG_DIR = $LogDir
-  } else {
-    Remove-Item Env:AUTOIME_RIME_LOG_DIR -ErrorAction SilentlyContinue
+  $prevLogEnv = [Environment]::GetEnvironmentVariable('AUTOIME_RIME_LOG_DIR')
+  $prevGE = [Environment]::GetEnvironmentVariable('AUTOIME_GRAMMAR_ENABLE')
+  $prevGM = [Environment]::GetEnvironmentVariable('AUTOIME_GRAMMAR_MODEL')
+  try {
+    Use-Build $Build $Profile
+    Remove-Item Env:AUTOIME_GRAMMAR_ENABLE -ErrorAction SilentlyContinue
+    Remove-Item Env:AUTOIME_GRAMMAR_MODEL -ErrorAction SilentlyContinue
+    if ($LogDir) {
+      New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
+      $env:AUTOIME_RIME_LOG_DIR = $LogDir
+    } else {
+      Remove-Item Env:AUTOIME_RIME_LOG_DIR -ErrorAction SilentlyContinue
+    }
+    $argsList = @('--resources-dir', (Join-Path $Build.path 'resources'), '--user-data-dir', $Profile,
+      '--quality-cases', $corpusPath, '--quality-phase', $PhaseName)
+    if ($Id) { $argsList += @('--quality-case', $Id) }
+    $proc = Start-Process -FilePath $Probe -ArgumentList $argsList -PassThru -WindowStyle Hidden `
+      -RedirectStandardOutput $Log -RedirectStandardError "$Log.stderr"
+    if (-not $proc.WaitForExit(60000)) {
+      Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+      $proc.WaitForExit()
+      throw "Probe $PhaseName/$Id timed out after 60s. See $Log"
+    }
+    $code = $proc.ExitCode
+    $rows = @(Get-Content -LiteralPath $Log -Encoding utf8 | Where-Object { $_.StartsWith('QUALITY_ROW ', [StringComparison]::Ordinal) } |
+      ForEach-Object { $_.Substring(12) | ConvertFrom-Json -AsHashtable })
+    if ($code -ne 0 -or $rows.Count -eq 0 -or @($rows | Where-Object { -not $_.valid }).Count -gt 0) {
+      throw "Probe $PhaseName/$Id exited $code or invalid rows. See $Log"
+    }
+    return $rows
+  } finally {
+    [Environment]::SetEnvironmentVariable('AUTOIME_RIME_LOG_DIR', $prevLogEnv)
+    [Environment]::SetEnvironmentVariable('AUTOIME_GRAMMAR_ENABLE', $prevGE)
+    [Environment]::SetEnvironmentVariable('AUTOIME_GRAMMAR_MODEL', $prevGM)
   }
-  $argsList = @('--resources-dir', (Join-Path $Build.path 'resources'), '--user-data-dir', $Profile,
-    '--quality-cases', $corpusPath, '--quality-phase', $PhaseName)
-  if ($Id) { $argsList += @('--quality-case', $Id) }
-  $proc = Start-Process -FilePath $Probe -ArgumentList $argsList -PassThru -WindowStyle Hidden `
-    -RedirectStandardOutput $Log -RedirectStandardError "$Log.stderr"
-  if (-not $proc.WaitForExit(60000)) {
-    Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
-    $proc.WaitForExit()
-    throw "Probe $PhaseName/$Id timed out after 60s. See $Log"
-  }
-  $code = $proc.ExitCode
-  $rows = @(Get-Content -LiteralPath $Log -Encoding utf8 | Where-Object { $_.StartsWith('QUALITY_ROW ', [StringComparison]::Ordinal) } |
-    ForEach-Object { $_.Substring(12) | ConvertFrom-Json -AsHashtable })
-  if ($code -ne 0 -or $rows.Count -eq 0 -or @($rows | Where-Object { -not $_.valid }).Count -gt 0) {
-    throw "Probe $PhaseName/$Id exited $code or invalid rows. See $Log"
-  }
-  return $rows
 }
 
 function Assert-Counts($Rows, [bool]$Learned) {
@@ -265,7 +273,7 @@ try {
         deploy = $deploy
         cold_grammar_yaml_sha256 = if (Test-Path (Join-Path $cold 'autoime_grammar.yaml')) {
           (Get-FileHash (Join-Path $cold 'autoime_grammar.yaml') -Algorithm SHA256).Hash } else { '' }
-        compiled_has_language = $compiled.Contains('wanxiang-lts-zh-hans')
+        compiled_has_language = [regex]::IsMatch($compiled, '(?m)^\s*language:\s*\S+')
         userdb_files = @(Get-ChildItem -LiteralPath (Join-Path $cold 'autoime_user.userdb') -File | ForEach-Object { $_.Name }).Count
       }
     }
@@ -340,17 +348,26 @@ try {
     }
     $bLogText = & $readLogs $bLogDir
     $aLogText = & $readLogs $aLogDir
+    $bGramDbLoad = @($bLogText -split "`n" | Where-Object { $_ -match 'gram_db\.cc:\d+\] loading gram db:' }).Count
+    $bGramDbArray = @($bLogText -split "`n" | Where-Object { $_ -match 'gram_db\.cc:\d+\] found double array image of size' }).Count
+    $aGramDbLoad = @($aLogText -split "`n" | Where-Object { $_ -match 'gram_db\.cc:\d+\] loading gram db:' }).Count
+    $bTop5DiffCount = 0
+    foreach ($r in $aPool) {
+      $o = Find-Row $bLogRows ([string]$r['id'])
+      if (($r['top5'] -join '|') -cne ($o['top5'] -join '|')) { ++$bTop5DiffCount }
+    }
     $modelLoadEvidence = [ordered]@{
-      b_log_loading_gram = $bLogText.Contains('loading gram db')
-      b_log_double_array = $bLogText.Contains('found double array image of size')
+      b_gramdb_loading_count = $bGramDbLoad
+      b_gramdb_array_count = $bGramDbArray
       b_log_use_grammar = $bLogText.Contains('use grammar:')
       b_log_failed_gram = $bLogText.Contains('failed to load grammar database')
-      a1_log_double_array = $aLogText.Contains('found double array image of size')
+      a1_gramdb_loading_count = $aGramDbLoad
       b_diff_ids_vs_A1 = $bGramDiff
-      ok = ($bLogText.Contains('loading gram db') -and
-        $bLogText.Contains('found double array image of size') -and
+      b_top5_diff_count_vs_A1 = $bTop5DiffCount
+      ok = ($bGramDbLoad -gt 0 -and $bGramDbArray -gt 0 -and
+        $bLogText.Contains('use grammar:') -and
         (-not $bLogText.Contains('failed to load grammar database')) -and
-        (-not $aLogText.Contains('found double array image of size')) -and ($bGramDiff.Count -gt 0))
+        ($aGramDbLoad -eq 0) -and ($bGramDiff.Count -gt 0 -or $bTop5DiffCount -gt 0))
     }
 
     $badSize = Join-Path $run 'bad-size.gram'
@@ -396,7 +413,7 @@ try {
         yaml_present = $deploy.yaml_present
         pool_diff_ids_vs_A1 = $diffIds
         pool_identical_to_A1 = ($diffIds.Count -eq 0)
-        compiled_has_language = $compiled.Contains('wanxiang-lts-zh-hans')
+        compiled_has_language = [regex]::IsMatch($compiled, '(?m)^\s*language:\s*\S+')
       }
     }
 

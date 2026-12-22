@@ -37,13 +37,30 @@ A/B 对照及长句评测边界。自然拼音召回、术语/简拼断言、单
 
 - 锁定清单：`shared/resources/grammar-model.json`（随 `resources` 复制到
   用户资源源目录；Linux CMake 安装包含同名 JSON）。当前锁定：
-  - 文件：`wanxiang-lts-zh-hans.gram`
-  - 语言 ID（Wanxiang 上游名）：`wanxiang-lts-zh-hans`
-  - 字节：`383997996`
-  - SHA-256：`F524299E34277883F36068EC2CD036BAC91D16656C39F66279C91408AA0A742B`
-  - 来源：`https://github.com/amzxyz/rime-wanxiang-data/releases/download/LTS/wanxiang-lts-zh-hans.gram`
-    （release `LTS`，本快照资产更新时间 `2026-12-22T09:05:10Z`；上游 LTS 资产
-    每日更新，后续同步必须重新固定摘要并重新跑 A/B）
+  - 文件：`wanxiang-lts-zh-hant.gram`
+  - 语言 ID（Wanxiang 上游名）：`wanxiang-lts-zh-hant`
+  - 字节：`384967724`
+  - SHA-256：`00F747B9B0DF1867E638244B599C2DD2FAF394C2986B07748440A4A5D9C10175`
+  - 来源：`https://github.com/amzxyz/rime-wanxiang-data/releases/download/LTS/wanxiang-lts-zh-hant.gram`
+    （release `LTS`，本快照资产更新时间 `2026-12-22T09:07:49Z`，本地文件摘要与
+    GitHub API `digest` 字段核对一致；上游 LTS 资产每日更新，后续同步必须
+    重新固定摘要并重新跑 A/B）
+  - **为何选 `zh-hant` 而非 `zh-hans`（字形匹配与独立选型）**：librime 的
+    `Octagram::Query` 在 `script_translator` 内部用词典 `entry->text` 汉字序列
+    查询模型，发生在 `simplifier`（朙月 `t2s`）简繁过滤**之前**。AutoInput 的
+    朙月系 `luna_pinyin.dict.yaml` 内部词条是繁体（如「項目」「自動」，简体
+    「项目」零条），而上游万象简体词库是简体内部编码（配 `s2t` 转繁）。因此
+    简体 `zh-hans` 模型键与 AutoInput 内部繁体候选大量不匹配；`zh-hant` 的
+    汉字键与内部候选字形一致。模型变体只用**独立选型语料**
+    `shared/tests/grammar-selection.json`（25 条主样本 + 5 条共享保护控制，
+    主样本键流与目标同冻结验收集 `long-sentences.json` 零重叠）按预先声明规则
+    选定：A1 关闭主样本首选/前五为 15/25、15/25；固定上游默认参数下 B-`zh-hans`
+    为 17/25、17/25（日志仅加载 `zh-hans.gram`），B-`zh-hant` 为 19/25、19/25
+    （日志仅加载 `zh-hant.gram`）；两候选保护控制均 5/5。按「首选数高者优先、
+    前五决胜、保护少失败决胜、仍同分选 `zh-hant`」规则选定 `zh-hant`。
+    未在选型集或验收集上调整数值参数；选型前在验收集上对 `zh-hans` 的一次
+    探索性冒烟观察（35 个目标 `text_rank`/`first` 与 A1 无差异，但确认模型已
+    加载）不作为验收成绩，也不据此反复试参。
   - 语法参数：`collocation_max_length=6`、`collocation_min_length=2`、
     `collocation_penalty=-14`、`non_collocation_penalty=-6`、
     `weak_collocation_penalty=-100`、`rear_penalty=-18`（沿用上游参数初值；

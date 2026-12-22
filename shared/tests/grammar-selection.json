@@ -1,0 +1,276 @@
+{
+  "format": "autoime-grammar-selection@1",
+  "purpose": "PLAN-024 selection-only corpus for model language variant choice (zh-hans vs zh-hant); disjoint from frozen acceptance long-sentences.json",
+  "cases": [
+    {
+      "id": "sel-01",
+      "group": "long-sentence",
+      "keys": "jintianxiawuwomenyaotaolunmingniandeyusuananpai",
+      "target": "今天下午我们要讨论明年的预算安排",
+      "form": "full",
+      "scan_pages": 30,
+      "match": "text"
+    },
+    {
+      "id": "sel-02",
+      "group": "long-sentence",
+      "keys": "nagechuanhongyifuderenzhengzaimenkoudengche",
+      "target": "那个穿红衣服的人正在门口等车",
+      "form": "full",
+      "scan_pages": 30,
+      "match": "text"
+    },
+    {
+      "id": "sel-03",
+      "group": "long-sentence",
+      "keys": "qingbazhefenbaogaofageixiangmujinglishenhe",
+      "target": "请把这份报告发给项目经理审核",
+      "form": "full",
+      "scan_pages": 30,
+      "match": "text"
+    },
+    {
+      "id": "sel-04",
+      "group": "long-sentence",
+      "keys": "ruguomingtianbuxiayuwomenjiuqupashan",
+      "target": "如果明天不下雨我们就去爬山",
+      "form": "full",
+      "scan_pages": 30,
+      "match": "text"
+    },
+    {
+      "id": "sel-05",
+      "group": "long-sentence",
+      "keys": "shujukudebeifenwenjianbaocunzaiyidongyingpanli",
+      "target": "数据库的备份文件保存在移动硬盘里",
+      "form": "full",
+      "scan_pages": 30,
+      "match": "text"
+    },
+    {
+      "id": "sel-06",
+      "group": "long-sentence",
+      "keys": "tatingshuoxinlaidetongshilaizishandongjinan",
+      "target": "他听说新来的同事来自山东济南",
+      "form": "full",
+      "scan_pages": 30,
+      "match": "text"
+    },
+    {
+      "id": "sel-07",
+      "group": "long-sentence",
+      "keys": "zhejiacantingdezhaopaicaiweidaoqueshibucuo",
+      "target": "这家餐厅的招牌菜味道确实不错",
+      "form": "full",
+      "scan_pages": 30,
+      "match": "text"
+    },
+    {
+      "id": "sel-08",
+      "group": "long-sentence",
+      "keys": "womenxuyaozaizhouwuzhiqianwanchengsuoyouceshi",
+      "target": "我们需要在周五之前完成所有测试",
+      "form": "full",
+      "scan_pages": 30,
+      "match": "text"
+    },
+    {
+      "id": "sel-09",
+      "group": "long-sentence",
+      "keys": "laoshijianyidajiameitianyuedubanxiaoshi",
+      "target": "老师建议大家每天阅读半小时",
+      "form": "full",
+      "scan_pages": 30,
+      "match": "text"
+    },
+    {
+      "id": "sel-10",
+      "group": "long-sentence",
+      "keys": "shoujimeidiandeshihoukeyiyongchongdianbaoyingji",
+      "target": "手机没电的时候可以用充电宝应急",
+      "form": "full",
+      "scan_pages": 30,
+      "match": "text"
+    },
+    {
+      "id": "sel-11",
+      "group": "long-sentence",
+      "keys": "zhegewentikanqilaijiandanshijishanghenfuza",
+      "target": "这个问题看起来简单实际上很复杂",
+      "form": "full",
+      "scan_pages": 30,
+      "match": "text"
+    },
+    {
+      "id": "sel-12",
+      "group": "long-sentence",
+      "keys": "kuaidiyuanyijingbabaoguofangzaibaoanshile",
+      "target": "快递员已经把包裹放在保安室了",
+      "form": "full",
+      "scan_pages": 30,
+      "match": "text"
+    },
+    {
+      "id": "sel-13",
+      "group": "long-sentence",
+      "keys": "haizimenzaicaochangshangtizuqiufeichangkaixin",
+      "target": "孩子们在操场上踢足球非常开心",
+      "form": "full",
+      "scan_pages": 30,
+      "match": "text"
+    },
+    {
+      "id": "sel-14",
+      "group": "long-sentence",
+      "keys": "yishengdejianyishixianxiuxiliangtianzaifucha",
+      "target": "医生的建议是先休息两天再复查",
+      "form": "full",
+      "scan_pages": 30,
+      "match": "text"
+    },
+    {
+      "id": "sel-15",
+      "group": "long-sentence",
+      "keys": "huochezhanfujinxinkaileyijiakafeiguan",
+      "target": "火车站附近新开了一家咖啡馆",
+      "form": "full",
+      "scan_pages": 30,
+      "match": "text"
+    },
+    {
+      "id": "sel-16",
+      "group": "long-sentence",
+      "keys": "xiongdilianggerenyiqichuangyekaileyijiadian",
+      "target": "兄弟两个人一起创业开了一家店",
+      "form": "full",
+      "scan_pages": 30,
+      "match": "text"
+    },
+    {
+      "id": "sel-17",
+      "group": "long-sentence",
+      "keys": "zuijintianqibianhuahenkuaizhuyitianjianyifu",
+      "target": "最近天气变化很快注意添减衣服",
+      "form": "full",
+      "scan_pages": 30,
+      "match": "text"
+    },
+    {
+      "id": "sel-18",
+      "group": "long-sentence",
+      "keys": "huiyijiluyijingzhenglihaolefageidajia",
+      "target": "会议记录已经整理好了发给大家",
+      "form": "full",
+      "scan_pages": 30,
+      "match": "text"
+    },
+    {
+      "id": "sel-19",
+      "group": "long-sentence",
+      "keys": "dailifuwuqidepeizhixinxixiezaiwendangli",
+      "target": "代理服务器的配置信息写在文档里",
+      "form": "full",
+      "scan_pages": 30,
+      "match": "text"
+    },
+    {
+      "id": "sel-20",
+      "group": "long-sentence",
+      "keys": "qidongjiaobenhuizaihoutaizidongjiazaimokuai",
+      "target": "启动脚本会在后台自动加载模块",
+      "form": "full",
+      "scan_pages": 30,
+      "match": "text"
+    },
+    {
+      "id": "sel-ctx-01",
+      "group": "context-homophone",
+      "keys": "yinhanggongzuorenyuantixingtazhuyizhanghuanquan",
+      "target": "银行工作人员提醒他注意账户安全",
+      "form": "full",
+      "scan_pages": 30,
+      "match": "text"
+    },
+    {
+      "id": "sel-ctx-02",
+      "group": "context-homophone",
+      "keys": "zhesouchuandechuanzhangzhengzaijianchadaohangshebei",
+      "target": "这艘船的船长正在检查导航设备",
+      "form": "full",
+      "scan_pages": 30,
+      "match": "text"
+    },
+    {
+      "id": "sel-ctx-03",
+      "group": "context-homophone",
+      "keys": "womenyaobaohuhuanjingbunengsuibianrenglaji",
+      "target": "我们要保护环境不能随便扔垃圾",
+      "form": "full",
+      "scan_pages": 30,
+      "match": "text"
+    },
+    {
+      "id": "sel-ctx-04",
+      "group": "context-homophone",
+      "keys": "tazaiqiuchangshangtoujinleyigeguanjiandeqiu",
+      "target": "他在球场上投进了一个关键的球",
+      "form": "full",
+      "scan_pages": 30,
+      "match": "text"
+    },
+    {
+      "id": "sel-ctx-05",
+      "group": "context-homophone",
+      "keys": "zhebenshudezuozhehaixieguolingyibuxiaoshuo",
+      "target": "这本书的作者还写过另一部小说",
+      "form": "full",
+      "scan_pages": 30,
+      "match": "text"
+    },
+    {
+      "id": "sel-p-zlby",
+      "group": "protected",
+      "keys": "zlby",
+      "target": "增量编译",
+      "form": "abbr",
+      "scan_pages": 10,
+      "match": "cover"
+    },
+    {
+      "id": "sel-p-container",
+      "group": "protected",
+      "keys": "peizhirongqijingxiang",
+      "target": "配置容器镜像",
+      "form": "full",
+      "scan_pages": 10,
+      "match": "cover"
+    },
+    {
+      "id": "sel-p-shide",
+      "group": "protected",
+      "keys": "shide",
+      "target": "是的",
+      "form": "full",
+      "scan_pages": 10,
+      "match": "text"
+    },
+    {
+      "id": "sel-p-jianpin-nh",
+      "group": "protected",
+      "keys": "nh",
+      "target": "你好",
+      "form": "abbr",
+      "scan_pages": 10,
+      "match": "text"
+    },
+    {
+      "id": "sel-p-sqlite",
+      "group": "protected",
+      "keys": "sqlite",
+      "target": "SQLite",
+      "form": "alias",
+      "scan_pages": 10,
+      "match": "text"
+    }
+  ]
+}

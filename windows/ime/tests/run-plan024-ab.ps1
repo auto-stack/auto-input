@@ -13,7 +13,9 @@ param(
   [string]$SharedProbe = '',
   [string]$BaselineRevision = '',
   [string]$NewRevision = '',
-  [ValidatePattern('^[a-z0-9-]+$')][string]$Case
+  [ValidatePattern('^[a-z0-9-]+$')][string]$Case,
+  [string]$ExistingRunDir = '',
+  [int]$LatencyRuns = 3
 )
 
 Set-StrictMode -Version Latest
@@ -552,56 +554,94 @@ try {
       p50_ms = $p50; p95_ms = $p95; samples = $latN; latency_pass = $latPass
       owner_max_working_set_mb = [math]::Round($maxWs / 1048576.0, 3)
       owner_peak_working_set_mb = [math]::Round($maxPeak / 1048576.0, 3)
-      log_loaded_gram = $logs.Contains('found double array image of size')
+      log_loaded_gram = [regex]::IsMatch($logs, 'gram_db\.cc:\d+\] loading gram db:')
       suite_all_pass = ($fails.Count -eq 0); failed_checks = $fails
       wall_seconds = [math]::Round($sw.Elapsed.TotalSeconds, 3)
     }
   }
 
   # Replay phase: A0/A1/B x cold/learned pool and commit matrix plus latency/memory.
+  $reuseDir = ''
+  if ($ExistingRunDir) {
+    $reuseDir = (Resolve-Path -LiteralPath $ExistingRunDir).Path
+    if (-not $reuseDir.StartsWith($Root + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
+      throw "ExistingRunDir must be inside Root: $reuseDir"
+    }
+  }
+  function Read-RowsLog([string]$Path) {
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "Missing replay log: $Path" }
+    $rows = @(Get-Content -LiteralPath $Path -Encoding utf8 |
+      Where-Object { $_.StartsWith('QUALITY_ROW ', [StringComparison]::Ordinal) } |
+      ForEach-Object { $_.Substring(12) | ConvertFrom-Json -AsHashtable })
+    if ($rows.Count -eq 0 -or @($rows | Where-Object { -not $_.valid }).Count -gt 0) {
+      throw "Invalid or empty replay log: $Path"
+    }
+    return $rows
+  }
+
   $states = [ordered]@{}
   foreach ($label in 'a0', 'a1', 'b') {
     $build = $builds[$label]
     foreach ($kind in 'cold', 'learned') {
       $state = "$label-$kind"
       $source = Join-Path $Root $state
-      $poolProfile = Join-Path $run "$state-pool"
-      $poolWatch = [Diagnostics.Stopwatch]::StartNew()
-      try {
-        Copy-Profile $source $poolProfile
-        $allPool = Read-Probe $build $poolProfile 'sentence' (Join-Path $run "$state-pool.log")
-      } finally {
-        Remove-OwnedDir $poolProfile $run
-        $poolWatch.Stop()
-      }
       $poolRows = @()
-      foreach ($r in $allPool) {
-        if ($r['status'] -eq 'skipped') { continue }
-        $r['case_seconds'] = [double]$r['ms'] / 1000.0
-        $r['group'] = (Find-Row $corpus.cases ([string]$r['id']))['group']
-        if ([double]$r['case_seconds'] -gt 10) { throw "Pool case >10s: $state/$($r['id'])" }
-        $poolRows += $r
-      }
-      $commitIds = if ($Case) { @($Case) } else { @($corpus.cases.id) }
       $commits = @()
-      foreach ($id in $commitIds) {
-        $sw = [Diagnostics.Stopwatch]::StartNew()
-        $profile = Join-Path $run "$state-commit-$id"
-        try {
-          Copy-Profile $source $profile
-          $r = @(Read-Probe $build $profile 'commit' (Join-Path $run "$state-commit-$id.log") $id)[0]
-        } finally {
-          Remove-OwnedDir $profile $run
+      $poolWallSeconds = 0.0
+      if ($reuseDir) {
+        foreach ($r in (Read-RowsLog (Join-Path $reuseDir "$state-pool.log"))) {
+          if ($r['status'] -eq 'skipped') { continue }
+          if ([double]$r['ms'] -gt 10000) { throw "Reused pool probe ms >10s: $state/$($r['id'])" }
+          $r['group'] = (Find-Row $corpus.cases ([string]$r['id']))['group']
+          $poolRows += $r
         }
-        $sw.Stop()
-        $r['case_seconds'] = $sw.Elapsed.TotalSeconds
-        if ([double]$r['case_seconds'] -gt 10) { throw "Commit case >10s: $state/$id ($($r['case_seconds']))" }
-        $commits += $r
+        $commitIds = if ($Case) { @($Case) } else { @($corpus.cases.id) }
+        foreach ($id in $commitIds) {
+          $rr = Read-RowsLog (Join-Path $reuseDir "$state-commit-$id.log")
+          if (@($rr).Count -ne 1 -or $rr[0]['attempts'].Count -eq 0) { throw "Invalid reused commit row: $state/$id" }
+          if ([double]$rr[0]['ms'] -gt 10000) { throw "Reused commit probe ms >10s: $state/$id" }
+          $commits += $rr[0]
+        }
+      } else {
+        $poolProfile = Join-Path $run "$state-pool"
+        $poolWatch = [Diagnostics.Stopwatch]::StartNew()
+        try {
+          Copy-Profile $source $poolProfile
+          $allPool = Read-Probe $build $poolProfile 'sentence' (Join-Path $run "$state-pool.log")
+        } finally {
+          Remove-OwnedDir $poolProfile $run
+          $poolWatch.Stop()
+        }
+        $poolWallSeconds = [math]::Round($poolWatch.Elapsed.TotalSeconds, 3)
+        foreach ($r in $allPool) {
+          if ($r['status'] -eq 'skipped') { continue }
+          $r['case_seconds'] = [double]$r['ms'] / 1000.0
+          $r['group'] = (Find-Row $corpus.cases ([string]$r['id']))['group']
+          if ([double]$r['case_seconds'] -gt 10) { throw "Pool case >10s: $state/$($r['id'])" }
+          $poolRows += $r
+        }
+        $commitIds = if ($Case) { @($Case) } else { @($corpus.cases.id) }
+        foreach ($id in $commitIds) {
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          $profile = Join-Path $run "$state-commit-$id"
+          try {
+            Copy-Profile $source $profile
+            $r = @(Read-Probe $build $profile 'commit' (Join-Path $run "$state-commit-$id.log") $id)[0]
+          } finally {
+            Remove-OwnedDir $profile $run
+          }
+          $sw.Stop()
+          $r['case_seconds'] = $sw.Elapsed.TotalSeconds
+          if ([double]$r['case_seconds'] -gt 10) { throw "Commit case >10s: $state/$id ($($r['case_seconds']))" }
+          $commits += $r
+        }
       }
       $states[$state] = [ordered]@{
         pool = $poolRows
         commits = $commits
-        pool_session_wall_seconds = [math]::Round($poolWatch.Elapsed.TotalSeconds, 3)
+        pool_session_wall_seconds = $poolWallSeconds
+        max_pool_probe_ms = [math]::Round((($poolRows | Measure-Object -Property ms -Maximum).Maximum), 3)
+        max_commit_probe_ms = [math]::Round((($commits | Measure-Object -Property ms -Maximum).Maximum), 3)
         mean_pool_peak_ws_mb = [math]::Round((($poolRows | Measure-Object -Property peak_working_set_mb -Average).Average), 3)
         mean_pool_working_set_mb = [math]::Round((($poolRows | Measure-Object -Property working_set_mb -Average).Average), 3)
         commit_success_count = @($commits | Where-Object { $_.attempts[0]['success'] }).Count
@@ -610,17 +650,48 @@ try {
     }
   }
 
+  $latencyRuns = [ordered]@{}
+  foreach ($label in 'a0', 'a1', 'b') {
+    $runsList = @()
+    for ($r = 1; $r -le $LatencyRuns; ++$r) {
+      $runsList += ,(Measure-SharedLatency $builds[$label] "$label-lat-$r")
+    }
+    $latencyRuns[$label] = $runsList
+  }
   $latency = [ordered]@{}
   foreach ($label in 'a0', 'a1', 'b') {
-    $latency[$label] = Measure-SharedLatency $builds[$label] $label
+    $runs = $latencyRuns[$label]
+    $p95s = @($runs | ForEach-Object { [double]$_['p95_ms'] })
+    $p50s = @($runs | ForEach-Object { [double]$_['p50_ms'] })
+    $expectGram = ($label -eq 'b')
+    $gramMatch = @($runs | Where-Object { [bool]$_['log_loaded_gram'] -eq $expectGram }).Count -eq $runs.Count
+    $latency[$label] = [ordered]@{
+      run_count = $runs.Count
+      p95_values_ms = $p95s
+      p50_values_ms = $p50s
+      p95_min_ms = [math]::Round(($p95s | Measure-Object -Minimum).Minimum, 3)
+      p95_max_ms = [math]::Round(($p95s | Measure-Object -Maximum).Maximum, 3)
+      p50_mean_ms = [math]::Round(($p50s | Measure-Object -Average).Average, 3)
+      latency_all_pass = (@($runs | Where-Object { -not $_['latency_pass'] }).Count -eq 0) -and ($p95s | Measure-Object -Maximum).Maximum -le 10.0
+      suite_all_pass_all_runs = (@($runs | Where-Object { -not $_['suite_all_pass'] }).Count -eq 0)
+      owner_max_working_set_mb_max = ($runs | Measure-Object -Property owner_max_working_set_mb -Maximum).Maximum
+      owner_peak_working_set_mb_max = ($runs | Measure-Object -Property owner_peak_working_set_mb -Maximum).Maximum
+      model_load_log_matches_expectation = $gramMatch
+      raw_runs = $runs
+    }
   }
 
   $evalGroups = @('long-sentence', 'context-homophone')
+  function Get-RowOrNull($Rows, [string]$Id) {
+    foreach ($item in $Rows) { if ([string]$item['id'] -ceq $Id) { return $item } }
+    return $null
+  }
   function Compare-Pools($Before, $After, [string[]]$OnlyIds = @()) {
     $pairs = @()
     foreach ($r in $Before) {
       if ($OnlyIds.Count -gt 0 -and $r['id'] -cnotin $OnlyIds) { continue }
-      $pairs += ,@($r, (Find-Row $After ([string]$r['id'])))
+      $after = Get-RowOrNull $After ([string]$r['id'])
+      if ($null -ne $after) { $pairs += ,@($r, $after) }
     }
     $top1B = 0; $top1A = 0; $top5B = 0; $top5A = 0
     $rankDiffs = 0
@@ -654,24 +725,30 @@ try {
     }
   }
 
+  function Test-ProtectedPass($StateData, [string]$Id) {
+    $entry = Find-Row $corpus.cases $Id
+    if ([string]$entry['form'] -in @('raw', 'segmented', 'cancel')) {
+      $cr = Get-RowOrNull $StateData.commits $Id
+      if ($null -eq $cr) { return $false }
+      return [bool]$cr['attempts'][0]['success']
+    }
+    $r = Get-RowOrNull $StateData.pool $Id
+    if ($null -eq $r) { return $false }
+    if ([string]$entry['match'] -ceq 'text') { return ([int]$r['text_rank'] -in 1..5) }
+    return [bool]$r['top5_hit']
+  }
+
   $protectedColdReg = @()
   foreach ($pidValue in @($corpus.assertions.cold_protected_ids)) {
-    $a0r = Find-Row $states['a0-cold'].pool $pidValue
-    $ar = Find-Row $states['b-cold'].pool $pidValue
-    $entry = Find-Row $corpus.cases $pidValue
-    $passA0 = if ([string]$entry['match'] -ceq 'text') { [int]$a0r['text_rank'] -in 1..5 } else { [bool]$a0r['top5_hit'] }
-    $passB = if ([string]$entry['match'] -ceq 'text') { [int]$ar['text_rank'] -in 1..5 } else { [bool]$ar['top5_hit'] }
-    if ($passA0 -and -not $passB) { $protectedColdReg += $pidValue }
+    if ((Test-ProtectedPass $states['a0-cold'] $pidValue) -and -not (Test-ProtectedPass $states['b-cold'] $pidValue)) {
+      $protectedColdReg += $pidValue
+    }
   }
   $protectedLearnedReg = @()
   foreach ($pidValue in @($corpus.assertions.cold_protected_ids) + @($corpus.assertions.learned_only_ids)) {
-    if (-not @($states['a0-learned'].pool | Where-Object { $_['id'] -ceq $pidValue }).Count) { continue }
-    $br = Find-Row $states['a0-learned'].pool $pidValue
-    $ar = Find-Row $states['b-learned'].pool $pidValue
-    $entry = Find-Row $corpus.cases $pidValue
-    $passA0 = if ([string]$entry['match'] -ceq 'text') { [int]$br['text_rank'] -in 1..5 } else { [bool]$br['top5_hit'] }
-    $passB = if ([string]$entry['match'] -ceq 'text') { [int]$ar['text_rank'] -in 1..5 } else { [bool]$ar['top5_hit'] }
-    if ($passA0 -and -not $passB) { $protectedLearnedReg += $pidValue }
+    if ((Test-ProtectedPass $states['a0-learned'] $pidValue) -and -not (Test-ProtectedPass $states['b-learned'] $pidValue)) {
+      $protectedLearnedReg += $pidValue
+    }
   }
 
   $groupTable = [ordered]@{}
@@ -695,18 +772,27 @@ try {
   $cmpA1vsA0 = Compare-Pools $states['a0-cold'].pool $states['a1-cold'].pool
 
   $abCommitDiffs = @()
+  $fewerConfIds = @(); $moreConfIds = @()
+  $confSumA0 = 0; $confSumB = 0; $confPairs = 0
   foreach ($cid in $corpus.cases.id) {
     $ca = (Find-Row $states['a0-cold'].commits $cid).attempts[0]
     $cb = (Find-Row $states['b-cold'].commits $cid).attempts[0]
     if ($ca.text -cne $cb.text -or [int]$ca.confirmations -ne [int]$cb.confirmations -or
         [bool]$ca.success -ne [bool]$cb.success) { $abCommitDiffs += $cid }
+    if ($ca.success -and $cb.success) {
+      $confSumA0 += [int]$ca.confirmations
+      $confSumB += [int]$cb.confirmations
+      ++$confPairs
+      if ([int]$cb.confirmations -lt [int]$ca.confirmations) { $fewerConfIds += $cid }
+      elseif ([int]$cb.confirmations -gt [int]$ca.confirmations) { $moreConfIds += $cid }
+    }
   }
 
   $enableRecommended = ([int]$cmpEvalBA0.top1_net_gain -gt 0) -and
     ([int]$cmpEvalBA0.top5_net_gain -ge 0) -and ($protectedColdReg.Count -eq 0) -and
-    ($protectedLearnedReg.Count -eq 0) -and ([double]$latency['b'].p95_ms -le 10.0) -and
-    [bool]$latency['b'].latency_pass
-
+    ($protectedLearnedReg.Count -eq 0) -and [bool]$latency['b'].latency_all_pass -and
+    [bool]$latency['b'].model_load_log_matches_expectation -and
+    ([bool]$latency['a0'].model_load_log_matches_expectation)
   $summary = [ordered]@{
     eval_ids = $evalIds
     compare_b_vs_a0_eval = $cmpEvalBA0
@@ -717,10 +803,18 @@ try {
     group_table_cold = $groupTable
     protected_cold_regressions = $protectedColdReg
     protected_learned_regressions = $protectedLearnedReg
-    learned_commit_success = [ordered]@{
-      a0 = $states['a0-learned'].commit_success_count
-      b = $states['b-learned'].commit_success_count
-      total = $states['b-learned'].commit_total_count
+    commit_success = [ordered]@{
+      a0_cold = $states['a0-cold'].commit_success_count
+      a1_cold = $states['a1-cold'].commit_success_count
+      b_cold = $states['b-cold'].commit_success_count
+      a0_learned = $states['a0-learned'].commit_success_count
+      b_learned = $states['b-learned'].commit_success_count
+      total = $states['b-cold'].commit_total_count
+    }
+    confirmations_on_both_success_cold = [ordered]@{
+      compared_cases = $confPairs
+      sum_a0 = $confSumA0; sum_b = $confSumB
+      fewer_ids = $fewerConfIds; more_ids = $moreConfIds
     }
     cold_commit_diffs_b_vs_a0 = $abCommitDiffs
     latency_section7 = $latency
@@ -734,7 +828,11 @@ try {
     enable_recommended = $enableRecommended
   }
   $result = [ordered]@{
-    identity = $identity; summary = $summary; states = $states
+    identity = $identity
+    runner_script_sha256 = (Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash
+    evidence_mode = if ($reuseDir) { 'reused-validated-raw-probe-rows-same-identity-plus-fresh-latency' } else { 'fresh-full-run' }
+    reused_probe_logs_from = $reuseDir
+    summary = $summary; states = $states
     elapsed_seconds = $wall.Elapsed.TotalSeconds
   }
   $report = Join-Path $run 'matrix.json'

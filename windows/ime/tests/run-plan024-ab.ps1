@@ -136,11 +136,16 @@ function Deploy-Profile($Build, [string]$Profile, [string]$Log, [switch]$SeedPhr
   Use-Build $Build $Profile
   if ($SeedPhrase) { Seed-FixturePhrase $Build $Profile }
   $sw = [Diagnostics.Stopwatch]::StartNew()
-  $out = & (Join-Path $Build.path 'autoime_deploy.exe') --resources-dir (Join-Path $Build.path 'resources') `
-    --user-data-dir $Profile 2>&1
-  $code = $LASTEXITCODE
+  $proc = Start-Process -FilePath (Join-Path $Build.path 'autoime_deploy.exe') -ArgumentList @(
+    '--resources-dir', (Join-Path $Build.path 'resources'), '--user-data-dir', $Profile
+  ) -PassThru -WindowStyle Hidden -RedirectStandardOutput $Log -RedirectStandardError "$Log.stderr"
+  if (-not $proc.WaitForExit(240000)) {
+    Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+    throw "Deploy timed out for $Profile; see $Log"
+  }
+  $code = $proc.ExitCode
   $sw.Stop()
-  $out | Set-Content -LiteralPath $Log -Encoding utf8
+  $out = @(Get-Content -LiteralPath $Log -Encoding utf8)
   $jsonLine = @($out | Where-Object { $_.Trim().StartsWith('{') -and $_ -like '*"ready"*' })[-1]
   if ($code -ne 0 -or -not $jsonLine) { throw "Deploy failed for $Profile; see $Log" }
   $j = $jsonLine | ConvertFrom-Json

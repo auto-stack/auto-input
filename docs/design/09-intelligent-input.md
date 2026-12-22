@@ -18,7 +18,7 @@
 
 ## 2. 当前实现与可复用边界
 
-- [Windows 共享引擎](07-auto-input-shared-engine.md)集中持有 librime 会话和学习库。[Linux 设计](08-auto-input-linux.md)记录 Nix 版 librime 1.16.1 带 Octagram。Windows [打包清单](../../windows/installer/bundle-manifest.json)锁定 1.13.1，打包 DLL 中有相关字符串，实际能否注册模块、加载指定模型并改变分数仍须用探针证明。
+- [Windows 共享引擎](07-auto-input-shared-engine.md)集中持有 librime 会话和学习库。[Linux 设计](08-auto-input-linux.md)记录 Nix 版 librime 1.16.1 带 Octagram。PLAN-024 已实测：Windows [打包清单](../../windows/installer/bundle-manifest.json)锁定的 librime 1.13.1 `rime.dll` 与 Nix 1.16.1 的 `librime.so` 都内嵌 `octagram` 模块且默认模块表已包含它（Windows `default,lua,octagram,predict`，Linux `default,lua,octagram`），默认即注册 `grammar` 组件并在未设 `grammar/language` 时让 `Poet` 走 BeamSearch（`db_` 空）。Octagram 在 `Poet` 内部用 `entry->text` 汉字查询，位于 `simplifier` 之前：朙月系词库内部是繁体文本，因此匹配本仓内部候选字形的模型是 `wanxiang-lts-zh-hant`（简体 `zh-hans` 模型适合内部简体的万象词库）。真实模型加载、分数改变及部署回退的验收结果见[可选语法模型规范](../specs/autoime/sentence-models.md)。
 - [当前方案](../../shared/resources/autoime_pinyin.schema.yaml)使用 `autoime_words`、个人词、技术词表和分词过滤器，尚未配置专用 `.gram`。`max_code_length: 32` 与每页 5 项是配置现状。先观察实际键路和不同长度的行为，避免把码长设置误解为可输入汉字数。[引擎接口](../../windows/ime/rime_engine.h)已有页版本和 `CandidateCoversInput`，没有现成的跨页整句候选集合。
 - [PLAN-023](../plans/archived/023-windows-offline-voice.md) 已交付 Windows 开发版。按次启动、16 kHz 单声道、最长 30 秒、停录后加载 SenseVoice INT8。中文样音约 2.31–2.68 秒，包含启动与解码，不能用作实时速度或准确率结论。真实麦克风、安装版记事本和 WinForms 尚待实测。
 - [AutoAI 服务](../../../auto-ai/crates/auto-ai-daemon/src/server.rs)（`f1cac46`）支持 `POST /v1/chat/completions`、模型列表、并发和用量管理。请求遵循其 `CompletionRequest`。已有 [Ollama](../../../auto-ai/crates/auto-ai-daemon/src/provider/ollama.rs) 和远程提供方。当前路由表未提供独立音频转写与网页检索接口。
@@ -27,6 +27,8 @@
 ## 3. 长句与候选
 
 **先生成，再评分。** 第一轮在隔离副本中给原方案加可选语法模型。保持词库、个人短语、简繁、简拼、分段编辑和旧学习记录。随后让共享引擎以只读方式提供较宽的候选池，记录原生索引、覆盖范围、来源、原排序和版本。过滤局部候选和已经确定的前缀，保护显式短码、可信词典命中、英文标识符和个人指定词。仅在有多个完整候选时试验重排。
+
+PLAN-024 已交付可复用的候选池观测办法：`rime_probe --quality-cases shared/tests/long-sentences.json --quality-phase sentence`（在构建戳匹配的隔离档副本上用本地 `RimeEngine` 只读运行，不写学习库）逐例输出 `first`、`top5`、`text_rank`（目标文字名次）、`rank`（覆盖完整输入的目标名次，`CandidateCoversInput` 本地页判定）、`pool_count`、`snapshot_version`（首屏快照版本）和 `pool`（最多前 20 个覆盖完整输入的候选，每项含 `rank`、`text`、`comment`），以及 `scan_pages` 页扫描上限、`status`（`found`/`absent`/`not_scanned`/`skipped`）与 `ms`/`working_set_mb`/`peak_working_set_mb`。重排消费方须把 `text_rank` 与 `rank` 分开使用（英文别名/表候选覆盖判定与词表不同），并注意 `pool` 默认只列前 20 条、`scan_pages` 限制扫描范围；远程客户端适配器的 `CandidateCoversInput` 不开放，因此池观测入口走本地只读适配器。完整回放编排见 `windows/ime/tests/run-plan024.ps1`（边界/回放入口）与 `windows/ime/tests/run-plan024-ab.ps1`（A0/A1/B 对照、回退、升级与指标门）。
 
 **显示与提交必须一致。** 逐键计算仅允许在已量过的时间预算内用本地结果。较慢推理放到后台，沿用原始即时结果。用户已看到或正在操作的页不原地调换数字键，晚到的建议使用独立位置。点击、数字键、空格、翻页、分词和忘记都映射回同一个原生候选。新增预测需核对拼音约束并去重，单列展示，禁止冒用其他候选的学习身份。
 
@@ -65,6 +67,10 @@ Windows 候选工具栏拟采用 F1 语音、F2 分词、F3 表情、F4 AI、F5 
 冻结同组授权或合成样本、自然拼音方案、资源哈希、引擎版本、硬件和隔离空档／学习档。分别运行 A 原版、B 仅语法模型、C 仅神经重排、D 两者叠加。比较相同输入和上下文，单独记录候选池召回、首选和前五命中、原本正确被改错的比例、纠正次数、按键往返 p50/p95 和内存。误改率以原本首选正确的样本为分母。保留错例与分组计数，明确区分「没有生成」「生成了但排错」「同音且上下文不足」。
 
 沿用[拼音质量](../specs/autoime/pinyin-quality.md)和[分词学习](../specs/autoime/segment-selection-learning.md)的强制断言，不因平均分提高放松。项目术语、单字学习、简拼、局部选字、程序员模式与旧档是保护项。先冻结评测门槛再看结果。若收益不足、误改或延迟超预算，保持原默认并记录取舍。不得以其他项目的公开成绩替代本仓回放。
+
+PLAN-024 执行补充两条方法纪律并已在仓内固化：其一，因为 Octagram 在简繁 filter 之前读取候选内部汉字，选模型变体（`zh-hans`/`zh-hant`）必须匹配词库内部字形；其二，模型变体或参数选型必须在独立选型集上按预先声明的规则完成（本仓用 `shared/tests/grammar-selection.json`），冻结验收集 `shared/tests/long-sentences.json` 只对选定配置做一次正式验收，不在验收集上反复试参挑最优。
+
+**PLAN-024 已验证范围（2026-12-23）**：可选语法包采用 `grammar-model.json` 大小 + magic + SHA-256 锁定与 `deployment.cpp` 持久启停/回退，模型不入 git 与安装包。Windows 1.13.1 关闭态（A1）与原版 A0 池零差异；B（`zh-hant`）在主评测 17 例首选/前五 12→13（净 +1/+1），误改 0/12，保护零新增失败，`ls-disable-option` 确认次数 8→1（全 39 例确认总和 64→57）；B 在无外部编译突发批次 3/3 轮 §7 P95 ≤5.292ms（并发编译批次曾出现单轮 10.493ms 尖峰，如实保留）。故 Windows 对已安装并核验模型的用户建议可选启用；Linux 1.16.1 同模型在 Nix 词库基线上首选/前五净增为 0 且 `VmRSS` +221MB，保持默认关闭且不建议启用。产品出厂默认两端均不设 `language`。具体门槛与原始身份见[可选语法模型规范](../specs/autoime/sentence-models.md)。
 
 ## 8. 开源参考与选择理由
 

@@ -6,7 +6,7 @@ author: [Codex]
 created_at: 2026-12-13
 updated_at: 2026-12-22
 plan_revision: 1
-current_step: 0
+current_step: 1
 total_steps: 4
 supersedes_spec_components: [docs/specs/autoime/pinyin-quality.md]
 new_spec_components: [docs/specs/autoime/sentence-models.md]
@@ -72,7 +72,7 @@ librime、Octagram、万象 .gram、Rime YAML、C++ 探针、PowerShell 与 Linu
 
 按 AGENTS.md 在 `D:/autostack/auto-input` 主检出 `main` 执行。work 负责以下任务，review 逐项核实证据，merge 核对交付范围与归档链接。
 
-- [ ] T-01 冻结 `shared/tests/long-sentences.json`（新）与 `windows/probe/quality_cases.cpp` 边界回放，核对 31/32/33。AC-01。
+- [x] T-01 冻结 `shared/tests/long-sentences.json`（新）与 `windows/probe/quality_cases.cpp` 边界回放，核对 31/32/33。AC-01。
 - [ ] T-02 依赖 T-01。探测 Windows/Linux 模块与模型，设计资源锁定、可选配置和 `windows/ime/deployment.cpp` 回退，验证 AC-02。
 - [ ] T-03 依赖 T-02。接通 `shared/resources/autoime_pinyin.schema.yaml` 的可选语法配置和真实部署，执行 A/B、升级和原语料回归，覆盖 AC-01 至 AC-03。
 - [ ] T-04 依赖 T-03。固化判据、基线身份与规范，向后续重排交付候选池观测办法，复核 AC-01 至 AC-03。
@@ -95,7 +95,8 @@ T-01/T-02 已确认的中间事实：
 ### T-01 最终冻结与首超记录
 
 - 语料最终冻结提交 `5f7f2994e4e8cc1b56e0b8f8601b8d90d4b044ad`（`shared/tests/long-sentences.json` 39 条 `cases` + 21 条 `boundary_cases`，新增 `jiu`/`guo` 独立保护例，长句备用 `steps` 改为自然词边界；冻结后不再改语料键流或目标）。前一轮同构语料（37 例 `cases`，`t01-clean`）已完成 `Prepare`（45.924s）、`Boundary`（248.111s，84 行最大单例 4.287s）和 `Replay`（453.398s：四态各 32/37 整句直出成功，其余 5 例均为整句未召回且旧 4 字硬切备用段中途未匹配；各态提交最大单例 7.052s，均 ≤10s）；其 `Upgrade` 因自检时基线与候选同布局触发 light 维护未重写戳而失败，正式升级在跨版本 A0→B 的 `run-plan024-ab.ps1 -Phase Upgrade` 中执行。
-- 最终冻结语料首轮 `Boundary`（`t01-frozen`）保留首超结果：`candidate/boundary-remote/sylcount-32` `case_seconds=11.532967s`（>10s 失败，不隐藏）。当时另有其他 agent 的 `cargo test --release`（PID 15268/63144）、`cargo install typst-cli`（PID 71016）及多个 Python 测试并发，6+ 个 `rustc.exe` 活跃；该例探针内部 `QUALITY_PREPARE ms=1508.546`、用例行 `ms=2747.764`、日志文件活动跨度约 4.53s，说明大部分超出在探针外/系统 I/O 或退出等待。已给脚本补充 `copy_seconds`/`probe_seconds`/`cleanup_seconds` 和探针 `QUALITY_TEARDOWN` 分项计时（首超报告原中断未落盘 JSON，原始日志保留在 `t01-frozen/Boundary-d81a18463bc34d0a9764125bf38b6412/`），在机器编译占用消退后的干净窗口重跑正式计时。
+- 最终冻结语料首轮 `Boundary`（`t01-frozen`）保留首超结果：`candidate/boundary-remote/sylcount-32` `case_seconds=11.532967s`（>10s 失败，不隐藏）。当时另有其他 agent 的 `cargo test --release`（PID 15268/63144）、`cargo install typst-cli`（PID 71016）及多个 Python 测试并发，6+ 个 `rustc.exe` 活跃；该例探针内部 `QUALITY_PREPARE ms=1508.546`、用例行 `ms=2747.764`、日志文件活动跨度约 4.53s，说明大部分超出在探针外 PowerShell 复制/清理或进程等待。为此在脚本中补充 `copy_seconds`/`probe_seconds`/`cleanup_seconds` 与 `QUALITY_TEARDOWN` 分项计时，并把准备/清理原语从慢速 `Copy-Item`/`Remove-Item` 换成保留 NTFS 时间戳的 `robocopy /COPY:DAT`（实测整档复制 0.045s、build 时间戳 0 差异）和 `rd /s /q`（0.019s）。
+- **修复后终版正式证据（T-01 关闭）**：在最终冻结语料哈希（提交 `5f7f299` 起未再改）和同一探针二进制上，`t01-final-boundary` 的 `Prepare` 49.41s 通过、`Boundary` 233.41s 通过：84 个逐例独立副本行（baseline/candidate × boundary/boundary-remote）`overruns=[]`，最大 `case_seconds` **5.0697s**（含副本、探针、所有者关闭与删除清理，≤10s），平均 `copy_seconds` 0.0825s、`cleanup_seconds` 0.0442s。原始首超日志仍保留于 `t01-frozen/Boundary-d81a18463bc34d0a9764125bf38b6412/`。Linux 侧锁定环境 CTest 复跑 102.63s 全过（`linux_corpus_test` 含 11 例新边界子集）。AC-01 满足，T-01 标记完成。
 
 ## 10. 待澄清事项
 

@@ -477,16 +477,15 @@ try {
       $counts = Read-Probe $builds.b $countsCopy 'counts' (Join-Path $run "$mode-counts.log")
       Assert-Counts $counts $true
       Remove-OwnedDir $countsCopy $run
-      $commitCopy = Join-Path $run "$mode-commit"
-      Copy-Profile $profile $commitCopy
       $commitRows = @{}
       foreach ($cid in 'prot-container', 'learn-mohe') {
         $one = Join-Path $run "$mode-commit-$cid"
         Copy-Profile $profile $one
-        try { $commitRows[$cid] = (Read-Probe $builds.b $one 'commit' (Join-Path $run "$mode-$cid.log") $cid)[0] }
-        finally { Remove-OwnedDir $one $run }
+        try {
+          $oneRows = @(Read-Probe $builds.b $one 'commit' (Join-Path $run "$mode-$cid.log") $cid)
+          $commitRows[$cid] = $oneRows[0]
+        } finally { Remove-OwnedDir $one $run }
       }
-      Remove-OwnedDir $commitCopy $run
       $results[$mode] = [ordered]@{
         deploy = $deploy
         counts_preserved = $true

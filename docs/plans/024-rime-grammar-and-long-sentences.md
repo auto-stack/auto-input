@@ -85,6 +85,25 @@ stage: new | plan_id: PLAN-024 | plan_revision: r1 | outcome: pass | next: work�
 
 2026-12-22 work 启动（goal：完成计划024；单负责人单会话顺序执行 work→review→merge，无分角色单独复审人指派，最终复审将注明同会话独立复核的限制）。执行树按 §8 为主检出 `D:/autostack/auto-input` 分支 `main`（基线 `161e51a445515c968c3520a9559be198a7bdbe73`）；`DEBTS.md` 存在用户未提交改动，全程保留且不纳入本计划提交。暂存根使用 `D:/autostack/plan-artifacts/input-plan-024`（目录 `plan-024` 属于无关仓 `auto-forge`，未触碰）。
 
+### T-02 模块探测、选模与选型协议（选型阶段记录）
+
+- 模型文件格式与平台：两端 `.gram` 都是 `Rime::Grammar/1.0`（Nix store 内 `gram_db.cc` 与 1.13.1 源码一致）；Linux Nix `librime` 1.16.1 已静态编进 Octagram（`librime-octagram` rev `dfcc151`）。
+- Linux 初轮探测（在锁定 `nix develop` 环境、librime 1.16.1 + rime-data 0.38.20231116，使用 `zh-hans` 模型作模块能力验证）：`linux_grammar_probe` 实测 B 全部 35 个非跳过行进程 `/proc/self/maps` 均映射 `.gram`（样本路径 `/home/visus/.cache/wanxiang-lts-zh-hans.gram`），A 映射数为 0；配置不存在模型时无映射且 `<user>/logs` 中出现 `failed to load grammar database`/`error opening gram db` ERROR 日志。锁定环境 `ctest --test-dir /home/visus/.cache/autoinput-build-024 -R linux_corpus_test --output-on-failure` 通过（102.63s）。该轮同时观察到 Lua/朙月系内部繁体词条与简体模型不匹配的现象，触发下面的字形匹配调查；Linux 最终验收用选定 `zh-hant` 模型另跑一组独立平台统计。
+- **字形匹配根因**：`script_translator` 在 `Poet` 内调用 `Octagram` 时传给 `Grammar::Evaluate` 的是词典 `entry->text`，在 `simplifier`（朙月 `t2s`）之前。实测 `C:\Program Files\AutoIME\data\luna_pinyin.dict.yaml` 中「項目」出现 2 次、「项目」0 次、「自動」有而「自动」无（繁体内部编码 + 末端转简）；而上游万象简体词库（`jichu.dict.yaml` 抽样「阿贝」等简体字）是简体内部编码 + `s2t` 转繁，因此上游默认配 `zh-hans`。对 AutoInput 内部繁体候选直接套 `zh-hans` 模型会在大量汉字键上不命中。
+- Windows 探索性冒烟（非验收成绩）：B-`zh-hans` 在准备档 `ab-final/b-cold` 的 `gram_db.cc` 日志记录 `loading gram db: ...\wanxiang-lts-zh-hans.gram` 与 `gram_db.cc:44 found double array image of size 95999488`（完整模型映射成功；A1 只有 `grammar_module.cc`/`registry.cc` 注册日志，`gram_db` 加载计数为 0；`prism.cc` 也打印 `found double array` 字样，故判据必须用 `gram_db.cc` 行而不是裸字符串）。该冒烟中 B-`zh-hans` 35 个目标 `text_rank`/`first` 与 A1 相同，而关闭、缺目录/缺文件、坏大小（1024B，`model-size-mismatch`）、坏哈希（同大小同 magic 稀疏假文件，`model-sha256-mismatch`）五种回退档的候选池均与 A1 **完全一致**（`diff_ids=[]`）、`autoime_grammar.yaml` 均移除、编译后无 `language`、无环境变量重启探针池也与 A1 一致。Fallback 编排脚本曾因把裸 `found double array` 当成模型判据误报 A1 也为 true，已修正为 `gram_db.cc` 匹配并修复 `AUTOIME_RIME_LOG_DIR` 作用域恢复（脚本问题，非产品回退问题）。
+- **独立选型（调参/选型集与冻结验收集分离）**：新增 `shared/tests/grammar-selection.json`（25 条独立主样本，与冻结 `long-sentences.json` 的 `keys`/`target` 均 0 重叠；另 5 条共享保护控制）。预先声明选择规则「主样本首选数高者胜 -> 前五数决胜 -> 保护失败少者胜 -> 同分取 `zh-hant`」，两候选模型都用同一上游默认参数（6/2、-14/-6/-100/-18），经真实 `deployment` 哈希校验与 `Prepare` 部署：
+  - A1 关闭：主样本首选 **15/25**、前五 **15/25**，保护 5/5，`gram_db` 加载行 0，平均池查询行 62.421ms，平均峰值工作集 22.26MB。
+  - B-`zh-hans`：首选 **17/25**、前五 **17/25**，保护 5/5，`gram_db` 加载 1 处且唯一路径为 `wanxiang-lts-zh-hans.gram`，行均 61.343ms，峰值工作集均值 35.48MB。
+  - B-`zh-hant`：首选 **19/25**、前五 **19/25**，保护 5/5，`gram_db` 加载 1 处且唯一路径为 `wanxiang-lts-zh-hant.gram`，行均 60.651ms，峰值工作集均值 45.70MB。
+  - 结果选定 **`wanxiang-lts-zh-hant.gram`**（384,967,724 字节，SHA-256 `00f747b9b0df1867e638244b599c2dd2faf394c2986b07748440a4a5d9c10175`，资产更新 `2026-12-22T09:07:49Z`，与 GitHub API digest 一致），参数保持上游默认不调。选型与锁定清单在提交 `c23a51582f690791fa5c57d005d61ce35bd37952` 固化，**随后**才在全新 `ab-accept` 根对冻结 `long-sentences.json` 跑正式验收。
+
+### 正式冻结集验收中间结果（ab-accept）
+
+- `Prepare`（67.11s）通过：A0 原版部署 9.334s、A1 关闭 9.006s（资源版本 `r1fbf…`）、B `zh-hant` 启用 13.882s（`grammar_state=ready`、`grammar_detail=verified`、资源版本 `r…`，`autoime_grammar.yaml` 生成且编译后 `language:` 存在）；三档冷/学习档训练计数与四主档一次性副本构建戳预检全过。`ab-identity.json` 绑定冻结语料哈希、`c23a515` 清单哈希、`zh-hant` 模型 SHA-256、探针/共享探针哈希与三布局逐文件哈希。
+- `Fallback`（111.19s，`ok=true`）通过：
+  - 真实加载证据：B 的 `gram_db.cc` 日志有 `loading gram db`（1 处）与 `gram_db.cc` 双数组镜像加载行（1 处），`use grammar:` 存在、无 `failed to load grammar database`；A1 的 `gram_db` 加载行数为 0。B 的候选池相对 A1 在 `ls-disable-option`、`ls-meeting-plan` 两个基线错句上出现 `first`/`text_rank` 与 `top5` 变化（排除“配置已写但模型未用”）。
+  - 回退重现 A：在已启用 B 的档案副本上分别执行关闭、缺模型目录、缺模型文件、坏大小（1024B -> `corrupt/model-size-mismatch`）、同大小同 magic 坏 SHA-256 稀疏文件（-> `corrupt/model-sha256-mismatch`），五种状态下 `deployment` 全部返回主方案 `ready`/`fallback=0`，移除 `autoime_grammar.yaml`、编译后 `language:` 消失、候选池与 A1 **全部 35 行 `first` 与 `text_rank` 完全一致**（`diff_ids=[]`），学习计数保持冷档预期。把已切到缺模型的档案在不带 `AUTOIME_GRAMMAR_ENABLE`/`MODEL` 环境变量的新进程中直接回放，池仍与 A1 完全一致（持久状态在无环境变量宿主中保持正确回退）。
+
 T-01/T-02 已确认的中间事实：
 - Windows 随包 `rime.dll` 1.13.1 的 `kDefaultModules` 实测为 `default,lua,octagram,predict`，Nix 锁定 `librime` 1.16.1 为 `default,lua,octagram`；两端默认已加载 Octagram 模块与 `grammar` 组件，未设 `grammar/language` 时 `db_` 为空且 `Poet` 走 BeamSearch。因此 A/B 单变量定为「仅 B 设置经核验的 `grammar/language` 与语法参数」，另以 `no-octagram` 模块列表作解释性参照。
 - 模型选定简体 LTS `wanxiang-lts-zh-hans.gram`：383,997,996 字节，SHA-256 `f524299e34277883f36068ec2cd036bac91d16656c39f66279c91408aa0a742b`，与 GitHub API 资产摘要一致；文件头 17 字节 `Rime::Grammar/1.0`，建模键为汉字序列（脚本构建与 `Octagram::Query` 源码核实），与无调拼音兼容。许可边界：根许可 CC BY 4.0，`LICENSE-SCOPE.md` 未逐名点出 `.gram`，故 `redistribute_in_installer: false`，模型不入 git/安装包，只分发锁定清单与本地路径校验加载。

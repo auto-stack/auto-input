@@ -710,10 +710,13 @@ int RunQualityCases(const std::string& path, const std::string& only,
                 have_mem ? pmc.PeakWorkingSetSize / 1048576.0 : 0.0);
     ok = ok && valid;
   }
+  const auto teardown_start = Clock::now();
   if (remote && (!engine.ShutdownOwner(&error) || !WaitForOwnerExit(instance))) {
     std::printf("ERROR [quality-shutdown] %s\n", error.c_str());
     ok = false;
   }
   engine.Shutdown();
+  std::printf("QUALITY_TEARDOWN ms=%.3f\n",
+              std::chrono::duration<double, std::milli>(Clock::now() - teardown_start).count());
   return executed > 0 && ok ? 0 : 5;
 }

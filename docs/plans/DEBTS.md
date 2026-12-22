@@ -60,6 +60,14 @@ Windows 原生输入指示器、模式切换和菜单焦点。2026-11-27 起用�
 - **规范**　[单键候选与个人学习](../specs/autoime/pinyin-quality.md#单键候选与个人学习plan-011)。
 
 
+## AUTOIME-GRAMMAR-PROBE-EVIDENCE
+
+2026-12-23 登记，状态 open。[PLAN-024 复审 N3/N4](../reviews/024-rime-grammar-and-long-sentences.md) 的非阻断项。024 正式矩阵使用三轮实测，边界逐项核验通过。
+
+- **复现**　在预备隔离档上检查 `run-plan024-ab.ps1` 的 `-LatencyRuns 0` 分支，所有者内存写零，未指定 `-ExistingRunDir` 时仍可能标为 `fresh-full-run`。两个编排脚本未检查副本清理超时。Windows 边界与 Linux LSB 的部分退格、提交和残留字段只输出日志。远程 `grammar_state()` 也只返回默认值，目前仅本地部署器消费。
+- **关闭条件**　调试结果显式标为未测且无法通过交付检查，清理超时可检出。用反例验证边界不变量失效会令回放失败。远程语法状态明确不可用或与所有者一致，不能据默认值判定加载成功。
+- **关联计划**　[PLAN-024 交付报告 §5](../reports/024-rime-grammar-and-long-sentences.md) · [PLAN-025](025-local-neural-candidate-ranking.md) 复用回放时核实原始字段，独立跟踪工具加固。
+
 ## AUTOIME-PACKAGING-PAYLOAD
 
 出包用的随包引擎与共享数据来源。2026-11-29 登记，状态 open（环境前提）。

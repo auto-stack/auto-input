@@ -152,13 +152,15 @@ function Deploy-Profile($Build, [string]$Profile, [string]$Log, [switch]$SeedPhr
   if (-not $j.ready -or $j.fallback -or $j.schema -cne 'autoime_pinyin') {
     throw "Deploy not primary-ready for $Profile; see $Log"
   }
+  $gState = if ($j.PSObject.Properties['grammar_state']) { [string]$j.grammar_state } else { 'not-supported-pre-plan' }
+  $gDetail = if ($j.PSObject.Properties['grammar_detail']) { [string]$j.grammar_detail } else { 'pre-change-deploy-tool' }
   return [ordered]@{
     seconds = $sw.Elapsed.TotalSeconds
     deploy_ms = [long]$j.deploy_ms
     schema = [string]$j.schema
     resources_version = [string]$j.resources_version
-    grammar_state = [string]$j.grammar_state
-    grammar_detail = [string]$j.grammar_detail
+    grammar_state = $gState
+    grammar_detail = $gDetail
     yaml_present = (Test-Path -LiteralPath (Join-Path $Profile 'autoime_grammar.yaml'))
   }
 }

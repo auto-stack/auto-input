@@ -858,7 +858,6 @@ try {
   $report = Join-Path $run 'matrix.json'
   Save-Json $report $result
   Write-Output $report
-  Write-Output ($summary | ConvertTo-Json -Depth 8 -Compress)
   if (-not [bool]$summary.a1_disabled_matches_a0_pool) {
     throw "A1 (disabled) pool changed relative to A0 baseline; see $report"
   }

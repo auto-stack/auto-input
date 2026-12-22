@@ -640,10 +640,10 @@ try {
         pool = $poolRows
         commits = $commits
         pool_session_wall_seconds = $poolWallSeconds
-        max_pool_probe_ms = [math]::Round((($poolRows | Measure-Object -Property ms -Maximum).Maximum), 3)
-        max_commit_probe_ms = [math]::Round((($commits | Measure-Object -Property ms -Maximum).Maximum), 3)
-        mean_pool_peak_ws_mb = [math]::Round((($poolRows | Measure-Object -Property peak_working_set_mb -Average).Average), 3)
-        mean_pool_working_set_mb = [math]::Round((($poolRows | Measure-Object -Property working_set_mb -Average).Average), 3)
+        max_pool_probe_ms = [math]::Round((($poolRows | ForEach-Object { [double]$_['ms'] } | Measure-Object -Maximum).Maximum), 3)
+        max_commit_probe_ms = [math]::Round((($commits | ForEach-Object { [double]$_['ms'] } | Measure-Object -Maximum).Maximum), 3)
+        mean_pool_peak_ws_mb = [math]::Round((($poolRows | ForEach-Object { [double]$_['peak_working_set_mb'] } | Measure-Object -Average).Average), 3)
+        mean_pool_working_set_mb = [math]::Round((($poolRows | ForEach-Object { [double]$_['working_set_mb'] } | Measure-Object -Average).Average), 3)
         commit_success_count = @($commits | Where-Object { $_.attempts[0]['success'] }).Count
         commit_total_count = $commits.Count
       }
@@ -674,8 +674,8 @@ try {
       p50_mean_ms = [math]::Round(($p50s | Measure-Object -Average).Average, 3)
       latency_all_pass = (@($runs | Where-Object { -not $_['latency_pass'] }).Count -eq 0) -and ($p95s | Measure-Object -Maximum).Maximum -le 10.0
       suite_all_pass_all_runs = (@($runs | Where-Object { -not $_['suite_all_pass'] }).Count -eq 0)
-      owner_max_working_set_mb_max = ($runs | Measure-Object -Property owner_max_working_set_mb -Maximum).Maximum
-      owner_peak_working_set_mb_max = ($runs | Measure-Object -Property owner_peak_working_set_mb -Maximum).Maximum
+      owner_max_working_set_mb_max = ($runs | ForEach-Object { [double]$_['owner_max_working_set_mb'] } | Measure-Object -Maximum).Maximum
+      owner_peak_working_set_mb_max = ($runs | ForEach-Object { [double]$_['owner_peak_working_set_mb'] } | Measure-Object -Maximum).Maximum
       model_load_log_matches_expectation = $gramMatch
       raw_runs = $runs
     }

@@ -34,6 +34,13 @@ struct UserSettings {
   bool english_candidates = false;
   EmojiShortcut emoji_shortcut = EmojiShortcut::kCtrlShiftF3;
   std::string emoji_favorites;
+  // PLAN-026: F4 assistant. Remote processing is off unless explicitly enabled.
+  bool ai_remote_enabled = false;
+  std::string ai_local_provider;  // empty = pick a verified loopback provider
+  std::string ai_local_model;     // empty = pick a model of the local provider
+  std::string ai_remote_provider; // required when ai_remote_enabled
+  std::string ai_remote_model;
+  std::string ai_daemon_url;      // empty = http://127.0.0.1:17654 (loopback only)
   // Bumped on every successful save; 0 means "never saved".
   uint32_t generation = 0;
 };
@@ -44,7 +51,13 @@ inline bool SameSettingsValues(const UserSettings& a, const UserSettings& b) {
          a.ascii_punct == b.ascii_punct &&
          a.programmer_mode == b.programmer_mode &&
          a.english_candidates == b.english_candidates &&
-         a.emoji_shortcut == b.emoji_shortcut && a.emoji_favorites == b.emoji_favorites;
+         a.emoji_shortcut == b.emoji_shortcut && a.emoji_favorites == b.emoji_favorites &&
+         a.ai_remote_enabled == b.ai_remote_enabled &&
+         a.ai_local_provider == b.ai_local_provider &&
+         a.ai_local_model == b.ai_local_model &&
+         a.ai_remote_provider == b.ai_remote_provider &&
+         a.ai_remote_model == b.ai_remote_model &&
+         a.ai_daemon_url == b.ai_daemon_url;
 }
 
 std::string DefaultSettingsPath();

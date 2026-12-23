@@ -175,6 +175,13 @@ class RimeEngine {
                              uint64_t version = 0, bool require_complete = false);
   // Read-only coverage of a candidate on the current native page.
   bool CandidateCoversInput(uintptr_t session, size_t page_index);
+  // PLAN-026: shared-owner read-only current highlighted candidate query.
+  // Never selects a candidate, never clears a composition and never learns.
+  // Returns false only on transport/IPC failure; out->status carries business state.
+  bool ReadCompleteCandidate(uintptr_t session, uint64_t expected_version,
+                             int expected_highlight,
+                             const std::wstring& expected_text,
+                             autoime::AiCandidateRead* out);
   // Local read-only librime input buffer; empty in remote mode (PLAN-024).
   std::string RawInput(uintptr_t session);
   void SelectCandidate(uintptr_t session, size_t index);

@@ -20,12 +20,13 @@
 #include <windows.h>
 
 #include "candidate_layout.h"
+#include "ai_panel.h"
 #include "emoji_panel.h"
 #include "rime_engine.h"
 #include "symbol_panel.h"
 #include "voice_panel.h"
 
-enum class PanelKind { Voice, Emoji, Symbol };
+enum class PanelKind { Voice, Emoji, Symbol, Ai };
 
 class CandidateWindow {
  public:
@@ -50,7 +51,12 @@ class CandidateWindow {
   void CloseSymbol(bool restore_candidate);
   autoime::EmojiPanel& emoji() { return emoji_; }
   autoime::SymbolPanel& symbol() { return symbol_; }
-  bool PanelVisible() const { return voice_.visible() || emoji_.visible() || symbol_.visible(); }
+  autoime::AiPanel& ai() { return ai_; }
+  void SetAiHandler(SegmentHandler handler) { ai_handler_ = std::move(handler); }
+  void SetAiCheck(RefreshHandler handler) { ai_check_ = std::move(handler); }
+  void RefreshAiPanel();
+  void ReturnToVoicePreview(const std::wstring& text, const std::wstring& original);
+  bool PanelVisible() const { return voice_.visible() || emoji_.visible() || symbol_.visible() || ai_.visible(); }
   bool can_segment() const { return !segment_label_.empty(); }
   void RefreshAfterInput();
   bool visible() const { return wnd_ != nullptr && visible_; }
@@ -95,7 +101,7 @@ class CandidateWindow {
   int segment_start_ = 0;
   int segment_end_ = 0;
   uint64_t pressed_version_ = 0;
-  enum class MouseAction { kNone, kCandidate, kSegment, kForget, kVoice, kEmoji, kSymbol };
+  enum class MouseAction { kNone, kCandidate, kSegment, kForget, kVoice, kEmoji, kSymbol, kAi };
   MouseAction pressed_action_ = MouseAction::kNone;
   int pressed_index_ = -1;
   bool owns_press_capture_ = false;
@@ -112,6 +118,9 @@ class CandidateWindow {
   RefreshHandler voice_check_;
   autoime::EmojiPanel emoji_;
   autoime::SymbolPanel symbol_;
+  autoime::AiPanel ai_;
+  SegmentHandler ai_handler_;
+  RefreshHandler ai_check_;
   bool restore_candidate_ = false;
   int label_w_ = 0;  // widest measured label
   int highlighted_ = 0;

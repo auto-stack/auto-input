@@ -47,6 +47,7 @@ enum SettingsId : int {
   kIdSettingsRestore = 210,
   kIdEnglishCandidates = 211,
   kIdEnglishPhraseManager = 212,
+  kIdAiRemote = 213,
   kIdSettingsSave = 220,
   kIdSettingsClose = 221,
 };
@@ -614,6 +615,7 @@ struct SettingsState {
   HWND programmer = nullptr;
   HWND english_candidates = nullptr;
   HWND emoji_shortcut = nullptr;
+  HWND ai_remote = nullptr;
   HWND status = nullptr;
   HWND save = nullptr;
   HWND backup = nullptr;
@@ -646,7 +648,8 @@ bool SettingsLoadInto(SettingsState* state) {
     for (HWND control :
          {state->simplified, state->traditional, state->half_shape,
           state->full_shape, state->cn_punct, state->en_punct,
-          state->programmer, state->english_candidates, state->emoji_shortcut, state->save}) {
+          state->programmer, state->english_candidates, state->emoji_shortcut,
+          state->ai_remote, state->save}) {
       if (control) EnableWindow(control, FALSE);
     }
     return false;
@@ -670,10 +673,13 @@ bool SettingsLoadInto(SettingsState* state) {
                state->settings.english_candidates ? BST_CHECKED : BST_UNCHECKED, 0);
   SendMessageW(state->emoji_shortcut, CB_SETCURSEL,
                static_cast<WPARAM>(state->settings.emoji_shortcut), 0);
+  SendMessageW(state->ai_remote, BM_SETCHECK,
+               state->settings.ai_remote_enabled ? BST_CHECKED : BST_UNCHECKED, 0);
   for (HWND control :
        {state->simplified, state->traditional, state->half_shape,
         state->full_shape, state->cn_punct, state->en_punct,
-        state->programmer, state->english_candidates, state->emoji_shortcut, state->save}) {
+        state->programmer, state->english_candidates, state->emoji_shortcut,
+        state->ai_remote, state->save}) {
     if (control) EnableWindow(control, TRUE);
   }
   // A retry after a failed read replaces the error line.
@@ -706,6 +712,7 @@ void SettingsSave(SettingsState* state) {
   next.ascii_punct = IsChecked(state->en_punct) != 0;
   next.programmer_mode = IsChecked(state->programmer) != 0;
   next.english_candidates = IsChecked(state->english_candidates);
+  next.ai_remote_enabled = IsChecked(state->ai_remote);
   const LRESULT shortcut = SendMessageW(state->emoji_shortcut, CB_GETCURSEL, 0, 0);
   if (shortcut >= 0 && shortcut < ARRAYSIZE(kEmojiShortcutLabels))
     next.emoji_shortcut = static_cast<EmojiShortcut>(shortcut);
@@ -863,7 +870,7 @@ LRESULT CALLBACK SettingsProc(HWND window, UINT message, WPARAM wparam,
       const int label_w = S(window, 92);
       const int option_w = S(window, 108);
       const int width = S(window, 468);
-      const int height = S(window, 372);
+      const int height = S(window, 402);
       int y = pad;
       auto make_label = [&](const wchar_t* text) {
         HWND control = CreateWindowExW(0, L"STATIC", text,
@@ -934,6 +941,14 @@ LRESULT CALLBACK SettingsProc(HWND window, UINT message, WPARAM wparam,
       ApplyFont(created->emoji_shortcut, created->font);
       for (const wchar_t* label : kEmojiShortcutLabels)
         SendMessageW(created->emoji_shortcut, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(label));
+      y += row;
+      created->ai_remote = CreateWindowExW(
+          0, L"BUTTON", L"允许 F4 助手远程处理（默认仅本地）",
+          WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX, pad, y,
+          width - pad * 2, S(window, 22), window,
+          reinterpret_cast<HMENU>(static_cast<INT_PTR>(kIdAiRemote)),
+          GetModuleHandleW(nullptr), nullptr);
+      ApplyFont(created->ai_remote, created->font);
       y += row + S(window, 4);
       // PLAN-005: offline personal-data entry, next to the settings it backs
       // up. The three buttons share one row; the native profile service does

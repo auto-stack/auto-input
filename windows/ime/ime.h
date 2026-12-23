@@ -16,6 +16,7 @@
 
 #include <bitset>
 #include <cstdio>
+#include <memory>
 #include <string>
 
 // {02e1e367-4389-429e-b13c-483eb5555d37}
@@ -63,14 +64,14 @@ class CClassFactory final : public IClassFactory {
   LONG ref_ = 1;
 };
 
-class CTextService final : public ITfTextInputProcessor,
+class CTextService : public ITfTextInputProcessor,
                            public ITfKeyEventSink,
                            public ITfCompositionSink,
                            public ITfThreadMgrEventSink,
                            public ITfTextEditSink,
                            private IKeyTarget {
  public:
-  CTextService() : ref_(1) { AutoIMEAddRefObject(); }
+  CTextService() : ref_(1), ai_jobs_(std::make_shared<autoime::AiJobCenter>()) { AutoIMEAddRefObject(); }
 
   // IUnknown
   STDMETHODIMP QueryInterface(REFIID riid, void** ppv) override;
@@ -115,6 +116,10 @@ class CTextService final : public ITfTextInputProcessor,
 
  private:
   friend bool TestSegmentTsfCommit(const std::string&, const std::string&);
+  friend int TestAiActionsFixture(int* checks);
+  friend int TestAiRoutingFixture(int* checks);
+  friend int TestAiCommitFixture(int* checks);
+  friend struct AiTestAccess;
   // IKeyTarget: the router owns the callback de-duplication policy; these
   // hooks expose the engine/composition state and apply one key exactly once.
   bool Composing() override;
@@ -129,6 +134,9 @@ class CTextService final : public ITfTextInputProcessor,
   bool EngineAnsweredLastKey() override;
   void ToggleMode() override;
   void CancelComposition() override;
+
+  virtual bool HasEditorForegroundFocus();
+  virtual HWND ClassicEditWindowForTarget() const;
 
   bool AdviseKeyEventSink();
   void UnadviseKeyEventSink();
@@ -185,6 +193,21 @@ class CTextService final : public ITfTextInputProcessor,
   bool EmojiKey(ITfContext* context, const KeyEvent& key, bool apply);
   bool SameEmojiSelection(TfEditCookie ec);
   void SubmitEmoji(std::wstring text);
+  bool OpenAi(ITfContext* context);
+  bool AiKey(ITfContext* context, const KeyEvent& key, bool apply);
+  void BindAiCallbacks();
+  void CloseAiResources();
+  void CancelActiveAiJob();
+  bool AiTargetValid();
+  void EnsureAiImeSession();
+  void RefreshAiImeSnapshot();
+  bool RouteAiImeKey(const KeyEvent& key, bool apply);
+  void DrainAiQuestionCommit();
+  void RunAiAction(autoime::AiAction action);
+  void PollAi();
+  void AcceptAiResult(bool explicit_insert);
+  void CopyAiResult(bool close_after);
+  void ToggleAiLocation();
   void ShowCandidatePage(ITfContext* pic, const RimeEngine::Snapshot& snap);
   void ObserveChoiceKey(ITfContext* context, const KeyEvent& key);
   bool StartDashChoices();
@@ -259,6 +282,19 @@ class CTextService final : public ITfTextInputProcessor,
   bool english_key_preserved_ = false;
   bool emoji_keys_preserved_[3]{};
   bool symbol_key_preserved_ = false;
+  bool ai_key_preserved_ = false;
+  std::shared_ptr<autoime::AiJobCenter> ai_jobs_;
+  uint64_t ai_request_id_ = 0;
+  uint64_t ai_epoch_ = 1;
+  uint64_t ai_result_epoch_ = 0;
+  autoime::AiAction ai_last_action_ = autoime::AiAction::kCorrect;
+  bool ai_accepted_once_ = false;
+  bool ai_applying_ = false;
+  bool ai_callbacks_bound_ = false;
+  uintptr_t ai_ime_session_ = 0;
+  int ai_candidate_highlight_ = -1;
+  std::wstring ai_original_input_;
+  std::wstring ai_result_input_;
   bool english_selecting_ = false;
   bool english_applying_ = false;
   bool programmer_flag_ = false;

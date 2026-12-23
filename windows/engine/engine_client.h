@@ -69,6 +69,25 @@ bool SameProfilePath(const std::string& left, const std::string& right);
 bool ProfileInstanceForUserDir(const std::string& user_dir,
                                std::string* instance, std::string* error);
 
+// PLAN-026 read-only current highlighted candidate result.
+enum class AiCandidateStatus : int {
+  kUnavailable = 0,
+  kComplete = 1,
+  kIncomplete = 2,
+  kStale = 3,
+  kUnsupported = 4,
+};
+
+struct AiCandidateRead {
+  AiCandidateStatus status = AiCandidateStatus::kUnavailable;
+  std::wstring text;
+  uint64_t version = 0;
+  int highlighted = -1;
+  int page_no = 0;
+  int learned_count = -1;
+  std::string reading;
+};
+
 class EngineClient {
  public:
   EngineClient() = default;
@@ -143,6 +162,9 @@ class EngineClient {
   bool SetEmojiFavorite(const std::string& id, bool add, std::string* saved);
   bool LookupOffline(LookupKind kind, const std::string& code, uint32_t page,
                      std::vector<std::wstring>* items, bool* more);
+  bool ReadAiCandidate(uint64_t session, uint64_t version, int highlighted,
+                       const std::wstring& expected_text, AiCandidateRead* out,
+                       std::string* error);
   bool EnglishCandidates(const std::string& prefix, uint32_t page,
                          std::vector<std::wstring>* words, bool* more, std::string* error);
   bool ToggleProgrammerMode(std::string* error);

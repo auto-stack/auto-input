@@ -198,6 +198,17 @@ std::string Trim(const std::string& s) {
   return s.substr(a, b - a);
 }
 
+bool SafeAiIdValue(const std::string& value, size_t max_len) {
+  if (value.size() > max_len) return false;
+  for (unsigned char c : value) {
+    const bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                    (c >= '0' && c <= '9') || c == '_' || c == '-' ||
+                    c == '.' || c == ':' || c == '/';
+    if (!ok) return false;
+  }
+  return true;
+}
+
 bool ParseSwitch(const std::string& raw, bool* out) {
   const std::string v = Trim(raw);
   if (v == "1" || v == "true" || v == "on" || v == "yes") {
@@ -272,6 +283,22 @@ bool LoadUserSettings(const std::string& path, UserSettings* out,
     } else if (key == "emoji_favorites") {
       if (value.size() <= 8192 && value.find_first_not_of("0123456789abcdef,") == std::string::npos)
         s.emoji_favorites = value;
+    } else if (key == "ai_remote_enabled") {
+      ParseSwitch(value, &s.ai_remote_enabled);
+    } else if (key == "ai_daemon_url") {
+      if (value.size() <= 256 &&
+          value.find_first_not_of(
+              "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:.-_/[]") ==
+              std::string::npos)
+        s.ai_daemon_url = value;
+    } else if (key == "ai_local_provider" || key == "ai_local_model" ||
+               key == "ai_remote_provider" || key == "ai_remote_model") {
+      if (SafeAiIdValue(value, key.find("model") != std::string::npos ? 128 : 64)) {
+        if (key == "ai_local_provider") s.ai_local_provider = value;
+        else if (key == "ai_local_model") s.ai_local_model = value;
+        else if (key == "ai_remote_provider") s.ai_remote_provider = value;
+        else s.ai_remote_model = value;
+      }
     }
     else if (key == "generation") {
       const long long v = std::atoll(value.c_str());
@@ -329,6 +356,13 @@ bool SaveUserSettings(const std::string& path, UserSettings* in,
   constexpr const char* shortcut[] = {"off", "ctrl_shift_f2", "ctrl_shift_f1", "ctrl_shift_f3"};
   body += std::string("emoji_shortcut=") + shortcut[static_cast<int>(next.emoji_shortcut)] + "\n";
   body += "emoji_favorites=" + next.emoji_favorites + "\n";
+  body += std::string("ai_remote_enabled=") + (next.ai_remote_enabled ? "1\n" : "0\n");
+  body += "ai_local_provider=" + next.ai_local_provider + "\n";
+  body += "ai_local_model=" + next.ai_local_model + "\n";
+  body += "ai_remote_provider=" + next.ai_remote_provider + "\n";
+  body += "ai_remote_model=" + next.ai_remote_model + "\n";
+  if (!next.ai_daemon_url.empty())
+    body += "ai_daemon_url=" + next.ai_daemon_url + "\n";
   if (!WriteAllAtomic(path, body)) {
     if (error) *error = "cannot write settings file";
     return false;

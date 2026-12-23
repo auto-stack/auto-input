@@ -788,8 +788,16 @@ std::vector<std::string> JsonLines(const std::string& out) {
 // rebuild). A case's own time then shows what its transactions cost.
 std::string g_profile_base;
 
+bool g_profile_base_external = false;
 bool EnsureProfileBase() {
   if (!g_profile_base.empty()) return true;
+  if (const char* external = std::getenv("AUTOIME_FIXTURE_PROFILE_BASE")) {
+    if (*external && FileExistsA(std::string(external) + "/build/autoime_pinyin.schema.yaml")) {
+      g_profile_base = external;
+      g_profile_base_external = true;
+      return true;
+    }
+  }
   const std::string base =
       TempDirUtf8() + "autoime-fixture-base-" +
       std::to_string(GetCurrentProcessId());
@@ -817,7 +825,7 @@ std::string CloneCompiledProfile(const char* tag) {
 }
 
 void ReleaseProfileBase() {
-  if (!g_profile_base.empty()) RemoveTreeUtf8(g_profile_base);
+  if (!g_profile_base.empty() && !g_profile_base_external) RemoveTreeUtf8(g_profile_base);
 }
 
 // True when the shipped personal-lexicon resources are available; prints the
@@ -5076,6 +5084,35 @@ void CaseGrammarPackDeploymentFallback() {
   CHECK(!ExistsUtf8(root));
 }
 
+}  // namespace
+
+int TestAiActionsFixture(int* checks);
+int TestAiRoutingFixture(int* checks);
+int TestAiCommitFixture(int* checks);
+
+std::string AiFixtureResourcesDir() { return ResourcesDirUtf8(); }
+std::string AiFixtureExeDir() { return ExeDir(); }
+std::string AiFixtureCloneProfile(const char* tag) { return CloneCompiledProfile(tag); }
+void AiFixtureRemoveTree(const std::string& path) { RemoveTreeUtf8(path); }
+void AiFixtureCopyTree(const std::string& src, const std::string& dst) {
+  CopyTreeUtf8(src, dst);
+}
+
+namespace {
+
+void CaseAiActions() {
+  const int fails = TestAiActionsFixture(&g_checks);
+  g_failures += fails;
+}
+void CaseAiRouting() {
+  const int fails = TestAiRoutingFixture(&g_checks);
+  g_failures += fails;
+}
+void CaseAiCommit() {
+  const int fails = TestAiCommitFixture(&g_checks);
+  g_failures += fails;
+}
+
 struct CaseEntry {
   const char* name;
   void (*run)();
@@ -5084,6 +5121,7 @@ struct CaseEntry {
 }  // namespace
 
 int main() {
+  setvbuf(stdout, nullptr, _IONBF, 0);
   if (__argc == 3 && strcmp(__argv[1], "--capture") == 0)
     return SimulateVoice(reinterpret_cast<HANDLE>(_strtoui64(__argv[2], nullptr, 10)));
   SetConsoleOutputCP(CP_UTF8);
@@ -5163,6 +5201,9 @@ int main() {
       {"tray_first_run_hint", CaseTrayFirstRunHint},
       {"quickadd_window_save", CaseQuickAddWindowSave},
       {"grammar_pack_deployment_fallback", CaseGrammarPackDeploymentFallback},
+      {"ai_actions", CaseAiActions},
+      {"ai_routing", CaseAiRouting},
+      {"ai_commit", CaseAiCommit},
   };
   // Optional subset: `autoime_fixture.exe case_a case_b` (default: all).
   int argc = 0;
@@ -5178,7 +5219,8 @@ int main() {
     if (!selected) continue;
     const bool uses_precompiled_profile = entry.run == CaseSegmentSelectionRealEngine ||
         entry.run == CaseTsfSegmentCommit || entry.run == CaseSegmentLearningReopen ||
-        entry.run == CaseEnglishOwnerCandidates;
+        entry.run == CaseEnglishOwnerCandidates || entry.run == CaseAiActions ||
+        entry.run == CaseAiCommit;
     if (uses_precompiled_profile && g_profile_base.empty()) {
       const long long start = NowUs();
       const bool prepared = EnsureProfileBase();

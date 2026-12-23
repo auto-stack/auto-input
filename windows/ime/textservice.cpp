@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <cwchar>
+#include <cstring>
 #include <functional>
 #include <iterator>
 #include <memory>
@@ -49,6 +50,9 @@ constexpr TF_PRESERVEDKEY kEmojiKeys[] = {
 constexpr GUID kSymbolKeyId = {
     0x7c8e5120, 0x3f44, 0x4b12, {0x9a, 0x41, 0x2c, 0x19, 0x80, 0x6f, 0x55, 0x31}};
 constexpr TF_PRESERVEDKEY kSymbolKey = {VK_F5, TF_MOD_CONTROL | TF_MOD_SHIFT};
+constexpr GUID kAiKeyId = {
+    0x8f41b9c2, 0x5e17, 0x4c3a, {0x9d, 0x02, 0x6b, 0x44, 0x7e, 0x18, 0x2a, 0x90}};
+constexpr TF_PRESERVEDKEY kAiKey = {VK_F4, TF_MOD_CONTROL | TF_MOD_SHIFT};
 
 bool IsPhraseManagerHost() {
   static const bool is_phrase_manager = [] {
@@ -334,6 +338,54 @@ bool IsFlagCharacter(int keysym) {
          (keysym >= '0' && keysym <= '9') || keysym == '_' || keysym == '-';
 }
 
+std::string WideToUtf8Text(const std::wstring& wide) {
+  if (wide.empty()) return std::string();
+  const int n = WideCharToMultiByte(CP_UTF8, 0, wide.data(),
+                                    static_cast<int>(wide.size()), nullptr, 0,
+                                    nullptr, nullptr);
+  if (n <= 0) return std::string();
+  std::string out(static_cast<size_t>(n), '\0');
+  WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()),
+                      &out[0], n, nullptr, nullptr);
+  return out;
+}
+
+bool ReadClassicTextSlice(HWND edit, DWORD start, DWORD end, std::wstring* out) {
+  out->clear();
+  if (!edit) return false;
+  const LRESULT total = SendMessageW(edit, WM_GETTEXTLENGTH, 0, 0);
+  if (total < 0 || total > (4 * 1024 * 1024) || end < start ||
+      static_cast<size_t>(end) > static_cast<size_t>(total))
+    return false;
+  std::wstring all(static_cast<size_t>(total) + 1, L'\0');
+  const LRESULT got = SendMessageW(edit, WM_GETTEXT, static_cast<WPARAM>(all.size()),
+                                   reinterpret_cast<LPARAM>(all.data()));
+  if (got < 0) return false;
+  all.resize(static_cast<size_t>(got));
+  if (end > all.size()) return false;
+  *out = all.substr(start, end - start);
+  return true;
+}
+
+bool CopyWideToClipboard(const std::wstring& text) {
+  if (text.empty() || !OpenClipboard(nullptr)) return false;
+  EmptyClipboard();
+  const SIZE_T bytes = (text.size() + 1) * sizeof(wchar_t);
+  HGLOBAL mem = GlobalAlloc(GMEM_MOVEABLE, bytes);
+  bool ok = false;
+  if (mem) {
+    void* p = GlobalLock(mem);
+    if (p) {
+      std::memcpy(p, text.c_str(), bytes);
+      GlobalUnlock(mem);
+    }
+    if (p && SetClipboardData(CF_UNICODETEXT, mem)) ok = true;
+    else GlobalFree(mem);
+  }
+  CloseClipboard();
+  return ok;
+}
+
 }  // namespace
 
 STDMETHODIMP CTextService::QueryInterface(REFIID riid, void** ppv) {
@@ -383,6 +435,10 @@ bool CTextService::AdviseKeyEventSink() {
     symbol_key_preserved_ = SUCCEEDED(keystroke_mgr->PreserveKey(
         client_id_, kSymbolKeyId, &kSymbolKey,
         symbol_description, ARRAYSIZE(symbol_description) - 1));
+    constexpr wchar_t ai_description[] = L"Open the AutoInput AI assistant";
+    ai_key_preserved_ = SUCCEEDED(keystroke_mgr->PreserveKey(
+        client_id_, kAiKeyId, &kAiKey,
+        ai_description, ARRAYSIZE(ai_description) - 1));
   }
   keystroke_mgr->Release();
   ImeLog("AdviseKeyEventSink hr=0x%08lx foreground=1",
@@ -404,6 +460,8 @@ void CTextService::UnadviseKeyEventSink() {
     }
     if (symbol_key_preserved_)
       keystroke_mgr->UnpreserveKey(kSymbolKeyId, &kSymbolKey);
+    if (ai_key_preserved_)
+      keystroke_mgr->UnpreserveKey(kAiKeyId, &kAiKey);
     keystroke_mgr->UnadviseKeyEventSink(client_id_);
     keystroke_mgr->Release();
   }
@@ -411,6 +469,7 @@ void CTextService::UnadviseKeyEventSink() {
   english_key_preserved_ = false;
   for (auto& preserved : emoji_keys_preserved_) preserved = false;
   symbol_key_preserved_ = false;
+  ai_key_preserved_ = false;
 }
 
 bool CTextService::EnsureEngine() {
@@ -514,6 +573,14 @@ STDMETHODIMP CTextService::Activate(ITfThreadMgr* ptim, TfClientId tid) {
     return EnsureEngine() && engine_.SetEmojiFavorite(id, add, save);
   });
   candidate_wnd_.symbol().SetSubmit([this](std::wstring text) { SubmitEmoji(std::move(text)); });
+  candidate_wnd_.SetAiHandler([this](uint64_t version) {
+    if (!candidate_wnd_.PanelVisible() &&
+        (candidate_generation_ != generation_ || version != candidate_version_)) return;
+    ComPtr<ITfContext> focus;
+    focus.Attach(FocusedContext());
+    OpenAi(focus.Get());
+  });
+  candidate_wnd_.SetAiCheck([this] { PollAi(); });
   candidate_wnd_.symbol().SetCancel([this] { ClosePanel(true); });
   candidate_wnd_.symbol().SetLookup([this](const std::string& code, std::vector<std::wstring>* items) {
     items->clear();
@@ -594,6 +661,8 @@ STDMETHODIMP CTextService::Deactivate() {
   candidate_wnd_.SetForgetHandler(nullptr);
   candidate_wnd_.SetEmojiHandler(nullptr);
   candidate_wnd_.SetSymbolHandler(nullptr);
+  candidate_wnd_.SetAiHandler(nullptr);
+  candidate_wnd_.SetAiCheck(nullptr);
   candidate_wnd_.SetRefreshHandler(nullptr);
   UnadviseThreadFocus();
   UpdateTextEditSink(nullptr);
@@ -646,7 +715,7 @@ STDMETHODIMP CTextService::Deactivate() {
 
 bool CTextService::IsSensitiveContext(ITfContext* pic) {
   if (!pic || !thread_mgr_) return false;
-  if (ClassicPassword(FocusedClassicEditWindow())) return true;
+  if (ClassicPassword(ClassicEditWindowForTarget())) return true;
   // 1. The host asked TSF to disable the IME (e.g. a password dialog).
   {
     ITfCompartmentMgr* mgr = nullptr;
@@ -891,7 +960,7 @@ STDMETHODIMP CTextService::OnEndEdit(ITfContext* context, TfEditCookie cookie,
         !changes || changes->Next(1, changed.GetAddressOf(), &count) != S_FALSE;
     if (invalidate && version == choice_version_) DismissChoices("tsf-edit-change");
   }
-  if (context == emoji_context_ && record) {
+  if (context == emoji_context_ && record && !ai_applying_) {
     BOOL moved = FALSE;
     record->GetSelectionStatus(&moved);
     ComPtr<IEnumTfRanges> changes;
@@ -899,8 +968,10 @@ STDMETHODIMP CTextService::OnEndEdit(ITfContext* context, TfEditCookie cookie,
     ULONG count = 0;
     if (moved || (SUCCEEDED(record->GetTextAndPropertyUpdates(
           TF_GTP_INCL_TEXT, nullptr, 0, changes.GetAddressOf())) &&
-          changes && changes->Next(1, changed.GetAddressOf(), &count) == S_OK && count))
+          changes && changes->Next(1, changed.GetAddressOf(), &count) == S_OK && count)) {
+      if (candidate_wnd_.ai().visible()) diag::Event("ai", "close_edit_sink");
       ClosePanel(true);
+    }
   }
   if (context != text_edit_context_ || english_applying_ || !record) return S_OK;
   if (!ascii_mode_ || !settings_.Get().english_candidates) {
@@ -1597,13 +1668,20 @@ void CTextService::CancelComposition() {
 // Measures the composition range extent in screen coordinates. The work must
 // happen inside the synchronous read session (the edit cookie is only valid
 // during DoEditSession).
+HWND CTextService::ClassicEditWindowForTarget() const {
+  return FocusedClassicEditWindow();
+}
+
+bool CTextService::HasEditorForegroundFocus() {
+  return GetFocus() && IsWindowEnabled(GetFocus()) &&
+         GetAncestor(GetFocus(), GA_ROOT) == GetForegroundWindow();
+}
+
 bool CTextService::CanUseFocusedEditor(ITfContext* context) {
-  if (!context || !GetFocus() || !IsWindowEnabled(GetFocus()) ||
-      GetAncestor(GetFocus(), GA_ROOT) != GetForegroundWindow() ||
-      IsSensitiveContext(context))
+  if (!context || !HasEditorForegroundFocus() || IsSensitiveContext(context))
     return false;
-  const HWND classic = FocusedClassicEdit();
-  if (classic && (GetWindowLongPtrW(classic, GWL_STYLE) & ES_READONLY)) return false;
+  const HWND classic = ClassicEditWindowForTarget();
+  if (classic && (ClassicPassword(classic) || (GetWindowLongPtrW(classic, GWL_STYLE) & ES_READONLY))) return false;
   TF_STATUS status{};
   ComPtr<ITfContext> focused;
   focused.Attach(FocusedContext());
@@ -1661,6 +1739,7 @@ bool CTextService::OpenPanel(ITfContext* context, PanelKind kind) {
   if ((kind == PanelKind::Symbol && candidate_wnd_.symbol().visible()) ||
       (kind == PanelKind::Emoji && candidate_wnd_.emoji().visible()) ||
       !CanUseFocusedEditor(context)) return false;
+  if (kind != PanelKind::Ai) CloseAiResources();
   if (candidate_wnd_.PanelVisible() && (context != emoji_context_ ||
       emoji_generation_ != generation_ || emoji_owner_ != GetFocus())) {
     ClosePanel();
@@ -1681,7 +1760,7 @@ bool CTextService::OpenPanel(ITfContext* context, PanelKind kind) {
     }
   }
   if (!switching) {
-    emoji_classic_edit_ = FocusedClassicEdit();
+    emoji_classic_edit_ = ClassicPassword(ClassicEditWindowForTarget()) ? nullptr : ClassicEditWindowForTarget();
     if (emoji_classic_edit_) {
       SendMessageW(emoji_classic_edit_, EM_GETSEL,
                    reinterpret_cast<WPARAM>(&emoji_start_),
@@ -1736,6 +1815,8 @@ bool CTextService::OpenPanel(ITfContext* context, PanelKind kind) {
 }
 
 void CTextService::ClosePanel(bool restore_candidate) {
+  if (candidate_wnd_.ai().visible()) diag::Event("ai", "close_panel");
+  CloseAiResources();
   ComPtr<ITfContext> saved;
   saved.Attach(emoji_context_);
   emoji_context_ = nullptr;
@@ -1768,6 +1849,7 @@ bool CTextService::EmojiKey(ITfContext* context, const KeyEvent& key, bool apply
     if (key.repeat) return true;
     if (apply) emoji_confirm_vk_ = 0;
   }
+  if (AiKey(context, key, apply)) return true;
   if ((key.vk == VK_F1 || key.vk == VK_F2 || key.vk == VK_F3) && key.mods.ctrl && key.mods.shift &&
       !key.mods.alt && !key.mods.win) {
     const int index = static_cast<int>(settings_.Get().emoji_shortcut) - 1;
@@ -1823,9 +1905,11 @@ bool CTextService::EmojiKey(ITfContext* context, const KeyEvent& key, bool apply
   auto& voice = candidate_wnd_.voice();
   if (voice.visible()) {
     if (bare && (key.vk == VK_ESCAPE || key.vk == VK_RETURN ||
-                 key.vk == VK_UP || key.vk == VK_DOWN)) {
+                 key.vk == VK_UP || key.vk == VK_DOWN ||
+                 (key.vk == VK_F2 && voice.has_original()))) {
       if (!apply || key.repeat) return true;
       if (key.vk == VK_ESCAPE) ClosePanel(true);
+      else if (key.vk == VK_F2) voice.RestoreOriginal();
       else if (key.vk == VK_UP || key.vk == VK_DOWN) voice.Scroll(key.vk == VK_UP ? -1 : 1);
       else if (voice.state() == autoime::VoicePanel::State::Preview) {
         if (VoiceTargetValid()) SubmitEmoji(voice.text());
@@ -1902,6 +1986,688 @@ void CTextService::SubmitEmoji(std::wstring text) {
       return FinalizeComposition(context.Get(), text, &ec);
     });
     ClosePanel();
+  }
+}
+
+void CTextService::BindAiCallbacks() {
+  if (ai_callbacks_bound_) return;
+  auto& panel = candidate_wnd_.ai();
+  panel.SetActionHandler([this](autoime::AiAction action) { RunAiAction(action); });
+  panel.SetAcceptHandler([this] { AcceptAiResult(false); });
+  panel.SetInsertHandler([this] { AcceptAiResult(true); });
+  panel.SetCopyHandler([this] { CopyAiResult(false); });
+  panel.SetCancelHandler([this] { ClosePanel(true); });
+  panel.SetLocationHandler([this] { ToggleAiLocation(); });
+  panel.SetFocusInputHandler([this](bool focused) {
+    if (focused) {
+      EnsureAiImeSession();
+    } else if (ai_ime_session_) {
+      engine_.ClearComposition(ai_ime_session_);
+      candidate_wnd_.ai().ClearImePreview();
+    }
+    candidate_wnd_.RefreshAiPanel();
+  });
+  panel.SetInputEditHandler([this] {
+    CancelActiveAiJob();
+    ++ai_epoch_;
+    candidate_wnd_.ai().SetReadyStatus(L"输入已修改，请重新执行动作");
+    candidate_wnd_.RefreshAiPanel();
+  });
+  ai_callbacks_bound_ = true;
+}
+
+void CTextService::CancelActiveAiJob() {
+  if (ai_request_id_ && ai_jobs_) ai_jobs_->Cancel(ai_request_id_);
+  ai_request_id_ = 0;
+}
+
+void CTextService::CloseAiResources() {
+  CancelActiveAiJob();
+  if (ai_jobs_) ai_jobs_->ForgetOther(0);
+  if (ai_ime_session_) {
+    engine_.DestroySession(ai_ime_session_);
+    ai_ime_session_ = 0;
+  }
+  ai_result_input_.clear();
+  ai_result_epoch_ = 0;
+  ai_candidate_highlight_ = -1;
+  ai_original_input_.clear();
+  ++ai_epoch_;
+}
+
+bool CTextService::OpenAi(ITfContext* context) {
+  BindAiCallbacks();
+  if (candidate_wnd_.ai().visible()) return true;
+  if (!CanUseFocusedEditor(context)) { diag::Event("ai", "open_not_focusable"); return false; }
+  TF_STATUS status{};
+  if (SUCCEEDED(context->GetStatus(&status)) && (status.dwStaticFlags & TF_SD_READONLY))
+    return false;
+  if (candidate_wnd_.PanelVisible() &&
+      (context != emoji_context_ || emoji_generation_ != generation_ ||
+       emoji_owner_ != GetFocus())) {
+    diag::Event("ai", "open_wrong_panel_target");
+    ClosePanel(false);
+    return false;
+  }
+
+  const bool from_voice_preview =
+      candidate_wnd_.voice().visible() &&
+      candidate_wnd_.voice().state() == autoime::VoicePanel::State::Preview &&
+      emoji_context_ == context;
+  const std::wstring voice_text = from_voice_preview
+                                      ? candidate_wnd_.voice().text() : std::wstring();
+  autoime::AiSource source = autoime::AiSource::kQuestion;
+  std::wstring input, original, source_label;
+  int candidate_highlight = -1;
+
+  if (composition_) {
+    if (active_ctx_ != context || !rime_session_ ||
+        candidate_generation_ != generation_ || !candidate_version_) {
+      ShowModeHint(context, L"请先完成选字");
+      return false;
+    }
+    RimeEngine::Snapshot snap;
+    if (!engine_.GetContext(rime_session_, &snap) ||
+        snap.version != candidate_version_ || snap.candidates.empty() ||
+        snap.highlighted < 0 ||
+        static_cast<size_t>(snap.highlighted) >= snap.candidates.size()) {
+      ShowModeHint(context, L"请先完成选字");
+      return false;
+    }
+    autoime::AiCandidateRead read;
+    if (!engine_.ReadCompleteCandidate(
+            rime_session_, snap.version, snap.highlighted,
+            snap.candidates[snap.highlighted], &read) ||
+        read.status != autoime::AiCandidateStatus::kComplete ||
+        read.text != snap.candidates[snap.highlighted]) {
+      if (read.status == autoime::AiCandidateStatus::kUnsupported)
+        ShowModeHint(context, L"共享引擎不支持只读候选判定，请更新后重试");
+      else if (read.status == autoime::AiCandidateStatus::kStale)
+        ShowModeHint(context, L"候选已变化，请重试");
+      else
+        ShowModeHint(context, L"局部或覆盖不明的候选不发送，请先完成选字");
+      return false;
+    }
+    source = autoime::AiSource::kCandidate;
+    input = original = read.text;
+    source_label = L"完整候选原文（只读取值）";
+    candidate_highlight = snap.highlighted;
+  } else if (from_voice_preview) {
+    if (voice_text.empty()) {
+      ShowModeHint(context, L"语音预览为空");
+      return false;
+    }
+    source = autoime::AiSource::kVoicePreview;
+    input = original = voice_text;
+    source_label = L"语音转写预览";
+  } else {
+    std::wstring sel_text;
+    const HWND classic_win = ClassicEditWindowForTarget();
+    HWND classic_src = (classic_win && !ClassicPassword(classic_win)) ? classic_win : nullptr;
+    bool captured = false;
+    if (classic_src) {
+      DWORD cs = 0, ce = 0;
+      SendMessageW(classic_src, EM_GETSEL, reinterpret_cast<WPARAM>(&cs),
+                   reinterpret_cast<LPARAM>(&ce));
+      if (ReadClassicTextSlice(classic_src, cs, ce, &sel_text)) captured = true;
+    } else {
+      const HRESULT read_hr = RunSyncEdit(context, client_id_, TF_ES_READ,
+          [&](TfEditCookie ec) -> HRESULT {
+        TF_SELECTION sel{};
+        ULONG count = 0;
+        if (FAILED(context->GetSelection(ec, TF_DEFAULT_SELECTION, 1, &sel, &count)) ||
+            count != 1 || !sel.range)
+          return E_FAIL;
+        ComPtr<ITfRange> range;
+        range.Attach(sel.range);
+        if (IsSensitiveContext(context)) return E_ACCESSDENIED;
+        std::wstring t;
+        if (!ReadRangeText(ec, range.Get(), &t)) return E_FAIL;
+        sel_text = t;
+        return S_OK;
+      });
+      if (read_hr == S_OK) captured = true;
+      else if (read_hr == E_ACCESSDENIED) return false;
+    }
+    if (!captured) return false;
+    source = sel_text.empty() ? autoime::AiSource::kQuestion : autoime::AiSource::kSelection;
+    input = original = sel_text;
+    source_label = source == autoime::AiSource::kSelection ? L"编辑器选区" : L"提问（独立输入）";
+  }
+
+  CloseAiResources();
+  if (!OpenPanel(context, PanelKind::Ai)) { diag::Event("ai", "open_panel_failed"); return false; }
+  diag::Event("ai", "open_ok");
+  ai_original_input_ = original;
+  ai_candidate_highlight_ = candidate_highlight;
+  ai_accepted_once_ = false;
+  ai_result_input_.clear();
+  ai_result_epoch_ = 0;
+  auto& panel = candidate_wnd_.ai();
+  panel.Begin(source, input, autoime::AiLocation::kLocal, source_label);
+  if (source == autoime::AiSource::kQuestion) {
+    EnsureAiImeSession();
+    if (!ai_ime_session_)
+      panel.SetStatus(L"本地拼音会话未就绪，可直接输入英文问题");
+  }
+  candidate_wnd_.RefreshAiPanel();
+  return true;
+}
+
+void CTextService::EnsureAiImeSession() {
+  if (ai_ime_session_ || !EnsureEngine()) return;
+  ai_ime_session_ = engine_.CreateSession();
+  if (ai_ime_session_) engine_.ClearComposition(ai_ime_session_);
+}
+
+void CTextService::RefreshAiImeSnapshot() {
+  auto& panel = candidate_wnd_.ai();
+  if (!ai_ime_session_) {
+    panel.ClearImePreview();
+    return;
+  }
+  RimeEngine::Snapshot s;
+  if (!engine_.GetContext(ai_ime_session_, &s)) return;
+  panel.SetImePreview(s.preedit_utf16, s.preedit_cursor, s.candidates, s.highlighted);
+}
+
+void CTextService::DrainAiQuestionCommit() {
+  if (!ai_ime_session_) return;
+  bool has_commit = false;
+  const std::string commit = engine_.TakeCommit(ai_ime_session_, &has_commit);
+  if (has_commit && !commit.empty())
+    candidate_wnd_.ai().InsertText(autoime::Utf8ToUtf16(commit));
+}
+
+bool CTextService::RouteAiImeKey(const KeyEvent& key, bool apply) {
+  auto& panel = candidate_wnd_.ai();
+  if (!panel.focus_input() || key.mods.ctrl || key.mods.alt || key.mods.win)
+    return false;
+  if (key.vk == VK_SHIFT || key.vk == VK_CAPITAL) return true;
+  const int keysym = KeysymForVk(key.vk, key.mods.shift);
+  if (!keysym) return false;
+  RimeEngine::Snapshot qs;
+  const bool has_preedit = ai_ime_session_ &&
+      engine_.GetContext(ai_ime_session_, &qs) &&
+      (qs.is_composing || !qs.candidates.empty());
+  if (key.vk == VK_SPACE && !has_preedit) {
+    if (apply) {
+      panel.InsertText(L" ");
+      candidate_wnd_.RefreshAiPanel();
+    }
+    return true;
+  }
+  if (key.vk == VK_BACK && !has_preedit) {
+    if (apply) {
+      panel.Backspace();
+      candidate_wnd_.RefreshAiPanel();
+    }
+    return true;
+  }
+  if (key.vk == VK_UP || key.vk == VK_DOWN) {
+    if (!has_preedit) {
+      if (apply) panel.HandleKey(key, apply);
+      return true;
+    }
+  } else if (key.vk == VK_LEFT || key.vk == VK_RIGHT || key.vk == VK_PRIOR ||
+             key.vk == VK_NEXT || key.vk == VK_DELETE || key.vk == VK_HOME ||
+             key.vk == VK_END) {
+    return false;
+  }
+  if (key.vk >= '0' && key.vk <= '9' && !has_preedit) {
+    if (apply) {
+      panel.InsertText(std::wstring(1, static_cast<wchar_t>(keysym)));
+      candidate_wnd_.RefreshAiPanel();
+    }
+    return true;
+  }
+  if (!apply || key.repeat) return true;
+  if (ai_ime_session_) {
+    const int mods = RimeModifierMask(key.mods);
+    const bool consumed = engine_.ProcessKey(ai_ime_session_, keysym, mods);
+    bool has_commit = false;
+    const std::string commit = engine_.TakeCommit(ai_ime_session_, &has_commit);
+    if (has_commit && !commit.empty()) {
+      panel.InsertText(autoime::Utf8ToUtf16(commit));
+    } else if (!consumed && keysym >= 32 && keysym < 127) {
+      panel.InsertText(std::wstring(1, static_cast<wchar_t>(keysym)));
+    }
+    RefreshAiImeSnapshot();
+  } else if (keysym >= 32 && keysym < 127) {
+    panel.InsertText(std::wstring(1, static_cast<wchar_t>(keysym)));
+  }
+  candidate_wnd_.RefreshAiPanel();
+  return true;
+}
+
+bool CTextService::AiKey(ITfContext* context, const KeyEvent& key, bool apply) {
+  const bool bare = !key.mods.shift && !key.mods.ctrl && !key.mods.alt && !key.mods.win;
+  if (key.vk == VK_F4 && key.mods.ctrl && key.mods.shift && !key.mods.alt && !key.mods.win) {
+    if (!CanUseFocusedEditor(context)) return false;
+    router_.ObserveExternalChord();
+    if (!apply || key.repeat) return true;
+    if (candidate_wnd_.ai().visible()) ClosePanel(true);
+    else OpenAi(context);
+    return true;
+  }
+  auto& panel = candidate_wnd_.ai();
+  if (key.vk == VK_F4 && bare) {
+    if (panel.visible()) return true;  // no recursive assistant
+    const bool voice_preview = candidate_wnd_.voice().visible() &&
+        candidate_wnd_.voice().state() == autoime::VoicePanel::State::Preview;
+    if (voice_preview) {
+      if (apply && !key.repeat) OpenAi(context);
+      return true;
+    }
+    const bool current_page = candidate_wnd_.visible() && candidate_version_ != 0 &&
+                              candidate_generation_ == generation_;
+    if (current_page && CanUseFocusedEditor(context)) {
+      if (apply && !key.repeat) OpenAi(context);
+      return true;
+    }
+    return false;  // idle bare F4 stays with the host
+  }
+  if (!panel.visible()) return false;
+  if (context != emoji_context_ || emoji_generation_ != generation_ ||
+      emoji_owner_ != GetFocus()) {
+    diag::Event("ai", "close_key_target_mismatch");
+    if (apply) ClosePanel(false);
+    return false;
+  }
+  if (key.mods.ctrl) {
+    if (key.vk == 'L' && !key.mods.alt && !key.mods.win && !key.mods.shift) {
+      if (apply && !key.repeat) panel.ActivateHit(autoime::HitLocation);
+      return true;
+    }
+    if (panel.HandleKey(key, apply)) return true;
+    if (key.vk != VK_CONTROL && apply) ClosePanel(true);
+    return false;
+  }
+  if (key.mods.alt || key.mods.win) return false;
+  if (key.vk == VK_CONTROL || key.vk == VK_SHIFT || key.vk == VK_MENU) return false;
+  if (bare && (key.vk == VK_F1 || key.vk == VK_F3 || key.vk == VK_F5)) return false;
+  if (bare && key.vk == VK_F2) return true;  // do not segment behind the AI panel
+  if (key.vk == VK_ESCAPE) {
+    if (apply && !key.repeat) ClosePanel(true);
+    return true;
+  }
+  if (key.vk == VK_TAB) {
+    if (apply && !key.repeat) panel.ActivateHit(autoime::HitInput);
+    return true;
+  }
+  if (key.vk == VK_RETURN) {
+    RimeEngine::Snapshot qs;
+    const bool ime_preedit = panel.focus_input() && ai_ime_session_ &&
+        engine_.GetContext(ai_ime_session_, &qs) &&
+        (qs.is_composing || !qs.candidates.empty());
+    if (ime_preedit) {
+      if (!apply || key.repeat) return true;
+      engine_.ProcessKey(ai_ime_session_, 0xff0d, RimeModifierMask(key.mods));
+      DrainAiQuestionCommit();
+      RefreshAiImeSnapshot();
+      candidate_wnd_.RefreshAiPanel();
+      return true;
+    }
+    if (!apply || key.repeat) return true;
+    if (panel.focus_input() &&
+        (panel.state() != autoime::AiPanel::State::Preview ||
+         ai_result_input_ != panel.input())) {
+      if (panel.input().find_first_not_of(L" \t\r\n") != std::wstring::npos)
+        RunAiAction(autoime::AiAction::kAsk);
+      else {
+        panel.SetStatus(L"请先输入问题或待处理文字");
+        candidate_wnd_.RefreshAiPanel();
+      }
+    } else {
+      panel.ActivateHit(autoime::HitAccept);
+    }
+    return true;
+  }
+  if (panel.focus_input()) return RouteAiImeKey(key, apply);
+  if (panel.HandleKey(key, apply)) return true;
+  diag::Event("ai", "close_unhandled_key");
+  if (apply) ClosePanel(true);
+  return false;
+}
+
+bool CTextService::AiTargetValid() {
+  auto& panel = candidate_wnd_.ai();
+  if (!panel.visible()) return false;
+  ComPtr<ITfContext> context(emoji_context_);
+  if (!context || emoji_generation_ != generation_) {
+    diag::Event("ai", "tv_gen");
+    return false;
+  }
+  if (emoji_owner_ != GetFocus()) {
+    diag::Event("ai", "tv_owner_focus");
+    return false;
+  }
+  if (!CanUseFocusedEditor(context.Get())) {
+    diag::Event("ai", "tv_canuse");
+    return false;
+  }
+  if (emoji_candidate_version_ && panel.source() != autoime::AiSource::kCandidate &&
+      (!composition_ || active_ctx_ != context.Get() ||
+       emoji_candidate_version_ != candidate_version_)) {
+    diag::Event("ai", "tv_cand_ver");
+    return false;
+  }
+  if (emoji_classic_edit_) {
+    HWND classic = emoji_classic_edit_;
+    DWORD s = 0, e = 0;
+    SendMessageW(classic, EM_GETSEL, reinterpret_cast<WPARAM>(&s),
+                 reinterpret_cast<LPARAM>(&e));
+    if (classic != ClassicEditWindowForTarget() || ClassicPassword(classic) ||
+        s != emoji_start_ || e != emoji_end_) {
+      diag::Event("ai", "tv_classic_sel");
+      return false;
+    }
+    std::wstring slice;
+    if (panel.source() != autoime::AiSource::kCandidate &&
+        panel.source() != autoime::AiSource::kVoicePreview &&
+        (!ReadClassicTextSlice(classic, s, e, &slice) || slice != ai_original_input_)) {
+      diag::Event("ai", "tv_classic_text");
+      return false;
+    }
+  }
+  if (panel.source() == autoime::AiSource::kCandidate) {
+    if (!composition_ || active_ctx_ != context.Get() ||
+        !emoji_candidate_version_ || !rime_session_) {
+      diag::Event("ai", "tv_cand_state");
+      return false;
+    }
+    RimeEngine::Snapshot snap;
+    if (!engine_.GetContext(rime_session_, &snap) ||
+        snap.version != emoji_candidate_version_ ||
+        snap.highlighted != ai_candidate_highlight_ || snap.highlighted < 0 ||
+        static_cast<size_t>(snap.highlighted) >= snap.candidates.size() ||
+        snap.candidates[snap.highlighted] != ai_original_input_) {
+      diag::Event("ai", "tv_cand_snap");
+      return false;
+    }
+  }
+  const std::wstring expected = ai_original_input_;
+  const bool is_candidate = panel.source() == autoime::AiSource::kCandidate;
+  const HRESULT tv_hr = RunSyncEdit(context.Get(), client_id_, TF_ES_READ, [&](TfEditCookie ec) -> HRESULT {
+    TF_SELECTION sel{};
+    ULONG count = 0;
+    if (FAILED(context->GetSelection(ec, TF_DEFAULT_SELECTION, 1, &sel, &count)) ||
+        count != 1 || !sel.range) {
+      diag::Event("ai", "tv_getsel");
+      return E_FAIL;
+    }
+    ComPtr<ITfRange> range;
+    range.Attach(sel.range);
+    if (IsSensitiveContext(context.Get())) {
+      diag::Event("ai", "tv_scope");
+      return E_ACCESSDENIED;
+    }
+    if (!emoji_classic_edit_ && emoji_selection_ && !SameEmojiSelection(ec)) {
+      diag::Event("ai", "tv_same_sel");
+      return S_FALSE;
+    }
+    if (!emoji_classic_edit_ && !is_candidate &&
+        panel.source() != autoime::AiSource::kVoicePreview) {
+      std::wstring cur_text;
+      if (!ReadRangeText(ec, range.Get(), &cur_text) || cur_text != expected) {
+        diag::Event("ai", "tv_text_diff");
+        return S_FALSE;
+      }
+    }
+    return S_OK;
+  });
+  return tv_hr == S_OK;
+}
+
+void CTextService::RunAiAction(autoime::AiAction action) {
+  auto& panel = candidate_wnd_.ai();
+  if (!panel.visible()) return;
+  const std::wstring input_w = panel.input();
+  const std::string input_utf8 = WideToUtf8Text(input_w);
+  if (input_w.empty() || input_w.find_first_not_of(L" \t\r\n") == std::wstring::npos ||
+      input_utf8.empty()) {
+    panel.SetStatus(L"请输入要处理的文字或问题后再执行动作");
+    candidate_wnd_.RefreshAiPanel();
+    return;
+  }
+  if (!AiTargetValid()) {
+    diag::Event("ai", "run_target_invalid");
+    CancelActiveAiJob();
+    panel.ShowError(L"编辑目标已变化、只读或属敏感范围，未发送请求");
+    candidate_wnd_.RefreshAiPanel();
+    return;
+  }
+  const auto settings = settings_.Get();
+  if (panel.location() == autoime::AiLocation::kRemote && !settings.ai_remote_enabled) {
+    panel.ShowError(L"远程处理未在输入设置中启用，未发送请求");
+    candidate_wnd_.RefreshAiPanel();
+    return;
+  }
+  if (panel.source() == autoime::AiSource::kCandidate) {
+    autoime::AiCandidateRead read;
+    if (!engine_.ReadCompleteCandidate(rime_session_, emoji_candidate_version_,
+                                       ai_candidate_highlight_, ai_original_input_,
+                                       &read) ||
+        read.status != autoime::AiCandidateStatus::kComplete ||
+        read.text != ai_original_input_) {
+      CancelActiveAiJob();
+      panel.ShowError(L"候选覆盖或版本已失效，未发送请求");
+      candidate_wnd_.RefreshAiPanel();
+      return;
+    }
+  }
+  CancelActiveAiJob();
+  ++ai_epoch_;
+  ai_last_action_ = action;
+  ai_result_input_.clear();
+  ai_result_epoch_ = 0;
+  ai_accepted_once_ = false;
+  autoime::AiRequest req;
+  req.action = action;
+  req.location = panel.location();
+  req.input_utf8 = input_utf8;
+  req.settings = settings;
+  ai_request_id_ = ai_jobs_->Start(req);
+  diag::Event("ai", "run_started");
+  panel.ShowRunning(panel.location() == autoime::AiLocation::kLocal
+                        ? L"处理位置：正在核验本地模型端点…"
+                        : L"处理位置：远程（已在设置中许可）");
+  candidate_wnd_.RefreshAiPanel();
+}
+
+void CTextService::PollAi() {
+  auto& panel = candidate_wnd_.ai();
+  if (!panel.visible()) return;
+  if (!AiTargetValid()) {
+    diag::Event("ai", "close_poll_target_invalid");
+    ClosePanel(true);
+    return;
+  }
+  if (!ai_request_id_ || !ai_jobs_) return;
+  autoime::AiResponse resp;
+  if (!ai_jobs_->Poll(ai_request_id_, &resp)) return;
+  ai_request_id_ = 0;
+  if (resp.status != autoime::AiResultStatus::kOk) {
+    panel.ShowError(autoime::AiStatusMessage(resp));
+    candidate_wnd_.RefreshAiPanel();
+    return;
+  }
+  const std::wstring result_w = autoime::Utf8ToUtf16(resp.text_utf8);
+  if (result_w.empty()) {
+    panel.ShowError(L"模型返回空文本，已丢弃");
+    candidate_wnd_.RefreshAiPanel();
+    return;
+  }
+  std::wstring loc = std::wstring(panel.location() == autoime::AiLocation::kLocal
+                                      ? L"本地 " : L"远程 ") +
+      autoime::Utf8ToUtf16(resp.endpoint) + L" · " +
+      autoime::Utf8ToUtf16(resp.provider) + L"/" +
+      autoime::Utf8ToUtf16(resp.served_model);
+  panel.ShowResult(result_w, loc);
+  ai_result_input_ = panel.input();
+  ai_result_epoch_ = ai_epoch_;
+  candidate_wnd_.RefreshAiPanel();
+}
+
+void CTextService::CopyAiResult(bool close_after) {
+  auto& panel = candidate_wnd_.ai();
+  if (!panel.visible()) return;
+  const std::wstring& text = panel.result().empty() ? panel.input() : panel.result();
+  if (text.empty()) return;
+  if (CopyWideToClipboard(text)) {
+    panel.SetStatus(L"已复制到剪贴板（未写入编辑器）");
+    if (close_after) {
+      ai_accepted_once_ = true;
+      ClosePanel(true);
+      return;
+    }
+    candidate_wnd_.RefreshAiPanel();
+  }
+}
+
+void CTextService::ToggleAiLocation() {
+  auto& panel = candidate_wnd_.ai();
+  if (!panel.visible()) return;
+  const autoime::AiLocation next = panel.location() == autoime::AiLocation::kLocal
+                                       ? autoime::AiLocation::kRemote
+                                       : autoime::AiLocation::kLocal;
+  if (next == autoime::AiLocation::kRemote && !settings_.Get().ai_remote_enabled) {
+    diag::Event("ai", "loc_denied");
+    panel.SetStatus(L"远程处理未在「输入设置」中启用，保持仅本地");
+    candidate_wnd_.RefreshAiPanel();
+    return;
+  }
+  CancelActiveAiJob();
+  ++ai_epoch_;
+  ai_result_input_.clear();
+  diag::Event("ai", "loc_toggled");
+  panel.SetLocation(next, next == autoime::AiLocation::kLocal
+                              ? L"处理位置：本地（仅核验通过的本地模型端点）"
+                              : L"处理位置：远程（用户已在设置中许可）");
+  panel.SetReadyStatus(L"位置已切换；选择动作后按新位置发送");
+  candidate_wnd_.RefreshAiPanel();
+}
+
+void CTextService::AcceptAiResult(bool explicit_insert) {
+  auto& panel = candidate_wnd_.ai();
+  if (!panel.visible() || panel.state() != autoime::AiPanel::State::Preview ||
+      panel.result().empty() || ai_accepted_once_ || ai_applying_)
+    return;
+  if (ai_result_input_ != panel.input() || ai_result_epoch_ != ai_epoch_) {
+    panel.SetStatus(L"输入已变化，请重新执行动作后再确认");
+    candidate_wnd_.RefreshAiPanel();
+    return;
+  }
+  const std::wstring result = panel.result();
+  if (panel.source() == autoime::AiSource::kVoicePreview && !explicit_insert) {
+    const std::wstring original = ai_original_input_;
+    ai_accepted_once_ = true;
+    CloseAiResources();
+    candidate_wnd_.ReturnToVoicePreview(result, original);
+    emoji_confirm_vk_ = VK_RETURN;
+    return;
+  }
+  if (!explicit_insert &&
+      (ai_last_action_ == autoime::AiAction::kAsk ||
+       panel.source() == autoime::AiSource::kQuestion)) {
+    // Ask is read-only by default: Enter copies, never touches the document.
+    diag::Event("ai", "accept_copy");
+    CopyAiResult(true);
+    return;
+  }
+  if (!AiTargetValid()) {
+    diag::Event("ai", "accept_target_invalid");
+    CancelActiveAiJob();
+    panel.ShowError(L"目标已变化，已取消本次写入");
+    candidate_wnd_.RefreshAiPanel();
+    return;
+  }
+  if (panel.source() == autoime::AiSource::kCandidate) {
+    autoime::AiCandidateRead read;
+    if (!engine_.ReadCompleteCandidate(rime_session_, emoji_candidate_version_,
+                                       ai_candidate_highlight_, ai_original_input_,
+                                       &read) ||
+        read.status != autoime::AiCandidateStatus::kComplete ||
+        read.text != ai_original_input_) {
+      CancelActiveAiJob();
+      panel.ShowError(L"候选状态已变化，未写入");
+      candidate_wnd_.RefreshAiPanel();
+      return;
+    }
+  }
+  ComPtr<ITfContext> context(emoji_context_);
+  if (!context) return;
+  struct ApplyingGuard {
+    bool& flag;
+    explicit ApplyingGuard(bool& f) : flag(f) { flag = true; }
+    ~ApplyingGuard() { flag = false; }
+  } applying_guard(ai_applying_);
+
+  HRESULT hr = E_FAIL;
+  if (composition_) {
+    hr = FinalizeComposition(context.Get(), result);
+    if (SUCCEEDED(hr)) {
+      // Never select the Rime candidate and never ConfirmCommit: drop the
+      // engine composition directly so neither original nor AI text is learned.
+      engine_.ClearComposition(rime_session_);
+      engine_composing_ = false;
+      candidate_version_ = 0;
+      candidate_count_ = 0;
+    }
+  } else if (emoji_classic_edit_ && emoji_classic_edit_ == ClassicEditWindowForTarget() &&
+                 !ClassicPassword(emoji_classic_edit_)) {
+    HWND classic = emoji_classic_edit_;
+    DWORD s = 0, e = 0;
+    SendMessageW(classic, EM_GETSEL, reinterpret_cast<WPARAM>(&s),
+                 reinterpret_cast<LPARAM>(&e));
+    std::wstring cur;
+    if (s == emoji_start_ && e == emoji_end_ &&
+        ReadClassicTextSlice(classic, s, e, &cur) && cur == ai_original_input_) {
+      SendMessageW(classic, EM_SETSEL, static_cast<WPARAM>(s), static_cast<LPARAM>(e));
+      SendMessageW(classic, EM_REPLACESEL, TRUE, reinterpret_cast<LPARAM>(result.c_str()));
+      DWORD cs = 0, ce = 0;
+      SendMessageW(classic, EM_GETSEL, reinterpret_cast<WPARAM>(&cs),
+                   reinterpret_cast<LPARAM>(&ce));
+      std::wstring written;
+      hr = (cs == ce && cs == s + result.size() &&
+            ReadClassicTextSlice(classic, s, s + static_cast<DWORD>(result.size()), &written) &&
+            written == result) ? S_OK : E_FAIL;
+    }
+  } else if (emoji_selection_) {
+    const std::wstring expected = ai_original_input_;
+    hr = RunSyncEdit(context.Get(), client_id_, TF_ES_READWRITE,
+                     [&](TfEditCookie ec) -> HRESULT {
+      if (!SameEmojiSelection(ec)) return E_ABORT;
+      ComPtr<ITfRange> span;
+      if (FAILED(emoji_selection_->Clone(span.GetAddressOf())) || !span) return E_FAIL;
+      std::wstring before_text;
+      if (!ReadRangeText(ec, span.Get(), &before_text) || before_text != expected)
+        return E_ABORT;
+      const HRESULT set_hr = span->SetText(ec, 0, result.c_str(),
+                                           static_cast<LONG>(result.size()));
+      if (FAILED(set_hr)) return set_hr;
+      span->Collapse(ec, TF_ANCHOR_END);
+      TF_SELECTION sel{};
+      sel.range = span.Get();
+      sel.style.ase = TF_AE_END;
+      sel.style.fInterimChar = FALSE;
+      return context->SetSelection(ec, 1, &sel);
+    });
+  }
+  diag::Event("ai", SUCCEEDED(hr) ? "accept_write_ok" : "accept_write_fail");
+  if (SUCCEEDED(hr)) {
+    ai_accepted_once_ = true;
+    emoji_confirm_vk_ = VK_RETURN;
+    ClosePanel(false);
+  } else {
+    if (composition_ && active_ctx_ == context.Get()) {
+      ClosePanel(false);
+      RefreshCandidateWindow(context.Get());
+      ShowModeHint(context.Get(), L"写入未生效，已保留原组合");
+    } else {
+      panel.ShowError(L"写入未生效，已保留原稿");
+      candidate_wnd_.RefreshAiPanel();
+    }
   }
 }
 
@@ -2529,6 +3295,14 @@ STDMETHODIMP CTextService::OnKeyUp(ITfContext* pic, WPARAM wParam,
 
 STDMETHODIMP CTextService::OnPreservedKey(ITfContext* context, REFGUID command,
                                           BOOL* pfEaten) {
+  if (IsEqualGUID(command, kAiKeyId)) {
+    router_.ObserveExternalChord();
+    *pfEaten = !(GetKeyState(VK_MENU) & 0x8000) &&
+               !(GetKeyState(VK_LWIN) & 0x8000) &&
+               !(GetKeyState(VK_RWIN) & 0x8000) &&
+               (candidate_wnd_.ai().visible() || OpenAi(context));
+    return S_OK;
+  }
   if (IsEqualGUID(command, kSymbolKeyId)) {
     router_.ObserveExternalChord();
     *pfEaten = !(GetKeyState(VK_MENU) & 0x8000) &&

@@ -1,6 +1,6 @@
 # AutoInput 智能输入与快查设计
 
-2026-12-23 · [PLAN-024](../reports/024-rime-grammar-and-long-sentences.md) 已交付可选语法模型与长句评测。神经重排、F4 助手、语音增强和快查仍为草案，进度见[产品路线](../ROADMAP.md#智能输入与快查)。现有行为见[日用规范](../specs/autoime/windows-daily-use.md)、[离线语音规范](../specs/autoime/voice-panel.md)和[长句规范](../specs/autoime/sentence-models.md)。
+2026-12-23 · [PLAN-024](../reports/024-rime-grammar-and-long-sentences.md) 已交付可选语法模型与长句评测，PLAN-026 已在 Windows 开发版实现 F4 助手（待归档交付）。神经重排、语音增强和快查仍为草案，进度见[产品路线](../ROADMAP.md#智能输入与快查)。现有行为见[日用规范](../specs/autoime/windows-daily-use.md)、[离线语音规范](../specs/autoime/voice-panel.md)和[长句规范](../specs/autoime/sentence-models.md)。
 
 ## 1. 产品分工
 
@@ -21,7 +21,7 @@
 - [Windows 共享引擎](07-auto-input-shared-engine.md)集中持有 librime 会话和学习库。[Linux 设计](08-auto-input-linux.md)记录 Nix 版 librime 1.16.1 带 Octagram。PLAN-024 已实测：Windows [打包清单](../../windows/installer/bundle-manifest.json)锁定的 librime 1.13.1 `rime.dll` 与 Nix 1.16.1 的 `librime.so` 都内嵌 `octagram` 模块且默认模块表已包含它（Windows `default,lua,octagram,predict`，Linux `default,lua,octagram`），默认即注册 `grammar` 组件并在未设 `grammar/language` 时让 `Poet` 走 BeamSearch（`db_` 空）。Octagram 在 `Poet` 内部用 `entry->text` 汉字查询，位于 `simplifier` 之前：朙月系词库内部是繁体文本，因此匹配本仓内部候选字形的模型是 `wanxiang-lts-zh-hant`（简体 `zh-hans` 模型适合内部简体的万象词库）。真实模型加载、分数改变及部署回退的验收结果见[可选语法模型规范](../specs/autoime/sentence-models.md)。
 - [当前方案](../../shared/resources/autoime_pinyin.schema.yaml)使用 `autoime_words`、个人词、技术词表和分词过滤器，尚未配置专用 `.gram`。`max_code_length: 32` 与每页 5 项是配置现状。先观察实际键路和不同长度的行为，避免把码长设置误解为可输入汉字数。[引擎接口](../../windows/ime/rime_engine.h)已有页版本和 `CandidateCoversInput`，没有现成的跨页整句候选集合。
 - [PLAN-023](../plans/archived/023-windows-offline-voice.md) 已交付 Windows 开发版。按次启动、16 kHz 单声道、最长 30 秒、停录后加载 SenseVoice INT8。中文样音约 2.31–2.68 秒，包含启动与解码，不能用作实时速度或准确率结论。真实麦克风、安装版记事本和 WinForms 尚待实测。
-- [AutoAI 服务](../../../auto-ai/crates/auto-ai-daemon/src/server.rs)（`f1cac46`）支持 `POST /v1/chat/completions`、模型列表、并发和用量管理。请求遵循其 `CompletionRequest`。已有 [Ollama](../../../auto-ai/crates/auto-ai-daemon/src/provider/ollama.rs) 和远程提供方。当前路由表未提供独立音频转写与网页检索接口。
+- [AutoAI 服务](../../../auto-ai/crates/auto-ai-daemon/src/server.rs)（`f1cac46`）支持 `POST /v1/chat/completions`、模型列表、并发和用量管理。请求遵循其 `CompletionRequest`。已有 [Ollama](../../../auto-ai/crates/auto-ai-daemon/src/provider/ollama.rs) 和远程提供方。当前路由表未提供独立音频转写与网页检索接口。PLAN-026 实测补充：非空 `model_chain` 走 `is_explicit_chain` 分支，完全绕过 TierRouter 与 `preferred_provider` 且只在链内回退，因此单候选 `model_chain` 可硬性锁定单一提供方；`/v1/models` 只返回 `provider/model/metadata` 而不返回 `base_url`，所以「本地限定」必须额外核对 aaid `.at` 配置中该 provider 的 loopback `base_url` 与 `kind`；`model_meta` 在未声明 `context_window` 的模型上可缺省，不能作为路由判据。
 - [AutoLookup 路线](../../../auto-lookup/docs/roadmap.md)（`dbae980`）和 [AutoOS PLAN-087](../../../auto-os/docs/plans/087-system-quick-lookup-featurepack.md)（`8822483`）描述了应用选区、共用快查面板与授权链路。两仓计划仍为草案。独立安装的 AutoInput 不能假定服务存在。
 
 ## 3. 长句与候选
@@ -38,7 +38,7 @@ PLAN-024 已交付可复用的候选池观测办法：`rime_probe --quality-case
 
 ## 4. F4 助手与文本事务
 
-Windows 候选工具栏拟采用 F1 语音、F2 分词、F3 表情、F4 AI、F5 符号。F4 尚未启用。空闲或仅有选区时拟用 Ctrl+Shift+F4，核对宿主冲突后冻结。空闲裸功能键保持宿主行为，保留旧表情快捷键优先级。与快查直接快捷键协调，避免占用两次。
+Windows 候选工具栏采用 F1 语音、F2 分词、F3 表情、F4 AI（工具栏 `AI` 按钮）、F5 符号。PLAN-026 在 Windows 开发版实现 F4 助手：候选态裸 `F4` 或 `Ctrl+Shift+F4` 打开非激活助手，空闲或仅有选区用 `Ctrl+Shift+F4`（preserved key 同步接入）。空闲裸 `F4` 在无候选、无面板时保持宿主行为，保留旧表情快捷键优先级。快查（PLAN-028）复用 `RimeEngine::ReadCompleteCandidate` 只读候选取值与 `AiJobCenter` 动作接口，不另占 F4。语音整理（PLAN-027）复用语音预览回填接口：助手结果先回到语音 Preview，用户在语音预览确认上屏，语音预览内 `F2` 恢复原转写。面板内位置切换快捷键为 `Ctrl+L`（远程须先在设置中许可）。行为规范见[AI 助手规范](../specs/autoime/ai-assistant.md)。
 
 | 触发时的状态 | 默认输入 | 接受结果的效果 |
 |---|---|---|
@@ -47,7 +47,7 @@ Windows 候选工具栏拟采用 F1 语音、F2 分词、F3 表情、F4 AI、F5 
 | 普通编辑器已有选区 | 明确显示的选区内容 | 原选区依然有效时才可确认替换 |
 | 无输入或用户选择提问 | 用户在面板内独立编辑的问题 | 默认仅显示，提供复制或明确插入，Esc 放弃 |
 
-拟由共享引擎所有者按会话、版本和当前高亮项只读核实完整覆盖，F4 改写与快查共用。现有 [`kSelectCompleteCandidate`](../../windows/engine/engine_server.cpp#L829) 会实际选词，不能用于预览。无法核实时保留原组合，停用本次候选取值。此能力可独立于神经重排交付。
+PLAN-026 已由共享引擎所有者按会话、快照版本和当前高亮项只读核实完整覆盖（`kReadAiCandidate` + `kCapabilityAiCandidateRead`，协议号仍为 3），F4 改写与后续快查共用。现有 [`kSelectCompleteCandidate`](../../windows/engine/engine_server.cpp#L829) 会实际选词，不能用于预览。无法核实时保留原组合，停用本次候选取值。此能力可独立于神经重排交付。
 
 打开面板不自动发请求。用户选择动作后，后台按任务调用 AutoAI，支持取消、超时和明确的重试。回答、纠错、翻译分别约束输出，保留数字、代码、地址、变量和专有名词，突出显示差异。结果按纯文本展示，禁止执行返回内容。快查与普通提问分开，实时事实必须经有来源的检索。
 
@@ -75,6 +75,8 @@ Windows 候选工具栏拟采用 F1 语音、F2 分词、F3 表情、F4 AI、F5 
 PLAN-024 执行补充两条方法纪律并已在仓内固化：其一，因为 Octagram 在简繁 filter 之前读取候选内部汉字，选模型变体（`zh-hans`/`zh-hant`）必须匹配词库内部字形；其二，模型变体或参数选型必须在独立选型集上按预先声明的规则完成（本仓用 `shared/tests/grammar-selection.json`），冻结验收集 `shared/tests/long-sentences.json` 只对选定配置做一次正式验收，不在验收集上反复试参挑最优。
 
 **PLAN-024 已验证范围（2026-12-23）**：可选语法包采用 `grammar-model.json` 大小 + magic + SHA-256 锁定与 `deployment.cpp` 持久启停/回退，模型不入 git 与安装包。Windows 1.13.1 关闭态（A1）与原版 A0 池零差异；B（`zh-hant`）在主评测 17 例首选/前五 12→13（净 +1/+1），误改 0/12，保护零新增失败，`ls-disable-option` 确认次数 8→1（全 39 例确认总和 64→57）；B 在无外部编译突发批次 3/3 轮 §7 P95 ≤5.292ms（并发编译批次曾出现单轮 10.493ms 尖峰，如实保留）。故 Windows 对已安装并核验模型的用户建议可选启用；Linux 1.16.1 同模型在 Nix 词库基线上首选/前五净增为 0 且 `VmRSS` +221MB，保持默认关闭且不建议启用。产品出厂默认两端均不设 `language`。具体门槛与原始身份见[可选语法模型规范](../specs/autoime/sentence-models.md)。
+
+**PLAN-026 已验证范围（2026-12-23，work 实测，review/merge 待复审）**：F4 助手在 Windows 开发版实现候选裸 `F4`、选区/空闲 `Ctrl+Shift+F4` 与工具栏 `AI` 按钮，六动作预览、Enter 单次写入（候选 `FinalizeComposition` + `ClearComposition`，不选词不学习）、Esc 还原、只读问答剪贴板复制与 `Ctrl+Enter` 显式插入、语音 Preview 回填与 `F2` 恢复均已通过原生 `ai_actions`（252 checks）、`ai_routing`（51 checks）、`ai_commit`（54 checks）及无焦点接缝的真实物理键 WinForms（23 checks，`NATIVE_CASE` 6082.540ms）与记事本（26 checks，`NATIVE_CASE` 7572.890ms）验收。本地路由经显式单候选 `model_chain` 加 `/v1/models` 与 `.at` loopback `base_url` 双重核验，本地 503 时远端请求为 0。本机无 `.gram` 模型，`ls-disable-option` 语法核验启用态按 V-01 单列未验（默认关闭态真实共享所有者核验通过）。详见[AI 助手规范](../specs/autoime/ai-assistant.md)。
 
 ## 8. 开源参考与选择理由
 

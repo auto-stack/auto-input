@@ -41,7 +41,8 @@ CandidateLayout ComputeCandidateLayout(const std::vector<SIZE>& item_sizes,
                                        int preedit_width,
                                        const CandidateMetrics& m,
                                        int max_width, bool show_segment,
-                                       bool show_forget, bool show_emoji) {
+                                       bool show_forget, bool show_emoji,
+                                       bool show_ai) {
   CandidateLayout out;
   out.has_preedit = has_preedit;
   const int available = (std::max)(max_width, 1);
@@ -98,8 +99,10 @@ CandidateLayout ComputeCandidateLayout(const std::vector<SIZE>& item_sizes,
   }
   if (content_w < 1) content_w = 1;
 
-  const int controls = show_emoji ? 5 : static_cast<int>(show_segment) +
-                                        static_cast<int>(show_forget);
+  const int controls = show_emoji
+                           ? (show_ai ? 6 : 5)
+                           : static_cast<int>(show_segment) +
+                                 static_cast<int>(show_forget);
   const int tool_width = controls ? (std::min)(m.toolbar_h, inner / controls) : 0;
   if (show_emoji) {
     content_w = (std::max)(content_w, (std::min)(inner, m.interactive_min_width - frame_x));
@@ -118,6 +121,7 @@ CandidateLayout ComputeCandidateLayout(const std::vector<SIZE>& item_sizes,
     };
     if (show_emoji) out.symbol_button = slot();
     if (show_emoji) out.emoji_button = slot();
+    if (show_ai) out.ai_button = slot();
     if (show_forget || show_emoji) out.forget_button = slot();
     if (show_segment || show_emoji) out.segment_button = slot();
     if (show_emoji) out.voice_button = slot();

@@ -91,8 +91,25 @@ void VoicePanel::Hide() {
   Release();
   state_ = State::Hidden;
   text_.clear();
+  original_text_.clear();
   page_ = 0;
   pages_ = 1;
+}
+
+void VoicePanel::ShowPreview(const std::wstring& text, const std::wstring& original) {
+  Release();
+  state_ = State::Preview;
+  text_ = text;
+  original_text_ = original;
+  page_ = 0;
+  pages_ = 1;
+}
+
+bool VoicePanel::RestoreOriginal() {
+  if (state_ != State::Preview || original_text_.empty()) return false;
+  text_ = original_text_;
+  page_ = 0;
+  return true;
 }
 
 void VoicePanel::Error(const wchar_t* message) {
@@ -178,6 +195,7 @@ void VoicePanel::Paint(HDC dc, RECT body, HFONT detail, UINT dpi) {
     DrawTextW(dc, line.data(), -1, &measure, flags | DT_CALCRECT);
     pages_ = (std::max)(1L, (measure.bottom - measure.top + step - 1) / step);
     page_ = (std::min)(page_, pages_ - 1);
+    if (has_original()) hint += L"     F2 恢复原稿";
     if (pages_ > 1)
       hint += L"     ↑↓ " + std::to_wstring(page_ + 1) + L"/" + std::to_wstring(pages_);
     const int saved = SaveDC(dc);

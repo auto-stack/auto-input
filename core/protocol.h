@@ -32,6 +32,7 @@ constexpr uint32_t kCapabilityPhraseApply = 1u << 0;
 constexpr uint32_t kCapabilityDictionaryApply = 1u << 1;
 constexpr uint32_t kCapabilityEnglishCandidates = 1u << 2;
 constexpr uint32_t kCapabilityOfflineLookup = 1u << 3;
+constexpr uint32_t kCapabilityAiCandidateRead = 1u << 4;
 #ifdef _WIN32
 constexpr wchar_t kPipePrefix[] = L"\\\\.\\pipe\\autoime-engine-";
 constexpr wchar_t kMutexPrefix[] = L"Local\\AutoIME.Engine.";
@@ -100,6 +101,12 @@ enum class Op : uint16_t {
   // Connection-only; sent only to owners advertising kCapabilityOfflineLookup.
   kLookupOffline,  // client: {u8 kind, str code, u32 page}
                    // server: {u8 ok, u8 more, u32 count, {wstr|str text}*}
+  // PLAN-026 F4 assistant: read-only current highlighted candidate coverage.
+  // Only sent to owners advertising kCapabilityAiCandidateRead.
+  kReadAiCandidate,  // client: {u64 version, i32 highlighted, wstr expected_text}
+                     // server: {i32 status (0 unavailable, 1 complete, 2 incomplete, 3 stale, 4 unsupported),
+                     //          u64 version, i32 highlighted, i32 page_no, wstr text,
+                     //          i32 learned_count, str reading}
 };
 
 #pragma pack(push, 1)

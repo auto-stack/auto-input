@@ -57,7 +57,11 @@ param(
   [switch]$QuickAddRecovery,
   [string]$QuickAddProfile = '',
   [string]$IndicatorEvidence = '',
-  [string]$SavedTermProfile = ''
+  [string]$SavedTermProfile = '',
+  [switch]$AiAssistant,
+  [string]$StagedInstallDir = '',
+  [string]$LocalProviderStats = '',
+  [string]$RemoteProviderStats = ''
 )
 
 $suiteWatch = [Diagnostics.Stopwatch]::StartNew()
@@ -175,6 +179,23 @@ public static class HostAccept {
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder name, int max);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr GetProp(IntPtr h, string name);
+  public static IntPtr FindAiPanel(uint processId) {
+    IntPtr found = IntPtr.Zero;
+    EnumWindows((h, _) => {
+      uint pid; GetWindowThreadProcessId(h, out pid);
+      if (pid != processId || !IsWindowVisible(h)) return true;
+      var name = new StringBuilder(80);
+      GetClassName(h, name, name.Capacity);
+      if (name.ToString() != "AutoIMECandidateWindow" || GetProp(h, "AutoInputAiExpanded") == IntPtr.Zero) return true;
+      found = h; return false;
+    }, IntPtr.Zero);
+    return found;
+  }
+  public static int AiState(uint processId) {
+    var h = FindAiPanel(processId);
+    if (h == IntPtr.Zero) return -1;
+    return (int)GetProp(h, "AutoInputAiState").ToInt64();
+  }
   public static IntPtr VisibleCandidate(uint processId, bool expanded) {
     IntPtr found = IntPtr.Zero;
     EnumWindows((h, _) => {
@@ -256,7 +277,7 @@ public static class HostAccept {
 }
 "@
 
-if ($NativeIndicator -or $QuickAddRecovery -or $ProgrammerCase) {
+if ($NativeIndicator -or $QuickAddRecovery -or $ProgrammerCase -or $AiAssistant) {
   [void][HostAccept]::SetProcessDpiAwarenessContext([IntPtr](-4))
 }
 
@@ -273,6 +294,22 @@ function Tap([byte]$vk, [bool]$shift = $false, [int]$delayMs = 60) {
   [HostAccept]::keybd_event($vk, 0, 0, [UIntPtr]::Zero)
   [HostAccept]::keybd_event($vk, 0, $KEYUP, [UIntPtr]::Zero)
   if ($shift) { [HostAccept]::keybd_event(0x10, 0, $KEYUP, [UIntPtr]::Zero) }
+  Start-Sleep -Milliseconds $delayMs
+}
+function Tap-CtrlShift([byte]$vk, [int]$delayMs = 40) {
+  [HostAccept]::keybd_event(0x11, 0, 0, [UIntPtr]::Zero)
+  [HostAccept]::keybd_event(0x10, 0, 0, [UIntPtr]::Zero)
+  [HostAccept]::keybd_event($vk, 0, 0, [UIntPtr]::Zero)
+  [HostAccept]::keybd_event($vk, 0, $KEYUP, [UIntPtr]::Zero)
+  [HostAccept]::keybd_event(0x10, 0, $KEYUP, [UIntPtr]::Zero)
+  [HostAccept]::keybd_event(0x11, 0, $KEYUP, [UIntPtr]::Zero)
+  Start-Sleep -Milliseconds $delayMs
+}
+function Tap-Ctrl([byte]$vk, [int]$delayMs = 40) {
+  [HostAccept]::keybd_event(0x11, 0, 0, [UIntPtr]::Zero)
+  [HostAccept]::keybd_event($vk, 0, 0, [UIntPtr]::Zero)
+  [HostAccept]::keybd_event($vk, 0, $KEYUP, [UIntPtr]::Zero)
+  [HostAccept]::keybd_event(0x11, 0, $KEYUP, [UIntPtr]::Zero)
   Start-Sleep -Milliseconds $delayMs
 }
 function Type-Letters([string]$text) {
@@ -727,15 +764,210 @@ function Test-NativeIndicator([string]$name, [IntPtr]$hostWindow, [scriptblock]$
     }
   }
 }
+$script:aiHttpClient = $null
+function Get-AiHttpClient {
+  if (-not $script:aiHttpClient) {
+    Add-Type -AssemblyName System.Net.Http -ErrorAction SilentlyContinue
+    $script:aiHttpClient = [System.Net.Http.HttpClient]::new()
+    $script:aiHttpClient.Timeout = [TimeSpan]::FromSeconds(2)
+  }
+  return $script:aiHttpClient
+}
+function Get-ProviderChatCount([string]$url) {
+  $c = Get-AiHttpClient
+  $raw = $c.GetStringAsync($url + '/__stats').GetAwaiter().GetResult()
+  return [int](($raw | ConvertFrom-Json).count)
+}
+function Set-ProviderBehavior([string]$url, [hashtable]$body) {
+  $c = Get-AiHttpClient
+  $json = $body | ConvertTo-Json -Compress
+  $content = [System.Net.Http.StringContent]::new($json, [Text.Encoding]::UTF8, 'application/json')
+  try {
+    $resp = $c.PostAsync($url + '/__config', $content).GetAwaiter().GetResult()
+    [void]$resp.EnsureSuccessStatusCode()
+    [void]$resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+  } finally {
+    $content.Dispose()
+  }
+}
+function Get-LastProviderRequest([string]$url) {
+  $c = Get-AiHttpClient
+  $raw = $c.GetStringAsync($url + '/__stats').GetAwaiter().GetResult()
+  $s = $raw | ConvertFrom-Json
+  if ($s.bodies -and $s.bodies.Count -gt 0) { return [string]$s.bodies[$s.bodies.Count - 1] }
+  return ''
+}
+
+function Test-AiAssistantHost([IntPtr]$window, [uint32]$ownerPid, [scriptblock]$readText,
+                              [scriptblock]$clearText, [scriptblock]$inTarget) {
+  $clean = { ([string](& $readText)) -replace '\s+$', '' }
+  $hasAi = { [HostAccept]::FindAiPanel($ownerPid) -ne [IntPtr]::Zero }
+  $aiState = { [HostAccept]::AiState($ownerPid) }
+  $waitAi = {
+    param([int]$want, [int]$timeoutMs)
+    $deadline = [Environment]::TickCount64 + $timeoutMs
+    while ([Environment]::TickCount64 -lt $deadline) {
+      if ((& $aiState) -eq $want) { return $true }
+      if (-not (Force-Foreground $window)) { return $false }
+      Pump 35
+    }
+    return ((& $aiState) -eq $want)
+  }
+  $selectAll = {
+    if (-not (Assert-Foreground $window 'AI select all')) { return }
+    [System.Windows.Forms.SendKeys]::SendWait('^a')
+    Pump 35
+  }
+  $typeNihaoCommit = {
+    & $clearText
+    Pump 30
+    foreach ($ch in 'nihao'.ToCharArray()) { Tap (Get-TestVk $ch) -DelayMs 12 }
+    Pump 40
+    Tap 0x20 -DelayMs 15
+    Pump 35
+  }
+
+  Check (Assert-Foreground $window 'AI host start') 'AI host starts in verified foreground'
+  # 1. Idle bare F4 belongs to host, never opens AI or sends requests.
+  & $clearText; Pump 20
+  $l0 = Get-ProviderChatCount $LocalProviderStats
+  Tap 0x73 -DelayMs 25
+  Pump 60
+  Check ((-not (& $hasAi)) -and ((& $clean) -eq '') -and
+      (Get-ProviderChatCount $LocalProviderStats) -eq $l0) "$ownerPid idle bare F4 passes through with zero requests"
+
+  # 2. Complete candidate -> F4 opens without sending -> action 1 -> Enter applies once.
+  Set-ProviderBehavior $LocalProviderStats @{ status = 200; content = '候选改写定稿'; delay_ms = 0 }
+  & $clearText; Pump 20
+  foreach ($ch in 'nihao'.ToCharArray()) { Tap (Get-TestVk $ch) -DelayMs 12 }
+  Pump 80
+  if (-not [HostAccept]::HasVisibleCandidate($ownerPid)) { Write-Host ("[ai-np] after nihao text=[{0}] fg={1} focus={2}" -f (& $clean), [HostAccept]::GetForegroundWindow(), [HostAccept]::GetFocus()) }
+  Check ([HostAccept]::HasVisibleCandidate($ownerPid)) 'candidate page visible before candidate F4'
+  $beforeCandOpen = Get-ProviderChatCount $LocalProviderStats
+  Tap 0x73 -DelayMs 25
+  $openedCand = & $waitAi 1 1500
+  Check ($openedCand -and ((& $aiState) -eq 1) -and (& $inTarget) -and
+      (Get-ProviderChatCount $LocalProviderStats) -eq $beforeCandOpen) 'candidate F4 opens non-activating preview panel with zero requests'
+  Tap 0x31 -DelayMs 20
+  $previewCand = & $waitAi 3 2500
+  Check ($previewCand -and (Get-ProviderChatCount $LocalProviderStats) -eq ($beforeCandOpen + 1)) 'action 1 returns preview with one local request'
+  Tap 0x0D -DelayMs 15
+  Pump 45
+  Check ((-not (& $hasAi)) -and ((& $clean) -ceq '候选改写定稿')) 'Enter applies candidate rewrite exactly once'
+  $callsAfterAccept = Get-ProviderChatCount $LocalProviderStats
+  Tap 0x0D -DelayMs 15
+  Pump 25
+  Check ((Get-ProviderChatCount $LocalProviderStats) -eq $callsAfterAccept -and
+      ((& $clean) -ceq '候选改写定稿')) 'follow-up Enter does not re-apply or re-request'
+
+  # 3. Selection via Ctrl+Shift+F4 opens with zero requests; Esc keeps original.
+  & $typeNihaoCommit
+  & $selectAll
+  $selTextBefore = & $clean
+  $callsBeforeSelOpen = Get-ProviderChatCount $LocalProviderStats
+  Tap-CtrlShift 0x73
+  $selOpen = & $waitAi 1 1500
+  Check ($selOpen -and (Get-ProviderChatCount $LocalProviderStats) -eq $callsBeforeSelOpen) 'Ctrl+Shift+F4 on selection opens without sending'
+  Tap 0x1B -DelayMs 15
+  Pump 35
+  Check ((-not (& $hasAi)) -and ((& $clean) -ceq $selTextBefore) -and
+      (Get-ProviderChatCount $LocalProviderStats) -eq $callsBeforeSelOpen) 'Esc on selection preview keeps original text and zero calls'
+
+  # 4. Local outage with remote configured in aaid: remote count stays zero, original kept.
+  Set-ProviderBehavior $LocalProviderStats @{ status = 503; content = 'simulated-local-outage'; delay_ms = 0 }
+  & $selectAll
+  $lBeforeErr = Get-ProviderChatCount $LocalProviderStats
+  $rBefore = Get-ProviderChatCount $RemoteProviderStats
+  Tap-CtrlShift 0x73
+  $errOpen = & $waitAi 1 1500
+  if (-not $errOpen) {
+    Tap 0x1B -DelayMs 10
+    & $clearText
+    Check $false 'local outage step opens AI panel before acting'
+    Set-ProviderBehavior $LocalProviderStats @{ status = 200; content = '本地恢复结果'; delay_ms = 0 }
+    return
+  }
+  Tap 0x31 -DelayMs 20
+  $errSeen = & $waitAi 4 2500
+  $rAfter = Get-ProviderChatCount $RemoteProviderStats
+  $lAfter = Get-ProviderChatCount $LocalProviderStats
+  Check ($errSeen -and ($lAfter -eq ($lBeforeErr + 1)) -and $rAfter -eq $rBefore -and ((& $clean) -ceq $selTextBefore)) 'local service failure never falls back to remote or edits text'
+  Tap 0x1B -DelayMs 15
+  Pump 20
+  Set-ProviderBehavior $LocalProviderStats @{ status = 200; content = '本地恢复结果'; delay_ms = 0 }
+
+  # 5. Blank Ctrl+Shift+F4 question: Chinese pinyin stays in panel, Ask Enter copies only.
+  & $clearText; Pump 25
+  Tap-CtrlShift 0x73
+  [void](& $waitAi 1 1500)
+  foreach ($ch in 'nihao'.ToCharArray()) { Tap (Get-TestVk $ch) -DelayMs 12 }
+  Pump 40
+  Tap 0x20 -DelayMs 15
+  Pump 40
+  Check ((& $clean) -eq '' -and (& $hasAi)) 'question Chinese pinyin never writes preedit into editor'
+  Set-ProviderBehavior $LocalProviderStats @{ status = 200; content = '这是只读答案'; delay_ms = 0 }
+  Tap 0x0D -DelayMs 20
+  $askReady = & $waitAi 3 2500
+  Tap 0x0D -DelayMs 15
+  Pump 50
+  $clip = (Get-Clipboard) -join ''
+  Check ($askReady -and (-not (& $hasAi)) -and ((& $clean) -eq '') -and ($clip -ceq '这是只读答案')) 'Ask answer defaults to clipboard copy with zero editor writes'
+
+  # 6. Remote permission gate and explicit Ctrl+L location choice.
+  $ini = Join-Path $SCRIPT:USER_DIR 'settings.ini'
+  $txt = [IO.File]::ReadAllText($ini)
+  if ($txt -notmatch '(?m)^ai_remote_enabled=') { $txt += "`n" }
+  $txtOff = $txt -replace '(?m)^ai_remote_enabled=.*$', 'ai_remote_enabled=0'
+  [IO.File]::WriteAllText($ini, $txtOff, [Text.UTF8Encoding]::new($false))
+  & $typeNihaoCommit
+  & $selectAll
+  Tap-CtrlShift 0x73
+  $offOpen = & $waitAi 1 1500
+  if (-not $offOpen) { Tap 0x1B -DelayMs 10; & $clearText; Check $false 'remote-off precondition AI open'; return }
+  $lBeforeOff = Get-ProviderChatCount $LocalProviderStats
+  $rBeforeOff = Get-ProviderChatCount $RemoteProviderStats
+  Tap-Ctrl 0x4C
+  Tap 0x31 -DelayMs 20
+  [void](& $waitAi 3 2500)
+  Tap 0x1B -DelayMs 15
+  Pump 25
+  Check ((Get-ProviderChatCount $LocalProviderStats) -eq ($lBeforeOff + 1) -and
+      (Get-ProviderChatCount $RemoteProviderStats) -eq $rBeforeOff) 'remote disabled: Ctrl+L cannot switch off local route'
+
+  $txtOn = $txtOff -replace '(?m)^ai_remote_enabled=.*$', 'ai_remote_enabled=1'
+  [IO.File]::WriteAllText($ini, $txtOn, [Text.UTF8Encoding]::new($false))
+  Set-ProviderBehavior $RemoteProviderStats @{ status = 200; content = '远程显式结果'; delay_ms = 0 }
+  & $typeNihaoCommit
+  & $selectAll
+  Tap-CtrlShift 0x73
+  $remOpen = & $waitAi 1 1500
+  if (-not $remOpen) { Tap 0x1B -DelayMs 10; & $clearText; [IO.File]::WriteAllText($ini, $txtOff, [Text.UTF8Encoding]::new($false)); Check $false 'remote-on precondition AI open'; return }
+  Tap-Ctrl 0x4C
+  Pump 20
+  $lBeforeRem = Get-ProviderChatCount $LocalProviderStats
+  Tap 0x31 -DelayMs 20
+  $remPreview = & $waitAi 3 2500
+  Tap 0x0D -DelayMs 15
+  Pump 40
+  $remBody = Get-LastProviderRequest $RemoteProviderStats
+  Check ($remPreview -and (Get-ProviderChatCount $RemoteProviderStats) -eq ($rBeforeOff + 1) -and
+      (Get-ProviderChatCount $LocalProviderStats) -eq $lBeforeRem -and
+      ((& $clean) -ceq '远程显式结果')) 'explicit remote after permission + Ctrl+L sends once and applies once'
+  Check ($remBody.Contains('"content":"你好"')) 'remote request carries selected text only'
+  [IO.File]::WriteAllText($ini, $txtOff, [Text.UTF8Encoding]::new($false))
+  Check (& $inTarget) 'host editor regains/keeps target focus at end of AI checks'
+}
+
 $ZH_NIHAO = [string][char]0x4F60 + [char]0x597D
 $ZH_ROS = 'ROS 2'
 $ZH_SHI = [string][char]0x662F
 $SCRIPT:USER_DIR = Join-Path $env:TEMP ('autoime-host-user-' + [guid]::NewGuid().ToString('N'))
 if (($EmojiCase -and ($EnglishCase -or $NativeIndicator -or $ProgrammerCase)) -or ($EnglishCase -and ($NativeIndicator -or $ProgrammerCase)) -or
-    ($PSBoundParameters.ContainsKey('EnglishCoverage') -and -not $EnglishCase)) {
+    ($PSBoundParameters.ContainsKey('EnglishCoverage') -and -not $EnglishCase) -or
+    ($AiAssistant -and ($EnglishCase -or $EmojiCase -or $NativeIndicator -or $ProgrammerCase -or $QuickAddRecovery -or $SavedTermProfile))) {
   throw 'Select an independent native host coverage mode'
 }
-if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase) {
+if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant) {
   if (-not $NativeHost -or -not $NativeProfile -or $SavedTermProfile -or $QuickAddRecovery -or ($NativeIndicator -and $ProgrammerCase)) {
     throw 'Native checks require NativeHost and a prepared isolated NativeProfile'
   }
@@ -802,7 +1034,8 @@ if ($SavedTermProfile) {
 }
 
 # ---------------------------------------------------------------- preparation
-$installed = Join-Path $env:ProgramFiles 'AutoIME\autoime_ime.dll'
+$stagedMode = -not [string]::IsNullOrWhiteSpace($StagedInstallDir)
+$installed = if ($stagedMode) { Join-Path $StagedInstallDir 'autoime_ime.dll' } else { Join-Path $env:ProgramFiles 'AutoIME\autoime_ime.dll' }
 if (-not (Test-Path $installed)) {
   Write-Host "[host] preparation failed: $installed missing (install the build first)"
   exit 2
@@ -820,7 +1053,7 @@ if ($installedHash -ne $buildHash) {
   Write-Host '[host] preparation failed: installed build differs from the verified build (same-build gate)'
   exit 2
 }
-$resources = Join-Path $env:ProgramFiles 'AutoIME\resources'
+$resources = if ($stagedMode) { Join-Path $StagedInstallDir 'resources' } else { Join-Path $env:ProgramFiles 'AutoIME\resources' }
 Check (Test-Path (Join-Path $resources 'autoime_words.dict.yaml')) 'prep installed resources contain autoime_words.dict.yaml'
 $repoResources = Join-Path (Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))) 'shared\resources'
 $installedSchema = Join-Path $resources 'autoime_pinyin.schema.yaml'
@@ -846,15 +1079,24 @@ $termsSeed = @(
   "AutoScape`tAS`t1500",
   ''
 ) -join "`n"
-if (-not ($SavedTermProfile -or $QuickAddRecovery -or $NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase)) {
+if (-not ($SavedTermProfile -or $QuickAddRecovery -or $NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant)) {
   Set-Content -Path (Join-Path $SCRIPT:USER_DIR 'autoime_user_terms.dict.yaml') -Value $termsSeed -Encoding UTF8 -NoNewline
 }
 $env:AUTOIME_RIME_USER_DATA_DIR = $SCRIPT:USER_DIR
 $env:AUTOIME_RESOURCES_DIR = $resources
 $env:AUTOIME_SETTINGS_FILE = Join-Path $SCRIPT:USER_DIR 'settings.ini'
+if ($stagedMode) {
+  $env:AUTOIME_ENGINE_EXE = Join-Path $StagedInstallDir 'autoime_engine.exe'
+  $env:AUTOIME_RIME_DLL = Join-Path $StagedInstallDir 'rime.dll'
+  $env:AUTOIME_RIME_SHARED_DATA_DIR = Join-Path $StagedInstallDir 'data'
+  if (-not (Test-Path -LiteralPath $env:AUTOIME_ENGINE_EXE) -or -not (Test-Path -LiteralPath $env:AUTOIME_RIME_DLL)) {
+    throw 'StagedInstallDir must contain autoime_engine.exe and rime.dll'
+  }
+}
 Write-Host "[host] isolated user data dir: $SCRIPT:USER_DIR"
-if ($QuickAddRecovery -or $NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase) {
-  $owner = & (Join-Path $env:ProgramFiles 'AutoIME/autoime_engine.exe') --settings-get | ConvertFrom-Json
+if ($QuickAddRecovery -or $NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant) {
+  $ownerBin = if ($stagedMode) { Join-Path $StagedInstallDir 'autoime_engine.exe' } else { Join-Path $env:ProgramFiles 'AutoIME/autoime_engine.exe' }
+  $owner = & $ownerBin --settings-get | ConvertFrom-Json
   if (-not $owner.ok -or $owner.via -ne 'owner') { throw 'Prepared owner is not serving the isolated profile' }
 }
 
@@ -1267,18 +1509,18 @@ function Run-SelfHostedChecks {
   $form.TopMost = $true
   $box = New-Object System.Windows.Forms.TextBox
   $box.Multiline = $true
-  if ($EnglishCase -or $EmojiCase) { $box.AcceptsTab = $true; $box.AcceptsReturn = $true }
+  if ($EnglishCase -or $EmojiCase -or $AiAssistant) { $box.AcceptsTab = $true; $box.AcceptsReturn = $true }
   $box.Dock = 'Fill'
   $form.Controls.Add($box)
   $form.Add_Shown({ $form.Activate(); $box.Focus() })
   [void]$form.Show()
   $form.Activate(); $box.Focus()
-  if ($QuickAddRecovery -or $SavedTermProfile -or $NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase) {
+  if ($QuickAddRecovery -or $SavedTermProfile -or $NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant) {
     Pump 160
   } else {
     for ($i = 0; $i -lt 10; $i++) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 80 }
   }
-  if ($NativeIndicator -or $SavedTermProfile -or $QuickAddRecovery -or $ProgrammerCase -or $EnglishCase -or $EmojiCase) {
+  if ($NativeIndicator -or $SavedTermProfile -or $QuickAddRecovery -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant) {
     Write-Host ('[host] WinForms TSF profile activation=0x{0:X8}' -f [HostAccept]::ActivateAutoInput())
     Pump 200
   }
@@ -1310,10 +1552,10 @@ function Run-SelfHostedChecks {
       Tap (Get-TestVk $ch) -Shift:($casePreserving -and [char]::IsUpper($ch))
       [System.Windows.Forms.Application]::DoEvents()
     }
-    if ($QuickAddRecovery -or $SavedTermProfile -or $NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase) { Pump 90 } else { Start-Sleep -Milliseconds 420 }
+    if ($QuickAddRecovery -or $SavedTermProfile -or $NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant) { Pump 90 } else { Start-Sleep -Milliseconds 420 }
     if (-not (Force-Foreground $formHwnd)) { return $null }
     if ($label -ne 0) { Tap $label }
-    if ($QuickAddRecovery -or $SavedTermProfile -or $NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase) {
+    if ($QuickAddRecovery -or $SavedTermProfile -or $NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant) {
       Pump 120
     } else {
       for ($k = 0; $k -lt 14; $k++) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 50 }
@@ -1324,7 +1566,7 @@ function Run-SelfHostedChecks {
   # Readiness + identity probe: only AutoIME commits "ros" as "ROS 2".
   $active = $false
   $safe = $true
-  $attempts = if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase) { 3 } else { 30 }
+  $attempts = if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant) { 3 } else { 30 }
   for ($t = 0; $t -lt $attempts -and -not $active -and $safe; $t++) {
     $got = Type-IntoForm 'ros' 0x31
     if ($null -eq $got) { $safe = $false; break }
@@ -1337,6 +1579,17 @@ function Run-SelfHostedChecks {
   Check $active 'self-host AutoIME active (probe ros -> ROS 2)'
   if (-not $active -or -not $safe) { $form.Close(); $form.Dispose(); return }
 
+  if ($AiAssistant) {
+    try {
+      $boxHwnd = $box.Handle
+      Test-AiAssistantHost $formHwnd $PID { [string]$box.Text } {
+        $box.Clear(); $box.SelectionStart = 0; $box.SelectionLength = 0; Pump 30
+      } {
+        [HostAccept]::GetForegroundWindow() -eq $formHwnd -and [HostAccept]::GetFocus() -eq $boxHwnd
+      }
+    } finally { $form.Close(); $form.Dispose() }
+    return
+  }
   if ($EmojiCase) {
     try {
       if ($EmojiCoverage -eq 'Protection') { Test-EmojiProtection $form $box; return }
@@ -1569,7 +1822,7 @@ function Read-NotepadText {
   return $raw
 }
 function Clear-Notepad {
-  if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase) {
+  if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant) {
     [System.Windows.Forms.SendKeys]::SendWait('^a{DEL}')
     Pump 50
     return
@@ -1584,14 +1837,14 @@ function Run-NotepadChecks {
   $file = Join-Path $env:TEMP ('autoime-host-' + [guid]::NewGuid().ToString('N') + '.txt')
   $existingNotepad = @(Get-Process -Name Notepad -ErrorAction SilentlyContinue |
                        Select-Object -ExpandProperty Id)
-  if ($existingNotepad.Count -gt 0 -and -not ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase)) {
+  if ($existingNotepad.Count -gt 0 -and -not ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant)) {
     Check $false 'notepad preparation: save and close existing Notepad windows for isolated input'
     return
   }
   $sentinel = if ($EmojiCase) { 'autoime-test-' + [guid]::NewGuid().ToString('N') } else { '' }
   Set-Content -Path $file -Value $sentinel -Encoding UTF8 -NoNewline
   $notepadArgs = '"' + $file + '"'
-  if ($EmojiCase) { $notepadArgs = $notepadArgs + ' --multiInst' }
+  if ($EmojiCase -or $AiAssistant) { $notepadArgs = $notepadArgs + ' --multiInst' }
   Start-Process notepad.exe -ArgumentList $notepadArgs
   $win = $null
   $leaf = Split-Path $file -Leaf
@@ -1617,7 +1870,7 @@ function Run-NotepadChecks {
     $freshImage = $freshImage -and $InstallVerifiedAt -ne [datetime]::MinValue -and
                   $processStart -ge $InstallVerifiedAt
   }
-  if (($ProgrammerCase -or $EnglishCase -or $EmojiCase) -and [HostAccept]::GetForegroundWindow() -ne $hwnd) {
+  if (($ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant) -and [HostAccept]::GetForegroundWindow() -ne $hwnd) {
     $shell = New-Object -ComObject WScript.Shell
     [void]$shell.AppActivate($winPid)
   }
@@ -1627,15 +1880,18 @@ function Run-NotepadChecks {
     return
   }
   try {
-    if ($ProgrammerCase -or $EnglishCase -or $EmojiCase) {
+    if ($ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant) {
       $rule = if ($EnglishCase) { 'verified package installation' } else { 'installed TSF DLL build' }
       Check $freshImage "notepad was launched after the $rule"
       if (-not $freshImage) { return }
     }
     $textPattern = Get-NotepadTextPattern $hwnd $sentinel
-    if ($EmojiCase -and $null -eq $textPattern) {
-      Pump 220
-      $textPattern = Get-NotepadTextPattern $hwnd $sentinel
+    if ($AiAssistant) {
+      $npDeadline = [Environment]::TickCount64 + 3000
+      while ($null -eq $textPattern -and [Environment]::TickCount64 -lt $npDeadline) {
+        Pump 120
+        $textPattern = Get-NotepadTextPattern $hwnd
+      }
     }
     Check ($null -ne $textPattern) 'notepad editing surface exposes the owned scratch document'
     if ($null -eq $textPattern) { return }
@@ -1659,11 +1915,11 @@ function Run-NotepadChecks {
   # Readiness + identity probe (fresh user dir: first activation deploys).
   $active = $false
   $safe = $true
-  $attempts = if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase) { 3 } else { 40 }
+  $attempts = if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant) { 3 } else { 40 }
   for ($t = 0; $t -lt $attempts -and -not $active -and $safe; $t++) {
     if (-not (Test-NotepadTarget $hwnd $leaf)) { $safe = $false; break }
     Clear-Notepad
-    if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase) {
+    if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant) {
       foreach ($ch in 'ros'.ToCharArray()) { Tap (Get-TestVk $ch) -DelayMs 24 }
       Pump 90
       Tap 0x31 -DelayMs 24
@@ -1684,6 +1940,14 @@ function Run-NotepadChecks {
   Check $active 'notepad AutoIME active (probe ros -> ROS 2)'
   if (-not $active) { return }
 
+  if ($AiAssistant) {
+    $editorFocus = [HostAccept]::Gui($hwnd).focus
+    Test-AiAssistantHost $hwnd $winPid { Read-NotepadText } { Clear-Notepad } {
+      (Test-NotepadTarget $hwnd $leaf -WithoutActivating) -and
+        [HostAccept]::GetForegroundWindow() -eq $hwnd
+    }
+    return
+  }
   if ($EmojiCase) {
     $editorFocus = [HostAccept]::Gui($hwnd).focus
     Test-EmojiHost $winPid { Read-NotepadText } { Clear-Notepad } {
@@ -1801,6 +2065,11 @@ function Run-NotepadChecks {
         Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue
       }
     }
+    if ($AiAssistant) {
+      $np = Get-Process -Id $winPid -ErrorAction SilentlyContinue
+      if ($np) { [void]$np.CloseMainWindow() }
+      Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue
+    }
   }
 }
 
@@ -1809,18 +2078,46 @@ function Invoke-HostCase([string]$name, [scriptblock]$action) {
   try { & $action }
   finally {
     $watch.Stop()
-    if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase) {
+    if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant) {
       Write-Host ('NATIVE_CASE {0} ms={1:F3}' -f $name, $watch.Elapsed.TotalMilliseconds)
       Check ($watch.ElapsedMilliseconds -le 10000) "$name native case within 10 seconds"
     }
   }
 }
 
-if (-not ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase) -or $NativeHost -eq 'WinForms') {
-  Invoke-HostCase 'WinForms' { Run-SelfHostedChecks }
-}
-if ((($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase) -and $NativeHost -eq 'Notepad') -or (-not ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase) -and -not $SkipNotepad)) {
-  Invoke-HostCase 'Notepad' { Run-NotepadChecks }
+$hkcuClsid = 'HKCU:\Software\Classes\CLSID\{02E1E367-4389-429E-B13C-483EB5555D37}'
+$createdHkcuOverride = $false
+try {
+  if ($stagedMode) {
+    if (Test-Path -LiteralPath $hkcuClsid) {
+      throw "Refusing to overwrite existing per-user CLSID key $hkcuClsid"
+    }
+    $inproc = Join-Path $hkcuClsid 'InprocServer32'
+    New-Item -Path $inproc -Force | Out-Null
+    Set-Item -LiteralPath $inproc -Value $installed
+    New-ItemProperty -LiteralPath $inproc -Name 'ThreadingModel' -Value 'Apartment' -PropertyType String -Force | Out-Null
+    $createdHkcuOverride = $true
+    $regQuery = (& reg.exe query "HKCU\Software\Classes\CLSID\{02E1E367-4389-429E-B13C-483EB5555D37}\InprocServer32" /ve) -join ' '
+    Check ($regQuery -like "*$installed*") 'per-user HKCU COM override resolves staged DLL path'
+  }
+  if (-not ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant) -or $NativeHost -eq 'WinForms') {
+    Invoke-HostCase 'WinForms' { Run-SelfHostedChecks }
+  }
+  if ((($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant) -and $NativeHost -eq 'Notepad') -or (-not ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant) -and -not $SkipNotepad)) {
+    Invoke-HostCase 'Notepad' { Run-NotepadChecks }
+  }
+} finally {
+  if ($createdHkcuOverride -and (Test-Path -LiteralPath $hkcuClsid)) {
+    Remove-Item -LiteralPath $hkcuClsid -Recurse -Force -ErrorAction SilentlyContinue
+  }
+  $clsidParent = Split-Path -Parent $hkcuClsid
+  if ($createdHkcuOverride -and (Test-Path -LiteralPath $clsidParent) -and
+      -not @(Get-ChildItem -LiteralPath $clsidParent -Force).Count) {
+    Remove-Item -LiteralPath $clsidParent -Force -ErrorAction SilentlyContinue
+  }
+  if ($stagedMode) {
+    Write-Host ('[host] staged HKCU override removed: ' + (-not (Test-Path -LiteralPath $hkcuClsid)))
+  }
 }
 
 Write-Host ('SUMMARY {"suite": "host-acceptance", "checks": ' + $script:checks + ', "failures": ' + $script:failures + ', "user_data_dir": "' + ($SCRIPT:USER_DIR -replace '\\', '\\\\') + '"}')
@@ -1832,7 +2129,7 @@ if ($KeepUserDir) {
   Remove-Item Env:AUTOIME_SETTINGS_FILE -ErrorAction SilentlyContinue
   Remove-Item -Recurse -Force $SCRIPT:USER_DIR -ErrorAction SilentlyContinue
 }
-if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase) {
+if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant) {
   Write-Host ('NATIVE_TOTAL ms={0:F3}' -f $suiteWatch.Elapsed.TotalMilliseconds)
   if ($suiteWatch.ElapsedMilliseconds -gt 10000) { exit 1 }
 }

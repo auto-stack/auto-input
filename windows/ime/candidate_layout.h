@@ -48,6 +48,7 @@ struct CandidateLayout {
   RECT forget_button = {};
   RECT emoji_button = {};
   RECT symbol_button = {};
+  RECT ai_button = {};
   std::vector<RECT> items;      // one rect per candidate, display order
 };
 
@@ -61,7 +62,8 @@ CandidateLayout ComputeCandidateLayout(const std::vector<SIZE>& item_sizes,
                                        int preedit_width,
                                        const CandidateMetrics& m,
                                        int max_width, bool show_segment = false,
-                                       bool show_forget = false, bool show_emoji = false);
+                                       bool show_forget = false, bool show_emoji = false,
+                                       bool show_ai = false);
 
 // Window-local hit test. Returns the page index, or -1 for padding, the
 // pre-edit row and anything outside the popup.

@@ -684,6 +684,44 @@ bool EngineClient::LookupOffline(LookupKind kind, const std::string& code,
   return true;
 }
 
+bool EngineClient::ReadAiCandidate(uint64_t session, uint64_t version,
+                                   int highlighted,
+                                   const std::wstring& expected_text,
+                                   AiCandidateRead* out, std::string* error) {
+  if (!out) return false;
+  *out = AiCandidateRead{};
+  if (!(capabilities_ & ipc::kCapabilityAiCandidateRead)) {
+    out->status = AiCandidateStatus::kUnsupported;
+    return true;
+  }
+  ipc::Writer request;
+  request.U64(version);
+  request.I32(highlighted);
+  request.WStr(expected_text);
+  std::string reply;
+  if (!Transact(ipc::Op::kReadAiCandidate, session, request.data(), &reply, error))
+    return false;
+  ipc::Reader in(reply.data(), reply.size());
+  int32_t status = 0, hl = -1, page_no = 0, learned = -1;
+  uint64_t reply_version = 0;
+  std::wstring text;
+  std::string reading;
+  if (!in.I32(&status) || status < 0 || status > 4 || !in.U64(&reply_version) ||
+      !in.I32(&hl) || !in.I32(&page_no) || !in.WStr(&text) ||
+      !in.I32(&learned) || !in.Str(&reading) || in.remaining() != 0) {
+    if (error) *error = "malformed ai candidate reply";
+    return false;
+  }
+  out->status = static_cast<AiCandidateStatus>(status);
+  out->version = reply_version;
+  out->highlighted = hl;
+  out->page_no = page_no;
+  out->text = std::move(text);
+  out->learned_count = learned;
+  out->reading = std::move(reading);
+  return true;
+}
+
 bool EngineClient::EnglishCandidates(const std::string& prefix, uint32_t page,
                                      std::vector<std::wstring>* words, bool* more,
                                      std::string* error) {

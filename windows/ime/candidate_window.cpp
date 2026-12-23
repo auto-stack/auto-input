@@ -12,6 +12,7 @@ namespace {
 constexpr wchar_t kWndClass[] = L"AutoIMECandidateWindow";
 constexpr wchar_t kEmojiExpanded[] = L"AutoInputEmojiExpanded";
 constexpr wchar_t kSymbolExpanded[] = L"AutoInputSymbolExpanded";
+constexpr wchar_t kAiExpanded[] = L"AutoInputAiExpanded";
 constexpr COLORREF kBackground = RGB(0xE7, 0xEE, 0xF8);
 constexpr COLORREF kFrame = RGB(0x26, 0x63, 0xE8);
 constexpr COLORREF kSelection = kFrame;
@@ -25,10 +26,12 @@ constexpr COLORREF kDisabled = RGB(0x86, 0x98, 0xAF);
 constexpr UINT kRepositionTimer = 1;
 constexpr UINT kPostInputTimer = 2;
 constexpr UINT kVoiceTimer = 3;
+constexpr UINT kAiTimer = 4;
 wchar_t kVoiceLabel[] = L"离线语音（F1）";
 constexpr UINT kRepositionMs = 250;
 wchar_t kEmojiLabel[] = L"表情（F3）";
 wchar_t kSymbolLabel[] = L"符号（F5）";
+wchar_t kAiLabel[] = L"AI 助手（F4）";
 wchar_t kForgetLabel[] = L"忘记学习";
 
 int Scale(int value, UINT dpi) {
@@ -169,9 +172,10 @@ void CandidateWindow::Layout(const RimeEngine::Snapshot& snap,
   int max_width = work_w - metrics_.margin * 2;
   if (max_width < Scale(60, effective_dpi)) max_width = Scale(60, effective_dpi);
 
+  const bool toolbar = voice_handler_ || emoji_handler_ || symbol_handler_ || ai_handler_;
   layout_ = ComputeCandidateLayout(item_sizes_, label_max, has_preedit_,
                                    preedit_w, metrics_, max_width, !segment_label_.empty(),
-                                   show_forget_, voice_handler_ || emoji_handler_ || symbol_handler_);
+                                   show_forget_, toolbar, ai_handler_ != nullptr);
 
   const int gap = Scale(2, effective_dpi);
   const int edge = metrics_.margin;
@@ -246,8 +250,11 @@ bool CandidateWindow::OpenPanel(PanelKind kind, HWND owner, const RECT& caret,
   RECT bounds = normal_bounds_;
   const bool emoji = kind == PanelKind::Emoji;
   const bool voice = kind == PanelKind::Voice;
-  const int min_height = layout_.body_top + Scale(voice ? 142 : emoji ? 82 : 102, font_dpi_);
-  const int desired_height = layout_.body_top + Scale(voice ? 142 : emoji ? 129 : 182, font_dpi_);
+  const bool ai = kind == PanelKind::Ai;
+  const int min_body = ai ? 212 : voice ? 142 : emoji ? 82 : 102;
+  const int want_body = ai ? 252 : voice ? 142 : emoji ? 129 : 182;
+  const int min_height = layout_.body_top + Scale(min_body, font_dpi_);
+  const int desired_height = layout_.body_top + Scale(want_body, font_dpi_);
   const LONG work_bottom = info.rcWork.bottom - metrics_.border;
   if (bounds.top + min_height > work_bottom)
     bounds.top = (std::max)(info.rcWork.top, work_bottom - min_height);
@@ -270,12 +277,51 @@ bool CandidateWindow::OpenPanel(PanelKind kind, HWND owner, const RECT& caret,
   } else if (emoji) {
     emoji_.Show(wnd_, body, layout_.preedit, font_dpi_, std::move(favorites));
     SetPropW(wnd_, kEmojiExpanded, reinterpret_cast<HANDLE>(1));
+  } else if (ai) {
+    ai_.Begin(autoime::AiSource::kQuestion, std::wstring(), autoime::AiLocation::kLocal,
+              L"AI 助手");
+    ai_.Layout(body, font_dpi_);
+    SetTimer(wnd_, kAiTimer, 80, nullptr);
+    SetPropW(wnd_, kAiExpanded, reinterpret_cast<HANDLE>(1));
   } else {
     symbol_.Show(wnd_, body, layout_.preedit, font_dpi_);
     SetPropW(wnd_, kSymbolExpanded, reinterpret_cast<HANDLE>(1));
   }
   Resize(bounds);
+  if (ai) RefreshAiPanel();
   return visible() && PanelVisible();
+}
+
+void CandidateWindow::RefreshAiPanel() {
+  if (!wnd_ || !ai_.visible()) return;
+  RECT client{};
+  GetClientRect(wnd_, &client);
+  const RECT body{metrics_.border, layout_.body_top, client.right - metrics_.border,
+                  client.bottom - metrics_.border};
+  ai_.Layout(body, font_dpi_);
+  SetPropW(wnd_, L"AutoInputAiState",
+           reinterpret_cast<HANDLE>(static_cast<INT_PTR>(static_cast<int>(ai_.state()))));
+  InvalidateRect(wnd_, nullptr, FALSE);
+}
+
+void CandidateWindow::ReturnToVoicePreview(const std::wstring& text,
+                                           const std::wstring& original) {
+  if (!wnd_) return;
+  CancelPress();
+  ResetPanels();
+  voice_.ShowPreview(text, original);
+  HMONITOR mon = MonitorFromWindow(wnd_, MONITOR_DEFAULTTONEAREST);
+  MONITORINFO info{sizeof(info)};
+  if (!GetMonitorInfoW(mon, &info)) return;
+  RECT bounds = normal_bounds_;
+  const int min_height = layout_.body_top + Scale(142, font_dpi_);
+  const int desired_height = layout_.body_top + Scale(142, font_dpi_);
+  const LONG work_bottom = info.rcWork.bottom - metrics_.border;
+  if (bounds.top + min_height > work_bottom)
+    bounds.top = (std::max)(info.rcWork.top, work_bottom - min_height);
+  bounds.bottom = (std::min)(work_bottom, bounds.top + desired_height);
+  SetTimer(wnd_, kVoiceTimer, 80, nullptr);
+  Resize(bounds);
 }
 
 void CandidateWindow::ResetPanels() {
@@ -291,6 +337,12 @@ void CandidateWindow::ResetPanels() {
     symbol_.Hide();
     RemovePropW(wnd_, kSymbolExpanded);
   }
+  if (ai_.visible()) {
+    KillTimer(wnd_, kAiTimer);
+    ai_.Hide();
+    RemovePropW(wnd_, kAiExpanded);
+  }
+  if (wnd_) RemovePropW(wnd_, L"AutoInputAiState");
 }
 
 void CandidateWindow::CloseEmoji(bool restore_candidate) {
@@ -367,7 +419,9 @@ void CandidateWindow::Paint(HDC dc) {
       x += width.cx;
     };
     const auto& query = symbol_.visible() ? symbol_.query() : emoji_.query();
-    if (voice_.visible() && !has_preedit_) {
+    if (ai_.visible()) {
+      draw_span(ai_.source_label().data(), static_cast<int>(ai_.source_label().size()), kAction);
+    } else if (voice_.visible() && !has_preedit_) {
       draw_span(L"离线语音", 4, kAction);
     } else if (expanded && !voice_.visible() && !query.empty()) {
       draw_span(query.data(), static_cast<int>(query.size()), kText);
@@ -394,13 +448,16 @@ void CandidateWindow::Paint(HDC dc) {
     if ((action == MouseAction::kSegment && segment_active_ && !expanded) ||
         (action == MouseAction::kVoice && voice_.visible()) ||
         (action == MouseAction::kEmoji && emoji_.visible()) ||
-        (action == MouseAction::kSymbol && symbol_.visible()))
+        (action == MouseAction::kSymbol && symbol_.visible()) ||
+        (action == MouseAction::kAi && ai_.visible()))
       FillRounded(dc, button, diameter, kActionBackground);
-    if (action == MouseAction::kSymbol) {
+    if (action == MouseAction::kSymbol || action == MouseAction::kAi) {
       RECT btn = button;
       SelectObject(dc, detail_font_);
       SetTextColor(dc, color);
-      DrawTextW(dc, L"Ω", 1, &btn, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+      DrawTextW(dc, action == MouseAction::kAi ? L"AI" : L"Ω",
+                action == MouseAction::kAi ? 2 : 1, &btn,
+                DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
       SelectObject(dc, font_);
       return;
     }
@@ -443,7 +500,14 @@ void CandidateWindow::Paint(HDC dc) {
        expanded || !can_segment() ? kDisabled : segment_active_ ? kSelection : kText);
   icon(layout_.forget_button, MouseAction::kForget, expanded || !show_forget_ ? kDisabled : kText);
   icon(layout_.emoji_button, MouseAction::kEmoji, kSelection);
+  icon(layout_.ai_button, MouseAction::kAi, kSelection);
   icon(layout_.symbol_button, MouseAction::kSymbol, kSelection);
+  if (ai_.visible()) {
+    client.top = layout_.body_top;
+    ai_.Paint(dc, client, font_, detail_font_, font_dpi_);
+    SelectObject(dc, old_font);
+    return;
+  }
   if (voice_.visible()) {
     client.top = layout_.body_top;
     voice_.Paint(dc, client, detail_font_, font_dpi_);
@@ -511,6 +575,7 @@ void CandidateWindow::UpdateTooltips() {
   update(3, layout_.emoji_button);
   update(4, layout_.symbol_button);
   update(5, layout_.voice_button);
+  update(6, layout_.ai_button);
 }
 
 void CandidateWindow::CancelPress() {
@@ -534,15 +599,20 @@ void CandidateWindow::OnPress(POINT pt) {
       pressed_action_ = MouseAction::kEmoji;
     } else if (PtInRect(&layout_.symbol_button, pt)) {
       pressed_action_ = MouseAction::kSymbol;
+    } else if (PtInRect(&layout_.ai_button, pt)) {
+      pressed_action_ = MouseAction::kAi;
     } else {
       pressed_action_ = MouseAction::kNone;
       if (emoji_.visible()) emoji_.OnPress(pt);
       else if (symbol_.visible()) symbol_.OnPress(pt);
+      else if (ai_.visible()) ai_.OnPress(pt);
     }
     return;
   }
   pressed_index_ = HitTestCandidate(layout_, pt);
-  if (PtInRect(&layout_.symbol_button, pt)) {
+  if (PtInRect(&layout_.ai_button, pt)) {
+    pressed_action_ = MouseAction::kAi;
+  } else if (PtInRect(&layout_.symbol_button, pt)) {
     pressed_action_ = MouseAction::kSymbol;
   } else if (PtInRect(&layout_.emoji_button, pt)) {
     pressed_action_ = MouseAction::kEmoji;
@@ -572,15 +642,22 @@ void CandidateWindow::OnClick(POINT pt) {
     } else if (action == MouseAction::kSymbol && PtInRect(&layout_.symbol_button, pt)) {
       if (symbol_.visible()) symbol_.Cancel();
       else if (symbol_handler_) symbol_handler_(version_);
+    } else if (action == MouseAction::kAi && PtInRect(&layout_.ai_button, pt)) {
+      if (!ai_.visible() && ai_handler_) ai_handler_(version_);
     } else if (emoji_.visible()) {
       emoji_.OnRelease(pt);
     } else if (symbol_.visible()) {
       symbol_.OnRelease(pt);
+    } else if (ai_.visible()) {
+      ai_.OnRelease(pt);
     }
     return;
   }
   if (!pressed || pressed != version_) return;
-  if (action == MouseAction::kSymbol && symbol_handler_ &&
+  if (action == MouseAction::kAi && ai_handler_ &&
+      PtInRect(&layout_.ai_button, pt)) {
+    ai_handler_(pressed);
+  } else if (action == MouseAction::kSymbol && symbol_handler_ &&
       PtInRect(&layout_.symbol_button, pt)) {
     symbol_handler_(pressed);
   } else if (action == MouseAction::kEmoji && emoji_handler_ &&
@@ -616,6 +693,7 @@ LRESULT CALLBACK CandidateWindow::WndProc(HWND wnd, UINT msg, WPARAM wparam,
         self->voice_.Hide();
         self->emoji_.Hide();
         self->symbol_.Hide();
+        self->ai_.Hide();
         self->visible_ = false;
         self->restore_candidate_ = false;
         self->version_ = 0;
@@ -668,6 +746,11 @@ LRESULT CALLBACK CandidateWindow::WndProc(HWND wnd, UINT msg, WPARAM wparam,
         self->symbol_.OnWheel(GET_WHEEL_DELTA_WPARAM(wparam));
         return 0;
       }
+      if (self && self->ai_.visible()) {
+        self->ai_.Scroll(GET_WHEEL_DELTA_WPARAM(wparam) > 0 ? -1 : 1);
+        InvalidateRect(wnd, nullptr, FALSE);
+        return 0;
+      }
       break;
     case WM_NOTIFY:
       if (self && reinterpret_cast<NMHDR*>(lparam)->code == TTN_GETDISPINFOW) {
@@ -677,6 +760,7 @@ LRESULT CALLBACK CandidateWindow::WndProc(HWND wnd, UINT msg, WPARAM wparam,
         if (tip->hdr.idFrom == 3) tip->lpszText = kEmojiLabel;
         if (tip->hdr.idFrom == 4) tip->lpszText = kSymbolLabel;
         if (tip->hdr.idFrom == 5) tip->lpszText = kVoiceLabel;
+        if (tip->hdr.idFrom == 6) tip->lpszText = kAiLabel;
         return 0;
       }
       break;
@@ -688,6 +772,11 @@ LRESULT CALLBACK CandidateWindow::WndProc(HWND wnd, UINT msg, WPARAM wparam,
         if (!self->voice_.visible()) return 0;
         self->voice_.Poll();
         InvalidateRect(wnd, nullptr, FALSE);
+        return 0;
+      }
+      if (self && wparam == kAiTimer && self->ai_.visible()) {
+        if (self->ai_check_) self->ai_check_();
+        if (self->ai_.visible()) InvalidateRect(wnd, nullptr, FALSE);
         return 0;
       }
       if (wparam == kPostInputTimer) {

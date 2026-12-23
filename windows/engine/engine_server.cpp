@@ -648,7 +648,8 @@ void HandleConnection(HANDLE pipe) {
           out.Str(g_engine.user_data_dir());
         }
         out.U32(ipc::kCapabilityPhraseApply | ipc::kCapabilityDictionaryApply |
-                ipc::kCapabilityEnglishCandidates | ipc::kCapabilityOfflineLookup);
+                ipc::kCapabilityEnglishCandidates | ipc::kCapabilityOfflineLookup |
+                ipc::kCapabilityAiCandidateRead);
         WriteMessage(pipe, ipc::Op::kHelloReply, 0, out.data());
         break;
       }
@@ -1222,6 +1223,34 @@ void HandleConnection(HANDLE pipe) {
         out.U32(static_cast<uint32_t>(items.size()));
         for (const auto& item : items) out.WStr(item);
         WriteMessage(pipe, ipc::Op::kLookupOffline, header.session, out.data());
+        break;
+      }
+      case ipc::Op::kReadAiCandidate: {
+        ipc::Reader in(payload, payload_size);
+        uint64_t version = 0;
+        int32_t highlighted = -1;
+        std::wstring expected_text;
+        autoime::AiCandidateRead read;
+        bool parsed = in.U64(&version) && in.I32(&highlighted) &&
+                      in.WStr(&expected_text) && in.remaining() == 0 &&
+                      version != 0 && highlighted >= 0;
+        if (parsed) {
+          std::lock_guard<std::mutex> lock(g_engine_mutex);
+          if (const uintptr_t native = native_session(header.session)) {
+            if (!g_engine.ReadCompleteCandidate(native, version, highlighted,
+                                                expected_text, &read)) {
+              read.status = autoime::AiCandidateStatus::kUnavailable;
+            }
+          }
+        }
+        out.I32(static_cast<int32_t>(read.status));
+        out.U64(read.version);
+        out.I32(read.highlighted);
+        out.I32(read.page_no);
+        out.WStr(read.text);
+        out.I32(read.learned_count);
+        out.Str(read.reading);
+        WriteMessage(pipe, ipc::Op::kReadAiCandidate, header.session, out.data());
         break;
       }
       case ipc::Op::kEnglishCandidates: {

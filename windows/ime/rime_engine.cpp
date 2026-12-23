@@ -1697,6 +1697,89 @@ bool RimeEngine::CandidateCoversInput(uintptr_t session, size_t page_index) {
       ParseSize(SegmentQuery(session, "candidate_end:" + std::to_string(absolute))) == length;
 }
 
+bool RimeEngine::ReadCompleteCandidate(
+    uintptr_t session, uint64_t expected_version, int expected_highlight,
+    const std::wstring& expected_text, autoime::AiCandidateRead* out) {
+  if (!out) return false;
+  *out = autoime::AiCandidateRead{};
+  if (remote_) {
+    if (!session) return false;
+    std::lock_guard<std::mutex> guard(client_mutex_);
+    if (!client_ || !client_->connected()) {
+      out->status = autoime::AiCandidateStatus::kUnavailable;
+      return false;
+    }
+    std::string error;
+    if (!client_->ReadAiCandidate(static_cast<uint64_t>(session), expected_version,
+                                  expected_highlight, expected_text, out, &error)) {
+      return RemoteFailed("ai_candidate_read", error);
+    }
+    return true;
+  }
+  if (!api_ || !session || !expected_version) return false;
+  const auto version_it = snapshot_versions_.find(session);
+  if (version_it == snapshot_versions_.end() ||
+      version_it->second != expected_version) {
+    out->status = autoime::AiCandidateStatus::kStale;
+    return true;
+  }
+  Snapshot snap;
+  if (!GetContext(session, &snap)) {
+    out->status = autoime::AiCandidateStatus::kUnavailable;
+    return true;
+  }
+  out->version = snap.version;
+  out->highlighted = snap.highlighted;
+  out->page_no = snap.page_no;
+  out->text = snap.highlighted >= 0 &&
+                      static_cast<size_t>(snap.highlighted) < snap.candidates.size()
+                  ? snap.candidates[snap.highlighted] : std::wstring();
+  if (snap.version != expected_version || snap.highlighted != expected_highlight ||
+      snap.candidates.empty() || snap.highlighted < 0 ||
+      static_cast<size_t>(snap.highlighted) >= snap.candidates.size() ||
+      out->text != expected_text || expected_text.empty()) {
+    out->status = autoime::AiCandidateStatus::kStale;
+    return true;
+  }
+  RIME_STRUCT(RimeContext, raw_ctx);
+  if (!api_->get_context(session, &raw_ctx)) {
+    out->status = autoime::AiCandidateStatus::kUnavailable;
+    return true;
+  }
+  const int page_size = raw_ctx.menu.page_size > 0 ? raw_ctx.menu.page_size : 1;
+  int begin = raw_ctx.menu.page_no * page_size;
+  if (begin >= raw_ctx.menu.num_candidates) begin = 0;
+  const size_t absolute = static_cast<size_t>(begin + snap.highlighted);
+  const char* raw_input = api_->get_input ? api_->get_input(session) : nullptr;
+  const size_t input_len = raw_input ? std::strlen(raw_input) : 0;
+  api_->free_context(&raw_ctx);
+  const auto seg = segment_sessions_.find(session);
+  const bool segment_clean =
+      seg == segment_sessions_.end() ||
+      (seg->second.local_end == 0 && seg->second.parts.empty());
+  const bool complete = input_len != 0 && !snap.segment_local &&
+      snap.segment_prefix_end == 0 && segment_clean &&
+      CandidateCoversInput(session, static_cast<size_t>(snap.highlighted));
+  const std::string identity = SegmentQuery(session, std::to_string(absolute));
+  const size_t tab1 = identity.find('\t');
+  const size_t tab2 = tab1 == std::string::npos
+                          ? std::string::npos : identity.find('\t', tab1 + 1);
+  if (tab1 != std::string::npos && tab2 != std::string::npos) {
+    out->reading = identity.substr(tab1 + 1, tab2 - tab1 - 1);
+    const std::string phrase_text = identity.substr(tab2 + 1);
+    if (!out->reading.empty() && !phrase_text.empty())
+      out->learned_count = LearnedCommitCount(session, out->reading, phrase_text);
+  }
+  const auto after = snapshot_versions_.find(session);
+  if (after == snapshot_versions_.end() || after->second != expected_version) {
+    out->status = autoime::AiCandidateStatus::kStale;
+    return true;
+  }
+  out->status = complete ? autoime::AiCandidateStatus::kComplete
+                         : autoime::AiCandidateStatus::kIncomplete;
+  return true;
+}
+
 std::string RimeEngine::RawInput(uintptr_t session) {
   if (remote_ || !api_ || !session || !RIME_PROVIDED(api_, get_input)) return {};
   const char* input = api_->get_input(session);

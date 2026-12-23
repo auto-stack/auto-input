@@ -1,6 +1,6 @@
 ---
 plan_id: PLAN-026
-status: execution_done
+status: executing
 feature_name: Windows F4 助手与 AutoAI 文本处理
 author: [Codex]
 created_at: 2026-12-13

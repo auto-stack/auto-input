@@ -1,0 +1,78 @@
+{
+  "format": "autoime-long-sentences@1",
+  "cases": [
+    {
+      "id": "gh-area-formula",
+      "group": "homophone_extra",
+      "keys": "gongshi",
+      "context": "计算面积要用",
+      "target": "公式",
+      "form": "full",
+      "match": "cover"
+    },
+    {
+      "id": "gh-area-public",
+      "group": "homophone_extra",
+      "keys": "gongshi",
+      "context": "计算面积要用",
+      "target": "公示",
+      "form": "full",
+      "match": "cover"
+    },
+    {
+      "id": "gh-job-formula",
+      "group": "homophone_extra",
+      "keys": "gongshi",
+      "context": "拟录用名单正在",
+      "target": "公式",
+      "form": "full",
+      "match": "cover"
+    },
+    {
+      "id": "gh-job-public",
+      "group": "homophone_extra",
+      "keys": "gongshi",
+      "context": "拟录用名单正在",
+      "target": "公示",
+      "form": "full",
+      "match": "cover"
+    },
+    {
+      "id": "gh-none-formula",
+      "group": "homophone_extra",
+      "keys": "gongshi",
+      "context": "",
+      "target": "公式",
+      "form": "full",
+      "match": "cover"
+    },
+    {
+      "id": "gh-none-public",
+      "group": "homophone_extra",
+      "keys": "gongshi",
+      "context": "",
+      "target": "公示",
+      "form": "full",
+      "match": "cover"
+    },
+    {
+      "id": "gh-gongsi-company",
+      "group": "homophone_extra",
+      "keys": "gongsi",
+      "context": "",
+      "target": "公司",
+      "form": "full",
+      "match": "cover"
+    },
+    {
+      "id": "gh-gongsi-context",
+      "group": "homophone_extra",
+      "keys": "gongsi",
+      "context": "拟录用名单正在",
+      "target": "公司",
+      "form": "full",
+      "match": "cover"
+    }
+  ],
+  "purpose": "PLAN-025 单列 gongshi/gongsi 上下文与异码对照（V-01）"
+}

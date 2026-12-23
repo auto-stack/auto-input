@@ -60,18 +60,27 @@ inline void WritePoolReply(ipc::Writer* w, const NeuralPool& p) {
   w->U32(p.movable_count);
   w->U32(static_cast<uint32_t>(p.pool.size()));
   for (const auto& item : p.pool) WritePoolItem(w, item);
+  w->U32(static_cast<uint32_t>(p.observed.size()));
+  for (const auto& obs : p.observed) {
+    w->I32(obs.abs_index);
+    w->U8(obs.covers_input ? 1 : 0);
+    w->Str(obs.text);
+    w->Str(obs.reading);
+    w->Str(obs.genuine_text);
+  }
 }
 
 inline bool ReadPoolReply(ipc::Reader* r, NeuralPool* p) {
   int32_t status = 0, page_no = 0, hl = 0, page_size = 5, input_len = 0;
   uint64_t version = 0;
-  uint32_t raw_scanned = 0, movable = 0, count = 0;
+  uint32_t raw_scanned = 0, movable = 0, count = 0, obs_count = 0;
   uint8_t lt = 0;
   std::string term;
   if (!r->I32(&status) || !r->U64(&version) || !r->I32(&page_no) ||
       !r->I32(&hl) || !r->I32(&page_size) || !r->I32(&input_len) ||
       !r->U32(&raw_scanned) || !r->Str(&term) || !r->U8(&lt) || lt > 1 ||
-      !r->U32(&movable) || !r->U32(&count) || count > 64)
+      !r->U32(&movable) || !r->U32(&count) || count > 64 ||
+      !r->U32(&obs_count) || obs_count > 1024)
     return false;
   p->status = static_cast<NeuralPoolStatus>(status);
   p->version = version;
@@ -89,6 +98,19 @@ inline bool ReadPoolReply(ipc::Reader* r, NeuralPool* p) {
     PoolCandidate c;
     if (!ReadPoolItem(r, &c)) return false;
     p->pool.push_back(std::move(c));
+  }
+  p->observed.clear();
+  p->observed.reserve(obs_count);
+  for (uint32_t i = 0; i < obs_count; ++i) {
+    ObservedCandidate obs;
+    int32_t abs_i = -1;
+    uint8_t cov = 0;
+    if (!r->I32(&abs_i) || !r->U8(&cov) || cov > 1 || !r->Str(&obs.text) ||
+        !r->Str(&obs.reading) || !r->Str(&obs.genuine_text))
+      return false;
+    obs.abs_index = abs_i;
+    obs.covers_input = cov != 0;
+    p->observed.push_back(std::move(obs));
   }
   return r->remaining() == 0;
 }

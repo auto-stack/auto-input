@@ -1334,14 +1334,14 @@ bool CTextService::ProcessKey(int keysym, int rime_modifiers) {
   // "not answered", never "declined" (see KeyRouter::OnKeyDown).
   key_answered_ = false;
   if (!EnsureEngine()) return false;
-  if (neural_view_.active() && (keysym == 0x20 || keysym == 0xff20) && rime_modifiers == 0) {
+  if (neural_view_.active() && (keysym == 0x20 || keysym == 0xff20 || keysym == 0xff0d) &&
+      rime_modifiers == 0) {
     key_answered_ = true;
     const size_t hi = static_cast<size_t>(neural_view_.highlight() < 0 ? 0 : neural_view_.highlight());
     if (neural_has_sug_ && hi >= neural_view_.items().size()) {
       const auto sug = neural_sug_item_;
       const bool sug_pred = neural_sug_is_prediction_;
       const uint64_t ver = candidate_version_;
-      InvalidateNeuralView();
       if (sug_pred) (void)AdoptNeuralPrediction(sug.id.text, ver);
       else (void)ApplySelectedNeuralIdentity(sug.id, ver);
       return true;
@@ -1350,15 +1350,18 @@ bool CTextService::ProcessKey(int keysym, int rime_modifiers) {
     if (vi && !vi->is_prediction) {
       const auto ident = vi->id;
       (void)ApplySelectedNeuralIdentity(ident, candidate_version_);
-      return true;
+    } else {
+      InvalidateNeuralView();
+      RedrawNeuralCandidateWindow();
     }
-    InvalidateNeuralView();
-    RedrawNeuralCandidateWindow();
     return true;
   }
   // Selection digits map through the active view inside TrySelectCandidateByKey,
   // so they must NOT clear the view before that call. Other forwarded keys invalidate first.
-  const bool view_digit = neural_view_.active() && keysym >= '1' && keysym <= '9' && rime_modifiers == 0;
+  const bool view_digit = neural_view_.active() && keysym >= '1' && keysym <= '9' &&
+      rime_modifiers == 0 &&
+      static_cast<size_t>(keysym - '1') <
+          (std::min)(neural_view_.items().size(), native_display_count_);
   if (!view_digit) {
     if (keysym == 0xff1b) ClearNeuralContextAndView();
     else InvalidateNeuralView();
@@ -2908,7 +2911,8 @@ bool CTextService::ApplySelectedCandidate(int page_index, uint64_t version,
   }
   if (neural_view_.active()) {
     const size_t view_n = neural_view_.items().size();
-    if (page_index >= 0 && static_cast<size_t>(page_index) < view_n) {
+    if (page_index >= 0 && static_cast<size_t>(page_index) < view_n &&
+        static_cast<size_t>(page_index) < native_display_count_) {
       const autoime::NeuralViewItem* vi = neural_view_.MapSlot(static_cast<size_t>(page_index), version, generation_);
       if (vi && !vi->is_prediction) return ApplySelectedNeuralIdentity(vi->id, version, suffix);
       if (vi && vi->is_prediction) return AdoptNeuralPrediction(vi->id.text, version);
@@ -3644,7 +3648,9 @@ bool CTextService::ApplySelectedNeuralIdentity(const autoime::NativeCandidateIde
 
 bool CTextService::AdoptNeuralPrediction(const std::string& pred_utf8,
                                          uint64_t expected_version) {
-  if (!rime_session_ || pred_utf8.empty() || !active_ctx_ ||
+  if (!rime_session_ || pred_utf8.empty() || !active_ctx_ || !neural_has_sug_ ||
+      !neural_sug_is_prediction_ || neural_sug_item_.id.text != pred_utf8 ||
+      neural_sug_item_.id.version != expected_version ||
       expected_version == 0 || expected_version != candidate_version_ ||
       candidate_generation_ != generation_ || IsSensitiveContext(active_ctx_)) {
     return false;
@@ -3663,10 +3669,11 @@ bool CTextService::AdoptNeuralPrediction(const std::string& pred_utf8,
     engine_.ClearComposition(rime_session_);
     engine_composing_ = false;
     // Explicitly confirmed text enters in-memory context only, never user dictionary.
-    engine_.NeuralSetContext(rime_session_, false, pred_utf8);
-    neural_context_live_ = true;
-    neural_context_chars_ += autoime::NeuralUtf8CharCount(pred_utf8);
-    ++neural_context_epoch_;
+    if (engine_.NeuralSetContext(rime_session_, false, pred_utf8)) {
+      neural_context_live_ = true;
+      neural_context_chars_ += autoime::NeuralUtf8CharCount(pred_utf8);
+      ++neural_context_epoch_;
+    }
   }
   InvalidateNeuralView();
   ctx->Release();
@@ -3721,43 +3728,42 @@ bool CTextService::OfferNeuralPrediction(const std::string& pred_utf8,
 }
 
 bool CTextService::ForgetNeuralSlot(int index, uint64_t version) {
-  if (!neural_view_.active() && neural_has_sug_ &&
-      index == static_cast<int>(native_display_count_) &&
-      !neural_sug_is_prediction_ && version == candidate_version_) {
-    const auto target = neural_sug_item_.id;
+  auto do_forget = [&](const autoime::NativeCandidateIdentity& target) -> bool {
     InvalidateNeuralView();
     autoime::NeuralSelectStatus st = autoime::NeuralSelectStatus::kUnavailable;
     const bool ok = engine_.SelectNeuralCandidate(rime_session_, 2, target, &st) &&
                     st == autoime::NeuralSelectStatus::kForgot;
     RedrawNeuralCandidateWindow();
     return ok;
-  }
-  if (neural_view_.active()) {
-    const size_t view_n = neural_view_.items().size();
-    const autoime::NeuralViewItem* vi = (index >= 0 && static_cast<size_t>(index) < view_n)
-        ? neural_view_.MapSlot(static_cast<size_t>(index), version, generation_) : nullptr;
-    autoime::NativeCandidateIdentity target;
-    bool have = false;
-    if (vi && !vi->is_prediction) {
-      target = vi->id;
-      have = true;
-    } else if (neural_has_sug_ && index == static_cast<int>(view_n) &&
-               !neural_sug_is_prediction_ && version == candidate_version_) {
-      target = neural_sug_item_.id;
-      have = true;
+  };
+  if (!neural_view_.active()) {
+    if (neural_has_sug_ && index == static_cast<int>(native_display_count_) &&
+        !neural_sug_is_prediction_ && version == candidate_version_) {
+      return do_forget(neural_sug_item_.id);
     }
-    InvalidateNeuralView();
-    if (!have) {
+    return engine_.ForgetLearnedCandidate(rime_session_, static_cast<size_t>(index), version);
+  }
+  // Active view: rendered view rows are [0, native_display_count_), and the
+  // optional suggestion row sits exactly at native_display_count_ (never
+  // view_n, which may include off-page pool items not drawn on screen).
+  const size_t display_n = (std::min)(neural_view_.items().size(), native_display_count_);
+  if (neural_has_sug_ && index == static_cast<int>(display_n)) {
+    if (neural_sug_is_prediction_ || version != candidate_version_) {
       RedrawNeuralCandidateWindow();
-      return false;
+      return false;  // prediction suggestions have no native learning to forget
     }
-    autoime::NeuralSelectStatus st = autoime::NeuralSelectStatus::kUnavailable;
-    const bool ok = engine_.SelectNeuralCandidate(rime_session_, 2, target, &st) &&
-                    st == autoime::NeuralSelectStatus::kForgot;
-    RedrawNeuralCandidateWindow();
-    return ok;
+    return do_forget(neural_sug_item_.id);
   }
-  return engine_.ForgetLearnedCandidate(rime_session_, static_cast<size_t>(index), version);
+  const autoime::NeuralViewItem* vi =
+      (index >= 0 && static_cast<size_t>(index) < display_n && version == candidate_version_)
+          ? neural_view_.MapSlot(static_cast<size_t>(index), version, generation_) : nullptr;
+  if (!vi || vi->is_prediction) {
+    InvalidateNeuralView();
+    RedrawNeuralCandidateWindow();
+    return false;
+  }
+  const auto target = vi->id;
+  return do_forget(target);
 }
 
 bool CTextService::NeuralSuggestionKey(ITfContext* context, const KeyEvent& key,
@@ -3831,13 +3837,12 @@ void CTextService::PollNeural() {
           neural_request_id_, neural_req_version_, neural_context_epoch_, cur_version,
           generation_, neural_input_epoch_, snap.page_no, snap.highlighted, vitems,
           nullptr, false);
-      if (jr.has_suggestion) {
-        autoime::NeuralViewItem s;
-        s.id = jr.suggestion.id;
-        s.id.version = neural_req_version_;
-        neural_view_.SetSuggestionSlot(s, cur_version);
+      if (res == autoime::ViewApplyResult::kAppliedView) {
+        // Active reranked view replaces the page; independent suggestion slot is
+        // only for late kSuggestionOnly results and explicit predictions.
+        neural_view_.ClearSuggestionSlot();
+        RedrawNeuralCandidateWindow();
       }
-      if (res == autoime::ViewApplyResult::kAppliedView) RedrawNeuralCandidateWindow();
     } else if (jr.status == autoime::NeuralRerankStatus::kSuggestionOnly && jr.has_suggestion) {
       autoime::NeuralViewItem s;
       s.id = jr.suggestion.id;

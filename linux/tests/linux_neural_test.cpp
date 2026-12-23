@@ -222,6 +222,13 @@ int CaseCoreLogic() {
     Check(!IsPredictionDuplicate("池外扫描词", "池外扫描词", obs_pool),
           "dedup scope is collected pool_width pool rather than raw scan window");
   }
+  {
+    NeuralContextStore cs;
+    const std::string big(4 * 1024 * 1024, 'a');
+    cs.Append(7, big);
+    Check(cs.Get(7).size() == 128 && cs.Get(7) == std::string(128, 'a') && cs.Epoch(7) == 1,
+          "NeuralContextStore bounds multi-megabyte append to last 128 chars without blowup");
+  }
 
   // Model manifest fault classes.
   const std::string res = AUTOIME_TEST_RESOURCES_DIR;
@@ -290,6 +297,30 @@ int CaseNeuralJobCenter() {
   }
   Check(rs1.status == NeuralRerankStatus::kStale && rs2.status == NeuralRerankStatus::kReady, "superseded job stale, latest ready");
   jc3->Shutdown();
+
+  // Session- and source-version-bound PollForSession contract.
+  auto jc4 = std::make_unique<NeuralJobCenter>();
+  jc4->SetScorerFactoryForTests([](std::string*) {
+    auto s = std::make_unique<FakeScorer>();
+    return std::unique_ptr<NeuralScorer>(std::move(s));
+  });
+  NeuralPool vp = sp;
+  vp.version = 77;
+  const uint64_t j4 = jc4->Submit(123, 1, vp, "");
+  NeuralJobResult r4;
+  r4.status = NeuralRerankStatus::kPending;
+  for (int i = 0; i < 200 && r4.status == NeuralRerankStatus::kPending; ++i) {
+    ::usleep(5000);
+    jc4->PollForSession(j4, 123, 77, &r4);
+  }
+  Check(r4.status == NeuralRerankStatus::kReady, "PollForSession matching session and version returns ready");
+  NeuralJobResult wrong_sess, wrong_ver;
+  jc4->PollForSession(j4, 999, 77, &wrong_sess);
+  jc4->PollForSession(j4, 123, 78, &wrong_ver);
+  Check(wrong_sess.status == NeuralRerankStatus::kStale && wrong_sess.view.empty() &&
+            wrong_ver.status == NeuralRerankStatus::kStale && wrong_ver.view.empty(),
+        "PollForSession rejects foreign session and wrong expected_version with empty view");
+  jc4->Shutdown();
   return 0;
 }
 
@@ -341,12 +372,56 @@ int CaseEnginePoolAndSelect(const PreparedBase& base, const std::string& res_dir
   engine.SelectNeuralCandidate(sess, 1, bad, &st);
   Check(st == NeuralSelectStatus::kIdentityMismatch, "wrong text identity rejected");
   // Select the verified candidate by native identity (no intervening version-bumping calls).
+  {
+    bool pm_ok1 = false, pm_bad1 = false;
+    const uintptr_t ps2 = engine.CreateSession();
+    for (const char ch : std::string("gong'shi")) engine.ProcessKey(ps2, ch, 0);
+    const bool pm_ok_a = engine.VerifyNeuralPredictionPinyin(ps2, "gongshi", "公式", &pm_ok1);
+    const bool pm_ok_b = engine.VerifyNeuralPredictionPinyin(ps2, "shishi", "公式", &pm_bad1);
+    Check(pm_ok_a && pm_ok1, "Linux pinyin_match apostrophe input exact pinyin true");
+    Check(pm_ok_b && !pm_bad1, "Linux pinyin_match mismatched pm_code rejected");
+    engine.DestroySession(ps2);
+    engine.Clear(sess);
+    for (const char ch : std::string("gongshi")) engine.ProcessKey(sess, ch, 0);
+    NeuralPool gp_after;
+    engine.EnumerateNeuralPool(sess, &gp_after);
+    id = NativeCandidateIdentity{gp_after.version, gp_after.pool[1].abs_index, gp_after.pool[1].end_pos,
+                                 gp_after.pool[1].text, gp_after.pool[1].reading, gp_after.pool[1].genuine_text};
+  }
   engine.SelectNeuralCandidate(sess, 1, id, &st);
   Check(st == NeuralSelectStatus::kSelected, "native identity select succeeds");
   std::string commit;
   uint64_t token = 0;
   bool has_commit = engine.ConsumeCommit(sess, &commit, &token);
   Check(has_commit && commit == chosen.text, "commit text equals chosen native candidate text");
+
+  // Cross-page identity selection: pick item with abs_index >= page_size while on page 1,
+  // and later pick abs_index < page_size item while current page_no > 0.
+  for (int mode = 0; mode < 2; ++mode) {
+    engine.Clear(sess);
+    for (char ch : std::string("gongshi")) engine.ProcessKey(sess, ch, 0);
+    if (mode == 1) engine.ProcessKey(sess, 0xff56, 0);
+    NeuralPool cp;
+    engine.EnumerateNeuralPool(sess, &cp);
+    Utf8Snapshot csnap;
+    engine.GetContext(sess, &csnap);
+    const PoolCandidate* target = nullptr;
+    for (const auto& pc : cp.pool) {
+      if (pc.end_pos != cp.input_len) continue;
+      if (mode == 0 && pc.abs_index >= cp.page_size) { target = &pc; break; }
+      if (mode == 1 && pc.abs_index < cp.page_size) { target = &pc; break; }
+    }
+    Check(target != nullptr, mode == 0 ? "found off-page abs_index >= page_size candidate" : "found page-1 abs_index item while on page 2");
+    if (target) {
+      NativeCandidateIdentity cid{cp.version, target->abs_index, target->end_pos, target->text, target->reading, target->genuine_text};
+      NeuralSelectStatus cst = NeuralSelectStatus::kUnavailable;
+      engine.SelectNeuralCandidate(sess, 1, cid, &cst);
+      std::string ccommit; uint64_t ctok = 0;
+      const bool chas = engine.ConsumeCommit(sess, &ccommit, &ctok);
+      Check(cst == NeuralSelectStatus::kSelected && chas && ccommit == target->text && (mode == 1 ? csnap.page_no > 0 : csnap.page_no == 0),
+            mode == 0 ? "local off-page abs_index>=page_size commits exact candidate" : "local page-2 selection of page-1 global index commits exact candidate");
+    }
+  }
   // Old version cannot select again (stale rejected).
   engine.SelectNeuralCandidate(sess, 1, id, &st);
   Check(st == NeuralSelectStatus::kStale, "post-commit old version rejected stale");
@@ -489,6 +564,16 @@ int CaseUdsOwner(const PreparedBase& base, const std::string& res_dir) {
         client.NeuralRerankRequest(session, rsnap.version, 2, &rst, &job_id, &err);
       }
       if (job_id == 0) continue;
+      if (attempt == 0) {
+        uint64_t other_session = 0;
+        if (client.CreateSession(&other_session, &err) && other_session != 0) {
+          autoime::NeuralJobResult wrong_jr;
+          Check(client.NeuralRerankPoll(other_session, job_id, rsnap.version, &wrong_jr, &err) &&
+                    wrong_jr.status == autoime::NeuralRerankStatus::kStale && wrong_jr.view.empty(),
+                "UDS poll of another session job_id returns kStale without leaking view");
+          client.DestroySession(other_session, &err);
+        }
+      }
       autoime::NeuralJobResult jr;
       jr.status = autoime::NeuralRerankStatus::kPending;
       const auto rdl = std::chrono::steady_clock::now() + std::chrono::seconds(4);

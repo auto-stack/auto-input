@@ -48,6 +48,7 @@ local function clean_field(s)
 end
 
 local function close_decoders(env)
+  env.pinyin_tr = nil
   for _, memory in pairs(env.decoders) do memory:disconnect() end
 end
 
@@ -205,12 +206,13 @@ function processor.func(key, env)
 
   -- PLAN-025: read-only exact pinyin consistency check for pause predictions.
   -- Queries native script_translator with real read-only segment; never touches userdb.
-  local pm_code, pm_text = request:match("^pinyin_match:([a-z ]+):(.+)$")
+  local pm_code, pm_text = request:match("^pinyin_match:([a-zA-Z' ]+):([^\r\n]+)$")
   if pm_code then
     local found = false
     local raw_in = context.input or ""
     local input_compact = raw_in:gsub("'", "")
-    if not composition:empty() and #input_compact > 0 and pm_text and #pm_text > 0 then
+    local pm_compact = (pm_code or ""):gsub("[' ]", "")
+    if not composition:empty() and #input_compact > 0 and pm_compact == input_compact and pm_text and #pm_text > 0 then
       pcall(function()
         if not env.pinyin_tr then
           env.pinyin_tr = Component.Translator(env.engine, env.engine.schema, "translator", "script_translator")

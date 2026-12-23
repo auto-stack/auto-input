@@ -29,6 +29,7 @@ struct NeuralJobResult {
   uint64_t job_id = 0;
   double score_ms = 0.0;      // model inference wall time
   double job_ms = 0.0;        // enqueue-to-completion wall time
+  uint64_t source_version = 0; // pool/snapshot version the job was built from
   std::string detail;         // fixed reason code only
   std::vector<NeuralViewCandidate> view;   // ordered pool items (reordered or native)
   bool has_suggestion = false;
@@ -57,6 +58,10 @@ class NeuralJobCenter {
   // Non-blocking lookup of a completed job's result. Jobs that were superseded
   // before running report kStale.
   bool Poll(uint64_t job_id, NeuralJobResult* out) const;
+  // Session- and version-bound poll used by RPC servers. session_key=0 or
+  // expected_version=0 disables that specific check (direct in-process users).
+  bool PollForSession(uint64_t job_id, uint64_t session_key,
+                      uint64_t expected_version, NeuralJobResult* out) const;
   // Configured enable check: true when fake factory or model_path configured.
   bool configured() const;
 

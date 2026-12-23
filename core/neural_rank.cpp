@@ -504,15 +504,25 @@ TargetPoolMetrics ComputeTargetPoolMetrics(const NeuralPool& pool,
 
 void NeuralContextStore::Append(uint64_t session, const std::string& text_utf8) {
   if (text_utf8.empty()) return;
+  const size_t max_store_bytes = kNeuralContextStoreChars * 4;
+  std::string tail_in = text_utf8;
+  if (tail_in.size() > max_store_bytes) {
+    size_t start = tail_in.size() - max_store_bytes;
+    while (start < tail_in.size() &&
+           (static_cast<unsigned char>(tail_in[start]) & 0xC0) == 0x80)
+      ++start;
+    tail_in.erase(0, start);
+  }
   std::lock_guard<std::mutex> lock(mu_);
   std::string& cur = text_[session];
-  cur += text_utf8;
-  std::vector<std::string> chars = NeuralUtf8Chars(cur);
-  if (chars.size() > kNeuralContextStoreChars) {
-    std::string trimmed;
-    for (size_t i = chars.size() - kNeuralContextStoreChars; i < chars.size(); ++i)
-      trimmed += chars[i];
-    cur.swap(trimmed);
+  cur += tail_in;
+  std::vector<size_t> starts;
+  starts.reserve(256);
+  for (size_t i = 0; i < cur.size(); ++i) {
+    if ((static_cast<unsigned char>(cur[i]) & 0xC0) != 0x80) starts.push_back(i);
+  }
+  if (starts.size() > kNeuralContextStoreChars) {
+    cur.erase(0, starts[starts.size() - kNeuralContextStoreChars]);
   }
   ++epoch_[session];
 }
@@ -594,6 +604,10 @@ void NeuralViewModel::SetSuggestionSlot(const NeuralViewItem& item,
   if (!item.id.version || item.id.version != current_version) return;
   suggestion_ = item;
   has_suggestion_ = true;
+}
+
+void NeuralViewModel::ClearSuggestionSlot() {
+  has_suggestion_ = false;
 }
 
 void NeuralViewModel::Invalidate() {

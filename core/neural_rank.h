@@ -184,6 +184,7 @@ class NeuralViewModel {
   // Places an explicit suggestion into the independent slot without changing
   // current view items or number keys. Ignored when suggestion version differs.
   void SetSuggestionSlot(const NeuralViewItem& item, uint64_t current_version);
+  void ClearSuggestionSlot();
   void Invalidate();
   bool active() const { return active_; }
   uint64_t request_id() const { return request_id_; }
@@ -220,7 +221,6 @@ struct NeuralModelSpec {
   uint32_t layers = 0, heads = 0, head_dim = 0, width = 0;
   uint32_t context_chars = 64;
   int64_t bos = 2, unk = 1;
-  bool self_normalized = false;
   double margin = 0.0;
 };
 

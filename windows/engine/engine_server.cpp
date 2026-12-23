@@ -1295,7 +1295,8 @@ void HandleConnection(HANDLE pipe) {
         uint8_t clear = 0;
         std::string text;
         bool ok = false;
-        if (in.U8(&clear) && clear <= 1 && in.Str(&text) && in.remaining() == 0) {
+        if (in.U8(&clear) && clear <= 1 && in.Str(&text) && text.size() <= 4096 &&
+            in.remaining() == 0) {
           std::lock_guard<std::mutex> lock(g_engine_mutex);
           if (const uintptr_t native = native_session(header.session))
             ok = g_engine.NeuralSetContext(native, clear != 0, text);
@@ -1401,7 +1402,7 @@ void HandleConnection(HANDLE pipe) {
         uint64_t job_id = 0, expected_version = 0;
         autoime::NeuralJobResult res;
         if (in.U64(&job_id) && in.U64(&expected_version) && in.remaining() == 0) {
-          g_neural_jobs.Poll(job_id, &res);
+          g_neural_jobs.PollForSession(job_id, header.session, expected_version, &res);
           res.job_id = job_id;
           if (res.status == autoime::NeuralRerankStatus::kReady) {
             std::lock_guard<std::mutex> lock(g_engine_mutex);
@@ -1415,6 +1416,7 @@ void HandleConnection(HANDLE pipe) {
             } else if (res.job_ms > autoime::kNeuralFirstFrameBudgetMs) {
               res.status = autoime::NeuralRerankStatus::kSuggestionOnly;
               res.view.clear();
+              res.suggestion.id.version = res.source_version;
             }
           }
         } else {

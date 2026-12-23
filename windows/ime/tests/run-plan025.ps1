@@ -711,6 +711,10 @@ try {
       rows = $states
     }
     Save-Json (Join-Path $outDir 'matrix.json') $matrix
+    if (-not $cNativeMatchesA -or -not $dNativeMatchesB -or -not $localPoolSameRemote -or
+        -not $blindPoolSame -or -not $blindViewSame -or -not $histMatch) {
+      throw "Replay invariance or historical 024 check failed; see $outDir\matrix.json"
+    }
     Write-Output ('REPLAY_OK ' + (Join-Path $outDir 'matrix.json') + ' hist_match=' + $histMatch)
     if ($Phase -eq 'Replay') { return }
   }
@@ -808,6 +812,8 @@ try {
             case_seconds = [math]::Round($sw.Elapsed.TotalSeconds, 4)
             invariants_ok = $invOk; removed = -not (Test-Path -LiteralPath $profile)
             top1 = $row.top1; space_text = $row.space_text
+            warm_key_p50_ms = [double]$row.warm_key_p50_ms
+            warm_key_p95_ms = [double]$row.warm_key_p95_ms
           }
           $bRows += $rec
           if ($rec.case_seconds -gt 10) { $overruns += "$g-$mode-$id" }
@@ -837,6 +843,8 @@ try {
       all_clean = ($overruns.Count -eq 0 -and $invFails.Count -eq 0 -and $top1DiffAC.Count -eq 0 -and $top1DiffBD.Count -eq 0)
       rows = $bRows
     })
+    $bAllClean = ($overruns.Count -eq 0 -and $invFails.Count -eq 0 -and $top1DiffAC.Count -eq 0 -and $top1DiffBD.Count -eq 0)
+    if (-not $bAllClean) { throw "Boundary invariants/overruns/diffs failed; see $outDir\boundary.json" }
     Write-Output ('BOUNDARY_OK max_case_s=' + [math]::Round([double]$maxCaseS, 3))
     if ($Phase -eq 'Boundary') { return }
   }
@@ -939,6 +947,7 @@ try {
       remaining_temp_copies = @(Get-ChildItem -LiteralPath (Join-Path $Root 'run') -Directory -Filter 'tmp-prof-*' -ErrorAction SilentlyContinue).Count
       all_pass = ($allModesPass -and $ownerFaultsPass)
     })
+    if (-not ($allModesPass -and $ownerFaultsPass)) { throw 'Fallback checks failed; see fallback.json' }
     Write-Output ('FALLBACK_OK pass=' + ($allModesPass -and $ownerFaultsPass))
     if ($Phase -eq 'Fallback') { return }
   }
@@ -1127,6 +1136,16 @@ try {
         max_tcp = $latMaxTcp; max_udp = $latMaxUdp; parsed = $ownerLatJson
       }
     })
+    $batch2AllPass = $true
+    foreach ($g in 'a', 'b', 'c', 'd') {
+      foreach ($r in $batch2[$g]) {
+        if ($r.p95_ms -gt 10.0 -or -not $r.suite_all_pass -or $r.log_loaded_gram -ne ($g -in @('b', 'd'))) { $batch2AllPass = $false }
+      }
+    }
+    $latOk = $memory_within_budget -and $batch2AllPass -and
+      (@($summaryByLabel.Values | Where-Object { -not $_.p95_all_le_10 -or -not $_.suite_all_pass_all -or -not $_.gram_loaded_matches -or $_.max_network_tcp -ne 0 -or $_.max_network_udp -ne 0 }).Count -eq 0) -and
+      ($ownerLatExit -eq 0) -and ($null -ne $ownerLatJson) -and ([double]$ownerLatJson.e2e_p95_ms -le 100.0)
+    if (-not $latOk) { throw "Latency/memory gates failed (batches retained and saved); see $outDir\latency-memory.json" }
     Write-Output ('LATENCY_OK ' + (Join-Path $outDir 'latency-memory.json'))
     if ($Phase -eq 'Latency') { return }
   }

@@ -1203,7 +1203,7 @@ bool LinuxRimeEngine::EnumerateNeuralPool(uintptr_t session, NeuralPool* out) {
 bool LinuxRimeEngine::NeuralSetContext(uintptr_t session, bool clear,
                                        const std::string& text_utf8) {
   std::lock_guard<std::mutex> lock(mutex_);
-  if (!session) return false;
+  if (!session || (!clear && text_utf8.size() > 4096)) return false;
   if (clear) neural_contexts_.Clear(session);
   else neural_contexts_.Append(session, text_utf8);
   return true;
@@ -1234,16 +1234,11 @@ bool LinuxRimeEngine::SelectNeuralCandidateLocked(
     *status = NeuralSelectStatus::kStale;
     return true;
   }
-  if (!NeuralSessionLocalClean(session) || id.abs_index < 0) {
+  if (!NeuralSessionLocalClean(session) || id.abs_index < 0 ||
+      (api_->get_option && api_->get_option(session, "ascii_mode") != False)) {
     *status = NeuralSelectStatus::kProtectedLocal;
     return true;
   }
-  RIME_STRUCT(RimeContext, ctx);
-  if (!api_->get_context(session, &ctx)) {
-    *status = NeuralSelectStatus::kUnavailable;
-    return true;
-  }
-  api_->free_context(&ctx);
   const char* raw_in = api_->get_input ? api_->get_input(session) : nullptr;
   const int32_t input_len = static_cast<int32_t>(raw_in ? std::strlen(raw_in) : 0);
   if (input_len == 0 || id.end_pos != input_len) {
@@ -1305,6 +1300,15 @@ bool LinuxRimeEngine::VerifyNeuralPredictionPinyin(
   if (!match) return false;
   *match = false;
   if (!ready_ || !api_ || !session || code.empty() || text_utf8.empty()) return true;
+  for (unsigned char ch : code) {
+    if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch == '\'' || ch == ' ')) {
+      return true;
+    }
+  }
+  for (unsigned char ch : text_utf8) {
+    if (ch < 0x20 || ch == 0x7f) return true;
+  }
+  if (text_utf8.size() > 128) return true;
   *match = SegmentQuery(session, "pinyin_match:" + code + ":" + text_utf8) == "1";
   return true;
 }

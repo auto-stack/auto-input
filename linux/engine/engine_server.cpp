@@ -438,7 +438,7 @@ void HandleClient(int client_fd, ServerState* state) {
       uint8_t clear = 0;
       std::string text;
       bool ok = false;
-      if (r.U8(&clear) && clear <= 1 && r.Str(&text) && r.remaining() == 0 &&
+      if (r.U8(&clear) && clear <= 1 && r.Str(&text) && text.size() <= 4096 && r.remaining() == 0 &&
           state->engine.HasSession(static_cast<uintptr_t>(req.session))) {
         ok = state->engine.NeuralSetContext(static_cast<uintptr_t>(req.session),
                                            clear != 0, text);
@@ -521,7 +521,7 @@ void HandleClient(int client_fd, ServerState* state) {
       uint64_t job_id = 0, expected_version = 0;
       autoime::NeuralJobResult res;
       if (r.U64(&job_id) && r.U64(&expected_version) && r.remaining() == 0) {
-        state->neural_jobs.Poll(job_id, &res);
+        state->neural_jobs.PollForSession(job_id, req.session, expected_version, &res);
         res.job_id = job_id;
         if (res.status == autoime::NeuralRerankStatus::kReady) {
           const uintptr_t sess = static_cast<uintptr_t>(req.session);
@@ -534,6 +534,7 @@ void HandleClient(int client_fd, ServerState* state) {
           } else if (res.job_ms > autoime::kNeuralFirstFrameBudgetMs) {
             res.status = autoime::NeuralRerankStatus::kSuggestionOnly;
             res.view.clear();
+            res.suggestion.id.version = res.source_version;
           }
         }
       } else {

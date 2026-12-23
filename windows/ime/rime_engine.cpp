@@ -1985,7 +1985,7 @@ bool RimeEngine::NeuralSetContext(uintptr_t session, bool clear,
       return RemoteFailed("neural_context", error);
     return ok;
   }
-  if (!session) return false;
+  if (!session || (!clear && text_utf8.size() > 4096)) return false;
   if (clear) neural_contexts_.Clear(session);
   else neural_contexts_.Append(session, text_utf8);
   return true;
@@ -2015,7 +2015,9 @@ bool RimeEngine::SelectNeuralCandidateLocal(
     *status = NeuralSelectStatus::kStale;
     return true;
   }
-  if (!NeuralSessionLocalClean(session) || id.abs_index < 0) {
+  if (!NeuralSessionLocalClean(session) || id.abs_index < 0 ||
+      (RIME_PROVIDED(api_, get_option) &&
+       api_->get_option(session, "ascii_mode") != False)) {
     *status = NeuralSelectStatus::kProtectedLocal;
     return true;
   }
@@ -2111,6 +2113,15 @@ bool RimeEngine::VerifyNeuralPredictionPinyin(uintptr_t session,
     return supported;
   }
   if (!api_) return true;
+  for (unsigned char ch : code) {
+    if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch == '\'' || ch == ' ')) {
+      return true;
+    }
+  }
+  for (unsigned char ch : text_utf8) {
+    if (ch < 0x20 || ch == 0x7f) return true;
+  }
+  if (text_utf8.size() > 128) return true;
   *match = SegmentQuery(session, "pinyin_match:" + code + ":" + text_utf8) == "1";
   return true;
 }

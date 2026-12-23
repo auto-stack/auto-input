@@ -262,8 +262,9 @@ bool OnnxNeuralScorer::Score(const std::vector<std::string>& texts_utf8,
     return out;
   };
 
-  // Context = [BOS] + last context_chars context ids (matches score_ort.py
-  // context tail window and write_golden's tail rule).
+  // Context = [BOS] + last min(context_chars, token_count) context ids using the
+  // fixed spec.context_chars (64) tail window (fixed-rule variant of score_ort.py's
+  // tail window; all PLAN-025 selection and A/B/C/D runs use this same rule).
   std::vector<int64_t> ctx_tokens = encode(context_utf8);
   if (ctx_tokens.size() > im.spec.context_chars)
     ctx_tokens.erase(ctx_tokens.begin(), ctx_tokens.begin() + (ctx_tokens.size() - im.spec.context_chars));

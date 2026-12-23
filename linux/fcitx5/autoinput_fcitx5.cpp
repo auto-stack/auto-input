@@ -343,6 +343,7 @@ void AutoInputEngine::keyEvent(const fcitx::InputMethodEntry&,
   }
   const RouteDecision dec = state->router.Route(in);
   if (dec.action == RouteAction::kPassThrough) {
+    if (!keyEvent.isRelease()) InvalidateNeuralStateLocked(state);
     return;
   }
 
@@ -381,7 +382,8 @@ void AutoInputEngine::keyEvent(const fcitx::InputMethodEntry&,
           state->focus_generation);
       if (vi && !vi->is_prediction) {
         const auto ident = vi->id;
-        if (SelectNeuralIdentityLocked(ic, state, ident)) keyEvent.filterAndAccept();
+        (void)SelectNeuralIdentityLocked(ic, state, ident);
+        keyEvent.filterAndAccept();
         return;
       }
       InvalidateNeuralStateLocked(state);
@@ -418,7 +420,8 @@ void AutoInputEngine::keyEvent(const fcitx::InputMethodEntry&,
       const auto* vi = state->neural_view.MapSlot(hi, state->last_version, state->focus_generation);
       if (vi && !vi->is_prediction) {
         const auto ident = vi->id;
-        if (SelectNeuralIdentityLocked(ic, state, ident)) keyEvent.filterAndAccept();
+        (void)SelectNeuralIdentityLocked(ic, state, ident);
+        keyEvent.filterAndAccept();
         return;
       }
       InvalidateNeuralStateLocked(state);
@@ -665,7 +668,7 @@ void AutoInputEngine::PollNeuralTimer() {
   linux_engine::Utf8Snapshot snap;
   bool sess_ok = false;
   if (!client_.GetContext(state->session, &snap, &sess_ok, &err) || !sess_ok) return;
-  if (snap.version != state->last_version && state->neural_view.active())
+  if (snap.version != state->last_version)
     InvalidateNeuralStateLocked(state);
   const uint64_t cur_version = snap.version;
 
@@ -693,6 +696,11 @@ void AutoInputEngine::PollNeuralTimer() {
           cur_version, state->focus_generation, state->neural_input_epoch,
           snap.page_no, snap.highlighted, vitems, nullptr, false);
       changed = r == autoime::ViewApplyResult::kAppliedView;
+      if (changed) {
+        state->neural_view.ClearSuggestionSlot();
+        state->neural_has_sug = false;
+        state->neural_sug_prediction = false;
+      }
     } else if (jr.status == autoime::NeuralRerankStatus::kSuggestionOnly &&
                jr.has_suggestion) {
       autoime::NeuralViewItem s;

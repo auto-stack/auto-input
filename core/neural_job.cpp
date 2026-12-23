@@ -54,8 +54,19 @@ NeuralJobCenter::NeuralJobCenter() : state_(std::make_shared<State>()) {
         s->queue.pop_front();
         if (job->superseded) {
           job->result.job_id = job->job_id;
+          job->result.source_version = job->pool.version;
           job->result.status = NeuralRerankStatus::kStale;
           job->result.detail = "superseded-before-run";
+          job->done = true;
+          continue;
+        }
+        if (!job->pool.rerankable()) {
+          job->result.job_id = job->job_id;
+          job->result.source_version = job->pool.version;
+          job->result.status = NeuralRerankStatus::kNotRerankable;
+          job->result.detail = "pool-not-rerankable";
+          job->result.job_ms = std::chrono::duration<double, std::milli>(
+              Clock::now() - job->enqueued_at).count();
           job->done = true;
           continue;
         }
@@ -63,6 +74,7 @@ NeuralJobCenter::NeuralJobCenter() : state_(std::make_shared<State>()) {
 
       NeuralJobResult result;
       result.job_id = job->job_id;
+      result.source_version = job->pool.version;
       std::vector<double> movable_scores;
       std::vector<std::string> movable_texts;
       std::vector<size_t> movable_slots;
@@ -255,27 +267,59 @@ uint64_t NeuralJobCenter::Submit(uint64_t session_key, uint64_t client_token,
 }
 
 bool NeuralJobCenter::Poll(uint64_t job_id, NeuralJobResult* out) const {
+  return PollForSession(job_id, 0, 0, out);
+}
+
+bool NeuralJobCenter::PollForSession(uint64_t job_id, uint64_t session_key,
+                                     uint64_t expected_version,
+                                     NeuralJobResult* out) const {
   if (!out) return false;
   std::lock_guard<std::mutex> lock(state_->mu);
   const auto it = state_->jobs.find(job_id);
   if (it == state_->jobs.end()) {
+    *out = NeuralJobResult{};
     out->status = NeuralRerankStatus::kStale;
     out->job_id = job_id;
     out->detail = "unknown-job";
     return false;
   }
-  out->job_id = job_id;
+  if (session_key != 0 && it->second->session_key != session_key) {
+    const uint64_t sv = it->second->pool.version;
+    *out = NeuralJobResult{};
+    out->status = NeuralRerankStatus::kStale;
+    out->job_id = job_id;
+    out->source_version = sv;
+    out->detail = "session-mismatch";
+    return true;
+  }
   if (it->second->superseded) {
+    *out = NeuralJobResult{};
+    out->job_id = job_id;
+    out->source_version = it->second->pool.version;
     out->status = NeuralRerankStatus::kStale;
     out->detail = "superseded";
     return true;
   }
   if (!it->second->done) {
+    *out = NeuralJobResult{};
+    out->job_id = job_id;
+    out->source_version = it->second->pool.version;
     out->status = NeuralRerankStatus::kPending;
     out->detail = "pending";
     return true;
   }
   *out = it->second->result;
+  out->source_version = it->second->pool.version;
+  if (expected_version != 0 &&
+      (out->status == NeuralRerankStatus::kReady ||
+       out->status == NeuralRerankStatus::kSuggestionOnly) &&
+      out->source_version != expected_version) {
+    out->status = NeuralRerankStatus::kStale;
+    out->detail = "version-mismatch";
+    out->view.clear();
+    out->has_suggestion = false;
+    return true;
+  }
   return true;
 }
 

@@ -68,6 +68,8 @@ inline void WritePoolReply(ipc::Writer* w, const NeuralPool& p) {
     w->Str(obs.reading);
     w->Str(obs.genuine_text);
   }
+  w->U8(p.has_leader ? 1 : 0);
+  WritePoolItem(w, p.leader);
 }
 
 inline bool ReadPoolReply(ipc::Reader* r, NeuralPool* p) {
@@ -112,6 +114,11 @@ inline bool ReadPoolReply(ipc::Reader* r, NeuralPool* p) {
     obs.covers_input = cov != 0;
     p->observed.push_back(std::move(obs));
   }
+  uint8_t hl_flag = 0;
+  PoolCandidate leader;
+  if (!r->U8(&hl_flag) || hl_flag > 1 || !ReadPoolItem(r, &leader)) return false;
+  p->has_leader = hl_flag != 0;
+  p->leader = std::move(leader);
   return r->remaining() == 0;
 }
 

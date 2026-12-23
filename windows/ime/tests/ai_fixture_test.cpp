@@ -2565,16 +2565,74 @@ int TestNeuralRankIdentityFixture(int* checks) {
     c.Check(vm.MapSlot(0, 78, 3) == nullptr, "stale version same-text MapSlot refused");
   }
 
-  auto setup_swapped_view = [&](const char* keys, int highlight_view, NeuralPool* pool_out) -> bool {
+  std::vector<PoolCandidate> watch_items;
+  std::vector<int> watch_kind;  // 0 = unchanged, 1 = learned exactly once
+  auto add_watch = [&](const PoolCandidate& pc, int kind) {
+    watch_items.push_back(pc);
+    watch_kind.push_back(kind);
+  };
+
+  // Live async rerank runs FIRST on the pristine profile (native leader still unlearned).
+  {
+    c.Check(reset_doc("gongshi"), "reset for live owner rerank");
+    engine.NeuralSetContext(session, false, "拟录用名单正在");
+    s->neural_context_live_ = true;
+    s->neural_context_chars_ = 7;
+    bool first_done = false;
+    const uint64_t dl1 = NowMs() + 4000;
+    while (NowMs() < dl1 && !first_done) {
+      s->PollNeural();
+      PumpMessages();
+      Sleep(10);
+      first_done = s->neural_view_.active() || s->neural_has_sug_ || s->neural_poll_diag_poll_status_ > 2 ||
+                   (s->neural_poll_diag_req_status_ != 0 && s->neural_poll_diag_req_status_ != 1);
+    }
+    std::printf("NEURAL_FIRST_COLD_RESULT active=%d sug=%d poll_st=%d req_st=%d\n",
+                s->neural_view_.active() ? 1 : 0, s->neural_has_sug_ ? 1 : 0,
+                s->neural_poll_diag_poll_status_, s->neural_poll_diag_req_status_);
+    c.Check(s->neural_view_.active() || s->neural_has_sug_, "cold live job produces view or suggestion without error");
+    c.Check(reset_doc("gongshi"), "reset for warm live owner rerank");
+    engine.NeuralSetContext(session, false, "拟录用名单正在");
+    s->neural_context_live_ = true;
+    s->neural_context_chars_ = 7;
+    s->neural_last_attempt_version_ = 0;
+    bool applied = false;
+    const uint64_t dl = NowMs() + 3000;
+    while (NowMs() < dl && !applied) {
+      s->PollNeural();
+      PumpMessages();
+      Sleep(5);
+      applied = s->neural_view_.active();
+      if (!applied && s->neural_poll_diag_req_status_ != 0 && s->neural_poll_diag_req_status_ != 1) break;
+    }
+    RimeEngine::Snapshot after_live;
+    c.Check(engine.GetContext(session, &after_live), "live owner rerank context readable");
+    std::printf("NEURAL_LIVE_RERANK applied=%d version_match=%d req_st=%d poll_st=%d poll_view_n=%zu\n",
+                applied ? 1 : 0, applied && s->candidate_version_ == after_live.version ? 1 : 0,
+                s->neural_poll_diag_req_status_, s->neural_poll_diag_poll_status_, s->neural_poll_diag_view_count_);
+    c.Check(applied && s->candidate_version_ == after_live.version,
+            "warm owner async background rerank produces view bound to current snapshot version");
+    c.Check(applied && !s->neural_has_sug_ && s->neural_view_.suggestion() == nullptr,
+            "kReady active reranked view does not inject duplicate independent suggestion row");
+    s->CancelComposition();
+    engine.ClearComposition(session);
+  }
+
+  auto setup_view_order = [&](const char* keys, int highlight_view,
+                              const std::vector<size_t>& desired_slots,
+                              NeuralPool* pool_out) -> bool {
     if (!reset_doc(keys)) return false;
     NeuralPool pool;
     if (!s->engine_.EnumerateNeuralPool(session, &pool) || pool.status != NeuralPoolStatus::kOk ||
-        pool.pool.size() < 3) return false;
+        pool.pool.size() < 4) return false;
     RimeEngine::Snapshot snap;
     if (!engine.GetContext(session, &snap) || snap.version != pool.version) return false;
+    std::vector<size_t> order;
+    for (size_t d : desired_slots) if (d < pool.pool.size()) order.push_back(d);
+    for (size_t i = 0; i < pool.pool.size(); ++i) {
+      if (std::find(order.begin(), order.end(), i) == order.end()) order.push_back(i);
+    }
     std::vector<NeuralViewItem> vitems;
-    std::vector<size_t> order = {2, 1, 0};
-    for (size_t i = 3; i < pool.pool.size(); ++i) order.push_back(i);
     for (size_t idx : order) {
       const PoolCandidate& pc = pool.pool[idx];
       NeuralViewItem vi;
@@ -2595,164 +2653,383 @@ int TestNeuralRankIdentityFixture(int* checks) {
            s->candidate_version_ == pool.version;
   };
 
-  const uintptr_t count_session = engine.CreateSession();
-  ScopeExit destroy_count_session{[&] { engine.DestroySession(count_session); }};
-  auto count_map = [&]() -> std::map<std::string, int> {
-    std::map<std::string, int> m;
-    engine.ClearComposition(count_session);
-    for (char ch : std::string("gongshi")) engine.ProcessKey(count_session, static_cast<int>(ch), 0);
+  auto pick_nonleader_indices = [&](int n) -> std::vector<size_t> {
     NeuralPool p;
-    engine.EnumerateNeuralPool(count_session, &p);
-    for (const auto& item : p.pool) m[item.text] = item.learned_count;
-    engine.ClearComposition(count_session);
-    return m;
+    engine.EnumerateNeuralPool(session, &p);
+    std::vector<size_t> out;
+    for (size_t i = 0; i < p.pool.size() && static_cast<int>(out.size()) < n; ++i)
+      if (p.pool[i].abs_index != 0 && p.pool[i].movable) out.push_back(i);
+    return out;
   };
+  c.Check(reset_doc("gongshi"), "reset before picking non-leader pool indices");
+  const std::vector<size_t> nl = pick_nonleader_indices(10);
+  c.Check(nl.size() >= 10, "at least 10 non-leader pool items available on gongshi");
+  if (nl.size() >= 10) {
+  const size_t i_click = nl[0], i_space = nl[1], i_digit1 = nl[2], i_digit3 = nl[3],
+              i_enter = nl[4], i_fail = nl[5], i_retry = nl[6], i_keep = nl[7];
 
-  // 1) Mouse click on swapped view slot 0 -> native pool[2].
+  // Pure view-model checks (synthetic, same-text different source).
+  {
+    NeuralViewModel vm;
+    NeuralViewItem a, b;
+    a.id.text = "同形"; a.id.version = 77; a.id.abs_index = 3; a.id.reading = "x";
+    b.id.text = "同形"; b.id.version = 77; b.id.abs_index = 9; b.id.reading = "x";
+    std::vector<NeuralViewItem> items = {b, a};
+    vm.BeginRequest(5, 77, 3, 1, 1, 0, 0);
+    c.Check(vm.Complete(5, 77, 1, 77, 3, 1, 0, 0, items, nullptr, false) == ViewApplyResult::kAppliedView,
+            "synthetic view complete applies");
+    const NeuralViewItem* m0 = vm.MapSlot(0, 77, 3);
+    const NeuralViewItem* m1 = vm.MapSlot(1, 77, 3);
+    c.Check(m0 && m1 && m0->id.abs_index == 9 && m1->id.abs_index == 3 && m0 != m1,
+            "same-text slots map to distinct native identities");
+    c.Check(vm.MapSlot(0, 78, 3) == nullptr, "stale version same-text MapSlot refused");
+  }
+
+  // 1) Mouse click on view slot 0 (distinct non-leader pool item).
   NeuralPool pool1;
-  c.Check(setup_swapped_view("gongshi", 0, &pool1), "swapped view built for mouse click");
-  c.Check(pool1.observed.size() == pool1.raw_scanned && pool1.raw_scanned > 0 &&
-              pool1.pool[0].abs_index >= 0,
-          "remote neural pool IPC roundtrips observed scan list without field shift");
-  const std::string expect_click = pool1.pool[2].text;
-  const std::string not_chosen1 = pool1.pool[0].text;
-  auto lc_before_map = count_map();
-  const int lc_click_before = lc_before_map.count(expect_click) ? lc_before_map[expect_click] : -1;
-  const int lc_other_before = lc_before_map.count(not_chosen1) ? lc_before_map[not_chosen1] : -1;
+  c.Check(setup_view_order("gongshi", 0, {i_click, 0, 1}, &pool1), "view built for mouse click");
+  c.Check(pool1.observed.size() == pool1.raw_scanned && pool1.raw_scanned > 0 && pool1.has_leader,
+          "remote neural pool IPC roundtrips observed scan list and has_leader");
+  const PoolCandidate pc_click = pool1.pool[i_click];
+  add_watch(pc_click, 1);
+  const std::string expect_click = pc_click.text;
   s->SelectCandidate(0, s->candidate_version_);
   c.Check(doc.text == Utf8Local(expect_click) && s->composition_ == nullptr && !s->engine_composing_,
           "mouse click on view slot 0 commits original native candidate once");
-  auto lc_after_map = count_map();
-  const int lc_click_after = lc_after_map.count(expect_click) ? lc_after_map[expect_click] : -1;
-  const int lc_other_after = lc_after_map.count(not_chosen1) ? lc_after_map[not_chosen1] : -1;
-  std::printf("NEURAL_LEARN_CHECK click chosen=%d->%d other=%d->%d\n",
-              lc_click_before, lc_click_after, lc_other_before, lc_other_after);
-  c.Check(lc_click_after > lc_click_before && lc_other_after == lc_other_before,
-          "only clicked native candidate learned, unchosen keeps count");
 
-  // 2) Space on view highlight (highlight = view slot 1, not native highlight 0).
+  // 2) Space on view highlight slot 1 mapping to i_space (not native slot 1).
   NeuralPool pool2;
-  c.Check(setup_swapped_view("gongshi", 1, &pool2), "swapped view built for space");
+  c.Check(setup_view_order("gongshi", 1, {0, i_space, 2}, &pool2), "view built for space");
   s->RedrawNeuralCandidateWindow();
-  const std::string expect_space = pool2.pool[1].text;
+  const PoolCandidate pc_space = pool2.pool[i_space];
+
+  c.Check(pc_space.abs_index != 0 && pc_space.text != pool2.pool[0].text,
+          "space view highlight maps to non-fixed non-leader candidate");
   BOOL te = FALSE, de = FALSE;
   s->OnTestKeyDown(ctx, VK_SPACE, 0, &te);
   s->OnKeyDown(ctx, VK_SPACE, 0, &de);
-  c.Check(de == TRUE && doc.text == Utf8Local(expect_space) && s->composition_ == nullptr,
+  c.Check(de == TRUE && doc.text == Utf8Local(pc_space.text) && s->composition_ == nullptr,
           "space commits highlighted view slot's original native candidate");
 
-  // 3) Number keys '3' and '1' map through view order.
-  NeuralPool pool3;
-  c.Check(setup_swapped_view("gongshi", 0, &pool3), "swapped view built for digit 3");
-  s->OnTestKeyDown(ctx, '3', 0, &te);
-  s->OnKeyDown(ctx, '3', 0, &de);
-  c.Check(de == TRUE && doc.text == Utf8Local(pool3.pool[0].text) && s->composition_ == nullptr,
-          "digit 3 selects view slot 2 original native candidate");
+  // 2b) Enter on view highlight slot 0 mapping to i_enter.
+  NeuralPool poolE;
+  c.Check(setup_view_order("gongshi", 0, {i_enter, 1, 2}, &poolE), "view built for Enter");
 
-  c.Check(setup_swapped_view("gongshi", 0, &pool3), "swapped view rebuilt for digit 1");
+  c.Check(poolE.pool[i_enter].text != poolE.pool[0].text, "Enter test target differs from native highlight 0");
+  s->OnTestKeyDown(ctx, VK_RETURN, 0, &te);
+  s->OnKeyDown(ctx, VK_RETURN, 0, &de);
+  c.Check(de == TRUE && doc.text == Utf8Local(poolE.pool[i_enter].text) && s->composition_ == nullptr,
+          "unmodified Enter commits highlighted view slot identity once");
+
+  // 3) Digits '1' and '3' map through view slots.
+  NeuralPool pool3;
+  c.Check(setup_view_order("gongshi", 0, {i_digit1, 1, 2}, &pool3), "view built for digit 1");
+
   s->OnTestKeyDown(ctx, '1', 0, &te);
   s->OnKeyDown(ctx, '1', 0, &de);
-  c.Check(de == TRUE && doc.text == Utf8Local(pool3.pool[2].text) && s->composition_ == nullptr,
-          "digit 1 selects swapped view slot 0 native candidate");
+  c.Check(de == TRUE && doc.text == Utf8Local(pool3.pool[i_digit1].text) && s->composition_ == nullptr,
+          "digit 1 selects view slot 0 mapped native candidate");
 
-  // 4) Forget binding through reranked view on a learned native candidate.
+  c.Check(setup_view_order("gongshi", 0, {1, 2, i_digit3}, &pool3), "view built for digit 3");
+
+  s->OnTestKeyDown(ctx, '3', 0, &te);
+  s->OnKeyDown(ctx, '3', 0, &de);
+  c.Check(de == TRUE && doc.text == Utf8Local(pool3.pool[i_digit3].text) && s->composition_ == nullptr,
+          "digit 3 selects view slot 2 mapped native candidate");
+
+  // Two unselected neighbor watch targets (never selected by any block).
+  add_watch(pool3.pool[i_keep], 0);
+  add_watch(pool3.pool[nl[9]], 0);
+
+  // 4) Forget binding through reranked view on a learned candidate (not in watch list).
   {
-    if (reset_doc("gongshi")) {
-      NeuralPool poolf;
-      s->engine_.EnumerateNeuralPool(session, &poolf);
-      int pos = -1;
-      for (size_t i = 0; i < poolf.pool.size(); ++i)
-        if (poolf.pool[i].text == expect_click) pos = static_cast<int>(i);
-      if (pos >= 0 && poolf.pool.size() >= 2) {
-        std::vector<NeuralViewItem> vitems;
-        std::vector<size_t> ord;
-        for (size_t i = 0; i < poolf.pool.size(); ++i) ord.push_back(i);
-        std::swap(ord[0], ord[static_cast<size_t>(pos)]);
-        for (size_t idx : ord) {
-          const PoolCandidate& pc = poolf.pool[idx];
-          NeuralViewItem vi;
-          vi.id = {poolf.version, pc.abs_index, pc.end_pos, pc.text, pc.reading, pc.genuine_text};
-          vitems.push_back(vi);
-        }
-        RimeEngine::Snapshot sn;
-        engine.GetContext(session, &sn);
-        s->neural_view_.BeginRequest(9002, poolf.version, s->generation_, s->neural_input_epoch_,
-                                     s->neural_context_epoch_, sn.page_no, 0);
-        s->neural_view_.Complete(9002, poolf.version, s->neural_context_epoch_, sn.version,
-                                 s->generation_, s->neural_input_epoch_, sn.page_no, 0,
-                                 vitems, nullptr, false);
-        s->neural_job_id_ = 0;
-        s->RedrawNeuralCandidateWindow();
-        const auto fb_map = count_map(); const int before_forget = fb_map.count(expect_click) ? fb_map.at(expect_click) : -1;
-        const bool forgot = s->ForgetNeuralSlot(0, s->candidate_version_);
-        const auto fa_map = count_map(); const int after_forget = fa_map.count(expect_click) ? fa_map.at(expect_click) : -1;
-        std::printf("NEURAL_FORGET_CHECK before=%d after=%d ok=%d\n",
-                    before_forget, after_forget, forgot ? 1 : 0);
-        c.Check(before_forget >= 0 && forgot && after_forget < before_forget,
-                "forget on reranked view removes only bound native word contribution");
-      } else {
-        c.Check(false, "find learned target in pool for forget test");
+    const std::string w_forget_text = pool3.pool[nl[8]].text;
+    const uintptr_t seed_s = engine.CreateSession();
+    for (const char ch : std::string("gongshi")) engine.ProcessKey(seed_s, static_cast<int>(ch), 0);
+    NeuralPool sp; engine.EnumerateNeuralPool(seed_s, &sp);
+    for (const auto& pc : sp.pool) {
+      if (pc.text == w_forget_text) {
+        NativeCandidateIdentity sid{sp.version, pc.abs_index, pc.end_pos, pc.text, pc.reading, pc.genuine_text};
+        NeuralSelectStatus sst = NeuralSelectStatus::kUnavailable;
+        engine.SelectNeuralCandidate(seed_s, 1, sid, &sst);
+        bool has = false; uint64_t tok = 0;
+        engine.TakeCommit(seed_s, &has, nullptr, &tok);
+        break;
       }
+    }
+    engine.ClearComposition(seed_s);
+    engine.DestroySession(seed_s);
+
+    c.Check(reset_doc("gongshi"), "fresh TSF reset after seeding forget target");
+    NeuralPool poolf; engine.EnumerateNeuralPool(session, &poolf);
+    int pos = -1, lc_b = -1;
+    for (size_t i = 0; i < poolf.pool.size(); ++i) {
+      if (poolf.pool[i].text == w_forget_text) { pos = static_cast<int>(i); lc_b = poolf.pool[i].learned_count; break; }
+    }
+    if (pos >= 0 && poolf.pool.size() >= 2) {
+      const PoolCandidate target_f = poolf.pool[static_cast<size_t>(pos)];
+      std::vector<size_t> ord;
+      for (size_t i = 0; i < poolf.pool.size(); ++i) ord.push_back(i);
+      std::vector<size_t> ord_swapped;
+      ord_swapped.push_back(static_cast<size_t>(pos));
+      for (size_t i = 0; i < poolf.pool.size(); ++i) if (i != static_cast<size_t>(pos)) ord_swapped.push_back(i);
+      std::vector<NeuralViewItem> vitems;
+      for (size_t idx : ord_swapped) {
+        const PoolCandidate& pc = poolf.pool[idx];
+        NeuralViewItem vi;
+        vi.id = {poolf.version, pc.abs_index, pc.end_pos, pc.text, pc.reading, pc.genuine_text};
+        vitems.push_back(vi);
+      }
+      RimeEngine::Snapshot sn; engine.GetContext(session, &sn);
+      s->neural_view_.BeginRequest(9002, poolf.version, s->generation_, s->neural_input_epoch_,
+                                   s->neural_context_epoch_, sn.page_no, 0);
+      s->neural_view_.Complete(9002, poolf.version, s->neural_context_epoch_, sn.version,
+                               s->generation_, s->neural_input_epoch_, sn.page_no, 0, vitems, nullptr, false);
+      s->neural_job_id_ = 0;
+      s->RedrawNeuralCandidateWindow();
+      const bool forgot = s->ForgetNeuralSlot(0, s->candidate_version_);
+      NeuralPool pool_after; engine.EnumerateNeuralPool(session, &pool_after);
+      int lc_a = -1;
+      for (const auto& pc : pool_after.pool) if (pc.text == w_forget_text) lc_a = pc.learned_count;
+      std::printf("NEURAL_FORGET_CHECK before=%d after=%d ok=%d\n", lc_b, lc_a, forgot ? 1 : 0);
+      c.Check(lc_b >= 0 && forgot && lc_a < lc_b, "forget on reranked view removes bound native word contribution");
+      (void)ord; (void)target_f;
     } else {
-      c.Check(false, "reset doc for forget");
+      c.Check(false, "find forget candidate in fresh pool after seed");
     }
   }
 
-  // 5) Failed host write on reranked view selection: body unchanged, view invalidated, compensation path.
+  // 4b) F-01: forget on suggestion row index native_display_count_ never touches hidden view[dn].
   {
-    c.Check(setup_swapped_view("gongshi", 0, &pool3), "view built for failed host compensation");
+    NeuralPool fp;
+    s->CancelComposition(); engine.ClearComposition(session);
+    for (const char ch : std::string("gongshi")) engine.ProcessKey(session, static_cast<int>(ch), 0);
+    engine.EnumerateNeuralPool(session, &fp);
+    RimeEngine::Snapshot fsn; engine.GetContext(session, &fsn);
+    c.Check(fp.pool.size() > fsn.candidates.size() && fsn.candidates.size() >= 5,
+            "pool has hidden items beyond native_display_count_ for F-01 test");
+    const size_t dn = fsn.candidates.size();
+    // Use items already learned from earlier clicks (pool items with learned_count>=0 and abs_index!=0),
+    // else pool items that are not native leader; assert both have positive learned count via seed loop.
+    auto in_watch_text = [&](const std::string& tx) {
+      for (const auto& w : watch_items) if (w.text == tx) return true;
+      return false;
+    };
+    std::string cand_sug, cand_hid;
+    for (const auto& pc : fp.pool)
+      if (pc.abs_index != 0 && !in_watch_text(pc.text) && cand_sug.empty()) cand_sug = pc.text;
+    for (const auto& pc : fp.pool)
+      if (pc.abs_index != 0 && !in_watch_text(pc.text) && pc.text != cand_sug && cand_hid.empty()) cand_hid = pc.text;
+    c.Check(!cand_sug.empty() && !cand_hid.empty(), "two distinct non-leader F-01 items found");
+    auto seed_one = [&](const std::string& txt) {
+      const uintptr_t ls = engine.CreateSession();
+      for (const char ch : std::string("gongshi")) engine.ProcessKey(ls, static_cast<int>(ch), 0);
+      NeuralPool lp; engine.EnumerateNeuralPool(ls, &lp);
+      for (const auto& pc : lp.pool) {
+        if (pc.text == txt) {
+          NativeCandidateIdentity id{lp.version, pc.abs_index, pc.end_pos, pc.text, pc.reading, pc.genuine_text};
+          NeuralSelectStatus sst = NeuralSelectStatus::kUnavailable;
+          engine.SelectNeuralCandidate(ls, 1, id, &sst);
+          bool has = false; uint64_t tok = 0;
+          engine.TakeCommit(ls, &has, nullptr, &tok);
+          break;
+        }
+      }
+      engine.ClearComposition(ls);
+      engine.DestroySession(ls);
+    };
+    auto lookup_lc = [&](const std::string& txt) -> int {
+      NeuralPool lp; engine.EnumerateNeuralPool(session, &lp);
+      for (const auto& pc : lp.pool) if (pc.text == txt) return pc.learned_count;
+      return -1;
+    };
+    seed_one(cand_sug);
+    seed_one(cand_hid);
+
+    auto build_full_view_with_sug = [&](bool pred_sug) {
+      c.Check(reset_doc("gongshi"), "reset inside F-01 view build");
+      NeuralPool vp; engine.EnumerateNeuralPool(session, &vp);
+      RimeEngine::Snapshot vsn; engine.GetContext(session, &vsn);
+      std::vector<NeuralViewItem> vitems;
+      for (size_t i = 0; i < vp.pool.size(); ++i) {
+        NeuralViewItem vi;
+        vi.id = {vp.version, vp.pool[i].abs_index, vp.pool[i].end_pos, vp.pool[i].text, vp.pool[i].reading, vp.pool[i].genuine_text};
+        vitems.push_back(vi);
+      }
+      s->neural_view_.BeginRequest(9010, vp.version, s->generation_, s->neural_input_epoch_,
+                                   s->neural_context_epoch_, vsn.page_no, 0);
+      s->neural_view_.Complete(9010, vp.version, s->neural_context_epoch_, vsn.version,
+                               s->generation_, s->neural_input_epoch_, vsn.page_no, 0, vitems, nullptr, false);
+      int si = 0;
+      for (size_t i = 0; i < vp.pool.size(); ++i) if (vp.pool[i].text == cand_sug) si = static_cast<int>(i);
+      NeuralViewItem sitem;
+      sitem.id = {vp.version, vp.pool[si].abs_index, vp.pool[si].end_pos, vp.pool[si].text, vp.pool[si].reading, vp.pool[si].genuine_text};
+      sitem.is_prediction = pred_sug;
+      s->neural_view_.SetSuggestionSlot(sitem, vp.version);
+      s->neural_sug_item_ = sitem;
+      s->neural_has_sug_ = true;
+      s->neural_sug_is_prediction_ = pred_sug;
+      s->RedrawNeuralCandidateWindow();
+    };
+
+    build_full_view_with_sug(false);
+    c.Check(s->native_display_count_ == dn && s->candidate_count_ == dn + 1,
+            "suggestion row sits at native_display_count_ while view pool is larger");
+    const int s_b = lookup_lc(cand_sug), h_b = lookup_lc(cand_hid);
+    const bool ok_f = s->ForgetNeuralSlot(static_cast<int>(s->native_display_count_), s->candidate_version_);
+    const int s_a = lookup_lc(cand_sug), h_a = lookup_lc(cand_hid);
+    std::printf("NEURAL_FORGET_SUG_ROW sug=%d->%d hidden=%d->%d ok=%d\n", s_b, s_a, h_b, h_a, ok_f ? 1 : 0);
+    c.Check(ok_f && (s_b >= 0 || s_a != s_b) && h_a == h_b,
+            "forget on suggestion row never touches hidden pool item at index dn");
+
+    build_full_view_with_sug(true);
+    const int ph_b = lookup_lc(cand_sug), hh_b = lookup_lc(cand_hid);
+    const bool ok_pf = s->ForgetNeuralSlot(static_cast<int>(s->native_display_count_), s->candidate_version_);
+    const int ph_a = lookup_lc(cand_sug), hh_a = lookup_lc(cand_hid);
+    c.Check(!ok_pf && ph_a == ph_b && hh_a == hh_b,
+            "forget on prediction suggestion row refuses without touching pool items");
+    s->neural_has_sug_ = false;
+    s->neural_view_.ClearSuggestionSlot();
+  }
+
+  // 5) Failed host write compensation + clean retry (disk learning counts checked after owner shutdown).
+  {
+    NeuralPool wf;
+    c.Check(setup_view_order("gongshi", 0, {i_fail, 1, 2}, &wf), "view built for failed host compensation");
+    const PoolCandidate pc_fail = wf.pool[i_fail];
+    add_watch(pc_fail, 0);
     const std::wstring before_doc = doc.text;
     doc.reject_write = true;
     s->SelectCandidate(0, s->candidate_version_);
     doc.reject_write = false;
     c.Check(doc.text == before_doc && !s->neural_view_.active(),
-            "host write rejection leaves body unchanged, view invalidated, composition retained for retry");
+            "host write rejection leaves body unchanged and view invalidated");
+    (void)before_doc;
+
+    NeuralPool wr;
+    c.Check(setup_view_order("gongshi", 0, {i_retry, 1, 2}, &wr), "view built for clean retry target");
+    add_watch(wr.pool[i_retry], 1);
+    const std::string retry_target = wr.pool[i_retry].text;
+    doc.text.clear();
+    s->SelectCandidate(0, s->candidate_version_);
+    c.Check(doc.text == Utf8Local(retry_target) && s->composition_ == nullptr,
+            "clean view click after failed write commits exact retry native word once");
   }
 
-  // 6) Real owner background neural rerank IPC with verified 25m model.
-  // First cold model job may exceed first-frame budget and land in independent suggestion slot.
+  // 6) Cross-page global abs_index (>= page_size) and low abs_index on page_no > 0.
   {
-    c.Check(reset_doc("gongshi"), "reset for live owner rerank");
-    engine.NeuralSetContext(session, false, "拟录用名单正在");
-    s->neural_context_live_ = true;
-    s->neural_context_chars_ = 7;
-    bool first_done = false;
-    const uint64_t dl1 = NowMs() + 3500;
-    while (NowMs() < dl1 && !first_done) {
-      s->PollNeural();
-      PumpMessages();
-      Sleep(10);
-      first_done = s->neural_view_.active() || s->neural_has_sug_ || s->neural_poll_diag_poll_status_ > 2;
+    NeuralPool cp;
+    c.Check(reset_doc("gongshi"), "reset for cross-page selection test");
+    s->engine_.EnumerateNeuralPool(session, &cp);
+    int cpi = -1;
+    for (size_t i = 0; i < cp.pool.size(); ++i) {
+      if (cp.pool[i].abs_index < cp.page_size || cp.pool[i].end_pos != cp.input_len) continue;
+      bool in_watch = false;
+      for (const auto& w : watch_items) if (w.text == cp.pool[i].text) in_watch = true;
+      if (!in_watch) { cpi = static_cast<int>(i); break; }
     }
-    std::printf("NEURAL_FIRST_COLD_RESULT active=%d sug=%d poll_st=%d req_st=%d\n",
-                s->neural_view_.active() ? 1 : 0, s->neural_has_sug_ ? 1 : 0,
-                s->neural_poll_diag_poll_status_, s->neural_poll_diag_req_status_);
-    // Second request after warm model load on a fresh equivalent input.
-    c.Check(reset_doc("gongshi"), "reset for warm live owner rerank");
-    engine.NeuralSetContext(session, false, "拟录用名单正在");
-    s->neural_context_live_ = true;
-    s->neural_context_chars_ = 7;
-    s->neural_last_attempt_version_ = 0;
-    bool applied = false;
-    const uint64_t dl = NowMs() + 3000;
-    while (NowMs() < dl && !applied) {
-      s->PollNeural();
-      PumpMessages();
-      Sleep(5);
-      applied = s->neural_view_.active();
+    c.Check(cpi >= 0, "non-watch cross-page pool item with abs_index >= page_size found");
+    if (cpi >= 0) {
+      const PoolCandidate ch = cp.pool[cpi];
+      // Use setup-independent direct identity view for cross-page candidate.
+      c.Check(reset_doc("gongshi"), "cross-page tsf composition rebuild");
+      RimeEngine::Snapshot csn; engine.GetContext(session, &csn);
+      NeuralPool cpv; engine.EnumerateNeuralPool(session, &cpv);
+      const PoolCandidate target_cp = cp.pool[cpi];
+      std::vector<NeuralViewItem> cvi(1);
+      cvi[0].id = {cpv.version, target_cp.abs_index, target_cp.end_pos, target_cp.text, target_cp.reading, target_cp.genuine_text};
+      for (size_t i = 0; i < cpv.pool.size() && cvi.size() < 5; ++i) {
+        if (cpv.pool[i].abs_index == target_cp.abs_index) continue;
+        NeuralViewItem vi;
+        vi.id = {cpv.version, cpv.pool[i].abs_index, cpv.pool[i].end_pos, cpv.pool[i].text, cpv.pool[i].reading, cpv.pool[i].genuine_text};
+        cvi.push_back(vi);
+      }
+      s->neural_view_.BeginRequest(9020, cpv.version, s->generation_, s->neural_input_epoch_,
+                                   s->neural_context_epoch_, csn.page_no, 0);
+      s->neural_view_.Complete(9020, cpv.version, s->neural_context_epoch_, csn.version,
+                               s->generation_, s->neural_input_epoch_, csn.page_no, 0, cvi, nullptr, false);
+      s->RedrawNeuralCandidateWindow();
+      s->SelectCandidate(0, s->candidate_version_);
+      c.Check(doc.text == Utf8Local(target_cp.text) && s->composition_ == nullptr,
+              "cross-page view slot 0 with abs_index >= page_size commits exact native text");
     }
-    RimeEngine::Snapshot after_live;
-    c.Check(engine.GetContext(session, &after_live), "live owner rerank context readable");
-    std::printf("NEURAL_LIVE_RERANK applied=%d version_match=%d req_st=%d poll_st=%d poll_view_n=%zu\n",
-                applied ? 1 : 0, applied && s->candidate_version_ == after_live.version ? 1 : 0,
-                s->neural_poll_diag_req_status_, s->neural_poll_diag_poll_status_, s->neural_poll_diag_view_count_);
-    c.Check(applied && s->candidate_version_ == after_live.version,
-            "warm owner async background rerank produces view bound to current snapshot version");
+    engine.ClearComposition(session);
+    for (const char ch : std::string("gongshi")) engine.ProcessKey(session, static_cast<int>(ch), 0);
+    engine.ProcessKey(session, 0xff56, 0);
+    RimeEngine::Snapshot p2s; engine.GetContext(session, &p2s);
+    NeuralPool cp2; engine.EnumerateNeuralPool(session, &cp2);
+    int low_pi = -1;
+    for (size_t i = 0; i < cp2.pool.size(); ++i) {
+      if (cp2.pool[i].abs_index < 0 || cp2.pool[i].abs_index >= cp2.page_size) continue;
+      bool in_w = false;
+      for (const auto& w : watch_items) if (w.text == cp2.pool[i].text) in_w = true;
+      if (!in_w) { low_pi = static_cast<int>(i); break; }
+    }
+    c.Check(p2s.page_no > 0 && cp2.page_no > 0 && low_pi >= 0,
+            "session on page_no > 0 with non-leader low abs_index item available");
+    if (low_pi >= 0) {
+      const PoolCandidate low = cp2.pool[low_pi];
+      NativeCandidateIdentity lid{cp2.version, low.abs_index, low.end_pos, low.text, low.reading, low.genuine_text};
+      NeuralSelectStatus lst = NeuralSelectStatus::kUnavailable;
+      engine.SelectNeuralCandidate(session, 1, lid, &lst);
+      bool lhas = false; uint64_t ltok = 0;
+      std::string lcommit = engine.TakeCommit(session, &lhas, nullptr, &ltok);
+      c.Check(lst == NeuralSelectStatus::kSelected && lhas && lcommit == low.text,
+              "selecting non-leader low abs_index on page_no>0 commits exact menu item once");
+      engine.ClearComposition(session);
+    }
+    s->CancelComposition();
+  }
   }
 
   if (!use_ext_owner) {
     engine.ShutdownOwner(&err);
     c.Check(WaitTestOwnerExit(instance), "neural identity owner exited cleanly");
+  }
+
+  if (!use_ext_owner) {
+    const std::string base_profile = AiFixtureCloneProfile("nridb");
+    ScopeExit cleanup_base_p{[&] { AiFixtureRemoveTree(base_profile); }};
+    std::vector<int> before_lc(watch_items.size(), -999), after_lc(watch_items.size(), -999);
+    {
+      RimeEngine lb;
+      lb.SetPaths(AiFixtureResourcesDir(), base_profile);
+      std::string lerr;
+      if (lb.EnsureReady(&lerr)) {
+        const uintptr_t ls = lb.CreateSession();
+        for (size_t i = 0; i < watch_items.size(); ++i)
+          before_lc[i] = lb.LearnedCommitCount(ls, watch_items[i].reading, watch_items[i].genuine_text);
+        lb.DestroySession(ls);
+        lb.Shutdown();
+      }
+    }
+    {
+      RimeEngine la;
+      la.SetPaths(AiFixtureResourcesDir(), profile);
+      std::string lerr;
+      if (la.EnsureReady(&lerr)) {
+        const uintptr_t ls = la.CreateSession();
+        for (size_t i = 0; i < watch_items.size(); ++i)
+          after_lc[i] = la.LearnedCommitCount(ls, watch_items[i].reading, watch_items[i].genuine_text);
+        la.DestroySession(ls);
+        la.Shutdown();
+      }
+    }
+    int bad_watch = 0, unchanged_checked = 0, once_checked = 0;
+    for (size_t i = 0; i < watch_items.size(); ++i) {
+      const int b = before_lc[i], a = after_lc[i];
+      const bool ok = (watch_kind[i] == 0) ? (a == b && b != -999)
+                                            : ((b < 0 && a == 1) || (b >= 0 && a == b + 1));
+      if (watch_kind[i] == 0 && b != -999) ++unchanged_checked;
+      if (watch_kind[i] == 1) ++once_checked;
+      if (!ok) { ++bad_watch; std::printf("WATCH_DISK_FAIL wi=%zu kind=%d b=%d a=%d\n", i, watch_kind[i], b, a); }
+    }
+    const size_t ic_idx = 0;
+    if (!watch_items.empty()) {
+      std::printf("NEURAL_LEARN_CHECK click disk_before=%d disk_after=%d\n", before_lc[ic_idx], after_lc[ic_idx]);
+    }
+    c.Check(bad_watch == 0 && once_checked == 2 && unchanged_checked == 3,
+            "disk-level userdb counts: failed-write and 2 unchosen neighbors unchanged, click and retry each learned exactly once");
   }
   const uint64_t total_ms = NowMs() - t_start;
   std::printf("NEURAL_FIXTURE_METRIC name=neural_rank_identity total_ms=%llu checks=%d failures=%d\n",
@@ -2953,6 +3230,9 @@ int TestNeuralRankStaleFixture(int* checks) {
     c.Check(s2->engine_.EnsureReady(&err2) && AiTestAccess::CreateSession(s2) != 0,
             "second cross-app TSF client session on shared owner");
     c.Check(reset_doc("gongshi") && force_swap_view(106), "cross-app first view active");
+    engine.NeuralSetContext(session, false, "拟录用名单正在");
+    s->neural_context_live_ = true;
+    s->neural_context_chars_ = 7;
     const std::wstring doc1_before = doc.text;
     s2->neural_input_epoch_ = 42;
     c.Check(TypeAsciiThroughService(s2, static_cast<ITfContext*>(&doc2), "nihao"),
@@ -2963,6 +3243,8 @@ int TestNeuralRankStaleFixture(int* checks) {
     const bool g2 = s2->engine_.GetContext(AiTestAccess::Session(s2), &v2snap);
     c.Check(g2 && v2snap.version != 0, "cross-app second session context readable");
     c.Check(doc.text == doc1_before, "cross-app second app typing did not change first app document");
+    c.Check(s->neural_view_.active() && s->neural_context_chars_ == 7 && s->neural_context_live_,
+            "first service keeps its own reranked view and neural context while second service types");
     c.Check(AiTestAccess::Session(s2) != session, "cross-app sessions have distinct session ids");
   }
 
@@ -3078,7 +3360,7 @@ int TestNeuralRankStaleFixture(int* checks) {
         std::string dc;
         for (unsigned char ch : ds.preedit_utf8) { if (ch >= 'a' && ch <= 'z') dc.push_back(static_cast<char>(ch)); }
         bool dpm = false; engine.VerifyNeuralPredictionPinyin(session, dc, new_pred, &dpm);
-        std::printf("PRED_OFFER_DIAG ver_match=%d cv_eq=%d gen_eq=%d pool_st=%d pool_ver_eq=%d pm=%d dup=%d clean=%d has_sug=%d active_view=%d ctx_chars=%d\n",
+        std::printf("PRED_OFFER_DIAG ver_match=%d cv_eq=%d gen_eq=%d pool_st=%d pool_ver_eq=%d pm=%d dup=%d clean=%d has_sug=%d active_view=%d\n",
                     ds.version == ver ? 1 : 0, s->candidate_version_ == ver ? 1 : 0,
                     s->candidate_generation_ == s->generation_ ? 1 : 0,
                     static_cast<int>(dp.status), dp.version == ver ? 1 : 0, dpm ? 1 : 0,
@@ -3116,6 +3398,40 @@ int TestNeuralRankStaleFixture(int* checks) {
       s->OnTestKeyDown(ctx, VK_F6, 0, &eaten);
       s->OnKeyDown(ctx, VK_F6, 0, &eaten);
       c.Check(doc.text == doc_after_once, "second F6 without valid suggestion never writes twice");
+    }
+
+    // Lua pinyin_match enforces caller code and apostrophe raw byte _end.
+    {
+      const uintptr_t ps = engine.CreateSession();
+      for (const char ch : std::string("gong'shi")) engine.ProcessKey(ps, static_cast<int>(ch), 0);
+      bool pm_ok_a = false, pm_bad_code = false;
+      const bool ok_a = engine.VerifyNeuralPredictionPinyin(ps, "gongshi", "公式", &pm_ok_a);
+      const bool ok_b = engine.VerifyNeuralPredictionPinyin(ps, "shishi", "公式", &pm_bad_code);
+      c.Check(ok_a && pm_ok_a, "pinyin_match true for apostrophe input gong'shi with compact code and exact pinyin");
+      c.Check(ok_b && !pm_bad_code, "pinyin_match rejects mismatched pm_code shishi on input gong'shi");
+      engine.DestroySession(ps);
+    }
+
+    // Prediction explicit adopt on host write failure: no write, no context growth, no repeat write.
+    {
+      c.Check(reset_doc(pred_keys.c_str()), "prediction host-reject fresh reset");
+      engine.NeuralSetContext(session, false, "拟录用名单正在");
+      s->neural_context_live_ = true;
+      s->neural_context_chars_ = 7;
+      RimeEngine::Snapshot prs; engine.GetContext(session, &prs);
+      c.Check(s->OfferNeuralPrediction(new_pred, prs.version, 500), "prediction re-offered before host-reject test");
+      const std::wstring doc_before_rej = doc.text;
+      const int ctx_chars_before = s->neural_context_chars_;
+      doc.reject_write = true;
+      const bool rej_adopt = s->AdoptNeuralPrediction(new_pred, prs.version);
+      doc.reject_write = false;
+      c.Check(!rej_adopt && doc.text == doc_before_rej && !s->neural_has_sug_ &&
+                  s->neural_context_chars_ <= ctx_chars_before,
+              "host write failure on prediction adopt writes no body and appends no new context");
+      BOOL peaten = FALSE;
+      s->OnTestKeyDown(ctx, VK_F6, 0, &peaten);
+      s->OnKeyDown(ctx, VK_F6, 0, &peaten);
+      c.Check(doc.text == doc_before_rej, "F6 after failed prediction adopt never repeats a rejected write");
     }
   }
 
@@ -3247,13 +3563,8 @@ int RunNeuralOwnerFaultForScript(const std::string& kind) {
     check(pr.status == NeuralRerankStatus::kTimeout, "real owner job returns kTimeout");
   } else {
     check(pr.status == NeuralRerankStatus::kMissingOrCorrupt ||
-          pr.status == NeuralRerankStatus::kDisabled ||
-          pr.status == NeuralRerankStatus::kPending,
-          "corrupt model returns kMissingOrCorrupt/kDisabled (or sync disabled)");
-    if (pr.status == NeuralRerankStatus::kPending) {
-      // Request rejected before job creation is also safe fallback; verify pool identical.
-      check(page_same, "corrupt model synchronous fallback keeps page");
-    }
+          pr.status == NeuralRerankStatus::kDisabled,
+          "corrupt model never passes as pending timeout and returns kMissingOrCorrupt/kDisabled");
   }
   check(page_same, "fault leaves native page and version unchanged");
   engine.DestroySession(session);
@@ -3389,6 +3700,17 @@ int RunNeuralOwnerLatencyForScript() {
   engine.NeuralSetContext(session3, true, "");
   engine.NeuralSetContext(session3, false, "拟录用名单正在");
   const bool ctx_clear_ok = engine.NeuralSetContext(session3, true, "");
+  // Run one more job after clear to verify clean service continues normally.
+  {
+    const uint64_t v_after_clear = type_s3();
+    NeuralRerankStatus rst_ac = NeuralRerankStatus::kPending; uint64_t jid_ac = 0;
+    engine.NeuralRerankRequest(session3, v_after_clear, 1, &rst_ac, &jid_ac);
+    NeuralJobResult jr_ac; jr_ac.status = NeuralRerankStatus::kPending;
+    while (jr_ac.status == NeuralRerankStatus::kPending) {
+      engine.NeuralRerankPoll(session3, jid_ac, v_after_clear, &jr_ac);
+      if (jr_ac.status == NeuralRerankStatus::kPending) Sleep(1);
+    }
+  }
 
   engine.DestroySession(session3);
   engine.ShutdownOwner(&err);
@@ -3407,7 +3729,8 @@ int RunNeuralOwnerLatencyForScript() {
   std::printf("NEURAL_OWNER_LAT_WALL ms=%llu instance=%s\n",
               static_cast<unsigned long long>(NowMs() - wall0), instance.c_str());
   engine.Shutdown();
-  return (failures == 0 && owner_gone && ready_count >= 25) ? 0 : 5;
+  return (failures == 0 && owner_gone && ready_count == 30 && sug_count == 0 && other_count == 0 &&
+          pct(e2e_v, 0.95) <= 100.0 && ctx_clear_ok) ? 0 : 5;
 }
 
 int RunNeuralShutdownOwnerForScript(const std::string& instance) {

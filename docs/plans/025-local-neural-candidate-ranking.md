@@ -163,6 +163,13 @@ stage: review | plan_id: PLAN-025 | plan_revision: r2 | review_scope: internal |
 - **22:04:18 工作站再次锁屏**（新启动 `LogonUI.exe` PID 81692，22:07 核实前台窗口 `hwnd=4329984` 为 `LockApp`「Windows 默认锁屏界面」全屏 CoreWindow，`GetForegroundWindow()` 在锁屏切换中一度为 0）。遵守安全边界，锁屏期间不再发送任何物理键，不尝试绕过锁屏。
 - 已提交强化版 `run-plan025-host.ps1`（`2d55d3d`，仅测试脚本改动，产品二进制与 C++/Lua 零改动、哈希实测不变）：每组宿主阶段用对应神经环境重启本计划隔离 owner 并设置客户端环境；`notepad.exe --multiInst` 按启动 PID + 唯一文件名匹配且只关闭该 PID；`ros`→`ROS 2` 激活探针 + 候选可见性轮询；逐键前台与焦点守卫（前台非目标窗口或为 LockApp/LogonUI 时拒发键并终止剩余输入）；`neural=on` 组额外核验 owner 已加载 `onnxruntime.dll`、`off` 组核验未加载；每组前 `Prepare` 全新隔离冷档。归约脚本补充折叠 `win-host-receipt.json`、`fixture-ai-foreground.log` 与 `review_landing_commit`。已启动只读解锁侦测后台任务（连续 3 次×5s 确认非 LockApp/无 LogonUI/输入桌面 Default 后才调用宿主编排器）。宿主四组全过后再刷新证据、写 `execution_done` 并交独立 `review_scope: final` 复审。
 
+2026-12-24 外部输入注入过滤诊断（Plan 保持 `status: executing`、T-04 未勾选）：
+
+- 00:33–00:38 与 02:58–02:59 两次桌面确认解锁（无 `LogonUI`、`OpenInputDesktop=Default`）时段重跑 `run-host-phases.ps1`（每组独立全新冷档与对应神经环境的隔离 owner）：WinForms 激活（`ActivateAutoInput=0`）和前台/焦点检查全 PASS（`Force-Fg`、`GetForegroundWindow()==form.Handle`、`GetFocus()==box.Handle` 逐键均成立，`unsafe_abort=false`），但字母键未进入编辑器或 TSF（宿主进程 `autoime.log` 仅见 `focus in`/`remote_ready`，基本无 `OnTestKeyDown`）。期间 `NATIVE_TOTAL` 因重试达 10.3–10.4s（超 10s 失败退出，绝不提交失败日志充数）。
+- 控制实验逐项排除其他因素：① `SetCursorPos` 设置光标坐标成功，非持续 `BlockInput` 光标 API 锁；② 修饰键 `GetAsyncKeyState`/`GetKeyState` 全为 0（无 LWin/Ctrl 卡键）；③ 直接 `PostMessage(WM_KEYDOWN)` 只产生纯 ASCII（绕过 TSF 投递路径），不用于冒充物理键；④ 关键判据：纯 C# 调用 `SendInput` 相对鼠标移动 `+3px` 返回 **`n=1, err=0`**（系统接受注入流），但 `GetCursorPos` 坐标纹丝不动，与字母键在 `QS_KEY` 之前消失一致——符合外部 `WH_KEYBOARD_LL`/`WH_MOUSE_LL` 钩子过滤 `LLKHF_INJECTED` 合成事件并返回非零丢弃的特征（LL 钩子下 `CallNextHookEx` 是空桩返回 0，不代表下游钩子未拦截）。真人硬件键无 `LLKHF_INJECTED` 标志，所以同机其他应用窗口有正常中文 IME 上屏。
+- 同时观察到外部桌面自动化并发活动：带 `UIAccess` 的系统搜索浮层 `SearchHost.exe`（`搜索`）曾持续占前台、对 `AttachThreadInput` 返回错误码 5（UIPI 拒绝），期间矩形还在外部操控下变化；当前进程列表仍有外部 `test_search_transfers.py`、`auto-explorer` `auto-ui-tool`、Codex CUA `codex-computer-use-swift.exe` 等运行。官方已验证脚本 `host-acceptance.ps1 -SkipNotepad -StagedInstallDir ...` 在同环境亦于 `self-host form is not the foreground window` 拒输失败，证明非本计划脚本独有问题。
+- 本计划不绕过外部输入过滤或锁屏安全边界。`run-plan025-host.ps1` 已进一步移除全部非字符键的系统注入（删除 `Toggle-Ime` 的 `Win+Space`，激活重试改用纯 COM `ActivateAutoInput()`；Notepad 清屏改用已实测可用的 UIA `ValuePattern.SetValue('')`），现在仅打字字符本身经 `Safe-Tap` 注入。待外部输入过滤解除、桌面无人并发操控后重跑四组通过再进入 `execution_done` 与 `final` 复审。
+
 ## 10. 待澄清事项
 
 T-01 负责人验证只读枚举和可信词来源可识别性。T-02 在选型前用固定硬件确定推理与内存预算。无法证明原生身份一致时只做离线评分，禁止发布改序。

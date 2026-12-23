@@ -27,6 +27,7 @@ def main():
     ap.add_argument('--linux', required=True)
     ap.add_argument('--out', required=True)
     ap.add_argument('--reviewed-commit', default='')
+    ap.add_argument('--review-landing-commit', default='')
     ap.add_argument('--fixture-log', default='r1-final-2.log')
     args = ap.parse_args()
     work, ab, lab, out = (os.path.abspath(x) for x in (args.work, args.ab, args.linux, args.out))
@@ -212,6 +213,7 @@ def main():
     for fname, p in [
         ('fixture-identity-stale.log', os.path.join(work, args.fixture_log)),
         ('fixture-identity-stale-pass2.log', os.path.join(work, 'final-neural-2.log')),
+        ('fixture-ai-foreground.log', os.path.join(work, 'final-ai-foreground.log')),
         ('fixture-regressions.log', os.path.join(work, 'final-regress.log')),
         ('segment-pipe-binding-rerun.log', os.path.join(work, 'segment-pipe-binding-rerun.log')),
         ('fixture-regressions-earlier-clean.log', os.path.join(work, 'r1-regress.log')),
@@ -249,9 +251,13 @@ def main():
     for name in ('ctest-spec-regex.log', 'ctest-neural-core.log', 'linux-binary-sha256.txt'):
         add_verbatim('linux-' + name, os.path.join(lab, name))
 
-    for fname in os.listdir(work):
+    for fname in sorted(os.listdir(work)):
         if fname.startswith('host-') and fname.endswith('.log'):
             add_verbatim(fname, os.path.join(work, fname))
+    hr_path = os.path.join(work, 'win-host-receipt.json')
+    if os.path.exists(hr_path):
+        hr = json.load(open(hr_path, encoding='utf-8-sig'))
+        add_derived('win-host-receipt.json', [hr_path], hr)
 
     uv_path = os.path.join(work, 'unverified_scope.json')
     unverified = json.load(open(uv_path, encoding='utf-8')) if os.path.exists(uv_path) else []
@@ -265,6 +271,7 @@ def main():
             'latency_runner_commit': 'd0d55e307198902b024477e8e3bdfa634abfbb8c',
             'product_cpp_lua_unchanged_since_ccb02a2': True,
             'reviewed_commit': args.reviewed_commit,
+            'review_landing_commit': args.review_landing_commit,
             'reducer_script_sha256': sha256(os.path.abspath(__file__)),
             'selected_model': ident.get('selected_model'),
             'neural_model_sha256': ident.get('neural_model_sha256'),

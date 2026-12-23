@@ -156,6 +156,13 @@ stage: review | plan_id: PLAN-025 | plan_revision: r2 | review_scope: internal |
 
 2026-12-23 当前外部阻塞与状态（Plan 保持 `status: executing`，不伪报 `execution_done`/`reviewed`、不归档）：Windows 工作站前台持续为 `LockApp`（PID 7796）已超过 3 小时，锁屏安全桌面截获物理键输入，阻止了 T-04 明确要求的记事本与 WinForms 物理键宿主证据以及前台 `ai_actions`/`ai_commit` 重跑。代码、A/B/C/D、提交/边界/回退、三轮延迟保留与正式全过轮、Linux 四组与 UDS/内存/精确 ctest 正则、停顿预测离线评估、SD-01/SD-02 增量和两轮独立内部复审均已完成并提交（`manifest.json` `identities.reviewed_commit` 因尚无 final pass 刻意留空）。解锁后运行 `D:/autostack/plan-artifacts/plan-025/work/after-unlock-run.ps1` 即可一次性补跑宿主与前台用例，随后重折叠宿主日志、做 `review_scope: final` 独立复审并进入 `auto-plan-merge`。本计划自有暂存目录（排除无关 `auto-forge/`）与 WSL 构建/模型暂存已作为具名未解决持有登记于 `D:/autostack/plan-artifacts/.retention/policy.json`（scope key `auto-input-plan-025-lockapp-hold`）。
 
+2026-12-23 解锁窗口与二次锁屏记录（Plan 仍 `status: executing`、T-04 未勾选，不提前报 `execution_done`）：
+
+- 21:53–22:04 桌面曾短暂解锁（当时前台为 Chrome）。解锁窗口内既有前台用例已补跑全过：`CASE ai_actions ms=4406.859 failures=0`、`CASE ai_commit ms=4692.663 failures=0`、`SUMMARY checks=316 failures=0`（套件 `total_ms=9099.522`；原始日志 `work/final-ai-foreground.log`，已纳入归约脚本折叠清单）。
+- 同一窗口用旧版 `run-plan025-host.ps1` 跑的 4 组宿主 smoke 未过（WinForms `failures=5`、Notepad `failures=1`，均 rc=1 且 `NATIVE_TOTAL` <10s，HKCU 与安装版保护全部正常）。逐项诊断定位为**测试脚本与宿主环境问题而非产品神经逻辑**（ON/OFF 结果完全一致）：① `Prepare` 只启动一个未设 `AUTOIME_NEURAL_ENABLE=1` 的 owner，而 `SyncNeuralJobConfigLocked` 读的是 **owner 进程自身环境变量**，导致 `neural=on` 组 owner 实际未配神经模型；② Notepad 未加 `--multiInst` 也未绑定新进程 PID，可能落入既有 Notepad 未激活标签页；③ 缺少 `host-acceptance.ps1` 的 `ros`→`ROS 2`（`autoime_en` 表专属）身份探针与候选窗出现有界轮询（固定 30–50ms 盲等过早空格/数字），且 `Force-Fg` 后未逐键复查前台导致按键落到外部窗口（日志中 `pid=21936` 出现非预期 `code=pass`）。同期机器另有多个外部桌面自动化并发运行（`plan-035` `desktop_mcp.py`/`auto-ui-tool.exe`、`plan-015` `auto-explorer` 等）争抢前台。
+- **22:04:18 工作站再次锁屏**（新启动 `LogonUI.exe` PID 81692，22:07 核实前台窗口 `hwnd=4329984` 为 `LockApp`「Windows 默认锁屏界面」全屏 CoreWindow，`GetForegroundWindow()` 在锁屏切换中一度为 0）。遵守安全边界，锁屏期间不再发送任何物理键，不尝试绕过锁屏。
+- 已提交强化版 `run-plan025-host.ps1`（`2d55d3d`，仅测试脚本改动，产品二进制与 C++/Lua 零改动、哈希实测不变）：每组宿主阶段用对应神经环境重启本计划隔离 owner 并设置客户端环境；`notepad.exe --multiInst` 按启动 PID + 唯一文件名匹配且只关闭该 PID；`ros`→`ROS 2` 激活探针 + 候选可见性轮询；逐键前台与焦点守卫（前台非目标窗口或为 LockApp/LogonUI 时拒发键并终止剩余输入）；`neural=on` 组额外核验 owner 已加载 `onnxruntime.dll`、`off` 组核验未加载；每组前 `Prepare` 全新隔离冷档。归约脚本补充折叠 `win-host-receipt.json`、`fixture-ai-foreground.log` 与 `review_landing_commit`。已启动只读解锁侦测后台任务（连续 3 次×5s 确认非 LockApp/无 LogonUI/输入桌面 Default 后才调用宿主编排器）。宿主四组全过后再刷新证据、写 `execution_done` 并交独立 `review_scope: final` 复审。
+
 ## 10. 待澄清事项
 
 T-01 负责人验证只读枚举和可信词来源可识别性。T-02 在选型前用固定硬件确定推理与内存预算。无法证明原生身份一致时只做离线评分，禁止发布改序。

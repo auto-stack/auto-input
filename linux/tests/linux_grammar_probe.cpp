@@ -257,6 +257,7 @@ int main(int argc, char** argv) {
           {"native_pool_top1_target", !pool.pool.empty() && pool.pool[0].text == target},
           {"pool_count", pool.pool.size()}, {"movable_count", pool.movable_count},
           {"leader_trusted", pool.leader_trusted}, {"rerankable", pool.rerankable()},
+          {"pool", pool_arr},
           {"termination", pool.termination}, {"raw_scanned", pool.raw_scanned},
           {"page_preserved", page_preserved}, {"neural_status", nstatus},
           {"score_ms", score_ms}, {"order_changed", order_changed},

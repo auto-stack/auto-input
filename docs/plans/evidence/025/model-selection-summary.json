@@ -1,0 +1,42 @@
+{
+  "8m": {
+    "init_line": "NEURAL_MODEL_INIT status=ready model_id=8m bytes=8220336 sha256=E036FEBFB8F7BDF941F1637BE127FF539EA95B937A4C2A27F4C6AB897138FC6C inspect_load_ms=107.443",
+    "protected_fail": 0,
+    "main_count": 21,
+    "baseline_pool_top1": 15,
+    "view_top1": 19,
+    "view_top1_net_gain": 4,
+    "mischange_count": 0,
+    "baseline_correct_count": 15,
+    "saved_count": 4,
+    "baseline_top5_in_pool": 21,
+    "view_top5": 21,
+    "score_ms_p95": 3.552,
+    "score_ms_mean": 2.755,
+    "mean_working_set_mb": 54.718,
+    "mean_peak_ws_mb": 59.511
+  },
+  "25m": {
+    "init_line": "NEURAL_MODEL_INIT status=ready model_id=25m bytes=30834960 sha256=827D9ECAE4FDFB8AC06D15FBCEF827705A55F72EA5E39C96F805F2F1350EE58F inspect_load_ms=413.011",
+    "protected_fail": 0,
+    "main_count": 21,
+    "baseline_pool_top1": 15,
+    "view_top1": 21,
+    "view_top1_net_gain": 6,
+    "mischange_count": 0,
+    "baseline_correct_count": 15,
+    "saved_count": 6,
+    "baseline_top5_in_pool": 21,
+    "view_top5": 21,
+    "score_ms_p95": 11.431,
+    "score_ms_mean": 8.801,
+    "mean_working_set_mb": 97.588,
+    "mean_peak_ws_mb": 114.109
+  },
+  "grammar_selection_reference": {
+    "init_line": "NEURAL_MODEL_INIT status=ready model_id=25m bytes=30834960 sha256=827D9ECAE4FDFB8AC06D15FBCEF827705A55F72EA5E39C96F805F2F1350EE58F inspect_load_ms=435.790",
+    "non_skipped": 30,
+    "rerankable": 1,
+    "protected_fail": 0
+  }
+}

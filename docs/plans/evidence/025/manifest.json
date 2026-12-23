@@ -1,0 +1,215 @@
+{
+  "note": "PLAN-025 durable folded evidence. Verbatim files are byte-identical to originals (SHA-256 verified); derived compact summaries record original full-file SHA-256 in sources. Original scratch under D:/autostack/plan-artifacts/plan-025/work and ab-025 is removed by delete-at-merge cleanup.",
+  "identities": {
+    "plan_revision": 2,
+    "base_commit": "324af9c8a9699768021e837b32a57079bb6e219d",
+    "final_code_commit": "1cf75fb09c88efcc2bcdafade0a47399ea54fb1c",
+    "reviewed_commit": "",
+    "selected_model": "25m",
+    "neural_model_sha256": "827D9ECAE4FDFB8AC06D15FBCEF827705A55F72EA5E39C96F805F2F1350EE58F",
+    "grammar_model_sha256": "00F747B9B0DF1867E638244B599C2DD2FAF394C2986B07748440A4A5D9C10175",
+    "ort_lib_sha256": "579B636403983254346A5C1D80BD28F1519CD1E284CD204F8D4FF41F8D711559",
+    "binary_sha256": {
+      "rime.dll": "2D8F1BC3737635A11D9FB1BFCA4DC9E70533633930A8A0142A81CA879C39C45B",
+      "data/luna_pinyin.dict.yaml": "DC15421F70E80B5D9DC0339DB79856B671A58F8E6779C1B5B7592B83A57B0817",
+      "data/luna_pinyin.schema.yaml": "A80C89BD16D31842BACBEE6B17B9BA1A4F5FD862B7DB31049A229AED8628299E",
+      "data/luna_pinyin_simp.schema.yaml": "CCBBC1504F0AA730F054938D9AE22CC3A7019D2FA023399FBA795371323077D5",
+      "data/stroke.dict.yaml": "0FE1C1C0673F3564F16DEB1F659A75F3AD6A43E5308165DCCFB63FD94864F631",
+      "data/stroke.schema.yaml": "F541D4C7450370B2652AE5E4190396803504EDC987F74F16718458811312F303",
+      "data/pinyin.yaml": "F2D291166946A848FD88E541844567415F1ED3D9C5A7477757B88AEB3A69C0CA",
+      "data/default.yaml": "5A438C92AA7DDD749644C7C799967074634D41ACE924859BE2A371F29565C892",
+      "data/key_bindings.yaml": "19C52D80A4BF043C16C49FDFEB58CFA4D7A9F2B94BD18C79FF2485BD7627DB5F",
+      "data/punctuation.yaml": "C9E5147FDA24D1A13085075DF5A2E73DEECB643069BE3751C6D4D793CEB2DE5B",
+      "data/symbols.yaml": "D3C1823F0E3BAE5FB2DAC338F4863A0D7164436D1EE132727FF5C4687F53601A",
+      "data/essay.txt": "AE37983A4216145A6854375F21016358470C5DCF5AE9F6A54C29801E70B4D824",
+      "data/opencc/t2s.json": "EBE32A6766BFBAEA1869F82368F54A8FC6C977A235E8A896B618714872B5DF09",
+      "data/opencc/TSCharacters.ocd2": "85291E0173E972BBCA58C848FB90B3BB41C79674CB61A75645E01BD884AD5927",
+      "data/opencc/TSPhrases.ocd2": "EDAFC46F5C3ECA61A754C78E47117E7C73995CACD6C99AADCB8A219D7AE3E53D",
+      "autoime_engine.exe": "A5ABE6EC15532B1A44DEC55AADB6F93E7775710277F564EE30FB361F88DFB2CE",
+      "autoime_deploy.exe": "45527177D10BB2CEB18B8F532F7CF118E99119CB2BD76AEC230282C3192EAFB7",
+      "rime_probe.exe": "EC69BE088EB3F2353BA3E04A0DF6EC7ADF0FEAB2D9B0F680A081431021FA58FC",
+      "rime_shared_probe.exe": "AFD40CD05F4A0A62FBB7CD31071C37C2507820754C643FFD01D0F220ABE13E91",
+      "lua/autoime_segment.lua": "23196B491177DB4026C045C56B716E334682E9F6EB53BA93A6BBC220B1113938"
+    }
+  },
+  "unverified_scope": [
+    "Windows 物理键记事本与 WinForms 宿主 smoke（run-plan025-host.ps1）以及既有 ai_actions/ai_commit 前台窗口用例在本快照时因 Windows 工作站处于 LockApp 锁屏状态而未执行通过：前台窗口 PID 7796 (LockApp) 长期占用前台，SendInput 会被安全桌面截获，禁止绕过锁屏安全边界。脚本内置 LockApp 拒绝输入保护；待桌面解锁后补跑。非 UI 回归（tsf_segment_commit、candidate_click_version、stale_focus、segment_pipe_binding、grammar_pack_deployment_fallback、ai_routing）已全部通过。",
+    "Linux Fcitx5 真实桌面会话内的手工逐键 UI 体验未运行；自动化覆盖共享 NeuralViewModel 视图状态机、Linux 本地/UDS 身份池枚举与身份选词/重排请求、linux_fcitx5 路由与 UDS 集成测试以及 libautoinput.so 编译链接。",
+    "Linux Nix librime 1.16.1 全新干净档案首次部署时 autoime_personal 与 autoime_user_terms 两个个人侧表模板占位行在四组（含未开神经的 A）一致报 table.cc invalid metadata / failed to compile 与 Error loading table，故这两个侧表词条自身在 Linux 的加载召回未验证；主用户学习库 autoime_user.userdb 学习计数 1/3/2 与冷 -1 已精确验证。",
+    "离线停顿预测批量拼音初筛使用 pypinyin 正字法近似；引擎内精确音节核对由 Lua pinyin_match（script_translator 真实只读 segment）在 TSF 测试与接口测试中单独验证。"
+  ],
+  "files": {
+    "plan025-identity.json": {
+      "bytes": 2855,
+      "sources": [
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\plan025-identity.json",
+          "sha256": "4704549B60EFD67A9561261855F26BA2CE4C1FC1E04B66310A8B6B328D4D0462"
+        }
+      ]
+    },
+    "win-prepare.json": {
+      "bytes": 3637,
+      "sources": [
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\prepare.json",
+          "sha256": "3E320913BB502A815E8743960DCE56620B8E437D81BDF1BCACEE63F7E4543083"
+        }
+      ]
+    },
+    "win-fallback.json": {
+      "bytes": 3494,
+      "sources": [
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\fallback\\fallback.json",
+          "sha256": "BB01CE74014BD9C9BC9472E1E92999C49680D7C66AE82461E0063EF819B4D644"
+        }
+      ]
+    },
+    "win-matrix-summary.json": {
+      "bytes": 216116,
+      "sources": [
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\replay\\matrix.json",
+          "sha256": "73871092884431612C16C706890FB22108388AB244F51E81CD9DD64AF963315C"
+        }
+      ],
+      "note": "Compact derived summary computed deterministically from listed original sources (raw matrices not retained in git; hashes index originals before scratch cleanup)."
+    },
+    "win-protection-fallback-summary.json": {
+      "bytes": 9758,
+      "sources": [
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\replay\\matrix.json",
+          "sha256": "73871092884431612C16C706890FB22108388AB244F51E81CD9DD64AF963315C"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\fallback\\fallback.json",
+          "sha256": "BB01CE74014BD9C9BC9472E1E92999C49680D7C66AE82461E0063EF819B4D644"
+        }
+      ],
+      "note": "Compact derived summary computed deterministically from listed original sources (raw matrices not retained in git; hashes index originals before scratch cleanup)."
+    },
+    "win-commit-summary.json": {
+      "bytes": 88341,
+      "sources": [
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\commit\\commit-matrix.json",
+          "sha256": "7B8C00E867647A97B7E02750372B4B66B815884B47E05CEEB3E0473952597F46"
+        }
+      ],
+      "note": "Compact derived summary computed deterministically from listed original sources (raw matrices not retained in git; hashes index originals before scratch cleanup)."
+    },
+    "win-boundary.json": {
+      "bytes": 63528,
+      "sources": [
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\boundary.json",
+          "sha256": "422F6885B9BED44B94BD1A3BC7882C28DC584B74F92013EB6FAC2E95C8B760B2"
+        }
+      ]
+    },
+    "win-latency-memory.json": {
+      "bytes": 15052,
+      "sources": [
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\latency\\latency-memory.json",
+          "sha256": "BBE7E4DE992433C6228BAE453C8433CD72EAF584C47B3721650BD009A9F23F77"
+        }
+      ]
+    },
+    "chain-receipt.log": {
+      "bytes": 1305,
+      "sources": [
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\work\\run025-chain.log",
+          "sha256": "5682E1495D426045392E79CF0AAE25373D6DB1A6B6D746744E3C7895BC418058"
+        }
+      ]
+    },
+    "model-selection-summary.json": {
+      "bytes": 1473,
+      "sources": [
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\work\\model-selection-result.json",
+          "sha256": "261606A17C91ADE74B2121642E66E1669A80BBDF12DAD93094CD0F972D019B87"
+        }
+      ],
+      "note": "Compact derived summary computed deterministically from listed original sources (raw matrices not retained in git; hashes index originals before scratch cleanup)."
+    },
+    "ct2-offline-summary.json": {
+      "bytes": 97329,
+      "sources": [
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\work\\ct2-offline-summary.json",
+          "sha256": "26CC2218D9418BD371078FF978A9CC5ECA395CBCA9412D14B24CBFA3FE606ABF"
+        }
+      ],
+      "note": "Compact derived summary computed deterministically from listed original sources (raw matrices not retained in git; hashes index originals before scratch cleanup)."
+    },
+    "fixture-identity-stale-final.log": {
+      "bytes": 1232,
+      "sources": [
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\work\\fix-dedup-3.log",
+          "sha256": "35B2C98F5E8DE28492D6D509AEC58131B5FF3C04F2EB43F7FD3867F7F77C6876"
+        }
+      ]
+    },
+    "fixture-owner-fault-timeout.log": {
+      "bytes": 160,
+      "sources": [
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\fallback\\owner-fault-timeout.log",
+          "sha256": "37417DB66CB79C8B0B29FCC4CD0614C64346C288211EDBB77B96E59D53D64E73"
+        }
+      ]
+    },
+    "fixture-owner-fault-corrupt.log": {
+      "bytes": 182,
+      "sources": [
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\fallback\\owner-fault-corrupt.log",
+          "sha256": "2BF4894CC40EC4CE1D14D617B3563C686D84A13960359ED125969F63832F2ED3"
+        }
+      ]
+    },
+    "linux-ab-summary.json": {
+      "bytes": 185089,
+      "sources": [
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\linux-ab\\linux-results.json",
+          "sha256": "4592D4F4100CC86560115E61B4F80A17117366D842B5659713BDA99334327719"
+        }
+      ],
+      "note": "Compact derived summary computed deterministically from listed original sources (raw matrices not retained in git; hashes index originals before scratch cleanup)."
+    },
+    "linux-ctest-spec-regex.log": {
+      "bytes": 595,
+      "sources": [
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\linux-ab\\ctest-spec-regex.log",
+          "sha256": "515538BA219207136E562AD074B3DF6BF5F043D1D98382E4EC403D2958F039C1"
+        }
+      ]
+    },
+    "linux-ctest-neural-core.log": {
+      "bytes": 376,
+      "sources": [
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\linux-ab\\ctest-neural-core.log",
+          "sha256": "FEB32689511C924D2FCEBE0E26D6D6D3F3B7B5A9C4105F36728D01228A71BC86"
+        }
+      ]
+    },
+    "linux-linux-binary-sha256.txt": {
+      "bytes": 497,
+      "sources": [
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\linux-ab\\linux-binary-sha256.txt",
+          "sha256": "3BAC9A05762FE94BD78FF8AFF2AC460AA3A412116BA9BAE36916E2A31BAB27EE"
+        }
+      ]
+    }
+  }
+}

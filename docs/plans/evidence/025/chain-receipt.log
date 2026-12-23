@@ -1,0 +1,23 @@
+PHASE_START Prepare 2026-12-23T18:59:44+08:00
+PREPARE_OK D:\autostack\plan-artifacts\plan-025\ab-025\prepare.json
+PHASE_DONE Prepare RC=0 2026-12-23T19:00:37+08:00
+PHASE_START Replay 2026-12-23T19:00:37+08:00
+REPLAY_OK D:\autostack\plan-artifacts\plan-025\ab-025\replay\matrix.json hist_match=True
+PHASE_DONE Replay RC=0 2026-12-23T19:03:42+08:00
+PHASE_START Fallback 2026-12-23T19:03:43+08:00
+FALLBACK_OK pass=True
+PHASE_DONE Fallback RC=0 2026-12-23T19:06:23+08:00
+PHASE_START Commit 2026-12-23T19:06:23+08:00
+COMMIT_GROUP_DONE a-cold native=39 top1_policy=28/39 conf_sum=28
+COMMIT_GROUP_DONE b-cold native=39 top1_policy=29/39 conf_sum=29
+COMMIT_GROUP_DONE c-cold native= top1_policy=28/39 conf_sum=28
+COMMIT_GROUP_DONE d-cold native= top1_policy=29/39 conf_sum=29
+COMMIT_GROUP_DONE a-learned native=39 top1_policy=29/39 conf_sum=29
+COMMIT_GROUP_DONE b-learned native=39 top1_policy=30/39 conf_sum=30
+COMMIT_GROUP_DONE c-learned native= top1_policy=29/39 conf_sum=29
+COMMIT_GROUP_DONE d-learned native= top1_policy=30/39 conf_sum=30
+COMMIT_OK D:\autostack\plan-artifacts\plan-025\ab-025\commit\commit-matrix.json
+PHASE_DONE Commit RC=0 2026-12-23T19:28:58+08:00
+PHASE_START Boundary 2026-12-23T19:28:58+08:00
+BOUNDARY_OK max_case_s=3.349
+PHASE_DONE Boundary RC=0 2026-12-23T19:35:36+08:00

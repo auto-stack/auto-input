@@ -1,0 +1,332 @@
+{
+  "identity_head": "1cf75fb09c88efcc2bcdafade0a47399ea54fb1c",
+  "selected_model": "25m",
+  "protection_pool_and_sentence": {
+    "cold": {
+      "C_vs_A_native_pool": {
+        "comparable_pool_ids": 15,
+        "base_pass_count": 15,
+        "new_failures": []
+      },
+      "D_vs_B_native_pool": {
+        "comparable_pool_ids": 15,
+        "base_pass_count": 15,
+        "new_failures": []
+      },
+      "C_vs_A_view_slots": {
+        "comparable_pool_ids": 15,
+        "base_pass_count": 15,
+        "new_failures": []
+      },
+      "D_vs_B_view_slots": {
+        "comparable_pool_ids": 15,
+        "base_pass_count": 15,
+        "new_failures": []
+      },
+      "B_vs_A_024_sentence_protected_new_failures": []
+    },
+    "learned": {
+      "C_vs_A_native_pool": {
+        "comparable_pool_ids": 16,
+        "base_pass_count": 16,
+        "new_failures": []
+      },
+      "D_vs_B_native_pool": {
+        "comparable_pool_ids": 16,
+        "base_pass_count": 16,
+        "new_failures": []
+      },
+      "C_vs_A_view_slots": {
+        "comparable_pool_ids": 16,
+        "base_pass_count": 16,
+        "new_failures": []
+      },
+      "D_vs_B_view_slots": {
+        "comparable_pool_ids": 16,
+        "base_pass_count": 16,
+        "new_failures": []
+      }
+    }
+  },
+  "commit_summary": {
+    "a-cold": {
+      "native_commit_success": 39,
+      "native_commit_confirm_sum": 64.0,
+      "top1_policy_success": 28,
+      "top1_policy_total": 39,
+      "top1_policy_confirm_sum_on_success": 28,
+      "top1_policy_selected_failures": 0,
+      "max_native_case_seconds": 3.093,
+      "max_policy_case_seconds": 2.533
+    },
+    "b-cold": {
+      "native_commit_success": 39,
+      "native_commit_confirm_sum": 57.0,
+      "top1_policy_success": 29,
+      "top1_policy_total": 39,
+      "top1_policy_confirm_sum_on_success": 29,
+      "top1_policy_selected_failures": 0,
+      "max_native_case_seconds": 2.761,
+      "max_policy_case_seconds": 3.207
+    },
+    "c-cold": {
+      "native_commit_success": null,
+      "native_commit_confirm_sum": null,
+      "top1_policy_success": 28,
+      "top1_policy_total": 39,
+      "top1_policy_confirm_sum_on_success": 28,
+      "top1_policy_selected_failures": 0,
+      "max_native_case_seconds": 0.0,
+      "max_policy_case_seconds": 3.7
+    },
+    "d-cold": {
+      "native_commit_success": null,
+      "native_commit_confirm_sum": null,
+      "top1_policy_success": 29,
+      "top1_policy_total": 39,
+      "top1_policy_confirm_sum_on_success": 29,
+      "top1_policy_selected_failures": 0,
+      "max_native_case_seconds": 0.0,
+      "max_policy_case_seconds": 3.781
+    },
+    "a-learned": {
+      "native_commit_success": 39,
+      "native_commit_confirm_sum": 64.0,
+      "top1_policy_success": 29,
+      "top1_policy_total": 39,
+      "top1_policy_confirm_sum_on_success": 29,
+      "top1_policy_selected_failures": 0,
+      "max_native_case_seconds": 3.341,
+      "max_policy_case_seconds": 3.247
+    },
+    "b-learned": {
+      "native_commit_success": 39,
+      "native_commit_confirm_sum": 57.0,
+      "top1_policy_success": 30,
+      "top1_policy_total": 39,
+      "top1_policy_confirm_sum_on_success": 30,
+      "top1_policy_selected_failures": 0,
+      "max_native_case_seconds": 3.388,
+      "max_policy_case_seconds": 3.277
+    },
+    "c-learned": {
+      "native_commit_success": null,
+      "native_commit_confirm_sum": null,
+      "top1_policy_success": 29,
+      "top1_policy_total": 39,
+      "top1_policy_confirm_sum_on_success": 29,
+      "top1_policy_selected_failures": 0,
+      "max_native_case_seconds": 0.0,
+      "max_policy_case_seconds": 3.874
+    },
+    "d-learned": {
+      "native_commit_success": null,
+      "native_commit_confirm_sum": null,
+      "top1_policy_success": 30,
+      "top1_policy_total": 39,
+      "top1_policy_confirm_sum_on_success": 30,
+      "top1_policy_selected_failures": 0,
+      "max_native_case_seconds": 0.0,
+      "max_policy_case_seconds": 4.459
+    }
+  },
+  "commit_protection_and_counts": {
+    "C_vs_A_top1_policy_cold": [],
+    "D_vs_B_top1_policy_cold": [],
+    "a-cold_all39_top1_success": 28,
+    "b-cold_all39_top1_success": 29,
+    "c-cold_all39_top1_success": 28,
+    "d-cold_all39_top1_success": 29,
+    "C_vs_A_top1_policy_learned": [],
+    "D_vs_B_top1_policy_learned": [],
+    "a-learned_all39_top1_success": 29,
+    "b-learned_all39_top1_success": 30,
+    "c-learned_all39_top1_success": 29,
+    "d-learned_all39_top1_success": 30
+  },
+  "fallback": {
+    "all_pass": true,
+    "modes": {
+      "disabled": {
+        "c_equals_a_view": true,
+        "d_equals_b_view": true,
+        "c_status_counts": {
+          "disabled": 35
+        }
+      },
+      "missing_model": {
+        "c_equals_a_view": true,
+        "d_equals_b_view": true,
+        "c_status_counts": {
+          "missing": 35
+        }
+      },
+      "missing_file_with_meta": {
+        "c_equals_a_view": true,
+        "d_equals_b_view": true,
+        "c_status_counts": {
+          "missing": 35
+        }
+      },
+      "corrupt_model": {
+        "c_equals_a_view": true,
+        "d_equals_b_view": true,
+        "c_status_counts": {
+          "corrupt": 35
+        }
+      },
+      "forced_timeout": {
+        "c_equals_a_view": true,
+        "d_equals_b_view": true,
+        "c_status_counts": {
+          "not_rerankable": 32,
+          "timeout": 3
+        }
+      }
+    },
+    "owner_faults": [
+      {
+        "kind": "timeout",
+        "exit_code": 0,
+        "wall_ms": 2724.2,
+        "line": "NEURAL_OWNER_FAULT kind=timeout req_status=0 poll_status=5 detail=timeout page_unchanged=1"
+      },
+      {
+        "kind": "corrupt",
+        "exit_code": 0,
+        "wall_ms": 1924.9,
+        "line": "NEURAL_OWNER_FAULT kind=corrupt req_status=0 poll_status=7 detail=model-sha256-or-size-mismatch page_unchanged=1"
+      }
+    ],
+    "remaining_temp_copies": 0
+  },
+  "boundary": {
+    "runs": 168,
+    "overruns_over_10s": [],
+    "invariant_failures": [],
+    "max_case_seconds": 3.3494,
+    "top1_or_space_diff_c_vs_a_local": [],
+    "top1_or_space_diff_d_vs_b_local": [],
+    "all_clean": true
+  },
+  "latency_memory": {
+    "summary": {
+      "a": {
+        "run_count": 3,
+        "p50_values_ms": [
+          2.617,
+          2.656,
+          2.564
+        ],
+        "p95_values_ms": [
+          3.215,
+          3.188,
+          3.193
+        ],
+        "p95_all_le_10": true,
+        "latency_pass_all": true,
+        "suite_all_pass_all": true,
+        "owner_max_working_set_mb_max": 260.352,
+        "owner_peak_working_set_mb_max": 281.355,
+        "gram_loaded_matches": true,
+        "max_network_tcp": 0.0,
+        "max_network_udp": 0.0
+      },
+      "b": {
+        "run_count": 3,
+        "p50_values_ms": [
+          2.887,
+          2.925,
+          2.651
+        ],
+        "p95_values_ms": [
+          3.578,
+          3.678,
+          3.097
+        ],
+        "p95_all_le_10": true,
+        "latency_pass_all": true,
+        "suite_all_pass_all": true,
+        "owner_max_working_set_mb_max": 273.984,
+        "owner_peak_working_set_mb_max": 281.668,
+        "gram_loaded_matches": true,
+        "max_network_tcp": 0.0,
+        "max_network_udp": 0.0
+      },
+      "c": {
+        "run_count": 3,
+        "p50_values_ms": [
+          2.606,
+          2.591,
+          2.606
+        ],
+        "p95_values_ms": [
+          3.253,
+          3.201,
+          3.093
+        ],
+        "p95_all_le_10": true,
+        "latency_pass_all": true,
+        "suite_all_pass_all": true,
+        "owner_max_working_set_mb_max": 262.629,
+        "owner_peak_working_set_mb_max": 280.641,
+        "gram_loaded_matches": true,
+        "max_network_tcp": 0.0,
+        "max_network_udp": 0.0
+      },
+      "d": {
+        "run_count": 3,
+        "p50_values_ms": [
+          2.654,
+          2.656,
+          2.662
+        ],
+        "p95_values_ms": [
+          3.116,
+          3.171,
+          3.187
+        ],
+        "p95_all_le_10": true,
+        "latency_pass_all": true,
+        "suite_all_pass_all": true,
+        "owner_max_working_set_mb_max": 261.234,
+        "owner_peak_working_set_mb_max": 281.957,
+        "gram_loaded_matches": true,
+        "max_network_tcp": 0.0,
+        "max_network_udp": 0.0
+      }
+    },
+    "memory_delta_owner_peak_c_minus_a_mb": -0.714,
+    "memory_delta_owner_peak_d_minus_b_mb": 0.289,
+    "memory_within_budget": true,
+    "note_shared_probe_loads_model": "rime_shared_probe only sends normal keys; owner background model loads lazily on first neural request, so key-path owner WS delta reflects config-only footprint. Model-resident owner peak measured in owner_async_latency.owner_peak_mb.",
+    "owner_async_latency": {
+      "wall_seconds": 14.751,
+      "exit_code": 0,
+      "compilers_at_start": 0,
+      "owner_peak_working_set_mb": 279.988,
+      "max_tcp": 0,
+      "max_udp": 0,
+      "parsed": {
+        "cold_e2e_ms": 1140.58,
+        "cold_job_ms": 1124.369,
+        "cold_score_ms": 20.512,
+        "cold_status": 9,
+        "e2e_p50_ms": 17.042,
+        "e2e_p95_ms": 19.468,
+        "job_p50_ms": 6.554,
+        "job_p95_ms": 9.034,
+        "score_p50_ms": 6.359,
+        "score_p95_ms": 8.747,
+        "ctx_clear_append_p50_ms": 2.61,
+        "ctx_clear_append_p95_ms": 3.577,
+        "ready_count": 30,
+        "sug_count": 0,
+        "other_count": 0,
+        "ctx_clear_ok": 1,
+        "owner_gone": 1,
+        "failures": 0
+      }
+    }
+  }
+}

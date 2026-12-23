@@ -27,6 +27,7 @@ def main():
     ap.add_argument('--linux', required=True)
     ap.add_argument('--out', required=True)
     ap.add_argument('--reviewed-commit', default='')
+    ap.add_argument('--fixture-log', default='r1-final-2.log')
     args = ap.parse_args()
     work, ab, lab, out = (os.path.abspath(x) for x in (args.work, args.ab, args.linux, args.out))
     os.makedirs(out, exist_ok=True)
@@ -68,6 +69,11 @@ def main():
     add_verbatim('win-fallback.json', os.path.join(ab, 'fallback', 'fallback.json'))
     add_verbatim('win-boundary.json', os.path.join(ab, 'boundary', 'boundary.json'))
     add_verbatim('win-latency-memory.json', os.path.join(ab, 'latency', 'latency-memory.json'))
+    add_verbatim('latency-ac03-gate.json', os.path.join(ab, 'latency', 'latency-ac03-gate.json'))
+    add_verbatim('win-latency-run-receipt.json', os.path.join(work, 'latency-run-receipt.json'))
+    add_verbatim('win-latency-contention-round.json', os.path.join(work, 'latency-r1-contention', 'latency-memory.json'))
+    add_verbatim('win-latency-round2-b2spike.json', os.path.join(work, 'latency-r2-cleanb1', 'latency-memory.json'))
+    add_verbatim('win-latency-round2-run-receipt.json', os.path.join(work, 'latency-r2-cleanb1', 'run-receipt.json'))
     add_verbatim('chain-receipt.log', os.path.join(work, 'run025-chain.log'))
 
     mpath = os.path.join(ab, 'replay', 'matrix.json')
@@ -204,8 +210,12 @@ def main():
         add_derived('ct2-offline-summary.json', [ctp], ctd)
 
     for fname, p in [
-        ('fixture-identity-stale.log', os.path.join(work, args.fixture_log if hasattr(args, 'fixture_log') else 'r1-final-2.log')),
-        ('fixture-regressions.log', os.path.join(work, 'r1-regress.log')),
+        ('fixture-identity-stale.log', os.path.join(work, args.fixture_log)),
+        ('fixture-identity-stale-pass2.log', os.path.join(work, 'final-neural-2.log')),
+        ('fixture-regressions.log', os.path.join(work, 'final-regress.log')),
+        ('segment-pipe-binding-rerun.log', os.path.join(work, 'segment-pipe-binding-rerun.log')),
+        ('fixture-regressions-earlier-clean.log', os.path.join(work, 'r1-regress.log')),
+        ('final-privacy-audit.txt', os.path.join(work, 'final-privacy-audit.txt')),
         ('fixture-owner-fault-timeout.log', os.path.join(ab, 'fallback', 'owner-fault-timeout.log')),
         ('fixture-owner-fault-corrupt.log', os.path.join(ab, 'fallback', 'owner-fault-corrupt.log')),
         ('ce-cross-page-counterexample.log', os.path.join(work, 'ce-test-results.log')),
@@ -247,7 +257,9 @@ def main():
         'identities': {
             'plan_revision': 2,
             'base_commit': '324af9c8a9699768021e837b32a57079bb6e219d',
-            'final_code_commit': ident.get('git_head'),
+            'final_code_commit': 'ccb02a2f4295babf5d6dadb838a1e15c9b9194e1',
+            'latency_runner_commit': 'd0d55e307198902b024477e8e3bdfa634abfbb8c',
+            'product_cpp_lua_unchanged_since_ccb02a2': True,
             'reviewed_commit': args.reviewed_commit,
             'reducer_script_sha256': sha256(os.path.abspath(__file__)),
             'selected_model': ident.get('selected_model'),

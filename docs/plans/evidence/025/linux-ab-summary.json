@@ -1,19 +1,19 @@
 {
-  "git_head": "ef01e122be1acd149cecc1a76db7f55fae74c509",
+  "git_head": "c1383f47ceafbe3f7c87e79b697362cda851a307",
   "shared_data_dir_resolved_note": "SetPaths shared_dir empty -> linux_deploy::ResolveSharedDataDir default",
   "resources_sha256": {
     "neural-model.json": "0053d94f5f5f68beaf38409bef21af678c680c5ff517f009042cd278ff5c64a3",
-    "lua/autoime_segment.lua": "23196b491177db4026c045c56b716e334682e9f6eb53ba93a6bbc220b1113938"
+    "lua/autoime_segment.lua": "6c54d231e9987b2bbef3ad6241e1149a4fa5a596576c5f4a89f294834c271996"
   },
   "gram_model_sha256": "00f747b9b0df1867e638244b599c2dd2faf394c2986b07748440a4a5d9c10175",
   "neural_model_sha256": "827d9ecae4fdfb8ac06d15fbcef827705a55f72ea5e39c96f805f2f1350ee58f",
   "prepare": {
     "a": {
-      "deploy_s": 3.68,
+      "deploy_s": 4.62,
       "compiled_has_language": false
     },
     "b": {
-      "deploy_s": 3.82,
+      "deploy_s": 4.79,
       "compiled_has_language": true
     }
   },
@@ -34,9 +34,9 @@
       "all_top1": 30,
       "all_top5": 31,
       "mean_rss_mb": 29.827,
-      "mean_ms": 6.227,
+      "mean_ms": 7.548,
       "mapped_gram_rows": 0,
-      "max_ms": 17.325
+      "max_ms": 19.483
     },
     "b_cold_legacy": {
       "rows": 35,
@@ -45,9 +45,9 @@
       "all_top1": 30,
       "all_top5": 31,
       "mean_rss_mb": 370.567,
-      "mean_ms": 6.498,
+      "mean_ms": 6.82,
       "mapped_gram_rows": 35,
-      "max_ms": 16.884
+      "max_ms": 17.038
     }
   },
   "state_metrics": {
@@ -74,7 +74,7 @@
       "eval17_legacy_text_top5": 13,
       "mean_rss_mb": 29.886,
       "mean_peak_rss_mb": 29.886,
-      "max_row_ms": 21.262,
+      "max_row_ms": 27.823,
       "mapped_gram_rows": 0,
       "by_form": {
         "abbr": {
@@ -137,7 +137,7 @@
       "eval17_legacy_text_top5": 13,
       "mean_rss_mb": 370.625,
       "mean_peak_rss_mb": 370.625,
-      "max_row_ms": 19.392,
+      "max_row_ms": 22.591,
       "mapped_gram_rows": 35,
       "by_form": {
         "abbr": {
@@ -198,9 +198,9 @@
       "eval17_view_first_target": 13,
       "eval17_text_top1": 13,
       "eval17_legacy_text_top5": 13,
-      "mean_rss_mb": 107.543,
-      "mean_peak_rss_mb": 127.672,
-      "max_row_ms": 16.116,
+      "mean_rss_mb": 107.535,
+      "mean_peak_rss_mb": 127.859,
+      "max_row_ms": 16.196,
       "mapped_gram_rows": 0,
       "by_form": {
         "abbr": {
@@ -263,7 +263,7 @@
       "eval17_legacy_text_top5": 13,
       "mean_rss_mb": 448.271,
       "mean_peak_rss_mb": 448.271,
-      "max_row_ms": 16.574,
+      "max_row_ms": 26.404,
       "mapped_gram_rows": 35,
       "by_form": {
         "abbr": {
@@ -325,9 +325,9 @@
       "eval17_view_first_target": 13,
       "eval17_text_top1": 13,
       "eval17_legacy_text_top5": 13,
-      "mean_rss_mb": 29.939,
-      "mean_peak_rss_mb": 29.939,
-      "max_row_ms": 17.51,
+      "mean_rss_mb": 29.942,
+      "mean_peak_rss_mb": 29.942,
+      "max_row_ms": 23.993,
       "mapped_gram_rows": 0,
       "by_form": {
         "abbr": {
@@ -391,7 +391,7 @@
       "eval17_legacy_text_top5": 13,
       "mean_rss_mb": 370.682,
       "mean_peak_rss_mb": 370.682,
-      "max_row_ms": 22.658,
+      "max_row_ms": 19.107,
       "mapped_gram_rows": 35,
       "by_form": {
         "abbr": {
@@ -453,9 +453,9 @@
       "eval17_view_first_target": 13,
       "eval17_text_top1": 13,
       "eval17_legacy_text_top5": 13,
-      "mean_rss_mb": 107.555,
-      "mean_peak_rss_mb": 127.871,
-      "max_row_ms": 17.634,
+      "mean_rss_mb": 107.551,
+      "mean_peak_rss_mb": 127.766,
+      "max_row_ms": 26.661,
       "mapped_gram_rows": 0,
       "by_form": {
         "abbr": {
@@ -519,7 +519,7 @@
       "eval17_legacy_text_top5": 13,
       "mean_rss_mb": 448.282,
       "mean_peak_rss_mb": 448.282,
-      "max_row_ms": 18.933,
+      "max_row_ms": 24.035,
       "mapped_gram_rows": 35,
       "by_form": {
         "abbr": {
@@ -681,7 +681,7 @@
       "c_model_init": {
         "bytes": 0,
         "detail": "no-model-configured",
-        "load_ms": 0.000484,
+        "load_ms": 0.000615,
         "model_id": "",
         "sha256": "",
         "status": "disabled"
@@ -689,7 +689,7 @@
       "d_model_init": {
         "bytes": 0,
         "detail": "no-model-configured",
-        "load_ms": 0.000995,
+        "load_ms": 0.000488,
         "model_id": "",
         "sha256": "",
         "status": "disabled"
@@ -707,7 +707,7 @@
       "c_model_init": {
         "bytes": 0,
         "detail": "model-file-missing",
-        "load_ms": 0.01398,
+        "load_ms": 0.011282,
         "model_id": "",
         "sha256": "",
         "status": "missing"
@@ -715,7 +715,7 @@
       "d_model_init": {
         "bytes": 0,
         "detail": "model-file-missing",
-        "load_ms": 0.012294,
+        "load_ms": 0.008173,
         "model_id": "",
         "sha256": "",
         "status": "missing"
@@ -733,7 +733,7 @@
       "c_model_init": {
         "bytes": 0,
         "detail": "model-file-missing",
-        "load_ms": 0.014037,
+        "load_ms": 0.020012,
         "model_id": "",
         "sha256": "",
         "status": "missing"
@@ -741,7 +741,7 @@
       "d_model_init": {
         "bytes": 0,
         "detail": "model-file-missing",
-        "load_ms": 0.013264,
+        "load_ms": 0.010057,
         "model_id": "",
         "sha256": "",
         "status": "missing"
@@ -759,7 +759,7 @@
       "c_model_init": {
         "bytes": 0,
         "detail": "model-sha256-or-size-mismatch",
-        "load_ms": 0.372579,
+        "load_ms": 0.395294,
         "model_id": "",
         "sha256": "",
         "status": "corrupt"
@@ -767,7 +767,7 @@
       "d_model_init": {
         "bytes": 0,
         "detail": "model-sha256-or-size-mismatch",
-        "load_ms": 0.323143,
+        "load_ms": 0.364818,
         "model_id": "",
         "sha256": "",
         "status": "corrupt"
@@ -787,7 +787,7 @@
       "c_model_init": {
         "bytes": 30834960,
         "detail": "verified",
-        "load_ms": 85.033915,
+        "load_ms": 105.310017,
         "model_id": "25m",
         "sha256": "827D9ECAE4FDFB8AC06D15FBCEF827705A55F72EA5E39C96F805F2F1350EE58F",
         "status": "ready"
@@ -795,7 +795,7 @@
       "d_model_init": {
         "bytes": 30834960,
         "detail": "verified",
-        "load_ms": 84.977015,
+        "load_ms": 111.97225,
         "model_id": "25m",
         "sha256": "827D9ECAE4FDFB8AC06D15FBCEF827705A55F72EA5E39C96F805F2F1350EE58F",
         "status": "ready"
@@ -812,8 +812,8 @@
       "d_view_first": "公式",
       "c_order_changed": true,
       "d_order_changed": true,
-      "c_score_ms": 5.177644,
-      "d_score_ms": 5.460227
+      "c_score_ms": 5.134986,
+      "d_score_ms": 5.052436
     },
     {
       "id": "gh-area-public",
@@ -824,8 +824,8 @@
       "d_view_first": "公式",
       "c_order_changed": true,
       "d_order_changed": true,
-      "c_score_ms": 5.334971,
-      "d_score_ms": 5.419916
+      "c_score_ms": 5.182893,
+      "d_score_ms": 5.127116
     },
     {
       "id": "gh-job-formula",
@@ -836,8 +836,8 @@
       "d_view_first": "公示",
       "c_order_changed": true,
       "d_order_changed": true,
-      "c_score_ms": 5.314368,
-      "d_score_ms": 5.957581
+      "c_score_ms": 5.346867,
+      "d_score_ms": 5.422632
     },
     {
       "id": "gh-job-public",
@@ -848,8 +848,8 @@
       "d_view_first": "公示",
       "c_order_changed": true,
       "d_order_changed": true,
-      "c_score_ms": 5.006403,
-      "d_score_ms": 5.966293
+      "c_score_ms": 5.417689,
+      "d_score_ms": 5.290191
     },
     {
       "id": "gh-none-formula",
@@ -860,8 +860,8 @@
       "d_view_first": "公室",
       "c_order_changed": true,
       "d_order_changed": true,
-      "c_score_ms": 3.925372,
-      "d_score_ms": 4.16619
+      "c_score_ms": 4.306758,
+      "d_score_ms": 4.176888
     },
     {
       "id": "gh-none-public",
@@ -872,8 +872,8 @@
       "d_view_first": "公室",
       "c_order_changed": true,
       "d_order_changed": true,
-      "c_score_ms": 3.842813,
-      "d_score_ms": 3.837146
+      "c_score_ms": 4.163117,
+      "d_score_ms": 3.900726
     },
     {
       "id": "gh-gongsi-company",
@@ -884,8 +884,8 @@
       "d_view_first": "公司",
       "c_order_changed": true,
       "d_order_changed": true,
-      "c_score_ms": 2.830442,
-      "d_score_ms": 3.149471
+      "c_score_ms": 2.872101,
+      "d_score_ms": 2.719316
     },
     {
       "id": "gh-gongsi-context",
@@ -896,40 +896,40 @@
       "d_view_first": "公司",
       "c_order_changed": false,
       "d_order_changed": false,
-      "c_score_ms": 4.259375,
-      "d_score_ms": 4.662227
+      "c_score_ms": 4.452083,
+      "d_score_ms": 4.120028
     }
   ],
   "uds_latency": {
     "a_owner_neural_off": {
       "neural_on": false,
       "tool_rc": 0,
-      "wall_s": 0.374,
+      "wall_s": 0.313,
       "result": {
         "capabilities": 40,
         "rounds": [
           {
-            "max_ms": 0.765,
+            "max_ms": 0.921,
             "n": 200,
-            "p50_ms": 0.226,
-            "p95_ms": 0.5
+            "p50_ms": 0.237,
+            "p95_ms": 0.575
           },
           {
-            "max_ms": 1.401,
+            "max_ms": 8.767,
             "n": 200,
-            "p50_ms": 0.245,
-            "p95_ms": 0.562
+            "p50_ms": 0.239,
+            "p95_ms": 0.613
           },
           {
-            "max_ms": 0.68,
+            "max_ms": 0.717,
             "n": 200,
-            "p50_ms": 0.224,
-            "p95_ms": 0.51
+            "p50_ms": 0.249,
+            "p95_ms": 0.558
           }
         ],
         "shutdown_ok": true
       },
-      "server_rss_max_sampled_mb": 26.38,
+      "server_rss_max_sampled_mb": 25.66,
       "server_tcp_inet_sockets_max": 0,
       "server_exit_code": 0,
       "tool_stderr_tail": ""
@@ -937,44 +937,44 @@
     "c_owner_neural_on": {
       "neural_on": true,
       "tool_rc": 0,
-      "wall_s": 0.375,
+      "wall_s": 0.313,
       "result": {
         "capabilities": 40,
         "rounds": [
           {
-            "max_ms": 0.872,
+            "max_ms": 0.728,
             "n": 200,
-            "p50_ms": 0.243,
-            "p95_ms": 0.545
+            "p50_ms": 0.228,
+            "p95_ms": 0.505
           },
           {
-            "max_ms": 0.994,
+            "max_ms": 0.632,
             "n": 200,
-            "p50_ms": 0.245,
-            "p95_ms": 0.577
+            "p50_ms": 0.226,
+            "p95_ms": 0.492
           },
           {
-            "max_ms": 0.679,
+            "max_ms": 1.634,
             "n": 200,
-            "p50_ms": 0.234,
-            "p95_ms": 0.515
+            "p50_ms": 0.24,
+            "p95_ms": 0.668
           }
         ],
         "shutdown_ok": true
       },
-      "server_rss_max_sampled_mb": 26.38,
+      "server_rss_max_sampled_mb": 25.66,
       "server_tcp_inet_sockets_max": 0,
       "server_exit_code": 0,
       "tool_stderr_tail": ""
     }
   },
   "memory_deltas_vmrss": {
-    "c_minus_a_mean_rss_mb": 77.657,
+    "c_minus_a_mean_rss_mb": 77.649,
     "d_minus_b_mean_rss_mb": 77.646,
     "b_minus_a_grammar_mean_rss_mb": 340.739,
     "budget_25m_mb": 192.0
   },
-  "wall_seconds": 27.37,
+  "wall_seconds": 30.05,
   "compact_rows": {
     "a-cold": [
       {
@@ -2327,8 +2327,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 104.109375,
-        "peak_rss_mb": 127.671875
+        "rss_mb": 104.1015625,
+        "peak_rss_mb": 127.859375
       },
       {
         "id": "ls-container-build",
@@ -2346,8 +2346,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 105.609375,
-        "peak_rss_mb": 127.671875
+        "rss_mb": 105.6015625,
+        "peak_rss_mb": 127.859375
       },
       {
         "id": "ls-today-build",
@@ -2365,8 +2365,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 105.734375,
-        "peak_rss_mb": 127.671875
+        "rss_mb": 105.7265625,
+        "peak_rss_mb": 127.859375
       },
       {
         "id": "ls-model-accuracy",
@@ -2384,8 +2384,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.171875,
-        "peak_rss_mb": 127.671875
+        "rss_mb": 107.1640625,
+        "peak_rss_mb": 127.859375
       },
       {
         "id": "ls-missing-rollback",
@@ -2403,8 +2403,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.546875,
-        "peak_rss_mb": 127.671875
+        "rss_mb": 107.5390625,
+        "peak_rss_mb": 127.859375
       },
       {
         "id": "ls-disable-option",
@@ -2422,8 +2422,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.734375,
-        "peak_rss_mb": 127.671875
+        "rss_mb": 107.7265625,
+        "peak_rss_mb": 127.859375
       },
       {
         "id": "ls-unit-tests",
@@ -2441,8 +2441,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.796875,
-        "peak_rss_mb": 127.671875
+        "rss_mb": 107.7890625,
+        "peak_rss_mb": 127.859375
       },
       {
         "id": "ls-meeting-plan",
@@ -2460,8 +2460,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.796875,
-        "peak_rss_mb": 127.671875
+        "rss_mb": 107.7890625,
+        "peak_rss_mb": 127.859375
       },
       {
         "id": "ls-check-deploy-log",
@@ -2479,8 +2479,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.796875,
-        "peak_rss_mb": 127.671875
+        "rss_mb": 107.7890625,
+        "peak_rss_mb": 127.859375
       },
       {
         "id": "ls-base-behavior",
@@ -2498,8 +2498,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.796875,
-        "peak_rss_mb": 127.671875
+        "rss_mb": 107.7890625,
+        "peak_rss_mb": 127.859375
       },
       {
         "id": "ls-context-prefix",
@@ -2517,8 +2517,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.796875,
-        "peak_rss_mb": 127.671875
+        "rss_mb": 107.7890625,
+        "peak_rss_mb": 127.859375
       },
       {
         "id": "ls-longer-chain",
@@ -2536,8 +2536,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.796875,
-        "peak_rss_mb": 127.671875
+        "rss_mb": 107.7890625,
+        "peak_rss_mb": 127.859375
       },
       {
         "id": "ctx-gongsi-company",
@@ -2555,8 +2555,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.796875,
-        "peak_rss_mb": 127.671875
+        "rss_mb": 107.7890625,
+        "peak_rss_mb": 127.859375
       },
       {
         "id": "ctx-gongshi-formula",
@@ -2574,8 +2574,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.796875,
-        "peak_rss_mb": 127.671875
+        "rss_mb": 107.7890625,
+        "peak_rss_mb": 127.859375
       },
       {
         "id": "ctx-gongsi-register",
@@ -2593,8 +2593,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.796875,
-        "peak_rss_mb": 127.671875
+        "rss_mb": 107.7890625,
+        "peak_rss_mb": 127.859375
       },
       {
         "id": "ctx-gongshi-area",
@@ -2612,8 +2612,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.796875,
-        "peak_rss_mb": 127.671875
+        "rss_mb": 107.7890625,
+        "peak_rss_mb": 127.859375
       },
       {
         "id": "ctx-jiu-jiu",
@@ -2631,8 +2631,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.796875,
-        "peak_rss_mb": 127.671875
+        "rss_mb": 107.7890625,
+        "peak_rss_mb": 127.859375
       },
       {
         "id": "syn-qita",
@@ -2648,10 +2648,10 @@
         "order_changed": false,
         "page_preserved": true,
         "neural_status": "ok",
-        "score_ms": 2.59471,
+        "score_ms": 2.953766,
         "mapped_gram": "",
-        "rss_mb": 107.796875,
-        "peak_rss_mb": 127.671875
+        "rss_mb": 107.7890625,
+        "peak_rss_mb": 127.859375
       },
       {
         "id": "syn-qita-long",
@@ -2669,8 +2669,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.796875,
-        "peak_rss_mb": 127.671875
+        "rss_mb": 107.7890625,
+        "peak_rss_mb": 127.859375
       },
       {
         "id": "prot-container",
@@ -2688,8 +2688,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.796875,
-        "peak_rss_mb": 127.671875
+        "rss_mb": 107.7890625,
+        "peak_rss_mb": 127.859375
       },
       {
         "id": "prot-term-zlby",
@@ -2707,8 +2707,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.796875,
-        "peak_rss_mb": 127.671875
+        "rss_mb": 107.7890625,
+        "peak_rss_mb": 127.859375
       },
       {
         "id": "prot-term-full",
@@ -2726,8 +2726,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.796875,
-        "peak_rss_mb": 127.671875
+        "rss_mb": 107.7890625,
+        "peak_rss_mb": 127.859375
       },
       {
         "id": "prot-lxpy",
@@ -2745,8 +2745,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.796875,
-        "peak_rss_mb": 127.671875
+        "rss_mb": 107.7890625,
+        "peak_rss_mb": 127.859375
       },
       {
         "id": "prot-shide",
@@ -2762,10 +2762,10 @@
         "order_changed": true,
         "page_preserved": true,
         "neural_status": "ok",
-        "score_ms": 5.080815,
+        "score_ms": 5.122468,
         "mapped_gram": "",
-        "rss_mb": 107.796875,
-        "peak_rss_mb": 127.671875
+        "rss_mb": 107.7890625,
+        "peak_rss_mb": 127.859375
       },
       {
         "id": "prot-single-a",
@@ -2783,8 +2783,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.796875,
-        "peak_rss_mb": 127.671875
+        "rss_mb": 107.7890625,
+        "peak_rss_mb": 127.859375
       },
       {
         "id": "prot-single-s",
@@ -2802,8 +2802,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.796875,
-        "peak_rss_mb": 127.671875
+        "rss_mb": 107.7890625,
+        "peak_rss_mb": 127.859375
       },
       {
         "id": "prot-jianpin-nh",
@@ -2821,8 +2821,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.796875,
-        "peak_rss_mb": 127.671875
+        "rss_mb": 107.7890625,
+        "peak_rss_mb": 127.859375
       },
       {
         "id": "prot-alias-sqlite",
@@ -2840,8 +2840,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.796875,
-        "peak_rss_mb": 127.671875
+        "rss_mb": 107.7890625,
+        "peak_rss_mb": 127.859375
       },
       {
         "id": "prot-trigger-SQ",
@@ -2859,8 +2859,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.796875,
-        "peak_rss_mb": 127.671875
+        "rss_mb": 107.7890625,
+        "peak_rss_mb": 127.859375
       },
       {
         "id": "prot-explicit-short",
@@ -2878,8 +2878,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.796875,
-        "peak_rss_mb": 127.671875
+        "rss_mb": 107.7890625,
+        "peak_rss_mb": 127.859375
       },
       {
         "id": "prot-custom-shipped",
@@ -2897,8 +2897,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.796875,
-        "peak_rss_mb": 127.671875
+        "rss_mb": 107.7890625,
+        "peak_rss_mb": 127.859375
       },
       {
         "id": "learn-mohe",
@@ -2914,10 +2914,10 @@
         "order_changed": true,
         "page_preserved": true,
         "neural_status": "ok",
-        "score_ms": 3.339072,
+        "score_ms": 4.206835,
         "mapped_gram": "",
-        "rss_mb": 107.796875,
-        "peak_rss_mb": 127.671875
+        "rss_mb": 107.7890625,
+        "peak_rss_mb": 127.859375
       },
       {
         "id": "learn-de-cold",
@@ -2935,8 +2935,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.796875,
-        "peak_rss_mb": 127.671875
+        "rss_mb": 107.7890625,
+        "peak_rss_mb": 127.859375
       },
       {
         "id": "prot-jiu",
@@ -2954,8 +2954,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.796875,
-        "peak_rss_mb": 127.671875
+        "rss_mb": 107.7890625,
+        "peak_rss_mb": 127.859375
       },
       {
         "id": "prot-guo",
@@ -2973,8 +2973,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.796875,
-        "peak_rss_mb": 127.671875
+        "rss_mb": 107.7890625,
+        "peak_rss_mb": 127.859375
       }
     ],
     "d-cold": [
@@ -3315,7 +3315,7 @@
         "order_changed": false,
         "page_preserved": true,
         "neural_status": "ok",
-        "score_ms": 2.715098,
+        "score_ms": 2.981703,
         "mapped_gram": "/home/visus/plan-025/models/wanxiang-lts-zh-hant.gram",
         "rss_mb": 460.6171875,
         "peak_rss_mb": 460.6171875
@@ -3429,7 +3429,7 @@
         "order_changed": true,
         "page_preserved": true,
         "neural_status": "ok",
-        "score_ms": 5.131593,
+        "score_ms": 5.413385,
         "mapped_gram": "/home/visus/plan-025/models/wanxiang-lts-zh-hant.gram",
         "rss_mb": 461.4921875,
         "peak_rss_mb": 461.4921875
@@ -3581,7 +3581,7 @@
         "order_changed": true,
         "page_preserved": true,
         "neural_status": "ok",
-        "score_ms": 3.604145,
+        "score_ms": 3.576432,
         "mapped_gram": "/home/visus/plan-025/models/wanxiang-lts-zh-hant.gram",
         "rss_mb": 461.5546875,
         "peak_rss_mb": 461.5546875
@@ -3661,8 +3661,8 @@
         "neural_status": "native_pool",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 26.44921875,
-        "peak_rss_mb": 26.44921875
+        "rss_mb": 26.453125,
+        "peak_rss_mb": 26.453125
       },
       {
         "id": "ls-container-build",
@@ -3680,8 +3680,8 @@
         "neural_status": "native_pool",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 27.94921875,
-        "peak_rss_mb": 27.94921875
+        "rss_mb": 27.953125,
+        "peak_rss_mb": 27.953125
       },
       {
         "id": "ls-today-build",
@@ -3699,8 +3699,8 @@
         "neural_status": "native_pool",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 28.07421875,
-        "peak_rss_mb": 28.07421875
+        "rss_mb": 28.078125,
+        "peak_rss_mb": 28.078125
       },
       {
         "id": "ls-model-accuracy",
@@ -3718,8 +3718,8 @@
         "neural_status": "native_pool",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 29.51171875,
-        "peak_rss_mb": 29.51171875
+        "rss_mb": 29.515625,
+        "peak_rss_mb": 29.515625
       },
       {
         "id": "ls-missing-rollback",
@@ -3737,8 +3737,8 @@
         "neural_status": "native_pool",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 29.94921875,
-        "peak_rss_mb": 29.94921875
+        "rss_mb": 29.953125,
+        "peak_rss_mb": 29.953125
       },
       {
         "id": "ls-disable-option",
@@ -3756,8 +3756,8 @@
         "neural_status": "native_pool",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 30.13671875,
-        "peak_rss_mb": 30.13671875
+        "rss_mb": 30.140625,
+        "peak_rss_mb": 30.140625
       },
       {
         "id": "ls-unit-tests",
@@ -3775,8 +3775,8 @@
         "neural_status": "native_pool",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 30.19921875,
-        "peak_rss_mb": 30.19921875
+        "rss_mb": 30.203125,
+        "peak_rss_mb": 30.203125
       },
       {
         "id": "ls-meeting-plan",
@@ -3794,8 +3794,8 @@
         "neural_status": "native_pool",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 30.19921875,
-        "peak_rss_mb": 30.19921875
+        "rss_mb": 30.203125,
+        "peak_rss_mb": 30.203125
       },
       {
         "id": "ls-check-deploy-log",
@@ -3813,8 +3813,8 @@
         "neural_status": "native_pool",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 30.19921875,
-        "peak_rss_mb": 30.19921875
+        "rss_mb": 30.203125,
+        "peak_rss_mb": 30.203125
       },
       {
         "id": "ls-base-behavior",
@@ -3832,8 +3832,8 @@
         "neural_status": "native_pool",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 30.19921875,
-        "peak_rss_mb": 30.19921875
+        "rss_mb": 30.203125,
+        "peak_rss_mb": 30.203125
       },
       {
         "id": "ls-context-prefix",
@@ -3851,8 +3851,8 @@
         "neural_status": "native_pool",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 30.19921875,
-        "peak_rss_mb": 30.19921875
+        "rss_mb": 30.203125,
+        "peak_rss_mb": 30.203125
       },
       {
         "id": "ls-longer-chain",
@@ -3870,8 +3870,8 @@
         "neural_status": "native_pool",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 30.19921875,
-        "peak_rss_mb": 30.19921875
+        "rss_mb": 30.203125,
+        "peak_rss_mb": 30.203125
       },
       {
         "id": "ctx-gongsi-company",
@@ -3889,8 +3889,8 @@
         "neural_status": "native_pool",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 30.19921875,
-        "peak_rss_mb": 30.19921875
+        "rss_mb": 30.203125,
+        "peak_rss_mb": 30.203125
       },
       {
         "id": "ctx-gongshi-formula",
@@ -3908,8 +3908,8 @@
         "neural_status": "native_pool",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 30.19921875,
-        "peak_rss_mb": 30.19921875
+        "rss_mb": 30.203125,
+        "peak_rss_mb": 30.203125
       },
       {
         "id": "ctx-gongsi-register",
@@ -3927,8 +3927,8 @@
         "neural_status": "native_pool",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 30.19921875,
-        "peak_rss_mb": 30.19921875
+        "rss_mb": 30.203125,
+        "peak_rss_mb": 30.203125
       },
       {
         "id": "ctx-gongshi-area",
@@ -3946,8 +3946,8 @@
         "neural_status": "native_pool",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 30.19921875,
-        "peak_rss_mb": 30.19921875
+        "rss_mb": 30.203125,
+        "peak_rss_mb": 30.203125
       },
       {
         "id": "ctx-jiu-jiu",
@@ -3965,8 +3965,8 @@
         "neural_status": "native_pool",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 30.19921875,
-        "peak_rss_mb": 30.19921875
+        "rss_mb": 30.203125,
+        "peak_rss_mb": 30.203125
       },
       {
         "id": "syn-qita",
@@ -3984,8 +3984,8 @@
         "neural_status": "native_pool",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 30.19921875,
-        "peak_rss_mb": 30.19921875
+        "rss_mb": 30.203125,
+        "peak_rss_mb": 30.203125
       },
       {
         "id": "syn-qita-long",
@@ -4003,8 +4003,8 @@
         "neural_status": "native_pool",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 30.19921875,
-        "peak_rss_mb": 30.19921875
+        "rss_mb": 30.203125,
+        "peak_rss_mb": 30.203125
       },
       {
         "id": "prot-container",
@@ -4022,8 +4022,8 @@
         "neural_status": "native_pool",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 30.19921875,
-        "peak_rss_mb": 30.19921875
+        "rss_mb": 30.203125,
+        "peak_rss_mb": 30.203125
       },
       {
         "id": "prot-term-zlby",
@@ -4041,8 +4041,8 @@
         "neural_status": "native_pool",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 30.19921875,
-        "peak_rss_mb": 30.19921875
+        "rss_mb": 30.203125,
+        "peak_rss_mb": 30.203125
       },
       {
         "id": "prot-term-full",
@@ -4060,8 +4060,8 @@
         "neural_status": "native_pool",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 30.19921875,
-        "peak_rss_mb": 30.19921875
+        "rss_mb": 30.203125,
+        "peak_rss_mb": 30.203125
       },
       {
         "id": "prot-lxpy",
@@ -4079,8 +4079,8 @@
         "neural_status": "native_pool",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 30.19921875,
-        "peak_rss_mb": 30.19921875
+        "rss_mb": 30.203125,
+        "peak_rss_mb": 30.203125
       },
       {
         "id": "prot-shide",
@@ -4098,8 +4098,8 @@
         "neural_status": "native_pool",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 30.19921875,
-        "peak_rss_mb": 30.19921875
+        "rss_mb": 30.203125,
+        "peak_rss_mb": 30.203125
       },
       {
         "id": "prot-single-a",
@@ -4117,8 +4117,8 @@
         "neural_status": "native_pool",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 30.19921875,
-        "peak_rss_mb": 30.19921875
+        "rss_mb": 30.203125,
+        "peak_rss_mb": 30.203125
       },
       {
         "id": "prot-single-s",
@@ -4136,8 +4136,8 @@
         "neural_status": "native_pool",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 30.19921875,
-        "peak_rss_mb": 30.19921875
+        "rss_mb": 30.203125,
+        "peak_rss_mb": 30.203125
       },
       {
         "id": "prot-jianpin-nh",
@@ -4155,8 +4155,8 @@
         "neural_status": "native_pool",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 30.19921875,
-        "peak_rss_mb": 30.19921875
+        "rss_mb": 30.203125,
+        "peak_rss_mb": 30.203125
       },
       {
         "id": "prot-alias-sqlite",
@@ -4174,8 +4174,8 @@
         "neural_status": "native_pool",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 30.19921875,
-        "peak_rss_mb": 30.19921875
+        "rss_mb": 30.203125,
+        "peak_rss_mb": 30.203125
       },
       {
         "id": "prot-trigger-SQ",
@@ -4193,8 +4193,8 @@
         "neural_status": "native_pool",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 30.19921875,
-        "peak_rss_mb": 30.19921875
+        "rss_mb": 30.203125,
+        "peak_rss_mb": 30.203125
       },
       {
         "id": "prot-explicit-short",
@@ -4212,8 +4212,8 @@
         "neural_status": "native_pool",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 30.19921875,
-        "peak_rss_mb": 30.19921875
+        "rss_mb": 30.203125,
+        "peak_rss_mb": 30.203125
       },
       {
         "id": "prot-custom-shipped",
@@ -4231,8 +4231,8 @@
         "neural_status": "native_pool",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 30.19921875,
-        "peak_rss_mb": 30.19921875
+        "rss_mb": 30.203125,
+        "peak_rss_mb": 30.203125
       },
       {
         "id": "learn-mohe",
@@ -4250,8 +4250,8 @@
         "neural_status": "native_pool",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 30.19921875,
-        "peak_rss_mb": 30.19921875
+        "rss_mb": 30.203125,
+        "peak_rss_mb": 30.203125
       },
       {
         "id": "learn-de-cold",
@@ -4269,8 +4269,8 @@
         "neural_status": "native_pool",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 30.19921875,
-        "peak_rss_mb": 30.19921875
+        "rss_mb": 30.203125,
+        "peak_rss_mb": 30.203125
       },
       {
         "id": "prot-jiu",
@@ -4288,8 +4288,8 @@
         "neural_status": "native_pool",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 30.19921875,
-        "peak_rss_mb": 30.19921875
+        "rss_mb": 30.203125,
+        "peak_rss_mb": 30.203125
       },
       {
         "id": "prot-guo",
@@ -4307,8 +4307,8 @@
         "neural_status": "native_pool",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 30.19921875,
-        "peak_rss_mb": 30.19921875
+        "rss_mb": 30.203125,
+        "peak_rss_mb": 30.203125
       }
     ],
     "b-learned": [
@@ -4995,8 +4995,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 104.12109375,
-        "peak_rss_mb": 127.87109375
+        "rss_mb": 104.1171875,
+        "peak_rss_mb": 127.765625
       },
       {
         "id": "ls-container-build",
@@ -5014,8 +5014,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 105.62109375,
-        "peak_rss_mb": 127.87109375
+        "rss_mb": 105.6171875,
+        "peak_rss_mb": 127.765625
       },
       {
         "id": "ls-today-build",
@@ -5033,8 +5033,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 105.74609375,
-        "peak_rss_mb": 127.87109375
+        "rss_mb": 105.7421875,
+        "peak_rss_mb": 127.765625
       },
       {
         "id": "ls-model-accuracy",
@@ -5052,8 +5052,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.18359375,
-        "peak_rss_mb": 127.87109375
+        "rss_mb": 107.1796875,
+        "peak_rss_mb": 127.765625
       },
       {
         "id": "ls-missing-rollback",
@@ -5071,8 +5071,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.55859375,
-        "peak_rss_mb": 127.87109375
+        "rss_mb": 107.5546875,
+        "peak_rss_mb": 127.765625
       },
       {
         "id": "ls-disable-option",
@@ -5090,8 +5090,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.74609375,
-        "peak_rss_mb": 127.87109375
+        "rss_mb": 107.7421875,
+        "peak_rss_mb": 127.765625
       },
       {
         "id": "ls-unit-tests",
@@ -5109,8 +5109,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.80859375,
-        "peak_rss_mb": 127.87109375
+        "rss_mb": 107.8046875,
+        "peak_rss_mb": 127.765625
       },
       {
         "id": "ls-meeting-plan",
@@ -5128,8 +5128,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.80859375,
-        "peak_rss_mb": 127.87109375
+        "rss_mb": 107.8046875,
+        "peak_rss_mb": 127.765625
       },
       {
         "id": "ls-check-deploy-log",
@@ -5147,8 +5147,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.80859375,
-        "peak_rss_mb": 127.87109375
+        "rss_mb": 107.8046875,
+        "peak_rss_mb": 127.765625
       },
       {
         "id": "ls-base-behavior",
@@ -5166,8 +5166,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.80859375,
-        "peak_rss_mb": 127.87109375
+        "rss_mb": 107.8046875,
+        "peak_rss_mb": 127.765625
       },
       {
         "id": "ls-context-prefix",
@@ -5185,8 +5185,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.80859375,
-        "peak_rss_mb": 127.87109375
+        "rss_mb": 107.8046875,
+        "peak_rss_mb": 127.765625
       },
       {
         "id": "ls-longer-chain",
@@ -5204,8 +5204,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.80859375,
-        "peak_rss_mb": 127.87109375
+        "rss_mb": 107.8046875,
+        "peak_rss_mb": 127.765625
       },
       {
         "id": "ctx-gongsi-company",
@@ -5223,8 +5223,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.80859375,
-        "peak_rss_mb": 127.87109375
+        "rss_mb": 107.8046875,
+        "peak_rss_mb": 127.765625
       },
       {
         "id": "ctx-gongshi-formula",
@@ -5242,8 +5242,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.80859375,
-        "peak_rss_mb": 127.87109375
+        "rss_mb": 107.8046875,
+        "peak_rss_mb": 127.765625
       },
       {
         "id": "ctx-gongsi-register",
@@ -5261,8 +5261,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.80859375,
-        "peak_rss_mb": 127.87109375
+        "rss_mb": 107.8046875,
+        "peak_rss_mb": 127.765625
       },
       {
         "id": "ctx-gongshi-area",
@@ -5280,8 +5280,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.80859375,
-        "peak_rss_mb": 127.87109375
+        "rss_mb": 107.8046875,
+        "peak_rss_mb": 127.765625
       },
       {
         "id": "ctx-jiu-jiu",
@@ -5299,8 +5299,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.80859375,
-        "peak_rss_mb": 127.87109375
+        "rss_mb": 107.8046875,
+        "peak_rss_mb": 127.765625
       },
       {
         "id": "syn-qita",
@@ -5316,10 +5316,10 @@
         "order_changed": false,
         "page_preserved": true,
         "neural_status": "ok",
-        "score_ms": 2.729113,
+        "score_ms": 3.651911,
         "mapped_gram": "",
-        "rss_mb": 107.80859375,
-        "peak_rss_mb": 127.87109375
+        "rss_mb": 107.8046875,
+        "peak_rss_mb": 127.765625
       },
       {
         "id": "syn-qita-long",
@@ -5337,8 +5337,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.80859375,
-        "peak_rss_mb": 127.87109375
+        "rss_mb": 107.8046875,
+        "peak_rss_mb": 127.765625
       },
       {
         "id": "prot-container",
@@ -5356,8 +5356,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.80859375,
-        "peak_rss_mb": 127.87109375
+        "rss_mb": 107.8046875,
+        "peak_rss_mb": 127.765625
       },
       {
         "id": "prot-term-zlby",
@@ -5375,8 +5375,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.80859375,
-        "peak_rss_mb": 127.87109375
+        "rss_mb": 107.8046875,
+        "peak_rss_mb": 127.765625
       },
       {
         "id": "prot-term-full",
@@ -5394,8 +5394,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.80859375,
-        "peak_rss_mb": 127.87109375
+        "rss_mb": 107.8046875,
+        "peak_rss_mb": 127.765625
       },
       {
         "id": "prot-lxpy",
@@ -5413,8 +5413,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.80859375,
-        "peak_rss_mb": 127.87109375
+        "rss_mb": 107.8046875,
+        "peak_rss_mb": 127.765625
       },
       {
         "id": "prot-shide",
@@ -5430,10 +5430,10 @@
         "order_changed": true,
         "page_preserved": true,
         "neural_status": "ok",
-        "score_ms": 4.963014,
+        "score_ms": 6.280511,
         "mapped_gram": "",
-        "rss_mb": 107.80859375,
-        "peak_rss_mb": 127.87109375
+        "rss_mb": 107.8046875,
+        "peak_rss_mb": 127.765625
       },
       {
         "id": "prot-single-a",
@@ -5451,8 +5451,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.80859375,
-        "peak_rss_mb": 127.87109375
+        "rss_mb": 107.8046875,
+        "peak_rss_mb": 127.765625
       },
       {
         "id": "prot-single-s",
@@ -5470,8 +5470,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.80859375,
-        "peak_rss_mb": 127.87109375
+        "rss_mb": 107.8046875,
+        "peak_rss_mb": 127.765625
       },
       {
         "id": "prot-jianpin-nh",
@@ -5489,8 +5489,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.80859375,
-        "peak_rss_mb": 127.87109375
+        "rss_mb": 107.8046875,
+        "peak_rss_mb": 127.765625
       },
       {
         "id": "prot-alias-sqlite",
@@ -5508,8 +5508,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.80859375,
-        "peak_rss_mb": 127.87109375
+        "rss_mb": 107.8046875,
+        "peak_rss_mb": 127.765625
       },
       {
         "id": "prot-trigger-SQ",
@@ -5527,8 +5527,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.80859375,
-        "peak_rss_mb": 127.87109375
+        "rss_mb": 107.8046875,
+        "peak_rss_mb": 127.765625
       },
       {
         "id": "prot-explicit-short",
@@ -5546,8 +5546,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.80859375,
-        "peak_rss_mb": 127.87109375
+        "rss_mb": 107.8046875,
+        "peak_rss_mb": 127.765625
       },
       {
         "id": "prot-custom-shipped",
@@ -5565,8 +5565,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.80859375,
-        "peak_rss_mb": 127.87109375
+        "rss_mb": 107.8046875,
+        "peak_rss_mb": 127.765625
       },
       {
         "id": "learn-mohe",
@@ -5584,8 +5584,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.80859375,
-        "peak_rss_mb": 127.87109375
+        "rss_mb": 107.8046875,
+        "peak_rss_mb": 127.765625
       },
       {
         "id": "learn-de-cold",
@@ -5603,8 +5603,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.80859375,
-        "peak_rss_mb": 127.87109375
+        "rss_mb": 107.8046875,
+        "peak_rss_mb": 127.765625
       },
       {
         "id": "prot-jiu",
@@ -5622,8 +5622,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.80859375,
-        "peak_rss_mb": 127.87109375
+        "rss_mb": 107.8046875,
+        "peak_rss_mb": 127.765625
       },
       {
         "id": "prot-guo",
@@ -5641,8 +5641,8 @@
         "neural_status": "not_rerankable",
         "score_ms": 0.0,
         "mapped_gram": "",
-        "rss_mb": 107.80859375,
-        "peak_rss_mb": 127.87109375
+        "rss_mb": 107.8046875,
+        "peak_rss_mb": 127.765625
       }
     ],
     "d-learned": [
@@ -5983,7 +5983,7 @@
         "order_changed": false,
         "page_preserved": true,
         "neural_status": "ok",
-        "score_ms": 4.727666,
+        "score_ms": 4.088769,
         "mapped_gram": "/home/visus/plan-025/models/wanxiang-lts-zh-hant.gram",
         "rss_mb": 460.62890625,
         "peak_rss_mb": 460.62890625
@@ -6097,7 +6097,7 @@
         "order_changed": true,
         "page_preserved": true,
         "neural_status": "ok",
-        "score_ms": 6.784495,
+        "score_ms": 6.620479,
         "mapped_gram": "/home/visus/plan-025/models/wanxiang-lts-zh-hant.gram",
         "rss_mb": 461.50390625,
         "peak_rss_mb": 461.50390625

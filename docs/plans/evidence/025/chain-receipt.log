@@ -21,3 +21,41 @@ PHASE_DONE Commit RC=0 2026-12-23T19:28:58+08:00
 PHASE_START Boundary 2026-12-23T19:28:58+08:00
 BOUNDARY_OK max_case_s=3.349
 PHASE_DONE Boundary RC=0 2026-12-23T19:35:36+08:00
+PHASE_START Prepare 2026-12-23T20:28:56+08:00
+PREPARE_OK D:\autostack\plan-artifacts\plan-025\ab-025\prepare.json
+PHASE_DONE Prepare RC=0 2026-12-23T20:29:44+08:00
+PHASE_START Replay 2026-12-23T20:29:44+08:00
+REPLAY_OK D:\autostack\plan-artifacts\plan-025\ab-025\replay\matrix.json hist_match=True
+PHASE_DONE Replay RC=0 2026-12-23T20:32:39+08:00
+PHASE_START Fallback 2026-12-23T20:32:39+08:00
+FALLBACK_OK pass=True
+PHASE_DONE Fallback RC=0 2026-12-23T20:34:37+08:00
+PHASE_START Latency 2026-12-23T20:34:37+08:00
+LAT_RUN_DONE a 1 p95=3.976 ws_peak=280.98
+LAT_RUN_DONE a 2 p95=4.223 ws_peak=280.125
+LAT_RUN_DONE a 3 p95=4.92 ws_peak=280.625
+LAT_RUN_DONE b 1 p95=5.08 ws_peak=281.285
+LAT_RUN_DONE b 2 p95=4.534 ws_peak=280.016
+LAT_RUN_DONE b 3 p95=17.59 ws_peak=281.254
+LAT_RUN_DONE c 1 p95=18.873 ws_peak=280.492
+LAT_RUN_DONE c 2 p95=7.286 ws_peak=281.535
+LAT_RUN_DONE c 3 p95=4.063 ws_peak=281.656
+LAT_RUN_DONE d 1 p95=4.678 ws_peak=280.762
+LAT_RUN_DONE d 2 p95=4.183 ws_peak=279.574
+LAT_RUN_DONE d 3 p95=5.126 ws_peak=280.344
+run-plan025.ps1: 无法检索变量 '$memory_within_budget'，因为尚未设置该变量。
+PHASE_DONE Latency RC=1 2026-12-23T20:40:36+08:00
+PHASE_START Boundary 2026-12-23T20:44:41+08:00
+BOUNDARY_OK max_case_s=2.358
+PHASE_DONE Boundary RC=0 2026-12-23T20:48:00+08:00
+PHASE_START Commit 2026-12-23T20:48:00+08:00
+COMMIT_GROUP_DONE a-cold native=39 top1_policy=28/39 conf_sum=28
+COMMIT_GROUP_DONE b-cold native=39 top1_policy=29/39 conf_sum=29
+COMMIT_GROUP_DONE c-cold native= top1_policy=28/39 conf_sum=28
+COMMIT_GROUP_DONE d-cold native= top1_policy=29/39 conf_sum=29
+COMMIT_GROUP_DONE a-learned native=39 top1_policy=29/39 conf_sum=29
+COMMIT_GROUP_DONE b-learned native=39 top1_policy=30/39 conf_sum=30
+COMMIT_GROUP_DONE c-learned native= top1_policy=29/39 conf_sum=29
+COMMIT_GROUP_DONE d-learned native= top1_policy=30/39 conf_sum=30
+COMMIT_OK D:\autostack\plan-artifacts\plan-025\ab-025\commit\commit-matrix.json
+PHASE_DONE Commit RC=0 2026-12-23T21:11:23+08:00

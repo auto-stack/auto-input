@@ -1,5 +1,5 @@
 {
-  "identity_head": "1cf75fb09c88efcc2bcdafade0a47399ea54fb1c",
+  "identity_head": "ccb02a2f4295babf5d6dadb838a1e15c9b9194e1",
   "modes": {
     "disabled": {
       "c_equals_a_view": true,
@@ -22,8 +22,8 @@
       "d_status_counts": {
         "missing": 35
       },
-      "c_init_line": "NEURAL_MODEL_INIT status=missing model_id=D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\fault-models\\missing\\rerank-8x448.ort bytes=0 sha256= inspect_load_ms=0.222",
-      "d_init_line": "NEURAL_MODEL_INIT status=missing model_id=D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\fault-models\\missing\\rerank-8x448.ort bytes=0 sha256= inspect_load_ms=0.186"
+      "c_init_line": "NEURAL_MODEL_INIT status=missing model_id=D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\fault-models\\missing\\rerank-8x448.ort bytes=0 sha256= inspect_load_ms=0.168",
+      "d_init_line": "NEURAL_MODEL_INIT status=missing model_id=D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\fault-models\\missing\\rerank-8x448.ort bytes=0 sha256= inspect_load_ms=0.133"
     },
     "missing_file_with_meta": {
       "c_equals_a_view": true,
@@ -34,8 +34,8 @@
       "d_status_counts": {
         "missing": 35
       },
-      "c_init_line": "NEURAL_MODEL_INIT status=missing model_id=D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\fault-models\\missing-with-meta\\rerank-8x448.ort bytes=0 sha256= inspect_load_ms=1.814",
-      "d_init_line": "NEURAL_MODEL_INIT status=missing model_id=D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\fault-models\\missing-with-meta\\rerank-8x448.ort bytes=0 sha256= inspect_load_ms=0.344"
+      "c_init_line": "NEURAL_MODEL_INIT status=missing model_id=D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\fault-models\\missing-with-meta\\rerank-8x448.ort bytes=0 sha256= inspect_load_ms=0.147",
+      "d_init_line": "NEURAL_MODEL_INIT status=missing model_id=D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\fault-models\\missing-with-meta\\rerank-8x448.ort bytes=0 sha256= inspect_load_ms=0.153"
     },
     "corrupt_model": {
       "c_equals_a_view": true,
@@ -46,35 +46,35 @@
       "d_status_counts": {
         "corrupt": 35
       },
-      "c_init_line": "NEURAL_MODEL_INIT status=corrupt model_id=D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\fault-models\\corrupt\\rerank-8x448.ort bytes=0 sha256= inspect_load_ms=0.906",
-      "d_init_line": "NEURAL_MODEL_INIT status=corrupt model_id=D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\fault-models\\corrupt\\rerank-8x448.ort bytes=0 sha256= inspect_load_ms=0.577"
+      "c_init_line": "NEURAL_MODEL_INIT status=corrupt model_id=D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\fault-models\\corrupt\\rerank-8x448.ort bytes=0 sha256= inspect_load_ms=0.556",
+      "d_init_line": "NEURAL_MODEL_INIT status=corrupt model_id=D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\fault-models\\corrupt\\rerank-8x448.ort bytes=0 sha256= inspect_load_ms=0.523"
     },
     "forced_timeout": {
       "c_equals_a_view": true,
       "d_equals_b_view": true,
       "c_status_counts": {
-        "not_rerankable": 32,
-        "timeout": 3
+        "timeout": 3,
+        "not_rerankable": 32
       },
       "d_status_counts": {
-        "not_rerankable": 32,
-        "timeout": 3
+        "timeout": 3,
+        "not_rerankable": 32
       },
-      "c_init_line": "NEURAL_MODEL_INIT status=ready model_id=25m bytes=30834960 sha256=827D9ECAE4FDFB8AC06D15FBCEF827705A55F72EA5E39C96F805F2F1350EE58F inspect_load_ms=640.602",
-      "d_init_line": "NEURAL_MODEL_INIT status=ready model_id=25m bytes=30834960 sha256=827D9ECAE4FDFB8AC06D15FBCEF827705A55F72EA5E39C96F805F2F1350EE58F inspect_load_ms=433.509"
+      "c_init_line": "NEURAL_MODEL_INIT status=ready model_id=25m bytes=30834960 sha256=827D9ECAE4FDFB8AC06D15FBCEF827705A55F72EA5E39C96F805F2F1350EE58F inspect_load_ms=421.247",
+      "d_init_line": "NEURAL_MODEL_INIT status=ready model_id=25m bytes=30834960 sha256=827D9ECAE4FDFB8AC06D15FBCEF827705A55F72EA5E39C96F805F2F1350EE58F inspect_load_ms=406.958"
     }
   },
   "owner_faults": [
     {
       "kind": "timeout",
       "exit_code": 0,
-      "wall_ms": 2724.2,
+      "wall_ms": 2562.7,
       "line": "NEURAL_OWNER_FAULT kind=timeout req_status=0 poll_status=5 detail=timeout page_unchanged=1"
     },
     {
       "kind": "corrupt",
       "exit_code": 0,
-      "wall_ms": 1924.9,
+      "wall_ms": 1960.2,
       "line": "NEURAL_OWNER_FAULT kind=corrupt req_status=0 poll_status=7 detail=model-sha256-or-size-mismatch page_unchanged=1"
     }
   ],

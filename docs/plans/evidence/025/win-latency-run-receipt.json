@@ -1,0 +1,12 @@
+﻿{
+    "script_sha256":  "96DD434B5C313CAD68B8D22800D876C82A456BDE4404EB030CBA55ECCBD2BFF9",
+    "git_head":  "d0d55e307198902b024477e8e3bdfa634abfbb8c",
+    "quiet_streak_before_start":  10,
+    "compilers_at_start":  0,
+    "compiler_names_before":  [
+
+                              ],
+    "quiet_wait_seconds":  488.36,
+    "latency_exit_code":  0,
+    "latency_wall_ms":  477805.6
+}

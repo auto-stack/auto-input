@@ -1,2 +1,2 @@
 NEURAL_OWNER_FAULT kind=timeout req_status=0 poll_status=5 detail=timeout page_unchanged=1
-NEURAL_FAULT_SUMMARY kind=timeout wall_ms=2547 checks=4 failures=0
+NEURAL_FAULT_SUMMARY kind=timeout wall_ms=2359 checks=4 failures=0

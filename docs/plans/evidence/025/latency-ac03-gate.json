@@ -1,0 +1,7 @@
+{
+  "ac03_compliant_batch1_all_p95_le_10": true,
+  "batch2_retained_all_p95_le_10": true,
+  "memory_within_budget": true,
+  "owner_async_within_budget": true,
+  "lat_ok": true
+}

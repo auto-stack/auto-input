@@ -1,0 +1,531 @@
+{
+  "identity_head": "ccb02a2f4295babf5d6dadb838a1e15c9b9194e1",
+  "selected_model": "25m",
+  "owner_peak_working_set_budget_mb": 160.0,
+  "summary": {
+    "d": {
+      "run_count": 3,
+      "p50_values_ms": [
+        3.168,
+        3.198,
+        3.408
+      ],
+      "p95_values_ms": [
+        4.678,
+        4.183,
+        5.126
+      ],
+      "p95_all_le_10": true,
+      "latency_pass_all": true,
+      "suite_all_pass_all": true,
+      "owner_max_working_set_mb_max": 261.27,
+      "owner_peak_working_set_mb_max": 280.762,
+      "gram_loaded_matches": true,
+      "max_network_tcp": 0.0,
+      "max_network_udp": 0.0
+    },
+    "a": {
+      "run_count": 3,
+      "p50_values_ms": [
+        2.908,
+        3.142,
+        3.309
+      ],
+      "p95_values_ms": [
+        3.976,
+        4.223,
+        4.92
+      ],
+      "p95_all_le_10": true,
+      "latency_pass_all": true,
+      "suite_all_pass_all": true,
+      "owner_max_working_set_mb_max": 271.664,
+      "owner_peak_working_set_mb_max": 280.98,
+      "gram_loaded_matches": true,
+      "max_network_tcp": 0.0,
+      "max_network_udp": 0.0
+    },
+    "b": {
+      "run_count": 3,
+      "p50_values_ms": [
+        3.446,
+        3.29,
+        4.223
+      ],
+      "p95_values_ms": [
+        5.08,
+        4.534,
+        17.59
+      ],
+      "p95_all_le_10": false,
+      "latency_pass_all": false,
+      "suite_all_pass_all": false,
+      "owner_max_working_set_mb_max": 275.285,
+      "owner_peak_working_set_mb_max": 281.285,
+      "gram_loaded_matches": true,
+      "max_network_tcp": 0.0,
+      "max_network_udp": 0.0
+    },
+    "c": {
+      "run_count": 3,
+      "p50_values_ms": [
+        5.183,
+        3.842,
+        3.004
+      ],
+      "p95_values_ms": [
+        18.873,
+        7.286,
+        4.063
+      ],
+      "p95_all_le_10": false,
+      "latency_pass_all": false,
+      "suite_all_pass_all": false,
+      "owner_max_working_set_mb_max": 264.969,
+      "owner_peak_working_set_mb_max": 281.656,
+      "gram_loaded_matches": true,
+      "max_network_tcp": 0.0,
+      "max_network_udp": 0.0
+    }
+  },
+  "runs": {
+    "a": [
+      {
+        "p50_ms": 2.908,
+        "p95_ms": 3.976,
+        "samples": 200,
+        "latency_pass": true,
+        "owner_max_working_set_mb": 265.617,
+        "owner_peak_working_set_mb": 280.98,
+        "log_loaded_gram": false,
+        "suite_all_pass": true,
+        "failed_checks": [],
+        "wall_seconds": 11.186,
+        "compilers_at_start": 0,
+        "compilers_max_during": 0,
+        "network_max_tcp": 0,
+        "network_max_udp": 0
+      },
+      {
+        "p50_ms": 3.142,
+        "p95_ms": 4.223,
+        "samples": 200,
+        "latency_pass": true,
+        "owner_max_working_set_mb": 271.664,
+        "owner_peak_working_set_mb": 280.125,
+        "log_loaded_gram": false,
+        "suite_all_pass": true,
+        "failed_checks": [],
+        "wall_seconds": 11.972,
+        "compilers_at_start": 0,
+        "compilers_max_during": 0,
+        "network_max_tcp": 0,
+        "network_max_udp": 0
+      },
+      {
+        "p50_ms": 3.309,
+        "p95_ms": 4.92,
+        "samples": 200,
+        "latency_pass": true,
+        "owner_max_working_set_mb": 265.242,
+        "owner_peak_working_set_mb": 280.625,
+        "log_loaded_gram": false,
+        "suite_all_pass": true,
+        "failed_checks": [],
+        "wall_seconds": 12.472,
+        "compilers_at_start": 0,
+        "compilers_max_during": 0,
+        "network_max_tcp": 0,
+        "network_max_udp": 0
+      }
+    ],
+    "b": [
+      {
+        "p50_ms": 3.446,
+        "p95_ms": 5.08,
+        "samples": 200,
+        "latency_pass": true,
+        "owner_max_working_set_mb": 249.199,
+        "owner_peak_working_set_mb": 281.285,
+        "log_loaded_gram": true,
+        "suite_all_pass": true,
+        "failed_checks": [],
+        "wall_seconds": 12.741,
+        "compilers_at_start": 0,
+        "compilers_max_during": 0,
+        "network_max_tcp": 0,
+        "network_max_udp": 0
+      },
+      {
+        "p50_ms": 3.29,
+        "p95_ms": 4.534,
+        "samples": 200,
+        "latency_pass": true,
+        "owner_max_working_set_mb": 272.52,
+        "owner_peak_working_set_mb": 280.016,
+        "log_loaded_gram": true,
+        "suite_all_pass": true,
+        "failed_checks": [],
+        "wall_seconds": 13.222,
+        "compilers_at_start": 0,
+        "compilers_max_during": 0,
+        "network_max_tcp": 0,
+        "network_max_udp": 0
+      },
+      {
+        "p50_ms": 4.223,
+        "p95_ms": 17.59,
+        "samples": 200,
+        "latency_pass": false,
+        "owner_max_working_set_mb": 275.285,
+        "owner_peak_working_set_mb": 281.254,
+        "log_loaded_gram": true,
+        "suite_all_pass": false,
+        "failed_checks": [
+          "ipc_key_to_snapshot_latency"
+        ],
+        "wall_seconds": 25.184,
+        "compilers_at_start": 0,
+        "compilers_max_during": 0,
+        "network_max_tcp": 0,
+        "network_max_udp": 0
+      }
+    ],
+    "c": [
+      {
+        "p50_ms": 5.183,
+        "p95_ms": 18.873,
+        "samples": 200,
+        "latency_pass": false,
+        "owner_max_working_set_mb": 260.398,
+        "owner_peak_working_set_mb": 280.492,
+        "log_loaded_gram": false,
+        "suite_all_pass": false,
+        "failed_checks": [
+          "ipc_key_to_snapshot_latency"
+        ],
+        "wall_seconds": 24.241,
+        "compilers_at_start": 0,
+        "compilers_max_during": 0,
+        "network_max_tcp": 0,
+        "network_max_udp": 0
+      },
+      {
+        "p50_ms": 3.842,
+        "p95_ms": 7.286,
+        "samples": 200,
+        "latency_pass": true,
+        "owner_max_working_set_mb": 260.152,
+        "owner_peak_working_set_mb": 281.535,
+        "log_loaded_gram": false,
+        "suite_all_pass": true,
+        "failed_checks": [],
+        "wall_seconds": 14.955,
+        "compilers_at_start": 0,
+        "compilers_max_during": 0,
+        "network_max_tcp": 0,
+        "network_max_udp": 0
+      },
+      {
+        "p50_ms": 3.004,
+        "p95_ms": 4.063,
+        "samples": 200,
+        "latency_pass": true,
+        "owner_max_working_set_mb": 264.969,
+        "owner_peak_working_set_mb": 281.656,
+        "log_loaded_gram": false,
+        "suite_all_pass": true,
+        "failed_checks": [],
+        "wall_seconds": 13.21,
+        "compilers_at_start": 0,
+        "compilers_max_during": 0,
+        "network_max_tcp": 0,
+        "network_max_udp": 0
+      }
+    ],
+    "d": [
+      {
+        "p50_ms": 3.168,
+        "p95_ms": 4.678,
+        "samples": 200,
+        "latency_pass": true,
+        "owner_max_working_set_mb": 248.012,
+        "owner_peak_working_set_mb": 280.762,
+        "log_loaded_gram": true,
+        "suite_all_pass": true,
+        "failed_checks": [],
+        "wall_seconds": 11.796,
+        "compilers_at_start": 0,
+        "compilers_max_during": 0,
+        "network_max_tcp": 0,
+        "network_max_udp": 0
+      },
+      {
+        "p50_ms": 3.198,
+        "p95_ms": 4.183,
+        "samples": 200,
+        "latency_pass": true,
+        "owner_max_working_set_mb": 259.023,
+        "owner_peak_working_set_mb": 279.574,
+        "log_loaded_gram": true,
+        "suite_all_pass": true,
+        "failed_checks": [],
+        "wall_seconds": 13.306,
+        "compilers_at_start": 0,
+        "compilers_max_during": 0,
+        "network_max_tcp": 0,
+        "network_max_udp": 0
+      },
+      {
+        "p50_ms": 3.408,
+        "p95_ms": 5.126,
+        "samples": 200,
+        "latency_pass": true,
+        "owner_max_working_set_mb": 261.27,
+        "owner_peak_working_set_mb": 280.344,
+        "log_loaded_gram": true,
+        "suite_all_pass": true,
+        "failed_checks": [],
+        "wall_seconds": 12.535,
+        "compilers_at_start": 0,
+        "compilers_max_during": 0,
+        "network_max_tcp": 0,
+        "network_max_udp": 0
+      }
+    ]
+  },
+  "batch2": {
+    "a": [
+      {
+        "p50_ms": 3.039,
+        "p95_ms": 3.983,
+        "samples": 200,
+        "latency_pass": true,
+        "owner_max_working_set_mb": 272.781,
+        "owner_peak_working_set_mb": 280.32,
+        "log_loaded_gram": false,
+        "suite_all_pass": true,
+        "failed_checks": [],
+        "wall_seconds": 12.23,
+        "compilers_at_start": 0,
+        "compilers_max_during": 0,
+        "network_max_tcp": 0,
+        "network_max_udp": 0
+      },
+      {
+        "p50_ms": 4.629,
+        "p95_ms": 7.008,
+        "samples": 200,
+        "latency_pass": true,
+        "owner_max_working_set_mb": 250.945,
+        "owner_peak_working_set_mb": 281.992,
+        "log_loaded_gram": false,
+        "suite_all_pass": true,
+        "failed_checks": [],
+        "wall_seconds": 12.998,
+        "compilers_at_start": 0,
+        "compilers_max_during": 4,
+        "network_max_tcp": 0,
+        "network_max_udp": 0
+      },
+      {
+        "p50_ms": 4.388,
+        "p95_ms": 5.698,
+        "samples": 200,
+        "latency_pass": true,
+        "owner_max_working_set_mb": 266.02,
+        "owner_peak_working_set_mb": 281.266,
+        "log_loaded_gram": false,
+        "suite_all_pass": true,
+        "failed_checks": [],
+        "wall_seconds": 15.802,
+        "compilers_at_start": 4,
+        "compilers_max_during": 4,
+        "network_max_tcp": 0,
+        "network_max_udp": 0
+      }
+    ],
+    "b": [
+      {
+        "p50_ms": 3.332,
+        "p95_ms": 4.691,
+        "samples": 200,
+        "latency_pass": true,
+        "owner_max_working_set_mb": 264.355,
+        "owner_peak_working_set_mb": 281.82,
+        "log_loaded_gram": true,
+        "suite_all_pass": true,
+        "failed_checks": [],
+        "wall_seconds": 12.718,
+        "compilers_at_start": 4,
+        "compilers_max_during": 4,
+        "network_max_tcp": 0,
+        "network_max_udp": 0
+      },
+      {
+        "p50_ms": 3.427,
+        "p95_ms": 4.257,
+        "samples": 200,
+        "latency_pass": true,
+        "owner_max_working_set_mb": 259.598,
+        "owner_peak_working_set_mb": 280.613,
+        "log_loaded_gram": true,
+        "suite_all_pass": true,
+        "failed_checks": [],
+        "wall_seconds": 12.624,
+        "compilers_at_start": 4,
+        "compilers_max_during": 4,
+        "network_max_tcp": 0,
+        "network_max_udp": 0
+      },
+      {
+        "p50_ms": 3.334,
+        "p95_ms": 5.005,
+        "samples": 200,
+        "latency_pass": true,
+        "owner_max_working_set_mb": 264.055,
+        "owner_peak_working_set_mb": 281.398,
+        "log_loaded_gram": true,
+        "suite_all_pass": true,
+        "failed_checks": [],
+        "wall_seconds": 13.464,
+        "compilers_at_start": 4,
+        "compilers_max_during": 4,
+        "network_max_tcp": 0,
+        "network_max_udp": 0
+      }
+    ],
+    "c": [
+      {
+        "p50_ms": 3.439,
+        "p95_ms": 4.836,
+        "samples": 200,
+        "latency_pass": true,
+        "owner_max_working_set_mb": 247.07,
+        "owner_peak_working_set_mb": 281.996,
+        "log_loaded_gram": false,
+        "suite_all_pass": true,
+        "failed_checks": [],
+        "wall_seconds": 12.721,
+        "compilers_at_start": 4,
+        "compilers_max_during": 4,
+        "network_max_tcp": 0,
+        "network_max_udp": 0
+      },
+      {
+        "p50_ms": 3.526,
+        "p95_ms": 5.048,
+        "samples": 200,
+        "latency_pass": true,
+        "owner_max_working_set_mb": 233.051,
+        "owner_peak_working_set_mb": 280.258,
+        "log_loaded_gram": false,
+        "suite_all_pass": true,
+        "failed_checks": [],
+        "wall_seconds": 12.456,
+        "compilers_at_start": 0,
+        "compilers_max_during": 0,
+        "network_max_tcp": 0,
+        "network_max_udp": 0
+      },
+      {
+        "p50_ms": 3.494,
+        "p95_ms": 5.632,
+        "samples": 200,
+        "latency_pass": true,
+        "owner_max_working_set_mb": 250.445,
+        "owner_peak_working_set_mb": 279.68,
+        "log_loaded_gram": false,
+        "suite_all_pass": true,
+        "failed_checks": [],
+        "wall_seconds": 13.116,
+        "compilers_at_start": 0,
+        "compilers_max_during": 0,
+        "network_max_tcp": 0,
+        "network_max_udp": 0
+      }
+    ],
+    "d": [
+      {
+        "p50_ms": 3.453,
+        "p95_ms": 5.056,
+        "samples": 200,
+        "latency_pass": true,
+        "owner_max_working_set_mb": 248.25,
+        "owner_peak_working_set_mb": 282.227,
+        "log_loaded_gram": true,
+        "suite_all_pass": true,
+        "failed_checks": [],
+        "wall_seconds": 13.435,
+        "compilers_at_start": 0,
+        "compilers_max_during": 0,
+        "network_max_tcp": 0,
+        "network_max_udp": 0
+      },
+      {
+        "p50_ms": 3.422,
+        "p95_ms": 4.593,
+        "samples": 200,
+        "latency_pass": true,
+        "owner_max_working_set_mb": 267.035,
+        "owner_peak_working_set_mb": 280.164,
+        "log_loaded_gram": true,
+        "suite_all_pass": true,
+        "failed_checks": [],
+        "wall_seconds": 15.912,
+        "compilers_at_start": 0,
+        "compilers_max_during": 0,
+        "network_max_tcp": 0,
+        "network_max_udp": 0
+      },
+      {
+        "p50_ms": 3.387,
+        "p95_ms": 5.667,
+        "samples": 200,
+        "latency_pass": true,
+        "owner_max_working_set_mb": 272.391,
+        "owner_peak_working_set_mb": 281.02,
+        "log_loaded_gram": true,
+        "suite_all_pass": true,
+        "failed_checks": [],
+        "wall_seconds": 14.097,
+        "compilers_at_start": 0,
+        "compilers_max_during": 0,
+        "network_max_tcp": 0,
+        "network_max_udp": 0
+      }
+    ]
+  },
+  "memory_delta_owner_peak_c_minus_a_mb": 0.676,
+  "memory_delta_owner_peak_d_minus_b_mb": -0.523,
+  "memory_within_budget": true,
+  "note_shared_probe_loads_model": "rime_shared_probe only sends normal keys; owner background model loads lazily on first neural request, so key-path owner WS delta reflects config-only footprint. Model-resident owner peak measured in owner_async_latency.owner_peak_mb.",
+  "owner_async_latency": {
+    "wall_seconds": 16.118,
+    "exit_code": 0,
+    "compilers_at_start": 0,
+    "owner_peak_working_set_mb": 281.598,
+    "max_tcp": 0,
+    "max_udp": 0,
+    "parsed": {
+      "cold_e2e_ms": 1232.861,
+      "cold_job_ms": 1217.048,
+      "cold_score_ms": 16.295,
+      "cold_status": 9,
+      "e2e_p50_ms": 20.444,
+      "e2e_p95_ms": 28.723,
+      "job_p50_ms": 8.597,
+      "job_p95_ms": 10.91,
+      "score_p50_ms": 8.325,
+      "score_p95_ms": 10.614,
+      "ctx_clear_append_p50_ms": 3.235,
+      "ctx_clear_append_p95_ms": 4.379,
+      "ready_count": 30,
+      "sug_count": 0,
+      "other_count": 0,
+      "ctx_clear_ok": 1,
+      "owner_gone": 1,
+      "failures": 0
+    }
+  }
+}

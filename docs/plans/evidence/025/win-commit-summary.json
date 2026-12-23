@@ -1,5 +1,5 @@
 {
-  "identity_head": "1cf75fb09c88efcc2bcdafade0a47399ea54fb1c",
+  "identity_head": "ccb02a2f4295babf5d6dadb838a1e15c9b9194e1",
   "states": {
     "a-cold": {
       "native_commit_success": 39,
@@ -8,359 +8,281 @@
       "top1_policy_total": 39,
       "top1_policy_confirm_sum_on_success": 28,
       "top1_policy_selected_failures": 0,
-      "max_native_case_seconds": 3.093,
-      "max_policy_case_seconds": 2.533,
-      "cases": [
-        {
-          "id": "ctx-gongshi-area",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "ctx-gongshi-formula",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "ctx-gongsi-company",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "ctx-gongsi-register",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "ctx-jiu-jiu",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "learn-de-cold",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "learn-mohe",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": false,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
+      "max_native_case_seconds": 3.104,
+      "max_policy_case_seconds": 2.599,
+      "policy_cases": [
         {
           "id": "ls-anchor",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "ls-base-behavior",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "ls-check-deploy-log",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
           "id": "ls-container-build",
-          "native_success": true,
-          "native_confirmations": 5,
-          "top1_success": false,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "ls-context-prefix",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "ls-disable-option",
-          "native_success": true,
-          "native_confirmations": 8,
-          "top1_success": false,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "ls-longer-chain",
-          "native_success": true,
-          "native_confirmations": 6,
-          "top1_success": false,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "ls-meeting-plan",
-          "native_success": true,
-          "native_confirmations": 6,
-          "top1_success": false,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "ls-missing-rollback",
-          "native_success": true,
-          "native_confirmations": 7,
-          "top1_success": false,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "ls-model-accuracy",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "success": false,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
           "id": "ls-today-build",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "ls-model-accuracy",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "ls-missing-rollback",
+          "success": false,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "ls-disable-option",
+          "success": false,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
           "id": "ls-unit-tests",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
-          "id": "prot-alias-sqlite",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "id": "ls-meeting-plan",
+          "success": false,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
-          "id": "prot-cancel",
-          "native_success": true,
-          "native_confirmations": 0,
-          "top1_success": false,
-          "top1_confirmations": 0,
-          "neural_status": "skipped",
-          "used_top1": false
+          "id": "ls-check-deploy-log",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
-          "id": "prot-container",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "id": "ls-base-behavior",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
-          "id": "prot-custom-shipped",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "id": "ls-context-prefix",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
-          "id": "prot-english-path",
-          "native_success": true,
-          "native_confirmations": 0,
-          "top1_success": false,
-          "top1_confirmations": 0,
-          "neural_status": "skipped",
-          "used_top1": false
+          "id": "ls-longer-chain",
+          "success": false,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
-          "id": "prot-explicit-short",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "id": "ctx-gongsi-company",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
-          "id": "prot-guo",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "id": "ctx-gongshi-formula",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
-          "id": "prot-jianpin-nh",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": false,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "id": "ctx-gongsi-register",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
-          "id": "prot-jiu",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "id": "ctx-gongshi-area",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
-          "id": "prot-lxpy",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "prot-mixed-git",
-          "native_success": true,
-          "native_confirmations": 2,
-          "top1_success": false,
-          "top1_confirmations": 0,
-          "neural_status": "skipped",
-          "used_top1": false
-        },
-        {
-          "id": "prot-raw-git",
-          "native_success": true,
-          "native_confirmations": 0,
-          "top1_success": false,
-          "top1_confirmations": 0,
-          "neural_status": "skipped",
-          "used_top1": false
-        },
-        {
-          "id": "prot-shide",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "prot-single-a",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "prot-single-s",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "prot-term-full",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "prot-term-zlby",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "prot-trigger-SQ",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "id": "ctx-jiu-jiu",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
           "id": "syn-qita",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
           "id": "syn-qita-long",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-container",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-term-zlby",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-term-full",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-lxpy",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-shide",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-single-a",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-single-s",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-jianpin-nh",
+          "success": false,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-alias-sqlite",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-trigger-SQ",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-explicit-short",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-custom-shipped",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-raw-git",
+          "success": false,
+          "confirmations": 0,
+          "selected": false,
+          "neural_status": "skipped"
+        },
+        {
+          "id": "prot-english-path",
+          "success": false,
+          "confirmations": 0,
+          "selected": false,
+          "neural_status": "skipped"
+        },
+        {
+          "id": "prot-mixed-git",
+          "success": false,
+          "confirmations": 0,
+          "selected": false,
+          "neural_status": "skipped"
+        },
+        {
+          "id": "prot-cancel",
+          "success": false,
+          "confirmations": 0,
+          "selected": false,
+          "neural_status": "skipped"
+        },
+        {
+          "id": "learn-mohe",
+          "success": false,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "learn-de-cold",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-jiu",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-guo",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         }
       ]
     },
@@ -371,359 +293,281 @@
       "top1_policy_total": 39,
       "top1_policy_confirm_sum_on_success": 29,
       "top1_policy_selected_failures": 0,
-      "max_native_case_seconds": 2.761,
-      "max_policy_case_seconds": 3.207,
-      "cases": [
-        {
-          "id": "ctx-gongshi-area",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "ctx-gongshi-formula",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "ctx-gongsi-company",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "ctx-gongsi-register",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "ctx-jiu-jiu",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "learn-de-cold",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "learn-mohe",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": false,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
+      "max_native_case_seconds": 3.077,
+      "max_policy_case_seconds": 2.96,
+      "policy_cases": [
         {
           "id": "ls-anchor",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "ls-base-behavior",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "ls-check-deploy-log",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
           "id": "ls-container-build",
-          "native_success": true,
-          "native_confirmations": 5,
-          "top1_success": false,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "ls-context-prefix",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "ls-disable-option",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "ls-longer-chain",
-          "native_success": true,
-          "native_confirmations": 6,
-          "top1_success": false,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "ls-meeting-plan",
-          "native_success": true,
-          "native_confirmations": 6,
-          "top1_success": false,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "ls-missing-rollback",
-          "native_success": true,
-          "native_confirmations": 7,
-          "top1_success": false,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "ls-model-accuracy",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "success": false,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
           "id": "ls-today-build",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "ls-model-accuracy",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "ls-missing-rollback",
+          "success": false,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "ls-disable-option",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
           "id": "ls-unit-tests",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
-          "id": "prot-alias-sqlite",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "id": "ls-meeting-plan",
+          "success": false,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
-          "id": "prot-cancel",
-          "native_success": true,
-          "native_confirmations": 0,
-          "top1_success": false,
-          "top1_confirmations": 0,
-          "neural_status": "skipped",
-          "used_top1": false
+          "id": "ls-check-deploy-log",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
-          "id": "prot-container",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "id": "ls-base-behavior",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
-          "id": "prot-custom-shipped",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "id": "ls-context-prefix",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
-          "id": "prot-english-path",
-          "native_success": true,
-          "native_confirmations": 0,
-          "top1_success": false,
-          "top1_confirmations": 0,
-          "neural_status": "skipped",
-          "used_top1": false
+          "id": "ls-longer-chain",
+          "success": false,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
-          "id": "prot-explicit-short",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "id": "ctx-gongsi-company",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
-          "id": "prot-guo",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "id": "ctx-gongshi-formula",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
-          "id": "prot-jianpin-nh",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": false,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "id": "ctx-gongsi-register",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
-          "id": "prot-jiu",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "id": "ctx-gongshi-area",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
-          "id": "prot-lxpy",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "prot-mixed-git",
-          "native_success": true,
-          "native_confirmations": 2,
-          "top1_success": false,
-          "top1_confirmations": 0,
-          "neural_status": "skipped",
-          "used_top1": false
-        },
-        {
-          "id": "prot-raw-git",
-          "native_success": true,
-          "native_confirmations": 0,
-          "top1_success": false,
-          "top1_confirmations": 0,
-          "neural_status": "skipped",
-          "used_top1": false
-        },
-        {
-          "id": "prot-shide",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "prot-single-a",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "prot-single-s",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "prot-term-full",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "prot-term-zlby",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "prot-trigger-SQ",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "id": "ctx-jiu-jiu",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
           "id": "syn-qita",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
           "id": "syn-qita-long",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-container",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-term-zlby",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-term-full",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-lxpy",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-shide",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-single-a",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-single-s",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-jianpin-nh",
+          "success": false,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-alias-sqlite",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-trigger-SQ",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-explicit-short",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-custom-shipped",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-raw-git",
+          "success": false,
+          "confirmations": 0,
+          "selected": false,
+          "neural_status": "skipped"
+        },
+        {
+          "id": "prot-english-path",
+          "success": false,
+          "confirmations": 0,
+          "selected": false,
+          "neural_status": "skipped"
+        },
+        {
+          "id": "prot-mixed-git",
+          "success": false,
+          "confirmations": 0,
+          "selected": false,
+          "neural_status": "skipped"
+        },
+        {
+          "id": "prot-cancel",
+          "success": false,
+          "confirmations": 0,
+          "selected": false,
+          "neural_status": "skipped"
+        },
+        {
+          "id": "learn-mohe",
+          "success": false,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "learn-de-cold",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-jiu",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-guo",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         }
       ]
     },
@@ -735,358 +579,280 @@
       "top1_policy_confirm_sum_on_success": 28,
       "top1_policy_selected_failures": 0,
       "max_native_case_seconds": 0.0,
-      "max_policy_case_seconds": 3.7,
-      "cases": [
-        {
-          "id": "ctx-gongshi-area",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "ctx-gongshi-formula",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "ctx-gongsi-company",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "ctx-gongsi-register",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "ctx-jiu-jiu",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "learn-de-cold",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "learn-mohe",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": false,
-          "top1_confirmations": 1,
-          "neural_status": "ok",
-          "used_top1": true
-        },
+      "max_policy_case_seconds": 3.767,
+      "policy_cases": [
         {
           "id": "ls-anchor",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "ls-base-behavior",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "ls-check-deploy-log",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
           "id": "ls-container-build",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": false,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "ls-context-prefix",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "ls-disable-option",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": false,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "ls-longer-chain",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": false,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "ls-meeting-plan",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": false,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "ls-missing-rollback",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": false,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "ls-model-accuracy",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "success": false,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
           "id": "ls-today-build",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "ls-model-accuracy",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "ls-missing-rollback",
+          "success": false,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "ls-disable-option",
+          "success": false,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
           "id": "ls-unit-tests",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
-          "id": "prot-alias-sqlite",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "id": "ls-meeting-plan",
+          "success": false,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
-          "id": "prot-cancel",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": false,
-          "top1_confirmations": 0,
-          "neural_status": "skipped",
-          "used_top1": false
+          "id": "ls-check-deploy-log",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
-          "id": "prot-container",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "id": "ls-base-behavior",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
-          "id": "prot-custom-shipped",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "id": "ls-context-prefix",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
-          "id": "prot-english-path",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": false,
-          "top1_confirmations": 0,
-          "neural_status": "skipped",
-          "used_top1": false
+          "id": "ls-longer-chain",
+          "success": false,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
-          "id": "prot-explicit-short",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "id": "ctx-gongsi-company",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
-          "id": "prot-guo",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "id": "ctx-gongshi-formula",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
-          "id": "prot-jianpin-nh",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": false,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "id": "ctx-gongsi-register",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
-          "id": "prot-jiu",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "id": "ctx-gongshi-area",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
-          "id": "prot-lxpy",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "prot-mixed-git",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": false,
-          "top1_confirmations": 0,
-          "neural_status": "skipped",
-          "used_top1": false
-        },
-        {
-          "id": "prot-raw-git",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": false,
-          "top1_confirmations": 0,
-          "neural_status": "skipped",
-          "used_top1": false
-        },
-        {
-          "id": "prot-shide",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "ok",
-          "used_top1": true
-        },
-        {
-          "id": "prot-single-a",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "prot-single-s",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "prot-term-full",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "prot-term-zlby",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "prot-trigger-SQ",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "id": "ctx-jiu-jiu",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
           "id": "syn-qita",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "ok",
-          "used_top1": true
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "ok"
         },
         {
           "id": "syn-qita-long",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-container",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-term-zlby",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-term-full",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-lxpy",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-shide",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "ok"
+        },
+        {
+          "id": "prot-single-a",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-single-s",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-jianpin-nh",
+          "success": false,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-alias-sqlite",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-trigger-SQ",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-explicit-short",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-custom-shipped",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-raw-git",
+          "success": false,
+          "confirmations": 0,
+          "selected": false,
+          "neural_status": "skipped"
+        },
+        {
+          "id": "prot-english-path",
+          "success": false,
+          "confirmations": 0,
+          "selected": false,
+          "neural_status": "skipped"
+        },
+        {
+          "id": "prot-mixed-git",
+          "success": false,
+          "confirmations": 0,
+          "selected": false,
+          "neural_status": "skipped"
+        },
+        {
+          "id": "prot-cancel",
+          "success": false,
+          "confirmations": 0,
+          "selected": false,
+          "neural_status": "skipped"
+        },
+        {
+          "id": "learn-mohe",
+          "success": false,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "ok"
+        },
+        {
+          "id": "learn-de-cold",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-jiu",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-guo",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         }
       ]
     },
@@ -1098,358 +864,280 @@
       "top1_policy_confirm_sum_on_success": 29,
       "top1_policy_selected_failures": 0,
       "max_native_case_seconds": 0.0,
-      "max_policy_case_seconds": 3.781,
-      "cases": [
-        {
-          "id": "ctx-gongshi-area",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "ctx-gongshi-formula",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "ctx-gongsi-company",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "ctx-gongsi-register",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "ctx-jiu-jiu",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "learn-de-cold",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "learn-mohe",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": false,
-          "top1_confirmations": 1,
-          "neural_status": "ok",
-          "used_top1": true
-        },
+      "max_policy_case_seconds": 6.081,
+      "policy_cases": [
         {
           "id": "ls-anchor",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "ls-base-behavior",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "ls-check-deploy-log",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
           "id": "ls-container-build",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": false,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "ls-context-prefix",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "ls-disable-option",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "ls-longer-chain",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": false,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "ls-meeting-plan",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": false,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "ls-missing-rollback",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": false,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "ls-model-accuracy",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "success": false,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
           "id": "ls-today-build",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "ls-model-accuracy",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "ls-missing-rollback",
+          "success": false,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "ls-disable-option",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
           "id": "ls-unit-tests",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
-          "id": "prot-alias-sqlite",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "id": "ls-meeting-plan",
+          "success": false,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
-          "id": "prot-cancel",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": false,
-          "top1_confirmations": 0,
-          "neural_status": "skipped",
-          "used_top1": false
+          "id": "ls-check-deploy-log",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
-          "id": "prot-container",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "id": "ls-base-behavior",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
-          "id": "prot-custom-shipped",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "id": "ls-context-prefix",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
-          "id": "prot-english-path",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": false,
-          "top1_confirmations": 0,
-          "neural_status": "skipped",
-          "used_top1": false
+          "id": "ls-longer-chain",
+          "success": false,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
-          "id": "prot-explicit-short",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "id": "ctx-gongsi-company",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
-          "id": "prot-guo",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "id": "ctx-gongshi-formula",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
-          "id": "prot-jianpin-nh",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": false,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "id": "ctx-gongsi-register",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
-          "id": "prot-jiu",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "id": "ctx-gongshi-area",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
-          "id": "prot-lxpy",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "prot-mixed-git",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": false,
-          "top1_confirmations": 0,
-          "neural_status": "skipped",
-          "used_top1": false
-        },
-        {
-          "id": "prot-raw-git",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": false,
-          "top1_confirmations": 0,
-          "neural_status": "skipped",
-          "used_top1": false
-        },
-        {
-          "id": "prot-shide",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "ok",
-          "used_top1": true
-        },
-        {
-          "id": "prot-single-a",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "prot-single-s",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "prot-term-full",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "prot-term-zlby",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "prot-trigger-SQ",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "id": "ctx-jiu-jiu",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
           "id": "syn-qita",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "ok",
-          "used_top1": true
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "ok"
         },
         {
           "id": "syn-qita-long",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-container",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-term-zlby",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-term-full",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-lxpy",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-shide",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "ok"
+        },
+        {
+          "id": "prot-single-a",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-single-s",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-jianpin-nh",
+          "success": false,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-alias-sqlite",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-trigger-SQ",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-explicit-short",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-custom-shipped",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-raw-git",
+          "success": false,
+          "confirmations": 0,
+          "selected": false,
+          "neural_status": "skipped"
+        },
+        {
+          "id": "prot-english-path",
+          "success": false,
+          "confirmations": 0,
+          "selected": false,
+          "neural_status": "skipped"
+        },
+        {
+          "id": "prot-mixed-git",
+          "success": false,
+          "confirmations": 0,
+          "selected": false,
+          "neural_status": "skipped"
+        },
+        {
+          "id": "prot-cancel",
+          "success": false,
+          "confirmations": 0,
+          "selected": false,
+          "neural_status": "skipped"
+        },
+        {
+          "id": "learn-mohe",
+          "success": false,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "ok"
+        },
+        {
+          "id": "learn-de-cold",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-jiu",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-guo",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         }
       ]
     },
@@ -1460,359 +1148,281 @@
       "top1_policy_total": 39,
       "top1_policy_confirm_sum_on_success": 29,
       "top1_policy_selected_failures": 0,
-      "max_native_case_seconds": 3.341,
-      "max_policy_case_seconds": 3.247,
-      "cases": [
-        {
-          "id": "ctx-gongshi-area",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "ctx-gongshi-formula",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "ctx-gongsi-company",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "ctx-gongsi-register",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "ctx-jiu-jiu",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "learn-de-cold",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "learn-mohe",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
+      "max_native_case_seconds": 4.167,
+      "max_policy_case_seconds": 4.349,
+      "policy_cases": [
         {
           "id": "ls-anchor",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "ls-base-behavior",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "ls-check-deploy-log",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
           "id": "ls-container-build",
-          "native_success": true,
-          "native_confirmations": 5,
-          "top1_success": false,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "ls-context-prefix",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "ls-disable-option",
-          "native_success": true,
-          "native_confirmations": 8,
-          "top1_success": false,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "ls-longer-chain",
-          "native_success": true,
-          "native_confirmations": 6,
-          "top1_success": false,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "ls-meeting-plan",
-          "native_success": true,
-          "native_confirmations": 6,
-          "top1_success": false,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "ls-missing-rollback",
-          "native_success": true,
-          "native_confirmations": 7,
-          "top1_success": false,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "ls-model-accuracy",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "success": false,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
           "id": "ls-today-build",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "ls-model-accuracy",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "ls-missing-rollback",
+          "success": false,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "ls-disable-option",
+          "success": false,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
           "id": "ls-unit-tests",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
-          "id": "prot-alias-sqlite",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "id": "ls-meeting-plan",
+          "success": false,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
-          "id": "prot-cancel",
-          "native_success": true,
-          "native_confirmations": 0,
-          "top1_success": false,
-          "top1_confirmations": 0,
-          "neural_status": "skipped",
-          "used_top1": false
+          "id": "ls-check-deploy-log",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
-          "id": "prot-container",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "id": "ls-base-behavior",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
-          "id": "prot-custom-shipped",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "id": "ls-context-prefix",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
-          "id": "prot-english-path",
-          "native_success": true,
-          "native_confirmations": 0,
-          "top1_success": false,
-          "top1_confirmations": 0,
-          "neural_status": "skipped",
-          "used_top1": false
+          "id": "ls-longer-chain",
+          "success": false,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
-          "id": "prot-explicit-short",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "id": "ctx-gongsi-company",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
-          "id": "prot-guo",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "id": "ctx-gongshi-formula",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
-          "id": "prot-jianpin-nh",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": false,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "id": "ctx-gongsi-register",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
-          "id": "prot-jiu",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "id": "ctx-gongshi-area",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
-          "id": "prot-lxpy",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "prot-mixed-git",
-          "native_success": true,
-          "native_confirmations": 2,
-          "top1_success": false,
-          "top1_confirmations": 0,
-          "neural_status": "skipped",
-          "used_top1": false
-        },
-        {
-          "id": "prot-raw-git",
-          "native_success": true,
-          "native_confirmations": 0,
-          "top1_success": false,
-          "top1_confirmations": 0,
-          "neural_status": "skipped",
-          "used_top1": false
-        },
-        {
-          "id": "prot-shide",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "prot-single-a",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "prot-single-s",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "prot-term-full",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "prot-term-zlby",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "prot-trigger-SQ",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "id": "ctx-jiu-jiu",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
           "id": "syn-qita",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
           "id": "syn-qita-long",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-container",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-term-zlby",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-term-full",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-lxpy",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-shide",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-single-a",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-single-s",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-jianpin-nh",
+          "success": false,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-alias-sqlite",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-trigger-SQ",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-explicit-short",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-custom-shipped",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-raw-git",
+          "success": false,
+          "confirmations": 0,
+          "selected": false,
+          "neural_status": "skipped"
+        },
+        {
+          "id": "prot-english-path",
+          "success": false,
+          "confirmations": 0,
+          "selected": false,
+          "neural_status": "skipped"
+        },
+        {
+          "id": "prot-mixed-git",
+          "success": false,
+          "confirmations": 0,
+          "selected": false,
+          "neural_status": "skipped"
+        },
+        {
+          "id": "prot-cancel",
+          "success": false,
+          "confirmations": 0,
+          "selected": false,
+          "neural_status": "skipped"
+        },
+        {
+          "id": "learn-mohe",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "learn-de-cold",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-jiu",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-guo",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         }
       ]
     },
@@ -1823,359 +1433,281 @@
       "top1_policy_total": 39,
       "top1_policy_confirm_sum_on_success": 30,
       "top1_policy_selected_failures": 0,
-      "max_native_case_seconds": 3.388,
-      "max_policy_case_seconds": 3.277,
-      "cases": [
-        {
-          "id": "ctx-gongshi-area",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "ctx-gongshi-formula",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "ctx-gongsi-company",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "ctx-gongsi-register",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "ctx-jiu-jiu",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "learn-de-cold",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "learn-mohe",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
+      "max_native_case_seconds": 3.877,
+      "max_policy_case_seconds": 3.99,
+      "policy_cases": [
         {
           "id": "ls-anchor",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "ls-base-behavior",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "ls-check-deploy-log",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
           "id": "ls-container-build",
-          "native_success": true,
-          "native_confirmations": 5,
-          "top1_success": false,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "ls-context-prefix",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "ls-disable-option",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "ls-longer-chain",
-          "native_success": true,
-          "native_confirmations": 6,
-          "top1_success": false,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "ls-meeting-plan",
-          "native_success": true,
-          "native_confirmations": 6,
-          "top1_success": false,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "ls-missing-rollback",
-          "native_success": true,
-          "native_confirmations": 7,
-          "top1_success": false,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "ls-model-accuracy",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "success": false,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
           "id": "ls-today-build",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "ls-model-accuracy",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "ls-missing-rollback",
+          "success": false,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "ls-disable-option",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
           "id": "ls-unit-tests",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
-          "id": "prot-alias-sqlite",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "id": "ls-meeting-plan",
+          "success": false,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
-          "id": "prot-cancel",
-          "native_success": true,
-          "native_confirmations": 0,
-          "top1_success": false,
-          "top1_confirmations": 0,
-          "neural_status": "skipped",
-          "used_top1": false
+          "id": "ls-check-deploy-log",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
-          "id": "prot-container",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "id": "ls-base-behavior",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
-          "id": "prot-custom-shipped",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "id": "ls-context-prefix",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
-          "id": "prot-english-path",
-          "native_success": true,
-          "native_confirmations": 0,
-          "top1_success": false,
-          "top1_confirmations": 0,
-          "neural_status": "skipped",
-          "used_top1": false
+          "id": "ls-longer-chain",
+          "success": false,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
-          "id": "prot-explicit-short",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "id": "ctx-gongsi-company",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
-          "id": "prot-guo",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "id": "ctx-gongshi-formula",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
-          "id": "prot-jianpin-nh",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": false,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "id": "ctx-gongsi-register",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
-          "id": "prot-jiu",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "id": "ctx-gongshi-area",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
-          "id": "prot-lxpy",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "prot-mixed-git",
-          "native_success": true,
-          "native_confirmations": 2,
-          "top1_success": false,
-          "top1_confirmations": 0,
-          "neural_status": "skipped",
-          "used_top1": false
-        },
-        {
-          "id": "prot-raw-git",
-          "native_success": true,
-          "native_confirmations": 0,
-          "top1_success": false,
-          "top1_confirmations": 0,
-          "neural_status": "skipped",
-          "used_top1": false
-        },
-        {
-          "id": "prot-shide",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "prot-single-a",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "prot-single-s",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "prot-term-full",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "prot-term-zlby",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
-        },
-        {
-          "id": "prot-trigger-SQ",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "id": "ctx-jiu-jiu",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
           "id": "syn-qita",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         },
         {
           "id": "syn-qita-long",
-          "native_success": true,
-          "native_confirmations": 1,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "disabled",
-          "used_top1": true
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-container",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-term-zlby",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-term-full",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-lxpy",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-shide",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-single-a",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-single-s",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-jianpin-nh",
+          "success": false,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-alias-sqlite",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-trigger-SQ",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-explicit-short",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-custom-shipped",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-raw-git",
+          "success": false,
+          "confirmations": 0,
+          "selected": false,
+          "neural_status": "skipped"
+        },
+        {
+          "id": "prot-english-path",
+          "success": false,
+          "confirmations": 0,
+          "selected": false,
+          "neural_status": "skipped"
+        },
+        {
+          "id": "prot-mixed-git",
+          "success": false,
+          "confirmations": 0,
+          "selected": false,
+          "neural_status": "skipped"
+        },
+        {
+          "id": "prot-cancel",
+          "success": false,
+          "confirmations": 0,
+          "selected": false,
+          "neural_status": "skipped"
+        },
+        {
+          "id": "learn-mohe",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "learn-de-cold",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-jiu",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
+        },
+        {
+          "id": "prot-guo",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "disabled"
         }
       ]
     },
@@ -2187,358 +1719,280 @@
       "top1_policy_confirm_sum_on_success": 29,
       "top1_policy_selected_failures": 0,
       "max_native_case_seconds": 0.0,
-      "max_policy_case_seconds": 3.874,
-      "cases": [
-        {
-          "id": "ctx-gongshi-area",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "ctx-gongshi-formula",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "ctx-gongsi-company",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "ctx-gongsi-register",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "ctx-jiu-jiu",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "learn-de-cold",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "learn-mohe",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
+      "max_policy_case_seconds": 5.624,
+      "policy_cases": [
         {
           "id": "ls-anchor",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "ls-base-behavior",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "ls-check-deploy-log",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
           "id": "ls-container-build",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": false,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "ls-context-prefix",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "ls-disable-option",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": false,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "ls-longer-chain",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": false,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "ls-meeting-plan",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": false,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "ls-missing-rollback",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": false,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "ls-model-accuracy",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "success": false,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
           "id": "ls-today-build",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "ls-model-accuracy",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "ls-missing-rollback",
+          "success": false,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "ls-disable-option",
+          "success": false,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
           "id": "ls-unit-tests",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
-          "id": "prot-alias-sqlite",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "id": "ls-meeting-plan",
+          "success": false,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
-          "id": "prot-cancel",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": false,
-          "top1_confirmations": 0,
-          "neural_status": "skipped",
-          "used_top1": false
+          "id": "ls-check-deploy-log",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
-          "id": "prot-container",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "id": "ls-base-behavior",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
-          "id": "prot-custom-shipped",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "id": "ls-context-prefix",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
-          "id": "prot-english-path",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": false,
-          "top1_confirmations": 0,
-          "neural_status": "skipped",
-          "used_top1": false
+          "id": "ls-longer-chain",
+          "success": false,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
-          "id": "prot-explicit-short",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "id": "ctx-gongsi-company",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
-          "id": "prot-guo",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "id": "ctx-gongshi-formula",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
-          "id": "prot-jianpin-nh",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": false,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "id": "ctx-gongsi-register",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
-          "id": "prot-jiu",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "id": "ctx-gongshi-area",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
-          "id": "prot-lxpy",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "prot-mixed-git",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": false,
-          "top1_confirmations": 0,
-          "neural_status": "skipped",
-          "used_top1": false
-        },
-        {
-          "id": "prot-raw-git",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": false,
-          "top1_confirmations": 0,
-          "neural_status": "skipped",
-          "used_top1": false
-        },
-        {
-          "id": "prot-shide",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "ok",
-          "used_top1": true
-        },
-        {
-          "id": "prot-single-a",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "prot-single-s",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "prot-term-full",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "prot-term-zlby",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "prot-trigger-SQ",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "id": "ctx-jiu-jiu",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
           "id": "syn-qita",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "ok",
-          "used_top1": true
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "ok"
         },
         {
           "id": "syn-qita-long",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-container",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-term-zlby",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-term-full",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-lxpy",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-shide",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "ok"
+        },
+        {
+          "id": "prot-single-a",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-single-s",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-jianpin-nh",
+          "success": false,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-alias-sqlite",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-trigger-SQ",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-explicit-short",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-custom-shipped",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-raw-git",
+          "success": false,
+          "confirmations": 0,
+          "selected": false,
+          "neural_status": "skipped"
+        },
+        {
+          "id": "prot-english-path",
+          "success": false,
+          "confirmations": 0,
+          "selected": false,
+          "neural_status": "skipped"
+        },
+        {
+          "id": "prot-mixed-git",
+          "success": false,
+          "confirmations": 0,
+          "selected": false,
+          "neural_status": "skipped"
+        },
+        {
+          "id": "prot-cancel",
+          "success": false,
+          "confirmations": 0,
+          "selected": false,
+          "neural_status": "skipped"
+        },
+        {
+          "id": "learn-mohe",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "learn-de-cold",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-jiu",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-guo",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         }
       ]
     },
@@ -2550,358 +2004,280 @@
       "top1_policy_confirm_sum_on_success": 30,
       "top1_policy_selected_failures": 0,
       "max_native_case_seconds": 0.0,
-      "max_policy_case_seconds": 4.459,
-      "cases": [
-        {
-          "id": "ctx-gongshi-area",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "ctx-gongshi-formula",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "ctx-gongsi-company",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "ctx-gongsi-register",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "ctx-jiu-jiu",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "learn-de-cold",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "learn-mohe",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
+      "max_policy_case_seconds": 5.188,
+      "policy_cases": [
         {
           "id": "ls-anchor",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "ls-base-behavior",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "ls-check-deploy-log",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
           "id": "ls-container-build",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": false,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "ls-context-prefix",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "ls-disable-option",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "ls-longer-chain",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": false,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "ls-meeting-plan",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": false,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "ls-missing-rollback",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": false,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "ls-model-accuracy",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "success": false,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
           "id": "ls-today-build",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "ls-model-accuracy",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "ls-missing-rollback",
+          "success": false,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "ls-disable-option",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
           "id": "ls-unit-tests",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
-          "id": "prot-alias-sqlite",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "id": "ls-meeting-plan",
+          "success": false,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
-          "id": "prot-cancel",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": false,
-          "top1_confirmations": 0,
-          "neural_status": "skipped",
-          "used_top1": false
+          "id": "ls-check-deploy-log",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
-          "id": "prot-container",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "id": "ls-base-behavior",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
-          "id": "prot-custom-shipped",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "id": "ls-context-prefix",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
-          "id": "prot-english-path",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": false,
-          "top1_confirmations": 0,
-          "neural_status": "skipped",
-          "used_top1": false
+          "id": "ls-longer-chain",
+          "success": false,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
-          "id": "prot-explicit-short",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "id": "ctx-gongsi-company",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
-          "id": "prot-guo",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "id": "ctx-gongshi-formula",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
-          "id": "prot-jianpin-nh",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": false,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "id": "ctx-gongsi-register",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
-          "id": "prot-jiu",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "id": "ctx-gongshi-area",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
-          "id": "prot-lxpy",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "prot-mixed-git",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": false,
-          "top1_confirmations": 0,
-          "neural_status": "skipped",
-          "used_top1": false
-        },
-        {
-          "id": "prot-raw-git",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": false,
-          "top1_confirmations": 0,
-          "neural_status": "skipped",
-          "used_top1": false
-        },
-        {
-          "id": "prot-shide",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "ok",
-          "used_top1": true
-        },
-        {
-          "id": "prot-single-a",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "prot-single-s",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "prot-term-full",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "prot-term-zlby",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
-        },
-        {
-          "id": "prot-trigger-SQ",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "id": "ctx-jiu-jiu",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         },
         {
           "id": "syn-qita",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "ok",
-          "used_top1": true
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "ok"
         },
         {
           "id": "syn-qita-long",
-          "native_success": null,
-          "native_confirmations": null,
-          "top1_success": true,
-          "top1_confirmations": 1,
-          "neural_status": "not_rerankable",
-          "used_top1": true
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-container",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-term-zlby",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-term-full",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-lxpy",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-shide",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "ok"
+        },
+        {
+          "id": "prot-single-a",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-single-s",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-jianpin-nh",
+          "success": false,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-alias-sqlite",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-trigger-SQ",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-explicit-short",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-custom-shipped",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-raw-git",
+          "success": false,
+          "confirmations": 0,
+          "selected": false,
+          "neural_status": "skipped"
+        },
+        {
+          "id": "prot-english-path",
+          "success": false,
+          "confirmations": 0,
+          "selected": false,
+          "neural_status": "skipped"
+        },
+        {
+          "id": "prot-mixed-git",
+          "success": false,
+          "confirmations": 0,
+          "selected": false,
+          "neural_status": "skipped"
+        },
+        {
+          "id": "prot-cancel",
+          "success": false,
+          "confirmations": 0,
+          "selected": false,
+          "neural_status": "skipped"
+        },
+        {
+          "id": "learn-mohe",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "learn-de-cold",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-jiu",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
+        },
+        {
+          "id": "prot-guo",
+          "success": true,
+          "confirmations": 1,
+          "selected": true,
+          "neural_status": "not_rerankable"
         }
       ]
     }

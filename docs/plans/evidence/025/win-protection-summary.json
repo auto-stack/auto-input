@@ -1,0 +1,48 @@
+{
+  "protection_pool_and_view": {
+    "cold": {
+      "C_vs_A_native_pool": {
+        "comparable_pool_ids": 15,
+        "base_pass_count": 15,
+        "new_failures": []
+      },
+      "D_vs_B_native_pool": {
+        "comparable_pool_ids": 15,
+        "base_pass_count": 15,
+        "new_failures": []
+      },
+      "C_vs_A_view_slots": {
+        "comparable_pool_ids": 15,
+        "base_pass_count": 15,
+        "new_failures": []
+      },
+      "D_vs_B_view_slots": {
+        "comparable_pool_ids": 15,
+        "base_pass_count": 15,
+        "new_failures": []
+      }
+    },
+    "learned": {
+      "C_vs_A_native_pool": {
+        "comparable_pool_ids": 16,
+        "base_pass_count": 16,
+        "new_failures": []
+      },
+      "D_vs_B_native_pool": {
+        "comparable_pool_ids": 16,
+        "base_pass_count": 16,
+        "new_failures": []
+      },
+      "C_vs_A_view_slots": {
+        "comparable_pool_ids": 16,
+        "base_pass_count": 16,
+        "new_failures": []
+      },
+      "D_vs_B_view_slots": {
+        "comparable_pool_ids": 16,
+        "base_pass_count": 16,
+        "new_failures": []
+      }
+    }
+  }
+}

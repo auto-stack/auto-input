@@ -1,10 +1,13 @@
 {
-  "note": "PLAN-025 durable folded evidence. Verbatim files are byte-identical to originals (SHA-256 verified); derived compact summaries record original full-file SHA-256 in sources. Original scratch under D:/autostack/plan-artifacts/plan-025/work and ab-025 is removed by delete-at-merge cleanup.",
+  "note": "PLAN-025 durable folded evidence. Files marked byte_identical_to_source are byte-identical copies; derived summaries are reproducible from committed windows/ime/tests/reduce-plan025-evidence.py given the original sources indexed by SHA-256 here (scratch removed at delete-at-merge).",
   "identities": {
     "plan_revision": 2,
     "base_commit": "324af9c8a9699768021e837b32a57079bb6e219d",
-    "final_code_commit": "1cf75fb09c88efcc2bcdafade0a47399ea54fb1c",
+    "final_code_commit": "ccb02a2f4295babf5d6dadb838a1e15c9b9194e1",
+    "latency_runner_commit": "d0d55e307198902b024477e8e3bdfa634abfbb8c",
+    "product_cpp_lua_unchanged_since_ccb02a2": true,
     "reviewed_commit": "",
+    "reducer_script_sha256": "5FBA91F0A131AB8AD9F7B87A875AC5517E55E90910FEBE6EABFE1C9338C7117E",
     "selected_model": "25m",
     "neural_model_sha256": "827D9ECAE4FDFB8AC06D15FBCEF827705A55F72EA5E39C96F805F2F1350EE58F",
     "grammar_model_sha256": "00F747B9B0DF1867E638244B599C2DD2FAF394C2986B07748440A4A5D9C10175",
@@ -25,18 +28,19 @@
       "data/opencc/t2s.json": "EBE32A6766BFBAEA1869F82368F54A8FC6C977A235E8A896B618714872B5DF09",
       "data/opencc/TSCharacters.ocd2": "85291E0173E972BBCA58C848FB90B3BB41C79674CB61A75645E01BD884AD5927",
       "data/opencc/TSPhrases.ocd2": "EDAFC46F5C3ECA61A754C78E47117E7C73995CACD6C99AADCB8A219D7AE3E53D",
-      "autoime_engine.exe": "A5ABE6EC15532B1A44DEC55AADB6F93E7775710277F564EE30FB361F88DFB2CE",
-      "autoime_deploy.exe": "45527177D10BB2CEB18B8F532F7CF118E99119CB2BD76AEC230282C3192EAFB7",
-      "rime_probe.exe": "EC69BE088EB3F2353BA3E04A0DF6EC7ADF0FEAB2D9B0F680A081431021FA58FC",
-      "rime_shared_probe.exe": "AFD40CD05F4A0A62FBB7CD31071C37C2507820754C643FFD01D0F220ABE13E91",
-      "lua/autoime_segment.lua": "23196B491177DB4026C045C56B716E334682E9F6EB53BA93A6BBC220B1113938"
+      "autoime_engine.exe": "60980B0D067047FBFE3A4F2A395F6E19AFAB69B25BCA406593E62A28212BCEFC",
+      "autoime_deploy.exe": "D5CD0DE4F0B34702A2B3002CDD55BF20DCA9C2157FEAAD9517C17E30D14E8D73",
+      "rime_probe.exe": "3C3BB9D69BB36BF2004BC5D76FBB260E8A28B2A2D9A9D6CBF7095317C2D709B8",
+      "rime_shared_probe.exe": "57120D92D0C7358A5506853D13D1D0F47EB14922D223D683C1C2104958829C81",
+      "lua/autoime_segment.lua": "6C54D231E9987B2BBEF3AD6241E1149A4FA5A596576C5F4A89F294834C271996"
     }
   },
   "unverified_scope": [
-    "Windows 物理键记事本与 WinForms 宿主 smoke（run-plan025-host.ps1）以及既有 ai_actions/ai_commit 前台窗口用例在本快照时因 Windows 工作站处于 LockApp 锁屏状态而未执行通过：前台窗口 PID 7796 (LockApp) 长期占用前台，SendInput 会被安全桌面截获，禁止绕过锁屏安全边界。脚本内置 LockApp 拒绝输入保护；待桌面解锁后补跑。非 UI 回归（tsf_segment_commit、candidate_click_version、stale_focus、segment_pipe_binding、grammar_pack_deployment_fallback、ai_routing）已全部通过。",
-    "Linux Fcitx5 真实桌面会话内的手工逐键 UI 体验未运行；自动化覆盖共享 NeuralViewModel 视图状态机、Linux 本地/UDS 身份池枚举与身份选词/重排请求、linux_fcitx5 路由与 UDS 集成测试以及 libautoinput.so 编译链接。",
-    "Linux Nix librime 1.16.1 全新干净档案首次部署时 autoime_personal 与 autoime_user_terms 两个个人侧表模板占位行在四组（含未开神经的 A）一致报 table.cc invalid metadata / failed to compile 与 Error loading table，故这两个侧表词条自身在 Linux 的加载召回未验证；主用户学习库 autoime_user.userdb 学习计数 1/3/2 与冷 -1 已精确验证。",
-    "离线停顿预测批量拼音初筛使用 pypinyin 正字法近似；引擎内精确音节核对由 Lua pinyin_match（script_translator 真实只读 segment）在 TSF 测试与接口测试中单独验证。"
+    "Windows 物理键记事本与 WinForms 宿主 smoke（run-plan025-host.ps1）以及既有 ai_actions/ai_commit 前台窗口用例：在交付快照时工作站仍处 Windows LockApp 锁屏（前台窗口 PID 7796 LockApp），系统安全桌面截获物理键，按安全边界不绕过锁屏。run-plan025-host.ps1 内置 LockApp 拒绝输入保护已就绪，需桌面解锁后运行。非 UI 指定回归 tsf_segment_commit、candidate_click_version、stale_focus 与 segment_pipe_binding、grammar_pack_deployment_fallback、ai_routing 均已通过。",
+    "Linux Fcitx5 真实桌面会话手工逐键 UI 与 Fcitx5 侧 is_pred 预测采用分支未动态执行（Fcitx5 与 Windows 一样未接生产预测供给入口）。自动化覆盖共享 NeuralViewModel 状态机、Linux 本地/UDS 身份池枚举与身份选词、跨会话 Poll 拒绝、Fcitx5 路由与 UDS 集成测试及 libautoinput.so 编译链接。",
+    "Linux Nix librime 1.16.1 全新干净档案部署时 autoime_personal 与 autoime_user_terms 侧表模板占位行在 A/B/C/D 四组一致报 table.cc invalid metadata / failed to compile 与 Error loading table；这两个侧表词条自身的 Linux 召回未验证，主用户学习库 autoime_user.userdb 学习计数 1/3/2 与冷 -1 已精确验证。",
+    "离线停顿预测批量拼音初筛使用 pypinyin 正字法近似；引擎内精确音节核对由 Lua pinyin_match（script_translator 真实只读 segment + pm_compact 一致性 + 紧凑长度 _end）在 TSF 与 Linux 引擎测试中验证。",
+    "神经增强默认关闭且两端均不建议启用（冻结 long-sentences 主集首选净增为 0，且无上文 gongshi 会把原生首选公式改为公室）；启用态的日常手工体验未做推广性验证。"
   ],
   "files": {
     "plan025-identity.json": {
@@ -44,172 +48,968 @@
       "sources": [
         {
           "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\plan025-identity.json",
-          "sha256": "4704549B60EFD67A9561261855F26BA2CE4C1FC1E04B66310A8B6B328D4D0462"
+          "sha256": "4FC508D9B7A2BD007CD26BD0737D6D7210692D63BE2966673A08DFEA1FDF7FA7"
         }
-      ]
+      ],
+      "byte_identical_to_source": true
     },
     "win-prepare.json": {
-      "bytes": 3637,
+      "bytes": 3638,
       "sources": [
         {
           "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\prepare.json",
-          "sha256": "3E320913BB502A815E8743960DCE56620B8E437D81BDF1BCACEE63F7E4543083"
+          "sha256": "B7DCDC8EDC28B1F3E280CE68BDDD1E0B7CC270BC424A0F408DBB8FFBAA6B57DC"
         }
-      ]
+      ],
+      "byte_identical_to_source": true
     },
     "win-fallback.json": {
       "bytes": 3494,
       "sources": [
         {
           "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\fallback\\fallback.json",
-          "sha256": "BB01CE74014BD9C9BC9472E1E92999C49680D7C66AE82461E0063EF819B4D644"
-        }
-      ]
-    },
-    "win-matrix-summary.json": {
-      "bytes": 216116,
-      "sources": [
-        {
-          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\replay\\matrix.json",
-          "sha256": "73871092884431612C16C706890FB22108388AB244F51E81CD9DD64AF963315C"
+          "sha256": "7ED36755AE8B24D6C9922992F60A0F94A436FC2230DE49A446D12588822D8B83"
         }
       ],
-      "note": "Compact derived summary computed deterministically from listed original sources (raw matrices not retained in git; hashes index originals before scratch cleanup)."
-    },
-    "win-protection-fallback-summary.json": {
-      "bytes": 9758,
-      "sources": [
-        {
-          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\replay\\matrix.json",
-          "sha256": "73871092884431612C16C706890FB22108388AB244F51E81CD9DD64AF963315C"
-        },
-        {
-          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\fallback\\fallback.json",
-          "sha256": "BB01CE74014BD9C9BC9472E1E92999C49680D7C66AE82461E0063EF819B4D644"
-        }
-      ],
-      "note": "Compact derived summary computed deterministically from listed original sources (raw matrices not retained in git; hashes index originals before scratch cleanup)."
-    },
-    "win-commit-summary.json": {
-      "bytes": 88341,
-      "sources": [
-        {
-          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\commit\\commit-matrix.json",
-          "sha256": "7B8C00E867647A97B7E02750372B4B66B815884B47E05CEEB3E0473952597F46"
-        }
-      ],
-      "note": "Compact derived summary computed deterministically from listed original sources (raw matrices not retained in git; hashes index originals before scratch cleanup)."
+      "byte_identical_to_source": true
     },
     "win-boundary.json": {
-      "bytes": 63528,
+      "bytes": 74405,
       "sources": [
         {
           "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\boundary.json",
-          "sha256": "422F6885B9BED44B94BD1A3BC7882C28DC584B74F92013EB6FAC2E95C8B760B2"
+          "sha256": "9F5807BE28F3ACFEAD51E88C9D546A19A1055A751C15E56B7C4524036A5B1189"
         }
-      ]
+      ],
+      "byte_identical_to_source": true
     },
     "win-latency-memory.json": {
-      "bytes": 15052,
+      "bytes": 15058,
       "sources": [
         {
           "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\latency\\latency-memory.json",
-          "sha256": "BBE7E4DE992433C6228BAE453C8433CD72EAF584C47B3721650BD009A9F23F77"
+          "sha256": "51891F0D5527BEC015B5E9A66A085DE3EA75936174047FBB8034B54DF42F6A34"
         }
-      ]
+      ],
+      "byte_identical_to_source": true
+    },
+    "latency-ac03-gate.json": {
+      "bytes": 185,
+      "sources": [
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\latency\\latency-ac03-gate.json",
+          "sha256": "EE03666357D9FBE7E3D0FADCFB5874AA9EC79E9E9C06BD67F7AABB47F9DC38EF"
+        }
+      ],
+      "byte_identical_to_source": true
+    },
+    "win-latency-run-receipt.json": {
+      "bytes": 401,
+      "sources": [
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\work\\latency-run-receipt.json",
+          "sha256": "368029A40D3966F742A6BD0053B2E14FD2B51AEBCF8E52228B52B8FD85C8B9AD"
+        }
+      ],
+      "byte_identical_to_source": true
+    },
+    "win-latency-contention-round.json": {
+      "bytes": 15158,
+      "sources": [
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\work\\latency-r1-contention\\latency-memory.json",
+          "sha256": "B9138D16716BF759B9319C825F3CA1450104AEB94205AE4A27E88516018D35FE"
+        }
+      ],
+      "byte_identical_to_source": true
+    },
+    "win-latency-round2-b2spike.json": {
+      "bytes": 15102,
+      "sources": [
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\work\\latency-r2-cleanb1\\latency-memory.json",
+          "sha256": "8285457FDEDDBDA7FBC12D943E32E57136E9E779C01536EEBA271CC22501B5CD"
+        }
+      ],
+      "byte_identical_to_source": true
+    },
+    "win-latency-round2-run-receipt.json": {
+      "bytes": 398,
+      "sources": [
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\work\\latency-r2-cleanb1\\run-receipt.json",
+          "sha256": "297E406D481B8AD5BFE879DF1A2722D64DE832FEF6F8FF588213022D9E6CA437"
+        }
+      ],
+      "byte_identical_to_source": true
     },
     "chain-receipt.log": {
-      "bytes": 1305,
+      "bytes": 3326,
       "sources": [
         {
           "path": "D:\\autostack\\plan-artifacts\\plan-025\\work\\run025-chain.log",
-          "sha256": "5682E1495D426045392E79CF0AAE25373D6DB1A6B6D746744E3C7895BC418058"
+          "sha256": "EAE2F75626458FDD79EA8BD4AD9B4C9216B0E182A35A91272C8EC5E0F459B7E0"
         }
-      ]
+      ],
+      "byte_identical_to_source": true
+    },
+    "win-matrix-summary.json": {
+      "bytes": 208804,
+      "sources": [
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\replay\\matrix.json",
+          "sha256": "96E3419AD23E6EC0D6C37E740C27A0643870599CD7D5294EE601868C1D96CEF7"
+        }
+      ],
+      "note": "Deterministic compact summary derived by reduce-plan025-evidence.py from listed sources; original SHA-256s index scratch files before cleanup."
+    },
+    "win-protection-summary.json": {
+      "bytes": 1134,
+      "sources": [
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\replay\\matrix.json",
+          "sha256": "96E3419AD23E6EC0D6C37E740C27A0643870599CD7D5294EE601868C1D96CEF7"
+        }
+      ],
+      "note": "Deterministic compact summary derived by reduce-plan025-evidence.py from listed sources; original SHA-256s index scratch files before cleanup."
+    },
+    "win-commit-summary.json": {
+      "bytes": 59438,
+      "sources": [
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\commit\\commit-matrix.json",
+          "sha256": "3CF6E0CFFC2C32025CCCC224BEA850DC4B3F7183F88ADF0D63D31763F2DC3AFD"
+        }
+      ],
+      "note": "Deterministic compact summary derived by reduce-plan025-evidence.py from listed sources; original SHA-256s index scratch files before cleanup."
+    },
+    "win-warm-key-summary.json": {
+      "bytes": 901,
+      "sources": [
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\a-boundary-full-31.log",
+          "sha256": "48777DBFC2B4E729D3F36C91872D47BBC6CBE984DD4E8FC4C4168F5763C9E107"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\a-boundary-full-32-anchor.log",
+          "sha256": "559E13F1724969B053CA272624136CC9FFA43595ABD02ABF2F99D296B4FB7AC2"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\a-boundary-full-32-container.log",
+          "sha256": "D172FAEB8769E0D0AB25FF2DDDA7759155C4009C187F73093E9CA4B55F1624C9"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\a-boundary-full-33.log",
+          "sha256": "DA4C9CF723ED89C216AE7DDAC5F37B90E7038B97D5FF47CFE1069EE59511F1A7"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\a-boundary-full-longer-a.log",
+          "sha256": "35BC426B0F688BF4EBC927E04972472A885384EBAD79445F3FD3F2E20ED46498"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\a-boundary-full-longer-b.log",
+          "sha256": "B53ADE72C0D50B195D8F311E346EA21B2518F0D7F55FBA8C5302ECFDD743A30D"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\a-boundary-full-longer-c.log",
+          "sha256": "73360515A3B40AE8FBCFCBF5EBC4FEAB6B159BEE5FEE293E8BFC14056004292C"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\a-boundary-jianpin-31.log",
+          "sha256": "D05AFEFEC6BE2C20BB6741A9C1F978BB59642F9BA83CD33615B3AD93BA6ADC70"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\a-boundary-jianpin-32.log",
+          "sha256": "D7C746F2C3EA52BA4886C79AF725CD5F4C7DF6121D22B4BFA2A8FDB36DB7D328"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\a-boundary-jianpin-33.log",
+          "sha256": "DA8C76C054D4167D461F218CAA57FA6EC28A0FE5A1B430C96DC6E8A838FD87C3"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\a-boundary-mixed-31.log",
+          "sha256": "83DAD60E7771E0F9BC95B86BE89F0C9D619B3577D407989BAF65128524B156DB"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\a-boundary-mixed-32.log",
+          "sha256": "D4D9B590DBC3B98905E3D2D811C71D17A1D908ED8ADFB4AB88889FA84B67FC72"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\a-boundary-mixed-33.log",
+          "sha256": "342FC5B05FEC19DCEA1C3D7EF6FCA041C8478CD4D009188B40CD1BBBFF8E13A4"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\a-boundary-remote-full-31.log",
+          "sha256": "A7399FD61EA4C8E08CC058BE1D39167402E56C5E3307F706A0EDCF34338D7E94"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\a-boundary-remote-full-32-anchor.log",
+          "sha256": "340B2839D8F8D698FBC1FF0B02CA0E5CF9F0AA73B883B4B00DE47B0164C964E7"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\a-boundary-remote-full-32-container.log",
+          "sha256": "54BAC6C2E2E5954E8C7892CC7B8B0F926EC891BAF3AC1679E038809ECAB5001D"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\a-boundary-remote-full-33.log",
+          "sha256": "7A4A81740D9E266884091C7F4350452F216CC6A883C68F319A70AF1642CF3B17"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\a-boundary-remote-full-longer-a.log",
+          "sha256": "935E5E9D17EF48EDF14B44A64E840BD943740639A56A84ECD300580271AAD6C7"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\a-boundary-remote-full-longer-b.log",
+          "sha256": "A3DF37E4CBF9E6A4D81C0D814450424500F232067F16F23A26671A52DAA91716"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\a-boundary-remote-full-longer-c.log",
+          "sha256": "114814FCE5EA1120642311E798979A2827D64187EB7461FE6F7BE3947C7DA794"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\a-boundary-remote-jianpin-31.log",
+          "sha256": "495E256F1E131E94F8F4A6C4AE868E79211A2EA4E53AD05ABFD2E1E6E2F133AC"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\a-boundary-remote-jianpin-32.log",
+          "sha256": "F4B25C82DF97BFB0109EE1575BE01D80DDD95D70DB092A483E6D2C87EEBB965D"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\a-boundary-remote-jianpin-33.log",
+          "sha256": "0FE9CB9748641DFA4F4995DC0BA92D612DAAAA1F55BFF9BABC7B9A882E596FEB"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\a-boundary-remote-mixed-31.log",
+          "sha256": "9B40E998536E8271DA89EB22BE60E7D9B7FC732395EF646347A56AD6F3F748ED"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\a-boundary-remote-mixed-32.log",
+          "sha256": "0D0C4F3B68E9C268D64EC425691946DA2A9CAD7FF03D2F9D703F8AA8C85458E2"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\a-boundary-remote-mixed-33.log",
+          "sha256": "C0807814F1E1571175CB369BB485FC795DB5E3C422FD14D23E8E62F7F4D937DE"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\a-boundary-remote-seg-long-anchor.log",
+          "sha256": "1A5CEE8AB74D49C8D7E99B8863E3D7678F6D4AA31620694D62F5022A3BE48229"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\a-boundary-remote-seg-xian.log",
+          "sha256": "A7F6B94D34C8966AB243545BC093135788E7DCB3193F75E77027C2997270E4D1"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\a-boundary-remote-short-syl-31.log",
+          "sha256": "064BADAB028756A55BE1241F512635B4F8C62FD875DA3B2366AA05ECEC75D37B"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\a-boundary-remote-short-syl-32.log",
+          "sha256": "670BBCF790CA899AC9A0F1BBC648BF89215930D681FFFC655879F660E80329C1"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\a-boundary-remote-short-syl-33.log",
+          "sha256": "6DD9B5BC7FD63940D1AE7A985A0F79318B9B7AB2979AAAA72303CFD687948C1C"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\a-boundary-remote-sylcount-31.log",
+          "sha256": "86F86FBA0D97A6A07D207F840C765E8C50EFFC5B16E5142831EBF9145147142D"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\a-boundary-remote-sylcount-32.log",
+          "sha256": "82557F9319AA0AC953DD39D08E8DD28A438F8EEE95592B4ADC72665692381951"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\a-boundary-remote-sylcount-33.log",
+          "sha256": "AA97663F03704146121AF8FCC77733FFC4981F2637D56D640488E81E1C4EC723"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\a-boundary-seg-long-anchor.log",
+          "sha256": "A1ECFDC5B24DE32B5D6634FB26A73CE8A9A4DC6A6FC8447F25B29D5A691D2F93"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\a-boundary-seg-xian.log",
+          "sha256": "2268B64A61952A927F93D4C85C92242AD447888BCB4F564397EE4AFD38CECAF2"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\a-boundary-short-syl-31.log",
+          "sha256": "B9C6BD1D6C4CF9D99310625719283878013EB4B614F7C918B82E3A97281DD46A"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\a-boundary-short-syl-32.log",
+          "sha256": "62BB3DCC3FDB265CE4E1633ABC919207285E272F87429FCF5BC6F6A5D955EADD"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\a-boundary-short-syl-33.log",
+          "sha256": "557F2DFA84A575935A4C03C4BA7517652E7A274F89BCEF71BB98EE3ACF0020E2"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\a-boundary-sylcount-31.log",
+          "sha256": "5B383613196EA0DFE65958474435A6701C807AFB2EC2BF20B62E3162E86E2469"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\a-boundary-sylcount-32.log",
+          "sha256": "545DE73D8F2A88BE13EEAADC1DF3A00AC9D1C00A5A8C0D252149957471371643"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\a-boundary-sylcount-33.log",
+          "sha256": "1374CE31D6800C9FB2BC79ECC3380E250380E9627E406E99D9A9BC7FD20DCE1B"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\b-boundary-full-31.log",
+          "sha256": "58392D05ABBB68D8596B68C56465DE07D36A6C94AE4913C46B7700B1884E8E69"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\b-boundary-full-32-anchor.log",
+          "sha256": "FA8DB344F1319F548A8586926BD313F719303E1378252E34542EE0AAD48E4F3F"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\b-boundary-full-32-container.log",
+          "sha256": "1DC51131CA10E3C6E4F171FF620A65B3D9C386EB1EA1E1B223A0EBF71117CB53"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\b-boundary-full-33.log",
+          "sha256": "279058564E86DEAB622040506DEE7D57DFFF5CEF1630C9E3316BA70960C1B59E"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\b-boundary-full-longer-a.log",
+          "sha256": "B6D5F0E933DD8998D85472D5099EDF0CBAED8FFAA2320BC265EE2C045BB889CE"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\b-boundary-full-longer-b.log",
+          "sha256": "0CEEF35E9EAC6789D617A1334C495166035CD3B0C7188DCEFF5133AEA8985950"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\b-boundary-full-longer-c.log",
+          "sha256": "047C044ACCAD252576C95121152559F36B33388424F17278010E9AF19AE4A588"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\b-boundary-jianpin-31.log",
+          "sha256": "CF69A8803DBDD649EB3C41DA5B77E05F0B6423FE00F2CF97BC465954F3705653"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\b-boundary-jianpin-32.log",
+          "sha256": "B46D7F5DC6687E7E2A0F73C87BD090EBD04B70459DC1EC50E500B48230A261CC"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\b-boundary-jianpin-33.log",
+          "sha256": "03A5C537212E4C9C70C91EE0F52D4F4028FCE75BA96100205B05C07DAF49F6CE"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\b-boundary-mixed-31.log",
+          "sha256": "7EA0581CDA02EEB6B77369C212CC66E2A7179655B45F29AE88AF4AA64989CABB"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\b-boundary-mixed-32.log",
+          "sha256": "DE258A9C8F6AFB4C3EBCA2102459493952801AFFC742A23D2152D2BFE28402C9"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\b-boundary-mixed-33.log",
+          "sha256": "31C4E597CA05C78115B30CD893ACF3CEEE9F1DFD2BBC48EC91007FB1AB77A349"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\b-boundary-remote-full-31.log",
+          "sha256": "04C9EF4293A26031A8004DF496BB147CF896C86CC53F16DB0CF588C914863DBB"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\b-boundary-remote-full-32-anchor.log",
+          "sha256": "61D770A801D7C785C788727D7D54E603911C0BEDADBF3806C15B95E94CB706BF"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\b-boundary-remote-full-32-container.log",
+          "sha256": "1C12CB83CA7775785FAA6C9EBDE2A064C2F8CCA84B02EF1F0807527814EF63A1"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\b-boundary-remote-full-33.log",
+          "sha256": "5D40C8BE4C00F24A96F6B1E7751EA28E234AB052ED9D73228DEE3F7B5C900198"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\b-boundary-remote-full-longer-a.log",
+          "sha256": "538E279A5520724D776A3F7DFA5B9E66C719BFE2FD3C83CFFE28842C5F980F0E"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\b-boundary-remote-full-longer-b.log",
+          "sha256": "E8C8C1B7E4E437231858928ABF32EC55178D0B1C6BA9855F8304DABEF2894103"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\b-boundary-remote-full-longer-c.log",
+          "sha256": "2B4E27AF0CD889F759820584955B5AE4B94AB0C928BEDB3A2B7F7CC33B70C98F"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\b-boundary-remote-jianpin-31.log",
+          "sha256": "2DCBEF2D239854B165EE530BA48DDBE21A25F360F051D304DAED227D465DB22C"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\b-boundary-remote-jianpin-32.log",
+          "sha256": "D8B507984C08CE8B1A0EFB8D259229D1826766039839A5B8D814326E244BE072"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\b-boundary-remote-jianpin-33.log",
+          "sha256": "C80DDF38AFD40AA6B976A2B36213683DBBF53FA932F7B46E5734A623DEDA63F9"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\b-boundary-remote-mixed-31.log",
+          "sha256": "B989C141916E23690349C85DCE06A457F25549B3DFE9933A4A9695D27DA9EB9D"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\b-boundary-remote-mixed-32.log",
+          "sha256": "53AB50443C0F66F551149505893757D2A7BD5BFEA17CF1E4ECF183B58F196425"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\b-boundary-remote-mixed-33.log",
+          "sha256": "6965A99F98E4E73290CA17102D41D3CB5161A4BD132F07989C543D1B6969783A"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\b-boundary-remote-seg-long-anchor.log",
+          "sha256": "7DFB2566107130542C7CD7010E2D662EABB2F825120961A872B8A05528A43BC8"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\b-boundary-remote-seg-xian.log",
+          "sha256": "A1629A627554EC2F5F34145DB6BC6C02E29C8B54401D3682254FAD5D4A4BD18C"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\b-boundary-remote-short-syl-31.log",
+          "sha256": "9371616AD5A941A5A759D52B5A19053DAF2CE593A78CE2503D1F0830E398C507"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\b-boundary-remote-short-syl-32.log",
+          "sha256": "7E7521AECC7F1E49F0A799B6113AD59C095A8229D2F0DBBF868931CF871B0B63"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\b-boundary-remote-short-syl-33.log",
+          "sha256": "9397F7EB655ED9B8A884390DBC71F84238402120265B036A879F8017BB764558"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\b-boundary-remote-sylcount-31.log",
+          "sha256": "AF5F5EE0186C3B478659E05556004370A9D20FB350B44E5897FABD5C4803E252"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\b-boundary-remote-sylcount-32.log",
+          "sha256": "D726C44418754333396839D94406D6E17A4FD6E9B1DC6CFD00B6EFF4B378A3CB"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\b-boundary-remote-sylcount-33.log",
+          "sha256": "53654167A697FF8FDF31C26DA8F0ABE0A1311001D4C5A4E2F7AFF7F6769810A8"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\b-boundary-seg-long-anchor.log",
+          "sha256": "4C8C2D377A3C74706A438AE6561E48A88AB68EA33675E2C7D0525A06F5E43A78"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\b-boundary-seg-xian.log",
+          "sha256": "902F3C9978E37DCB5AC419A326F4AD80D65B58B2E226B0C9827E8877460BA7C7"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\b-boundary-short-syl-31.log",
+          "sha256": "EC38B6E655F669FE470BDA834D7DF530754E97B09B25D0B6484F5EC930C9EC05"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\b-boundary-short-syl-32.log",
+          "sha256": "3BCB537134434253BC8A3A45B90ABEC3F6CE19CCE74FA5395318B44259E6AA4C"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\b-boundary-short-syl-33.log",
+          "sha256": "8C90879A9927C7E4CCB3EE89CED593467E13388970EE957A39E4856BF7254F06"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\b-boundary-sylcount-31.log",
+          "sha256": "241966AAE789BF658E05CE16D21369E71240769A4F30897916E5110A18E96550"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\b-boundary-sylcount-32.log",
+          "sha256": "6A88822999D8C3BB07DF01C866D13236D697B551C1AD0308DF03F7AD5DEC47E3"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\b-boundary-sylcount-33.log",
+          "sha256": "22AC68CE29CE4D0D97B0A59AFC8D6F7FC3DEB664268D77784C655AB34BDD5D30"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\c-boundary-full-31.log",
+          "sha256": "F20500A40CD6FEE814BEA7FD601BD5E9F8C812BE38BCA13BF58E54FD96C32EFB"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\c-boundary-full-32-anchor.log",
+          "sha256": "31D56B0C42CE7B5C062E3BE7DD3757BF49E04C0B9362F4C55D241463E020F969"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\c-boundary-full-32-container.log",
+          "sha256": "7FBCD18E9E58BDAF278A7E15F3BD65ABD791A33A15E4829FC5CA2A89629923B2"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\c-boundary-full-33.log",
+          "sha256": "2BA3A4AFBE607CD96B39F6BBC0E9BD858088A3B9A384281A8B380721489BDD45"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\c-boundary-full-longer-a.log",
+          "sha256": "A6EE502881CCE794AFBD0023AA63615EB363E725170A58E8B8C09B13FEAE654E"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\c-boundary-full-longer-b.log",
+          "sha256": "2BD0E7EC8C29AC8B0B364973BAA165E68C62B480075E31AE94C9C6B03A0ADBB8"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\c-boundary-full-longer-c.log",
+          "sha256": "8CF4E2BA504819C66E62EC83FB5643AD14DF4E1AA739C1C72C16022DB0C2D555"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\c-boundary-jianpin-31.log",
+          "sha256": "347AD659D70D2E3675CF201F7A4F1008564AB9A8628C8A4744DB97F80754DEE6"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\c-boundary-jianpin-32.log",
+          "sha256": "F68F17578A3055014EB6F5AC1E99810E60C219944DCC7ECB31761733E1B67D31"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\c-boundary-jianpin-33.log",
+          "sha256": "9DC4DB92E08C6730263CA85347E4DC842201C9B82ADFC28C29A9E548525E1496"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\c-boundary-mixed-31.log",
+          "sha256": "629034BD5397B4692C4B00FAD764ECFC4FCF8ACDA17EBD6F2A6059154193A282"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\c-boundary-mixed-32.log",
+          "sha256": "61849079B766937C7C633938A2F63D821218D5A47603430299C799679A55815A"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\c-boundary-mixed-33.log",
+          "sha256": "5442CE20763B2E1410C2366FDC107542CAD9DDFEC649039FE1336F593A369D68"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\c-boundary-remote-full-31.log",
+          "sha256": "43F6BBB9DA5FDE7981B938DF9A87BFB38C860220B935635B5079F495A0F7FEBA"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\c-boundary-remote-full-32-anchor.log",
+          "sha256": "F6641EF18CC1411FC317E84AACE789D26E2F01B388E8BB2BC3FC60418142922E"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\c-boundary-remote-full-32-container.log",
+          "sha256": "BCBA81C8925917CADEAC0862BFA5D8F8884BAB727CE029A9F9999EDA6485275D"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\c-boundary-remote-full-33.log",
+          "sha256": "C8F8F5B711805C6BCDE39C0E0A951AACBE8BADD4E200F8F6D76299B27A64E39B"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\c-boundary-remote-full-longer-a.log",
+          "sha256": "E9681A06A18E01C58F3C9663F2D261C19E1D37EFA7DCA109AF18713967CB2599"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\c-boundary-remote-full-longer-b.log",
+          "sha256": "4C43A715DC550D1A6299F8BDB066BE055B8BCD2D3C361ED4E3F7E8D39BA8CB5F"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\c-boundary-remote-full-longer-c.log",
+          "sha256": "EDE54DDC63B8F71C4F28B80FC7EC8ABBE274B500F26617C37EA5664DC3D372E6"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\c-boundary-remote-jianpin-31.log",
+          "sha256": "550F9A68ABFE32454103636394CD9D37CE9379EC0FAB4362A69166A19084452D"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\c-boundary-remote-jianpin-32.log",
+          "sha256": "11F72CF14A6BBDD1A06582900852FADA6EAB0D680AC90F026C0503899974EEAE"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\c-boundary-remote-jianpin-33.log",
+          "sha256": "87F0878FE23843F631AE09C90B157DC1C36A2833EA871FA7738FEB414CB12FCE"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\c-boundary-remote-mixed-31.log",
+          "sha256": "06AD45FCB6014DA44F61C42999B8973121B4A2EEA8E30E85716354238CE3A749"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\c-boundary-remote-mixed-32.log",
+          "sha256": "CF0D948049DE39CE1AFB2A1AFFF944D3757E4966975EDA46621A818FA38AB5EB"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\c-boundary-remote-mixed-33.log",
+          "sha256": "E2C0864F14CB58F2EB8516BC669C67567769BCDE9ED2E20909364C7F453003D7"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\c-boundary-remote-seg-long-anchor.log",
+          "sha256": "022588301FDB6184574FF94EC9C1B511AC68B9E5031820A134BA6C545BC7B85B"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\c-boundary-remote-seg-xian.log",
+          "sha256": "121162FE77C19A77242C1AE7C7E09949C37DD0B36749754AE8167E4CD5DE9AA0"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\c-boundary-remote-short-syl-31.log",
+          "sha256": "83B83F4E6A25393671F962DC78D87813FD66CE79FDB174A8C84E67BE34FDBA00"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\c-boundary-remote-short-syl-32.log",
+          "sha256": "9B6E7E2F074E30E21AE259521C796DD751836AE6E145AAB97DC437490657905D"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\c-boundary-remote-short-syl-33.log",
+          "sha256": "B241C51846189CB295278987CD25EE9B05FBBEE70F6E796E2A69E204EB69BDCD"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\c-boundary-remote-sylcount-31.log",
+          "sha256": "E8C385003DDCF1C3B4CD5FCA574ED6913AB0F3A64693A88DFA787CEE37417B07"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\c-boundary-remote-sylcount-32.log",
+          "sha256": "5683EF5DCD3A627C82FD0F40D16985851F89C12B00D98E93105AA9CFE4796F16"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\c-boundary-remote-sylcount-33.log",
+          "sha256": "E783FD0AAE75E2184120DA0C9E7498BEDF78A270102F4708A2919371878C1FD8"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\c-boundary-seg-long-anchor.log",
+          "sha256": "B4EE206EC7B971B0805F9309100DC911001E1169DE757F199CB8A28503BD7C8E"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\c-boundary-seg-xian.log",
+          "sha256": "20C12708B6DA31A34FFE5FEFA3FDFFD10C70C22FC3242E79915D593F5A96E784"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\c-boundary-short-syl-31.log",
+          "sha256": "0F52BCBE898C66167C7697D558E84D9249F585C16EAB9FF7405F0B539AB7F851"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\c-boundary-short-syl-32.log",
+          "sha256": "3DA9DD49D77240A3FF49AC40F40F8717A8D8E84085671D8FAC9851AADC606C6C"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\c-boundary-short-syl-33.log",
+          "sha256": "7AEE1718EDCB46097A9C9CECCC20779EC08375411A7FB8BD5025440EF6E387E7"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\c-boundary-sylcount-31.log",
+          "sha256": "32758DE35297179D3FD147EBBF5EA8728BF7F57151B68A0298A60DFDB3A649B6"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\c-boundary-sylcount-32.log",
+          "sha256": "103377C33EC645BC3E5820A81798CFCFE1BB417C39F9EBDEFFAE5C1E0B473801"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\c-boundary-sylcount-33.log",
+          "sha256": "FB529E03C69304D8FFA31F0FEAD359EE14604399B5344265693974214C127438"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\d-boundary-full-31.log",
+          "sha256": "127F647A23969FED8FCAAB9786C49D759BC03FBA2A8389AB34674D42A09820C6"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\d-boundary-full-32-anchor.log",
+          "sha256": "52335CB08DFAC387302AA43A0DE274D41E4D225ED112A28E9D81A22B48289A69"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\d-boundary-full-32-container.log",
+          "sha256": "C19156F624C6BB07C925CE2021C2E44AE0898044FE7A0E6CDE42208FF719064F"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\d-boundary-full-33.log",
+          "sha256": "666DCCB45D45198C09E56A5AAE4A024074BA1EA195A6E7A5F24C39AD4F3E87FD"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\d-boundary-full-longer-a.log",
+          "sha256": "7CFC8966A70F22D97D93AC6DBCDE5CF608E00D19F992F8A00E96681B9924F4F8"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\d-boundary-full-longer-b.log",
+          "sha256": "9BE8CA8E083866E78FB7902C78CEE7F1F1332935C501D9E917A19765FC20B8E3"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\d-boundary-full-longer-c.log",
+          "sha256": "0356D24D145C6FD70429B89EDF99DF9331C8F137310A7D06664A91CCE7CA243E"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\d-boundary-jianpin-31.log",
+          "sha256": "D0598DD35BF146315D848FFEDA3624A9F7504031F4726CE376072A2D2C21956D"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\d-boundary-jianpin-32.log",
+          "sha256": "9C7B5B31F18E78D411EF0D76CA3F6A0FDA8BF6CE34FBEE47A6D378B44BA37A75"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\d-boundary-jianpin-33.log",
+          "sha256": "01477197ACD1796619789A01039229D6624CDC020E0F8AE9BBD7217107011226"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\d-boundary-mixed-31.log",
+          "sha256": "C89396CC655EF2C91E23837C626CC49FBDBD4AD2E327CF3D7CB3648942E29133"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\d-boundary-mixed-32.log",
+          "sha256": "220F3E681D7F8AA49D41A8266F462CA58FE9DD162850E6D4E50299FBE9E6C064"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\d-boundary-mixed-33.log",
+          "sha256": "5D16C40BE2713025600007905A33DC6F0A3975B11DC249B7250DFFD9D7284339"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\d-boundary-remote-full-31.log",
+          "sha256": "05701139D73F620BFA07A5EC29A1F50E39C0D9E0BC165AC0DC8367ADF8DF3EED"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\d-boundary-remote-full-32-anchor.log",
+          "sha256": "712E67AC04B694B6609A1DA27CEC43DA941E9B768771F2976065208C95DE8BAB"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\d-boundary-remote-full-32-container.log",
+          "sha256": "63BC1C0DDB3149E5471A0FFCF9C64FCFC9B7195F7F91D7AA6F13953BCEE9EDA1"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\d-boundary-remote-full-33.log",
+          "sha256": "B4A08204C955D82AFE070C87F8F7E195E40E1FCE6C856E54866FB6B8EC901CBE"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\d-boundary-remote-full-longer-a.log",
+          "sha256": "A7F1BE19E5660B6679DC299C937482878E4D0EE7D5AC108CCBF4C044BAA68DF3"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\d-boundary-remote-full-longer-b.log",
+          "sha256": "4D0AED9BCAF6FCF3E05EB825F6F7ADAFE2D5F66332BB74033F416C5FD23E5C81"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\d-boundary-remote-full-longer-c.log",
+          "sha256": "6BD9AD5955E23D225FDD031469A5A9B177056985AB4D40D404C860186E1B562D"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\d-boundary-remote-jianpin-31.log",
+          "sha256": "813B614986D1A2278DDA3951E308B39C974C9845191CF4BFE3CAC80845EE0AB6"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\d-boundary-remote-jianpin-32.log",
+          "sha256": "3722A289F95BED3D457026EC0B0B425CE2E1E672C0804D290D27C6BA21296AAF"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\d-boundary-remote-jianpin-33.log",
+          "sha256": "75A2A35CD7F7688E7B9FF98A96936681B8EF9678A8ACE8F980FBD41B54534B31"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\d-boundary-remote-mixed-31.log",
+          "sha256": "30F1C89BA182357661C24C02E3F8615D3AED2452FD0BE017F6C62CD231A18191"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\d-boundary-remote-mixed-32.log",
+          "sha256": "FEDB2D544BE8826682F7EAAF3D9BB6DDAE366D9B16846C7A9CBAA020D796914C"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\d-boundary-remote-mixed-33.log",
+          "sha256": "1CA863E7A6469828D40649D16199F0C39D8F272336E3A475317CFDEFC74155B0"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\d-boundary-remote-seg-long-anchor.log",
+          "sha256": "2E3211BCE3D1B7458309BAD8FCDD1A0AB5F7E37B7CA6E1B9B316292747F732A0"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\d-boundary-remote-seg-xian.log",
+          "sha256": "A788E62D6F8EEEAB9144FD5F2C1ABCF57DB409A0EB9B7E29322B97174D05A64E"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\d-boundary-remote-short-syl-31.log",
+          "sha256": "EE50463B06D0F18212B0CF8B233FAE6202A197E0D21938579418DF0DFEDB4EA0"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\d-boundary-remote-short-syl-32.log",
+          "sha256": "D04A01CAA984E7CAEB8D94A6F2ED9DB743C3109EDE043D5D45701D842B31DD8A"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\d-boundary-remote-short-syl-33.log",
+          "sha256": "78365813093995C37FA797A94974E1B71150DF9B47F2EADA4BDA4D308D7A5D0D"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\d-boundary-remote-sylcount-31.log",
+          "sha256": "3A7FC7889859EB648EF20FC0DA4FEF67099C7524ECE30BA92C1F0799D6596BEB"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\d-boundary-remote-sylcount-32.log",
+          "sha256": "28BD27E7C37E6FC97F5BB96BC4DE4CA71029946AA6FA12A3C82AB6546E3148FF"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\d-boundary-remote-sylcount-33.log",
+          "sha256": "A37334B4FD48D61A08C7A9122D48F2C10835E788E434E6EB28BC4C291B4D6CB1"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\d-boundary-seg-long-anchor.log",
+          "sha256": "FD8E497FEA0769B78F704D01DBD5F1BF17EACC426F09854FA151164B58D80CA7"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\d-boundary-seg-xian.log",
+          "sha256": "3AE0DE25654DC720EF420746B1188A7E228F09584DA5103095D50E47F888A47A"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\d-boundary-short-syl-31.log",
+          "sha256": "3BF1DECC7BF0FFAB331AE64CC03D2C304E6F4EF7A1F51017C8E87659E2922611"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\d-boundary-short-syl-32.log",
+          "sha256": "3507246E3DF7C09C105E68DC123EB072A5FD3561612BFA44EB8AC195F72EDC90"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\d-boundary-short-syl-33.log",
+          "sha256": "745CAF0646FF4DFD43FB15C8C41E911B54A9FF9C732012DF70DC3382E6CD6BD0"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\d-boundary-sylcount-31.log",
+          "sha256": "D62F483B8DC9C1C5DBC5C80D3FAC502731E4F710AC06A380FD48EF3315CEF6C7"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\d-boundary-sylcount-32.log",
+          "sha256": "DD1669FF4408E947229135B466CB43DCD036219BBCCCD841E6EDD242035B4063"
+        },
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\boundary\\d-boundary-sylcount-33.log",
+          "sha256": "DDCBFC8223EEBEA72130A6DDCA3A6D9AE18F7838EEDDBDCCC0463AAB5DC508E2"
+        }
+      ],
+      "note": "Deterministic compact summary derived by reduce-plan025-evidence.py from listed sources; original SHA-256s index scratch files before cleanup."
     },
     "model-selection-summary.json": {
-      "bytes": 1473,
+      "bytes": 1433,
       "sources": [
         {
           "path": "D:\\autostack\\plan-artifacts\\plan-025\\work\\model-selection-result.json",
           "sha256": "261606A17C91ADE74B2121642E66E1669A80BBDF12DAD93094CD0F972D019B87"
         }
       ],
-      "note": "Compact derived summary computed deterministically from listed original sources (raw matrices not retained in git; hashes index originals before scratch cleanup)."
+      "note": "Deterministic compact summary derived by reduce-plan025-evidence.py from listed sources; original SHA-256s index scratch files before cleanup."
     },
     "ct2-offline-summary.json": {
-      "bytes": 97329,
+      "bytes": 94343,
       "sources": [
         {
           "path": "D:\\autostack\\plan-artifacts\\plan-025\\work\\ct2-offline-summary.json",
           "sha256": "26CC2218D9418BD371078FF978A9CC5ECA395CBCA9412D14B24CBFA3FE606ABF"
         }
       ],
-      "note": "Compact derived summary computed deterministically from listed original sources (raw matrices not retained in git; hashes index originals before scratch cleanup)."
+      "note": "Deterministic compact summary derived by reduce-plan025-evidence.py from listed sources; original SHA-256s index scratch files before cleanup."
     },
-    "fixture-identity-stale-final.log": {
-      "bytes": 1232,
+    "fixture-identity-stale.log": {
+      "bytes": 1275,
       "sources": [
         {
-          "path": "D:\\autostack\\plan-artifacts\\plan-025\\work\\fix-dedup-3.log",
-          "sha256": "35B2C98F5E8DE28492D6D509AEC58131B5FF3C04F2EB43F7FD3867F7F77C6876"
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\work\\final-neural-1.log",
+          "sha256": "9A30044F80DD47D52BAF98C87AEA50E81B48B8227D16279538A05F4CF3E54355"
         }
-      ]
+      ],
+      "byte_identical_to_source": true
+    },
+    "fixture-identity-stale-pass2.log": {
+      "bytes": 1275,
+      "sources": [
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\work\\final-neural-2.log",
+          "sha256": "B8BEC5225CA7FA46700BA679EFB3DFB2DDB21FEB8E2A566573E913548AA85A82"
+        }
+      ],
+      "byte_identical_to_source": true
+    },
+    "fixture-regressions.log": {
+      "bytes": 619,
+      "sources": [
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\work\\final-regress.log",
+          "sha256": "82491BCE2CFD474D8BC64EC22F04C452257798D8EA77F4DE09112F082F228877"
+        }
+      ],
+      "byte_identical_to_source": true
+    },
+    "segment-pipe-binding-rerun.log": {
+      "bytes": 151,
+      "sources": [
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\work\\segment-pipe-binding-rerun.log",
+          "sha256": "29013A058353E829567F3E606BB2CFD0EBA3437ED535B0206CEEDC17075C12E5"
+        }
+      ],
+      "byte_identical_to_source": true
+    },
+    "fixture-regressions-earlier-clean.log": {
+      "bytes": 617,
+      "sources": [
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\work\\r1-regress.log",
+          "sha256": "F015815845145880599C95790BBA2B8128BE9B3936FBACF05BE667D4FFB6FF53"
+        }
+      ],
+      "byte_identical_to_source": true
+    },
+    "final-privacy-audit.txt": {
+      "bytes": 67,
+      "sources": [
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\work\\final-privacy-audit.txt",
+          "sha256": "ED74A0C4FC3F1C4DD8C87EEBB8D45B7FD5DA6E85C485BFA77653025CCA76046F"
+        }
+      ],
+      "byte_identical_to_source": true
     },
     "fixture-owner-fault-timeout.log": {
       "bytes": 160,
       "sources": [
         {
           "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\fallback\\owner-fault-timeout.log",
-          "sha256": "37417DB66CB79C8B0B29FCC4CD0614C64346C288211EDBB77B96E59D53D64E73"
+          "sha256": "5AAB0A588437CCAC978FEDEBB6ABD95A247634873F4EE88276717CE3F0674CAA"
         }
-      ]
+      ],
+      "byte_identical_to_source": true
     },
     "fixture-owner-fault-corrupt.log": {
       "bytes": 182,
       "sources": [
         {
           "path": "D:\\autostack\\plan-artifacts\\plan-025\\ab-025\\fallback\\owner-fault-corrupt.log",
-          "sha256": "2BF4894CC40EC4CE1D14D617B3563C686D84A13960359ED125969F63832F2ED3"
+          "sha256": "2A076A90FA42585B7C3EC64853808B2FC00FC7EB00AA731E305D353049D8389E"
         }
-      ]
+      ],
+      "byte_identical_to_source": true
+    },
+    "ce-cross-page-counterexample.log": {
+      "bytes": 528,
+      "sources": [
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\work\\ce-test-results.log",
+          "sha256": "8E76658E78F142A14DC200A7049D15FD048CC3215AB4695695C85605B712851B"
+        }
+      ],
+      "byte_identical_to_source": true
     },
     "linux-ab-summary.json": {
-      "bytes": 185089,
+      "bytes": 178572,
       "sources": [
         {
           "path": "D:\\autostack\\plan-artifacts\\plan-025\\linux-ab\\linux-results.json",
-          "sha256": "4592D4F4100CC86560115E61B4F80A17117366D842B5659713BDA99334327719"
+          "sha256": "D51CE7431D518F006CD6FB185FAF6B251B00B47B10FD534E30D3D51ED8DE47ED"
         }
       ],
-      "note": "Compact derived summary computed deterministically from listed original sources (raw matrices not retained in git; hashes index originals before scratch cleanup)."
+      "note": "Deterministic compact summary derived by reduce-plan025-evidence.py from listed sources; original SHA-256s index scratch files before cleanup."
     },
     "linux-ctest-spec-regex.log": {
       "bytes": 595,
       "sources": [
         {
           "path": "D:\\autostack\\plan-artifacts\\plan-025\\linux-ab\\ctest-spec-regex.log",
-          "sha256": "515538BA219207136E562AD074B3DF6BF5F043D1D98382E4EC403D2958F039C1"
+          "sha256": "F5D4CA9E575EFFF942906D864D56BE32BDD5C1D7F1562A7FA8D661E7D9C8A3EA"
         }
-      ]
+      ],
+      "byte_identical_to_source": true
     },
     "linux-ctest-neural-core.log": {
       "bytes": 376,
       "sources": [
         {
           "path": "D:\\autostack\\plan-artifacts\\plan-025\\linux-ab\\ctest-neural-core.log",
-          "sha256": "FEB32689511C924D2FCEBE0E26D6D6D3F3B7B5A9C4105F36728D01228A71BC86"
+          "sha256": "BF313D6C8639E9FE78EA7A66A18E1D7BCD595F0C6204B7656A3A8EA5479A4FBC"
         }
-      ]
+      ],
+      "byte_identical_to_source": true
     },
     "linux-linux-binary-sha256.txt": {
       "bytes": 497,
       "sources": [
         {
           "path": "D:\\autostack\\plan-artifacts\\plan-025\\linux-ab\\linux-binary-sha256.txt",
-          "sha256": "3BAC9A05762FE94BD78FF8AFF2AC460AA3A412116BA9BAE36916E2A31BAB27EE"
+          "sha256": "1148A7CEBDB90051231081C072380BE8EE0E5068553B268BEE50B9007E822823"
         }
-      ]
+      ],
+      "byte_identical_to_source": true
     }
   }
 }

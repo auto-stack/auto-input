@@ -1,0 +1,1 @@
+PRIVACY_OK no payload-bearing ImeLog calls (test.cmd findstr rule)

@@ -1,2 +1,2 @@
 NEURAL_OWNER_FAULT kind=corrupt req_status=0 poll_status=7 detail=model-sha256-or-size-mismatch page_unchanged=1
-NEURAL_FAULT_SUMMARY kind=corrupt wall_ms=1750 checks=3 failures=0
+NEURAL_FAULT_SUMMARY kind=corrupt wall_ms=1766 checks=3 failures=0

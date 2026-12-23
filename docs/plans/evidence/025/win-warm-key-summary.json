@@ -1,0 +1,44 @@
+{
+  "per_group": {
+    "a-boundary": {
+      "samples_rows": 21,
+      "max_p50_ms": 5.446,
+      "max_p95_ms": 9.34
+    },
+    "a-boundary-remote": {
+      "samples_rows": 21,
+      "max_p50_ms": 6.095,
+      "max_p95_ms": 7.394
+    },
+    "b-boundary": {
+      "samples_rows": 21,
+      "max_p50_ms": 5.032,
+      "max_p95_ms": 8.455
+    },
+    "b-boundary-remote": {
+      "samples_rows": 21,
+      "max_p50_ms": 6.008,
+      "max_p95_ms": 11.392
+    },
+    "c-boundary": {
+      "samples_rows": 21,
+      "max_p50_ms": 4.122,
+      "max_p95_ms": 9.338
+    },
+    "c-boundary-remote": {
+      "samples_rows": 21,
+      "max_p50_ms": 5.908,
+      "max_p95_ms": 8.917
+    },
+    "d-boundary": {
+      "samples_rows": 21,
+      "max_p50_ms": 4.601,
+      "max_p95_ms": 9.754
+    },
+    "d-boundary-remote": {
+      "samples_rows": 21,
+      "max_p50_ms": 7.295,
+      "max_p95_ms": 11.423
+    }
+  }
+}

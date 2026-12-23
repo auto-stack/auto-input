@@ -1,0 +1,23 @@
+PREPARE compiled_profile_base ms=0.961 ok=1
+AI_HOST hwnd=0000000000B42FD2 fg=0000000000421200 focus=0000000000B42FD2 last_err=0
+NEURAL_PREP_STAGES owner_ready_ms=1875 maintenance=0
+NEURAL_FIRST_COLD_RESULT active=0 sug=1 poll_st=9 req_st=0
+NEURAL_LIVE_RERANK applied=1 version_match=1 req_st=0 poll_st=1 poll_view_n=20
+NEURAL_FORGET_CHECK before=1 after=-1 ok=1
+NEURAL_FORGET_SUG_ROW sug=2->-1 hidden=2->2 ok=1
+NEURAL_LEARN_CHECK click disk_before=-1 disk_after=1
+NEURAL_FIXTURE_METRIC name=neural_rank_identity total_ms=7703 checks=50 failures=0
+CASE neural_rank_identity ms=7904.251 failures=0
+AI_HOST hwnd=0000000000B52FD2 fg=0000000000421200 focus=0000000000B52FD2 last_err=0
+NEURAL_STALE_PREP owner_ready_ms=1844 maintenance=0
+STALE_T pre_A ms=2594
+STALE_T A_done ms=2719
+STALE_T B_done ms=2969
+STALE_T C_done ms=3188
+STALE_T E_done ms=3641
+PM_CALL ok=1 m=1
+PRED_OFFER_DIAG ver_match=1 cv_eq=1 gen_eq=1 pool_st=1 pool_ver_eq=1 pm=1 dup=0 clean=1 has_sug=0 active_view=0
+PRED_USERDB_LEARN before=-1 after=-1 found_meta=1
+NEURAL_FIXTURE_METRIC name=neural_rank_stale total_ms=6078 checks=115 failures=0
+CASE neural_rank_stale ms=6115.436 failures=0
+SUMMARY {"fixture": "key_router", "cases": 71, "checks": 116, "failures": 0, "total_ms": 14019.687}

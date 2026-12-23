@@ -1,0 +1,11 @@
+CASE stale_focus ms=0.017 failures=0
+CASE candidate_click_version ms=0.011 failures=0
+PREPARE compiled_profile_base ms=0.043 ok=1
+CASE tsf_segment_commit ms=724.524 failures=0
+CASE segment_pipe_binding ms=7786.542 failures=0
+CASE grammar_pack_deployment_fallback ms=798.843 failures=0
+AI_AAID ready_ms=531 base=http://127.0.0.1:8149
+AI_UNAVAILABLE submit_ms=0 result_code=no_service
+AI_HOST hwnd=0000000001A9298C fg=0000000000421200 focus=0000000001A9298C last_err=0
+CASE ai_routing ms=4990.829 failures=0
+SUMMARY {"fixture": "key_router", "cases": 71, "checks": 116, "failures": 0, "total_ms": 14300.766}

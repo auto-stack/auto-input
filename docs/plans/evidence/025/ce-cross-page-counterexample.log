@@ -1,0 +1,10 @@
+CE_CHECK PASS pool enumerated remote >=5
+CE_CHECK PASS found cross-page covering candidate abs_index>=5
+CE_PICK pool_index=5 abs_index=5 page_size=5 text_bytes=6
+CE_CHECK PASS tampered text identity rejected with no commit
+CE_CHECK PASS stale version rejected with no commit
+CE_CHECK PASS non-covering end_pos rejected with no commit
+CE_CHECK PASS cross-page abs_index native identity commits exact candidate text once
+CE_CHECK PASS second TakeCommit has no second commit
+CE_SUMMARY fails=0 owner_gone=1 wall_ms=812.5
+

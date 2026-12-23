@@ -1,0 +1,2 @@
+CASE segment_pipe_binding ms=10040.931 failures=0
+SUMMARY {"fixture": "key_router", "cases": 71, "checks": 16, "failures": 0, "total_ms": 10040.931}

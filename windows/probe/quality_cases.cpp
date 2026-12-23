@@ -18,6 +18,7 @@
 #include "../ime/deployment.h"
 #include "../ime/edit_model.h"
 #include "../ime/rime_engine.h"
+#include "../../core/neural_ort.h"
 
 namespace {
 using json_mini::Value;
@@ -598,6 +599,332 @@ bool PrintSentencePool(RimeEngine& engine, uintptr_t session,
   return ok;
 }
 
+
+struct NeuralOffline {
+  bool enabled = false;
+  bool ready = false;
+  std::string init_status = "disabled";
+  uint32_t timeout_ms = 50;
+  double margin = 0.0;
+  std::string model_id;
+  std::string model_sha256;
+  uintmax_t model_bytes = 0;
+  double load_ms = 0.0;
+  std::unique_ptr<autoime::OnnxNeuralScorer> scorer;
+};
+
+NeuralOffline InitNeuralOffline(const std::string& resources) {
+  using namespace autoime;
+  NeuralOffline nc;
+  const char* model_env = std::getenv("AUTOIME_NEURAL_MODEL");
+  const char* ort_env = std::getenv("AUTOIME_NEURAL_ORT_LIB");
+  const char* tmo_env = std::getenv("AUTOIME_NEURAL_TIMEOUT_MS");
+  if (tmo_env) { int v = std::atoi(tmo_env); if (v < 0) v = 0; nc.timeout_ms = static_cast<uint32_t>(v); }
+  if (!model_env || !*model_env) {
+    nc.init_status = "disabled";
+    return nc;
+  }
+  nc.enabled = true;
+  nc.model_id = model_env;
+  const auto t0 = Clock::now();
+  NeuralModelSpec spec;
+  std::string detail;
+  const char* mfe = std::getenv("AUTOIME_NEURAL_MANIFEST");
+  const std::string mpath = (mfe && *mfe) ? mfe : (resources + "\\neural-model.json");
+  const NeuralModelInspect ins = InspectNeuralModel(mpath, model_env, &spec, &detail);
+  nc.load_ms = std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
+  if (ins != NeuralModelInspect::kReady) {
+    nc.init_status = ins == NeuralModelInspect::kMissing ? "missing" : "corrupt";
+    return nc;
+  }
+  nc.model_id = spec.model_id;
+  nc.model_sha256 = spec.model_path;
+  Sha256FileHex(spec.model_path, &nc.model_bytes, &nc.model_sha256, nullptr);
+  nc.timeout_ms = tmo_env ? nc.timeout_ms : kNeuralInferTimeoutMs;
+  nc.margin = spec.margin;
+  nc.scorer = std::make_unique<OnnxNeuralScorer>(spec, ort_env ? ort_env : "");
+  std::string code;
+  nc.ready = nc.scorer->Initialize(&code);
+  nc.init_status = nc.ready ? "ready" : code;
+  return nc;
+}
+
+struct ViewPlan {
+  std::vector<size_t> order;
+  std::string neural_status = "disabled";
+  double score_ms = 0.0;
+  bool order_changed = false;
+  std::vector<autoime::PoolCandidate> items;  // ordered view items
+};
+
+ViewPlan BuildViewPlan(NeuralOffline& nc, const autoime::NeuralPool& pool,
+                       const std::string& context_utf8, bool run_model) {
+  using namespace autoime;
+  ViewPlan plan;
+  plan.order.resize(pool.pool.size());
+  for (size_t i = 0; i < plan.order.size(); ++i) plan.order[i] = i;
+  plan.items = pool.pool;
+
+  if (pool.status != autoime::NeuralPoolStatus::kOk || pool.pool.empty()) {
+    plan.neural_status = pool.status == NeuralPoolStatus::kProtectedLocal ? "protected_local" : "pool_unavailable";
+    return plan;
+  }
+  if (!run_model) {
+    plan.neural_status = "native_pool";
+    return plan;
+  }
+  if (!nc.enabled) {
+    plan.neural_status = "disabled";
+    return plan;
+  }
+  if (!nc.ready) {
+    plan.neural_status = nc.init_status;
+    return plan;
+  }
+  if (!pool.rerankable()) {
+    plan.neural_status = "not_rerankable";
+    return plan;
+  }
+  std::vector<std::string> movable_texts;
+  std::vector<size_t> slots;
+  for (size_t i = 0; i < pool.pool.size(); ++i) {
+    if (pool.pool[i].movable) {
+      slots.push_back(i);
+      movable_texts.push_back(pool.pool[i].text);
+    }
+  }
+  std::vector<double> movable_scores, full_scores(pool.pool.size(), 0.0);
+  double score_ms = 0.0;
+  std::string code;
+  const bool ok = nc.scorer->Score(movable_texts, context_utf8, nc.timeout_ms,
+                                   &score_ms, &movable_scores, &code);
+  plan.score_ms = score_ms;
+  if (!ok) {
+    plan.neural_status = code.empty() ? "failed" : code;
+    return plan;
+  }
+  for (size_t k = 0; k < slots.size() && k < movable_scores.size(); ++k)
+    full_scores[slots[k]] = movable_scores[k];
+  plan.order = RerankedPoolOrder(pool, full_scores, nc.margin);
+  plan.items.clear();
+  for (size_t idx : plan.order) plan.items.push_back(pool.pool[idx]);
+  plan.neural_status = "ok";
+  for (size_t i = 0; i < plan.order.size(); ++i) {
+    if (plan.order[i] != i) plan.order_changed = true;
+  }
+  return plan;
+}
+
+int ViewTargetRank(const ViewPlan& plan, const std::string& target) {
+  if (target.empty()) return 0;
+  for (size_t i = 0; i < plan.items.size(); ++i)
+    if (plan.items[i].text == target) return static_cast<int>(i + 1);
+  return 0;
+}
+
+void PrintPlanView(const ViewPlan& plan, int view_rank) {
+  std::printf(",\"neural_status\":%s,\"score_ms\":%.3f,\"order_changed\":%s,"
+              "\"view_rank\":%d,\"view_cover_rank\":%d,\"view_top5_cover\":%s,"
+              "\"view_top5_text\":%s,\"view_first\":%s,\"view\":[",
+              Quote(plan.neural_status).c_str(), plan.score_ms,
+              plan.order_changed ? "true" : "false", view_rank, view_rank,
+              view_rank > 0 && view_rank <= 5 ? "true" : "false",
+              view_rank > 0 && view_rank <= 5 ? "true" : "false",
+              Quote(plan.items.empty() ? "" : plan.items[0].text).c_str());
+  for (size_t i = 0; i < plan.items.size(); ++i) {
+    if (i) std::putchar(',');
+    std::printf("{\"abs_index\":%d,\"text\":%s,\"movable\":%s}",
+                plan.items[i].abs_index, Quote(plan.items[i].text).c_str(),
+                plan.items[i].movable ? "true" : "false");
+  }
+  std::putchar(']');
+}
+
+bool PrintNeuralPool(RimeEngine& engine, uintptr_t session, const Value& entry,
+                     bool remote_probe, NeuralOffline* nc) {
+  using namespace autoime;
+  (void)remote_probe;
+  const Input input = ReadInput(entry);
+  const bool skipped = input.op != "candidate" || input.keys.empty();
+  bool input_ok = skipped || (session && SetDefaults(engine, session) &&
+                              Type(engine, session, input.keys));
+  int pre_flip = 0;
+  if (const Value* pf = entry.member("pre_flip_pages")) {
+    if (pf->kind == Value::Kind::Number && pf->number >= 1 && pf->number <= 5)
+      pre_flip = static_cast<int>(pf->number);
+  }
+  RimeEngine::Snapshot page1;
+  engine.GetContext(session, &page1);
+  bool preflip_ok = true;
+  for (int i = 0; i < pre_flip && !skipped; ++i) {
+    if (!engine.ProcessKey(session, kPageDown, 0)) preflip_ok = false;
+  }
+  RimeEngine::Snapshot pre_snap;
+  engine.GetContext(session, &pre_snap);
+  NeuralPool pool;
+  pool.status = NeuralPoolStatus::kUnavailable;
+  bool enum_ok = false;
+  std::string ctx_utf8;
+  if (const Value* cv = entry.member("context")) {
+    if (cv->kind == Value::Kind::String) ctx_utf8 = cv->string;
+  }
+  if (input_ok && !skipped) {
+    if (!ctx_utf8.empty()) engine.NeuralSetContext(session, false, ctx_utf8);
+    enum_ok = engine.EnumerateNeuralPool(session, &pool);
+  }
+  RimeEngine::Snapshot post_snap;
+  engine.GetContext(session, &post_snap);
+
+  TargetPoolMetrics m;
+  if (enum_ok && !skipped) m = ComputeTargetPoolMetrics(pool, input.target);
+  const bool page_preserved =
+      skipped ||
+      (pre_snap.page_no == post_snap.page_no &&
+       pre_snap.highlighted == post_snap.highlighted &&
+       pre_snap.version == post_snap.version &&
+       pool.version == pre_snap.version &&
+       pre_snap.candidates == post_snap.candidates &&
+       pre_snap.preedit_utf8 == post_snap.preedit_utf8 &&
+       pre_snap.preedit_utf16 == post_snap.preedit_utf16);
+  const std::string status_str =
+      skipped ? "skipped" :
+      !input_ok || !preflip_ok ? "error" :
+      pool.status == NeuralPoolStatus::kProtectedLocal ? "protected_local" :
+      pool.status != NeuralPoolStatus::kOk || !enum_ok ? "error" :
+      pool.termination == "exhausted" ? (m.pool_index >= 0 ? "found" : "absent") :
+      (m.pool_index >= 0 ? "found_limited" : "not_scanned");
+  const uint32_t pages_touched = pool.page_size > 0
+      ? (pool.raw_scanned + static_cast<uint32_t>(pool.page_size) - 1u) /
+            static_cast<uint32_t>(pool.page_size)
+      : 0u;
+
+  std::printf("\"status\":\"%s\",\"text_rank\":%d,\"rank\":%d,"
+              "\"pool_index\":%d,\"target_group\":%s,\"movable_target\":%s,"
+              "\"top5_text\":%s,\"top5_cover\":%s,"
+              "\"native_first\":%s,\"first\":%s,\"top5\":",
+              status_str.c_str(), m.text_rank, m.rank, m.pool_index,
+              Quote(m.group).c_str(), m.movable_target ? "true" : "false",
+              m.text_rank > 0 && m.text_rank <= 5 ? "true" : "false",
+              m.rank > 0 && m.rank <= 5 ? "true" : "false",
+              Quote(page1.candidates.empty() ? "" : Utf8(page1.candidates[0])).c_str(),
+              Quote(page1.candidates.empty() ? "" : Utf8(page1.candidates[0])).c_str());
+  PrintWideArray(page1.candidates, 5);
+  std::printf(",\"raw_scanned\":%u,\"pool_count\":%zu,\"movable_count\":%u,"
+              "\"pages_touched_equiv\":%u,\"termination\":%s,"
+              "\"leader_trusted\":%s,\"rerankable\":%s,\"page_preserved\":%s,"
+              "\"page_no_before\":%d,\"page_no_after\":%d,\"pre_flip\":%d,"
+              "\"highlight_before\":%d,\"highlight_after\":%d,"
+              "\"snapshot_version\":%llu,\"context_chars\":%zu,"
+              "\"input_len\":%d,\"pool\":[",
+              pool.raw_scanned, pool.pool.size(), pool.movable_count,
+              pages_touched, Quote(pool.termination).c_str(),
+              pool.leader_trusted ? "true" : "false", pool.rerankable() ? "true" : "false",
+              page_preserved ? "true" : "false", pre_snap.page_no, post_snap.page_no,
+              pre_flip, pre_snap.highlighted, post_snap.highlighted,
+              static_cast<unsigned long long>(pool.version),
+              NeuralUtf8CharCount(ctx_utf8), pool.input_len);
+  for (size_t i = 0; i < pool.pool.size(); ++i) {
+    if (i) std::putchar(',');
+    const PoolCandidate& c = pool.pool[i];
+    std::printf("{\"rank\":%zu,\"pool_index\":%zu,\"abs_index\":%d,\"text\":%s,"
+                "\"genuine_text\":%s,\"reading\":%s,\"type\":%s,\"outer_type\":%s,"
+                "\"comment\":%s,\"learned_count\":%d,\"movable\":%s,"
+                "\"protect_reason\":%s}",
+                i + 1, i, c.abs_index, Quote(c.text).c_str(),
+                Quote(c.genuine_text).c_str(), Quote(c.reading).c_str(),
+                Quote(c.genuine_type).c_str(), Quote(c.outer_type).c_str(),
+                Quote(c.comment).c_str(), c.learned_count,
+                c.movable ? "true" : "false", Quote(c.protect_reason).c_str());
+  }
+  std::putchar(']');
+  int view_rank = 0;
+  ViewPlan plan;
+  plan.items = pool.pool;
+  if (!skipped && pool.status == NeuralPoolStatus::kOk && nc) {
+    std::string ctext = ctx_utf8;
+    if (ctext.empty()) ctext = engine.NeuralContextText(session);
+    plan = BuildViewPlan(*nc, pool, ctext, true);
+  } else {
+    plan.neural_status = skipped ? "skipped" : "pool_unavailable";
+  }
+  view_rank = skipped ? 0 : ViewTargetRank(plan, input.target);
+  PrintPlanView(plan, view_rank);
+  if (!skipped) engine.ClearComposition(session);
+  return input_ok && preflip_ok &&
+      (skipped || (pool.status == NeuralPoolStatus::kOk && page_preserved));
+}
+
+void PrintNeuralCommitRow(RimeEngine& engine, uintptr_t session, const Value& entry,
+                          NeuralOffline& nc) {
+  using namespace autoime;
+  const Input input = ReadInput(entry);
+  const bool skipped = input.op != "candidate" || input.keys.empty();
+  NeuralPool pool;
+  pool.status = NeuralPoolStatus::kUnavailable;
+  bool ok = session && SetDefaults(engine, session) &&
+      (skipped || Type(engine, session, input.keys));
+  std::string ctx_utf8 = entry.str_or("context", "");
+  if (ok && !skipped) {
+    if (!ctx_utf8.empty()) engine.NeuralSetContext(session, false, ctx_utf8);
+    ok = engine.EnumerateNeuralPool(session, &pool) && pool.status == NeuralPoolStatus::kOk;
+  }
+  ViewPlan plan;
+  plan.items = pool.pool;
+  if (ok && !skipped) plan = BuildViewPlan(nc, pool, ctx_utf8, true);
+  else plan.neural_status = skipped ? "skipped" : "pool_unavailable";
+
+  std::string committed, view_first = plan.items.empty() ? "" : plan.items[0].text;
+  int confirmations = 0;
+  bool success = false, used_top1 = false, selected_ok = false;
+  std::string select_status;
+  const std::string expected = input.target;
+
+  if (!skipped && ok && !plan.items.empty()) {
+    const PoolCandidate& chosen = plan.items[0];
+    NativeCandidateIdentity ident;
+    ident.version = pool.version;
+    ident.abs_index = chosen.abs_index;
+    ident.end_pos = chosen.end_pos;
+    ident.text = chosen.text;
+    ident.reading = chosen.reading;
+    ident.genuine_text = chosen.genuine_text;
+    used_top1 = true;
+    NeuralSelectStatus st = NeuralSelectStatus::kUnavailable;
+    if (engine.SelectNeuralCandidate(session, 1, ident, &st)) {
+      selected_ok = st == NeuralSelectStatus::kSelected;
+      select_status = std::to_string(static_cast<int>(st));
+      if (selected_ok) {
+        bool has = false;
+        uint64_t token = 0;
+        committed = engine.TakeCommit(session, &has, nullptr, &token);
+        if (has) {
+          confirmations = 1;
+          engine.ConfirmCommit(session, token, committed == expected);
+          success = committed == expected;
+        }
+      }
+    }
+  } else if (!skipped) {
+    // Non-candidate or empty pool: delegate to native Play on isolated copy.
+    Playback play = Play(engine, session, entry);
+    committed = play.text;
+    confirmations = play.confirmations;
+    success = play.ok && play.text == expected;
+    select_status = "native_play";
+  }
+  engine.ClearComposition(session);
+  std::printf("\"attempts\":[{\"success\":%s,\"text\":%s,\"confirmations\":%d,"
+              "\"flips\":0,\"switches\":0,\"literal_keys\":0,\"commits\":[%s],"
+              "\"selections\":[],\"used_neural_top1\":%s,\"view_first_text\":%s,"
+              "\"neural_status\":%s,\"order_changed\":%s,\"score_ms\":%.3f,"
+              "\"selected\":%s,\"select_status\":%s}]",
+              success ? "true" : "false", Quote(committed).c_str(), confirmations,
+              confirmations > 0 ? Quote(committed).c_str() : "",
+              used_top1 ? "true" : "false", Quote(view_first).c_str(),
+              Quote(plan.neural_status).c_str(), plan.order_changed ? "true" : "false",
+              plan.score_ms, selected_ok ? "true" : "false", Quote(select_status).c_str());
+}
+
 bool WaitForOwnerExit(const std::string& instance) {
   std::wstring mutex;
   if (!autoime::UserMutexName(instance, &mutex, nullptr)) return false;
@@ -615,10 +942,11 @@ int RunQualityCases(const std::string& path, const std::string& only,
                     const std::string& phase, const std::string& resources,
                     const std::string& user_dir) {
   const bool remote = phase == "commit" || phase == "train" ||
-                      phase == "boundary-remote";
+                      phase == "boundary-remote" || phase == "pool-remote" ||
+                      phase == "neural-commit";
   if (!remote && phase != "rank" && phase != "counts" && phase != "boundary" &&
-      phase != "sentence") return 2;
-  if (phase == "commit" && only.empty()) return 2;  // One writable copy per case.
+      phase != "sentence" && phase != "pool" && phase != "neural") return 2;
+  if ((phase == "commit" || phase == "neural-commit") && only.empty()) return 2;
   std::ifstream file(autoime::Utf8ToUtf16(path), std::ios::binary);
   const std::string payload{std::istreambuf_iterator<char>(file), {}};
   Value root;
@@ -639,6 +967,16 @@ int RunQualityCases(const std::string& path, const std::string& only,
     if (id.empty() || !ids.insert(id).second) return 2;
   }
 
+  NeuralOffline neural_offline;
+  const bool is_neural_phase = phase == "neural" || phase == "neural-commit";
+  if (is_neural_phase) {
+    try { neural_offline = InitNeuralOffline(resources); }
+    catch (...) { neural_offline = NeuralOffline{}; neural_offline.enabled = true; neural_offline.init_status = "init-exception"; }
+    std::printf("NEURAL_MODEL_INIT status=%s model_id=%s bytes=%llu sha256=%s inspect_load_ms=%.3f\n",
+                neural_offline.init_status.c_str(), neural_offline.model_id.c_str(),
+                static_cast<unsigned long long>(neural_offline.model_bytes),
+                neural_offline.model_sha256.c_str(), neural_offline.load_ms);
+  }
   std::string instance;
   const char* shared = std::getenv("AUTOIME_RIME_SHARED_DATA_DIR");
   if (!shared || !autoime::ProfileInstanceForUserDir(user_dir, &instance, &error) ||
@@ -675,6 +1013,13 @@ int RunQualityCases(const std::string& path, const std::string& only,
       valid = PrintBoundary(engine, session, *entry);
     } else if (phase == "sentence") {
       valid = PrintSentencePool(engine, session, *entry);
+    } else if (phase == "pool" || phase == "pool-remote") {
+      valid = PrintNeuralPool(engine, session, *entry, remote, nullptr);
+    } else if (phase == "neural") {
+      valid = PrintNeuralPool(engine, session, *entry, false, &neural_offline);
+    } else if (phase == "neural-commit") {
+      PrintNeuralCommitRow(engine, session, *entry, neural_offline);
+      valid = true;
     } else if (phase == "counts") {
       const auto reading = entry->str_or("reading", "");
       const auto text = entry->str_or("target", "");

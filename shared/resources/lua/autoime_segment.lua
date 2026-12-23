@@ -26,6 +26,25 @@ local function init_decoders(env)
   for _, source in ipairs({"terms", "personal"}) do
     env.decoders[source] = Memory(engine, schema, "autoime_" .. source)
   end
+  env.t2s_tried = false
+  env.t2s = nil
+end
+
+local function simplified(env, text)
+  if not env.t2s_tried then
+    env.t2s_tried = true
+    local ok, conv = pcall(function() return Opencc("t2s.json") end)
+    env.t2s = ok and conv or nil
+  end
+  if env.t2s then
+    local ok, out = pcall(function() return env.t2s:convert_text(text) end)
+    if ok and out then return out end
+  end
+  return text
+end
+
+local function clean_field(s)
+  return (tostring(s or ""):gsub("[%c]", " "))
 end
 
 local function close_decoders(env)
@@ -151,6 +170,78 @@ function processor.func(key, env)
   end
 
   local composition = context.composition
+  -- PLAN-025: read-only cross-page pool slice. Uses menu GetCandidateAt which
+  -- prefetches via Prepare without changing page_no, selected_index, or commits.
+  local pool_s, pool_c = request:match("^pool:(%d+):(%d+)$")
+  if pool_s then
+    local lines = {}
+    if not composition:empty() then
+      local seg = composition:back()
+      local first = tonumber(pool_s)
+      local last = first + math.min(tonumber(pool_c), 16) - 1
+      for idx = first, last do
+        local cand = seg:get_candidate_at(idx)
+        if not cand then break end
+        local genuine = cand:get_genuine() or cand
+        local code = readings(env, cand)
+        local reading = code and table.concat(code, " ") or ""
+        local gtext = genuine.text or cand.text or ""
+        local lcount = -1
+        if code and #code > 0 then
+          local cnt = count_learning(env.decoders.main, reading, gtext)
+          if cnt ~= nil then lcount = cnt end
+        end
+        lines[#lines + 1] = table.concat({
+          tostring(idx), tostring(cand._end or -1), tostring(cand._start or 0),
+          clean_field(genuine.type), clean_field(cand.type), tostring(lcount),
+          clean_field(reading), clean_field(gtext), clean_field(cand.text),
+          clean_field(cand.comment)
+        }, "\t")
+      end
+    end
+    context:set_property(result_property, "POOL\n" .. table.concat(lines, "\n"))
+    return 1
+  end
+
+  -- PLAN-025: read-only exact pinyin consistency check for pause predictions.
+  -- Queries native script_translator with real read-only segment; never touches userdb.
+  local pm_code, pm_text = request:match("^pinyin_match:([a-z ]+):(.+)$")
+  if pm_code then
+    local found = false
+    local raw_in = context.input or ""
+    local input_compact = raw_in:gsub("'", "")
+    if not composition:empty() and #input_compact > 0 and pm_text and #pm_text > 0 then
+      pcall(function()
+        if not env.pinyin_tr then
+          env.pinyin_tr = Component.Translator(env.engine, env.engine.schema, "translator", "script_translator")
+        end
+        local seg = composition:back()
+        local result = env.pinyin_tr:query(input_compact, seg)
+        if not result then return end
+        local n = 0
+        for cand in result:iter() do
+          n = n + 1
+          if n > 80 then break end
+          if cand._end == #input_compact then
+            local code = readings(env, cand)
+            local rcompact = code and table.concat(code, "") or ""
+            if rcompact == input_compact then
+              local ct = cand.text or ""
+              local g = cand:get_genuine()
+              local gt = g and g.text or ct
+              if ct == pm_text or gt == pm_text or simplified(env, ct) == pm_text then
+                found = true
+                return
+              end
+            end
+          end
+        end
+      end)
+    end
+    context:set_property(result_property, found and "1" or "0")
+    return 1
+  end
+
   local end_index = request:match("^candidate_end:(%d+)$")
   if end_index then
     local candidate = not composition:empty() and

@@ -11,6 +11,7 @@
 
 #include <rime_api.h>
 
+#include "neural_rank.h"
 #include "offline_lookup.h"
 #include "user_settings.h"
 
@@ -75,6 +76,7 @@ class LinuxRimeEngine {
   const std::string& schema() const { return schema_; }
   const std::string& resources_version() const { return resources_version_; }
   const std::string& user_data_dir() const { return user_dir_; }
+  const std::string& resources_dir() const { return resources_dir_; }
   const std::string& shared_data_dir() const { return shared_dir_; }
   const std::string& settings_path() const { return settings_path_; }
 
@@ -102,6 +104,16 @@ class LinuxRimeEngine {
   void SyncSettingsIfIdle(uintptr_t session);
   int LearnedCommitCount(uintptr_t session, const std::string& reading,
                          const std::string& text);
+  // PLAN-025 optional neural reranking (locks internal mutex once per call).
+  bool EnumerateNeuralPool(uintptr_t session, NeuralPool* out);
+  bool NeuralSetContext(uintptr_t session, bool clear, const std::string& text_utf8);
+  std::string NeuralContextText(uintptr_t session);
+  uint64_t NeuralContextEpoch(uintptr_t session);
+  bool SelectNeuralCandidate(uintptr_t session, uint8_t action,
+                             const NativeCandidateIdentity& id,
+                             NeuralSelectStatus* status);
+  bool VerifyNeuralPredictionPinyin(uintptr_t session, const std::string& code,
+                                    const std::string& text_utf8, bool* match);
 
  private:
   struct SegmentPart {
@@ -149,6 +161,11 @@ class LinuxRimeEngine {
   bool SelectSegmentCandidate(uintptr_t session, size_t page_index);
   void EndSegment(uintptr_t session, bool clear);
   bool CandidateCoversInput(uintptr_t session, size_t page_index);
+  bool NeuralSessionLocalClean(uintptr_t session) const;
+  bool EnumerateNeuralPoolLocked(uintptr_t session, NeuralPool* out);
+  bool SelectNeuralCandidateLocked(uintptr_t session, uint8_t action,
+                                   const NativeCandidateIdentity& id,
+                                   NeuralSelectStatus* status);
   void ApplySettingsToSession(uintptr_t session, const UserSettings& s);
 
   RimeApi* api_ = nullptr;
@@ -172,6 +189,7 @@ class LinuxRimeEngine {
 
   UserSettingsCache settings_cache_;
   OfflineLookupCache offline_lookup_;
+  NeuralContextStore neural_contexts_;
   std::mutex mutex_;
   std::unordered_map<uintptr_t, uint64_t> snapshot_versions_;
   std::unordered_map<uintptr_t, uint32_t> session_settings_gen_;

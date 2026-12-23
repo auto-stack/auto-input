@@ -22,6 +22,7 @@
 
 #include "../engine/engine_client.h"
 #include "../probe/rime_api.h"
+#include "../../core/neural_rank.h"
 #include "offline_lookup.h"
 
 class RimeEngine {
@@ -195,6 +196,26 @@ class RimeEngine {
   int LearnedCommitCount(uintptr_t session, const std::string& reading,
                          const std::string& text);
 
+  // PLAN-025 optional neural reranking. Local methods run inside the owner (or
+  // isolated local probe) and never change page/highlight/version on read.
+  bool EnumerateNeuralPool(uintptr_t session, autoime::NeuralPool* out);
+  // clear=true clears session context; otherwise appends confirmed text.
+  // Remote sends kNeuralContext when owner advertises kCapabilityNeuralRank.
+  bool NeuralSetContext(uintptr_t session, bool clear, const std::string& text_utf8);
+  std::string NeuralContextText(uintptr_t session);       // local/owner only
+  uint64_t NeuralContextEpoch(uintptr_t session);         // local/owner only
+  // action: 1 native select by identity, 2 forget learned contribution of that
+  // exact native candidate identity. Never selects by display index.
+  bool SelectNeuralCandidate(uintptr_t session, uint8_t action,
+                             const autoime::NativeCandidateIdentity& id,
+                             autoime::NeuralSelectStatus* status);
+  bool VerifyNeuralPredictionPinyin(uintptr_t session, const std::string& code,
+                                    const std::string& text_utf8, bool* match);
+  bool NeuralRerankRequest(uintptr_t session, uint64_t version, uint64_t client_token,
+                           autoime::NeuralRerankStatus* status, uint64_t* job_id);
+  bool NeuralRerankPoll(uintptr_t session, uint64_t job_id, uint64_t expected_version,
+                        autoime::NeuralJobResult* out);
+
  private:
   struct LiteralComposition {
     std::string text;
@@ -222,6 +243,11 @@ class RimeEngine {
   };
   std::string SegmentQuery(uintptr_t session, const std::string& request);
   size_t SegmentBoundary(uintptr_t session);
+  bool EnumerateNeuralPoolLocal(uintptr_t session, autoime::NeuralPool* out);
+  bool SelectNeuralCandidateLocal(uintptr_t session, uint8_t action,
+                                  const autoime::NativeCandidateIdentity& id,
+                                  autoime::NeuralSelectStatus* status);
+  bool NeuralSessionLocalClean(uintptr_t session) const;
   bool SelectSegmentCandidate(uintptr_t session, size_t page_index);
   SegmentPart SegmentCandidate(uintptr_t session, size_t page_index);
   void EndSegment(uintptr_t session, bool clear);
@@ -265,6 +291,7 @@ class RimeEngine {
   std::unordered_map<uintptr_t, SegmentSession> segment_sessions_;
   std::unordered_map<uintptr_t, SegmentCommit> segment_commits_;
   std::unordered_map<uintptr_t, uint64_t> snapshot_versions_;
+  autoime::NeuralContextStore neural_contexts_;
   int segment_key_ = 0xff09;
   // Text the adapter committed itself for a session (English punctuation),
   // merged with the librime commit of the same key; served before librime's.

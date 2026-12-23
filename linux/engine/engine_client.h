@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "linux_rime_engine.h"
+#include "neural_job.h"
 #include "protocol.h"
 #include "user_settings.h"
 
@@ -68,6 +69,21 @@ class UdsEngineClient {
   bool LookupOffline(LookupKind kind, const std::string& code, uint32_t page,
                      bool* ok, bool* more, std::vector<std::string>* items,
                      std::string* error);
+  bool NeuralContext(uint64_t session, uint8_t clear, const std::string& text,
+                     bool* ok, std::string* error);
+  bool ReadNeuralPool(uint64_t session, autoime::NeuralPool* out,
+                      std::string* error);
+  bool NeuralSelect(uint64_t session, uint8_t action,
+                    const autoime::NativeCandidateIdentity& id,
+                    autoime::NeuralSelectStatus* status, std::string* error);
+  bool NeuralPinyinMatch(uint64_t session, const std::string& code,
+                         const std::string& text, bool* match, bool* supported,
+                         std::string* error);
+  bool NeuralRerankRequest(uint64_t session, uint64_t version,
+                           uint64_t client_token, autoime::NeuralRerankStatus* status,
+                           uint64_t* job_id, std::string* error);
+  bool NeuralRerankPoll(uint64_t session, uint64_t job_id, uint64_t expected_version,
+                        autoime::NeuralJobResult* out, std::string* error);
 
  private:
   bool Hello(std::string* error);

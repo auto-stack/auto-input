@@ -128,7 +128,10 @@ target_link_libraries(autoime_offline_lookup_fixture PRIVATE advapi32 user32)
 
 foreach(target autoime_ime autoime_fixture autoime_deploy autoime_engine
                autoime_offline_lookup_fixture)
-  target_sources(${target} PRIVATE ../../core/offline_lookup.cpp)
+  target_sources(${target} PRIVATE ../../core/offline_lookup.cpp
+                                   ../../core/neural_rank.cpp
+                                   ../../core/neural_ort.cpp
+                                   ../../core/neural_job.cpp)
 endforeach()
 
 if(MSVC)

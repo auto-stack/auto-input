@@ -72,6 +72,7 @@ void LinuxRimeEngine::ShutdownRimeLocked() {
   }
   ready_ = false;
   snapshot_versions_.clear();
+  neural_contexts_.ClearAll();
   session_settings_gen_.clear();
   pending_commits_.clear();
   last_codes_.clear();
@@ -294,6 +295,7 @@ void LinuxRimeEngine::DestroySession(uintptr_t session) {
   session_settings_gen_.erase(session);
   pending_commits_.erase(session);
   last_codes_.erase(session);
+  neural_contexts_.Clear(session);
   if (api_->find_session(session)) {
     api_->destroy_session(session);
   }
@@ -741,7 +743,7 @@ std::string LinuxRimeEngine::SegmentQuery(uintptr_t session,
   api_->set_property(session, kSegmentRequest, request.c_str());
   api_->set_property(session, kSegmentResult, "");
   api_->process_key(session, kSegmentQueryKey, kSegmentQueryModifiers);
-  char buf[4096]{};
+  char buf[16384]{};
   if (api_->get_property(session, kSegmentResult, buf, sizeof(buf))) {
     return std::string(buf);
   }
@@ -1053,6 +1055,257 @@ bool LinuxRimeEngine::ProcessLiteralKey(uintptr_t session,
     api_->set_caret_pos(session, literal.caret);
     literal_compositions_.erase(session);
   }
+  return true;
+}
+
+}  // namespace linux_engine
+}  // namespace autoime
+
+namespace autoime {
+namespace linux_engine {
+bool LinuxRimeEngine::NeuralSessionLocalClean(uintptr_t session) const {
+  if (!session || segment_sessions_.count(session)) return false;
+  const auto lit = literal_compositions_.find(session);
+  if (lit != literal_compositions_.end() && !lit->second.committed) return false;
+  return true;
+}
+
+bool LinuxRimeEngine::EnumerateNeuralPoolLocked(uintptr_t session,
+                                                 NeuralPool* out) {
+  if (!out) return false;
+  *out = NeuralPool{};
+  if (!ready_ || !api_ || !session || schema_ != "autoime_pinyin" ||
+      !api_->get_property || !api_->set_property) {
+    out->status = NeuralPoolStatus::kUnsupported;
+    return true;
+  }
+  uint64_t ver = snapshot_versions_[session];
+  if (!ver) {
+    ver = NextSnapshotVersion();
+    snapshot_versions_[session] = ver;
+  }
+  struct RawView {
+    bool ok = false, is_composing = false;
+    int page_no = 0, hl = 0, page_size = 5;
+    std::string preedit;
+    std::vector<std::string> cands;
+  };
+  auto capture = [&]() {
+    RawView v;
+    RIME_STRUCT(RimeContext, ctx);
+    if (!api_->get_context(session, &ctx)) return v;
+    v.ok = true;
+    v.is_composing = ctx.composition.length > 0;
+    if (ctx.composition.preedit) v.preedit = ctx.composition.preedit;
+    v.page_no = ctx.menu.page_no;
+    v.hl = ctx.menu.highlighted_candidate_index;
+    v.page_size = ctx.menu.page_size > 0 ? ctx.menu.page_size : 5;
+    for (int i = 0; i < ctx.menu.num_candidates; ++i)
+      v.cands.emplace_back(ctx.menu.candidates[i].text ? ctx.menu.candidates[i].text : "");
+    api_->free_context(&ctx);
+    return v;
+  };
+  const RawView before = capture();
+  out->version = ver;
+  out->page_no = before.page_no;
+  out->highlighted = before.hl;
+  out->page_size = before.page_size;
+  const char* raw_in = api_->get_input ? api_->get_input(session) : nullptr;
+  const std::string input = raw_in ? raw_in : "";
+  out->input_len = static_cast<int32_t>(input.size());
+  const bool ascii = api_->get_option && api_->get_option(session, "ascii_mode") != False;
+  const bool local_clean = NeuralSessionLocalClean(session);
+
+  if (input.empty() || !before.is_composing || !before.ok) {
+    out->status = NeuralPoolStatus::kEmptyInput;
+    return true;
+  }
+  if (ascii || !local_clean) {
+    out->status = NeuralPoolStatus::kProtectedLocal;
+    out->termination = "protected_local";
+    return true;
+  }
+
+  out->status = NeuralPoolStatus::kOk;
+  out->termination.clear();
+  for (uint32_t start = 0; start < kNeuralMaxScan; start += kNeuralLuaBatch) {
+    if (out->pool.size() >= kNeuralPoolWidth) break;
+    const std::string req = "pool:" + std::to_string(start) + ":" +
+                            std::to_string(kNeuralLuaBatch);
+    const std::string reply = SegmentQuery(session, req);
+    if (reply.rfind("POOL\n", 0) != 0) {
+      out->status = NeuralPoolStatus::kError;
+      out->termination = "query_error";
+      return true;
+    }
+    std::vector<PoolCandidate> slice;
+    if (!ParseLuaPoolSlice(reply.substr(5), &slice)) {
+      out->status = NeuralPoolStatus::kError;
+      out->termination = "parse_error";
+      return true;
+    }
+    if (slice.empty()) {
+      out->termination = "exhausted";
+      break;
+    }
+    for (const auto& item : slice) {
+      if (item.abs_index != static_cast<int32_t>(out->observed.size())) {
+        out->status = NeuralPoolStatus::kError;
+        out->termination = "index_mismatch";
+        return true;
+      }
+      if (item.abs_index == 0) {
+        out->has_leader = true;
+        out->leader = item;
+      }
+      const bool covers = item.end_pos == static_cast<int32_t>(input.size());
+      ObservedCandidate obs;
+      obs.abs_index = item.abs_index;
+      obs.covers_input = covers;
+      obs.text = item.text;
+      obs.reading = item.reading;
+      obs.genuine_text = item.genuine_text;
+      out->observed.push_back(std::move(obs));
+      if (covers && out->pool.size() < kNeuralPoolWidth) out->pool.push_back(item);
+    }
+    out->raw_scanned = static_cast<uint32_t>(out->observed.size());
+    if (out->pool.size() >= kNeuralPoolWidth) {
+      out->termination = "pool_full";
+      break;
+    }
+    if (slice.size() < kNeuralLuaBatch) {
+      out->termination = "exhausted";
+      break;
+    }
+  }
+  if (out->termination.empty())
+    out->termination = out->pool.size() >= kNeuralPoolWidth ? "pool_full" : "scan_limit";
+  RefreshNeuralPoolClassification(out, input, local_clean);
+
+  const RawView after = capture();
+  const auto vit = snapshot_versions_.find(session);
+  const bool invariant = after.ok && vit != snapshot_versions_.end() &&
+      vit->second == ver && after.page_no == before.page_no &&
+      after.hl == before.hl && after.cands == before.cands &&
+      after.preedit == before.preedit;
+  if (!invariant) {
+    out->status = NeuralPoolStatus::kError;
+    out->termination = "invariant_breach";
+  }
+  return true;
+}
+
+bool LinuxRimeEngine::EnumerateNeuralPool(uintptr_t session, NeuralPool* out) {
+  std::lock_guard<std::mutex> lock(mutex_);
+  return EnumerateNeuralPoolLocked(session, out);
+}
+
+bool LinuxRimeEngine::NeuralSetContext(uintptr_t session, bool clear,
+                                       const std::string& text_utf8) {
+  std::lock_guard<std::mutex> lock(mutex_);
+  if (!session) return false;
+  if (clear) neural_contexts_.Clear(session);
+  else neural_contexts_.Append(session, text_utf8);
+  return true;
+}
+
+std::string LinuxRimeEngine::NeuralContextText(uintptr_t session) {
+  std::lock_guard<std::mutex> lock(mutex_);
+  return neural_contexts_.Get(session);
+}
+
+uint64_t LinuxRimeEngine::NeuralContextEpoch(uintptr_t session) {
+  std::lock_guard<std::mutex> lock(mutex_);
+  return neural_contexts_.Epoch(session);
+}
+
+bool LinuxRimeEngine::SelectNeuralCandidateLocked(
+    uintptr_t session, uint8_t action, const NativeCandidateIdentity& id,
+    NeuralSelectStatus* status) {
+  if (!status) return false;
+  *status = NeuralSelectStatus::kUnavailable;
+  if (!ready_ || !api_ || !session || !id.version) return true;
+  if (action != 1 && action != 2) {
+    *status = NeuralSelectStatus::kIdentityMismatch;
+    return true;
+  }
+  const auto vit = snapshot_versions_.find(session);
+  if (vit == snapshot_versions_.end() || vit->second != id.version) {
+    *status = NeuralSelectStatus::kStale;
+    return true;
+  }
+  if (!NeuralSessionLocalClean(session) || id.abs_index < 0) {
+    *status = NeuralSelectStatus::kProtectedLocal;
+    return true;
+  }
+  RIME_STRUCT(RimeContext, ctx);
+  if (!api_->get_context(session, &ctx)) {
+    *status = NeuralSelectStatus::kUnavailable;
+    return true;
+  }
+  api_->free_context(&ctx);
+  const char* raw_in = api_->get_input ? api_->get_input(session) : nullptr;
+  const int32_t input_len = static_cast<int32_t>(raw_in ? std::strlen(raw_in) : 0);
+  if (input_len == 0 || id.end_pos != input_len) {
+    *status = NeuralSelectStatus::kIncomplete;
+    return true;
+  }
+  const std::string reply = SegmentQuery(session, "pool:" +
+                                         std::to_string(id.abs_index) + ":1");
+  std::vector<PoolCandidate> slice;
+  if (reply.rfind("POOL\n", 0) != 0 || !ParseLuaPoolSlice(reply.substr(5), &slice) ||
+      slice.size() != 1) {
+    *status = NeuralSelectStatus::kIdentityMismatch;
+    return true;
+  }
+  const PoolCandidate& c = slice[0];
+  if (c.abs_index != id.abs_index || c.end_pos != input_len || c.end_pos != id.end_pos) {
+    *status = NeuralSelectStatus::kIncomplete;
+    return true;
+  }
+  if (c.text != id.text || c.reading != id.reading || c.genuine_text != id.genuine_text ||
+      c.text.empty()) {
+    *status = NeuralSelectStatus::kIdentityMismatch;
+    return true;
+  }
+  const auto vit2 = snapshot_versions_.find(session);
+  if (vit2 == snapshot_versions_.end() || vit2->second != id.version) {
+    *status = NeuralSelectStatus::kStale;
+    return true;
+  }
+  if (action == 2) {
+    if (c.reading.empty() || c.genuine_text.empty() ||
+        SegmentQuery(session, "forget\t" + c.reading + "\t" + c.genuine_text) != "ok") {
+      *status = NeuralSelectStatus::kUnavailable;
+      return true;
+    }
+    snapshot_versions_.erase(session);
+    if (api_->set_option) api_->set_option(session, kLocalSegmentOption, False);
+    *status = NeuralSelectStatus::kForgot;
+    return true;
+  }
+  snapshot_versions_.erase(session);
+  *status = (api_->select_candidate &&
+             api_->select_candidate(session, static_cast<size_t>(id.abs_index)) != False)
+                ? NeuralSelectStatus::kSelected : NeuralSelectStatus::kUnavailable;
+  return true;
+}
+
+bool LinuxRimeEngine::SelectNeuralCandidate(
+    uintptr_t session, uint8_t action, const NativeCandidateIdentity& id,
+    NeuralSelectStatus* status) {
+  std::lock_guard<std::mutex> lock(mutex_);
+  return SelectNeuralCandidateLocked(session, action, id, status);
+}
+
+bool LinuxRimeEngine::VerifyNeuralPredictionPinyin(
+    uintptr_t session, const std::string& code, const std::string& text_utf8,
+    bool* match) {
+  std::lock_guard<std::mutex> lock(mutex_);
+  if (!match) return false;
+  *match = false;
+  if (!ready_ || !api_ || !session || code.empty() || text_utf8.empty()) return true;
+  *match = SegmentQuery(session, "pinyin_match:" + code + ":" + text_utf8) == "1";
   return true;
 }
 

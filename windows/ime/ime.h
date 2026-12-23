@@ -12,6 +12,7 @@
 #include "lang_bar_item.h"
 #include "key_router.h"
 #include "rime_engine.h"
+#include "../../core/neural_job.h"
 #include "user_settings.h"
 
 #include <bitset>
@@ -119,6 +120,8 @@ class CTextService : public ITfTextInputProcessor,
   friend int TestAiActionsFixture(int* checks);
   friend int TestAiRoutingFixture(int* checks);
   friend int TestAiCommitFixture(int* checks);
+  friend int TestNeuralRankIdentityFixture(int* checks);
+  friend int TestNeuralRankStaleFixture(int* checks);
   friend struct AiTestAccess;
   // IKeyTarget: the router owns the callback de-duplication policy; these
   // hooks expose the engine/composition state and apply one key exactly once.
@@ -233,6 +236,20 @@ class CTextService : public ITfTextInputProcessor,
   bool TrySelectCandidateByKey(int keysym, int rime_modifiers);
   bool ApplySelectedCandidate(int page_index, uint64_t version,
                               const std::wstring& suffix = {});
+  // PLAN-025 optional local neural rerank/prediction view mapping (non-virtual).
+  bool NeuralEnabled();
+  void InvalidateNeuralView();
+  void ClearNeuralContextAndView();
+  void RedrawNeuralCandidateWindow();
+  void PollNeural();
+  bool ApplySelectedNeuralIdentity(const autoime::NativeCandidateIdentity& id,
+                                   uint64_t version,
+                                   const std::wstring& suffix = {});
+  bool AdoptNeuralPrediction(const std::string& pred_utf8, uint64_t expected_version);
+  bool OfferNeuralPrediction(const std::string& pred_utf8, uint64_t expected_version,
+                             uint32_t pause_ms);
+  bool ForgetNeuralSlot(int index, uint64_t version);
+  bool NeuralSuggestionKey(ITfContext* context, const KeyEvent& key, bool apply);
   KeyEvent MakeKeyEvent(WPARAM wParam, LPARAM lParam) const;
 
   // Everything needed to undo this composition session (PLAN-070 T-02).
@@ -314,6 +331,29 @@ class CTextService : public ITfTextInputProcessor,
   uint64_t candidate_version_ = 0;  // page version shown by the window
   uint64_t candidate_generation_ = 0;
   size_t candidate_count_ = 0;      // candidates on that same page (T-06)
+  // PLAN-025 neural state (per TSF service instance, native session unchanged).
+  autoime::NeuralViewModel neural_view_;
+  autoime::NeuralViewItem neural_sug_item_;
+  bool neural_applying_prediction_ = false;
+  size_t native_display_count_ = 0;
+  int neural_poll_diag_req_status_ = 0;
+  int neural_poll_diag_poll_status_ = 0;
+  size_t neural_poll_diag_view_count_ = 0;
+  bool neural_has_sug_ = false;
+  bool neural_sug_is_prediction_ = false;
+  uint64_t neural_job_id_ = 0;
+  uint64_t neural_request_id_ = 0;
+  uint64_t neural_req_version_ = 0;
+  uint64_t neural_last_attempt_version_ = 0;
+  uint64_t neural_client_token_ = 0;
+  uint64_t neural_input_epoch_ = 0;
+  uint64_t neural_context_epoch_ = 0;
+  size_t neural_context_chars_ = 0;
+  bool neural_context_live_ = false;
+  bool neural_enabled_init_ = false;
+  bool neural_enabled_cached_ = false;
+  bool neural_supported_ = true;
+  int neural_enabled_override_ = -1;
   uint64_t last_engine_retry_ms_ = 0;  // shared-engine reconnect rate (T-03)
   bool engine_composing_ = false;
   bool ascii_mode_ = false;

@@ -14,6 +14,8 @@
 #include <unistd.h>
 
 #include "diag.h"
+#include "../../core/neural_ipc.h"
+#include "../../core/neural_job.h"
 #include "linux_deployment.h"
 #include "linux_rime_engine.h"
 #include "protocol.h"
@@ -134,6 +136,30 @@ bool ApplySettingsAssignment(const std::string& kv,
 
 struct ServerState {
   linux_engine::LinuxRimeEngine engine;
+  autoime::NeuralJobCenter neural_jobs;
+  std::mutex neural_cfg_mu;
+  std::string neural_cfg_key;
+
+  void SyncNeuralConfig() {
+    auto env_s = [](const char* k) {
+      const char* v = std::getenv(k);
+      return v ? std::string(v) : std::string();
+    };
+    const std::string model = env_s("AUTOIME_NEURAL_MODEL");
+    const std::string enable = env_s("AUTOIME_NEURAL_ENABLE");
+    const std::string ort = env_s("AUTOIME_NEURAL_ORT_LIB");
+    const std::string tmo = env_s("AUTOIME_NEURAL_TIMEOUT_MS");
+    const std::string key = enable + "|" + model + "|" + ort + "|" + tmo;
+    std::lock_guard<std::mutex> lk(neural_cfg_mu);
+    if (key == neural_cfg_key) return;
+    neural_cfg_key = key;
+    uint32_t tms = autoime::kNeuralInferTimeoutMs;
+    if (!tmo.empty()) { int v = std::atoi(tmo.c_str()); if (v >= 0 && v <= 60000) tms = static_cast<uint32_t>(v); }
+    std::string rort = ort;
+    if (rort.empty()) rort = ExeDir(nullptr) + "/libonnxruntime.so.1";
+    const std::string manifest = !env_s("AUTOIME_NEURAL_MANIFEST").empty() ? env_s("AUTOIME_NEURAL_MANIFEST") : (engine.resources_dir() + "/neural-model.json");
+    neural_jobs.Configure(manifest, enable == "1" ? model : std::string(), rort, tms);
+  }
   std::string settings_path;
   std::atomic<uint64_t> last_activity_ms{0};
   std::atomic<int> active_clients{0};
@@ -169,7 +195,7 @@ void HandleClient(int client_fd, ServerState* state) {
       w.I32(1);
       w.Str(kEngineVersion);
       w.Str(state->engine.resources_version());
-      w.U32(ipc::kCapabilityOfflineLookup);
+      w.U32(ipc::kCapabilityOfflineLookup | ipc::kCapabilityNeuralRank);
       if (!send_reply(ipc::Op::kHelloReply, 0, w.take())) break;
     } else if (op == ipc::Op::kPing) {
       ipc::Writer w;
@@ -408,6 +434,121 @@ void HandleClient(int client_fd, ServerState* state) {
       w.U32(static_cast<uint32_t>(items.size()));
       for (const auto& item : items) w.Str(item);
       if (!send_reply(ipc::Op::kLookupOffline, 0, w.take())) break;
+    } else if (op == ipc::Op::kNeuralContext) {
+      uint8_t clear = 0;
+      std::string text;
+      bool ok = false;
+      if (r.U8(&clear) && clear <= 1 && r.Str(&text) && r.remaining() == 0 &&
+          state->engine.HasSession(static_cast<uintptr_t>(req.session))) {
+        ok = state->engine.NeuralSetContext(static_cast<uintptr_t>(req.session),
+                                           clear != 0, text);
+      }
+      ipc::Writer w;
+      w.I32(ok ? 1 : 0);
+      if (!send_reply(ipc::Op::kNeuralContext, req.session, w.take())) break;
+    } else if (op == ipc::Op::kNeuralPool) {
+      autoime::NeuralPool pool;
+      pool.status = state->engine.HasSession(static_cast<uintptr_t>(req.session))
+                        ? autoime::NeuralPoolStatus::kUnavailable
+                        : autoime::NeuralPoolStatus::kUnsupported;
+      if (state->engine.HasSession(static_cast<uintptr_t>(req.session)))
+        state->engine.EnumerateNeuralPool(static_cast<uintptr_t>(req.session), &pool);
+      ipc::Writer w;
+      autoime::neural_ipc::WritePoolReply(&w, pool);
+      if (!send_reply(ipc::Op::kNeuralPool, req.session, w.take())) break;
+    } else if (op == ipc::Op::kNeuralSelect) {
+      uint8_t action = 0;
+      autoime::NativeCandidateIdentity id;
+      int32_t abs_i = -1, end_p = -1;
+      autoime::NeuralSelectStatus status = autoime::NeuralSelectStatus::kUnavailable;
+      if (r.U8(&action) && action >= 1 && action <= 2 && r.U64(&id.version) &&
+          r.I32(&abs_i) && r.I32(&end_p) && r.Str(&id.text) && r.Str(&id.reading) &&
+          r.Str(&id.genuine_text) && r.remaining() == 0 &&
+          state->engine.HasSession(static_cast<uintptr_t>(req.session))) {
+        id.abs_index = abs_i;
+        id.end_pos = end_p;
+        state->engine.SelectNeuralCandidate(static_cast<uintptr_t>(req.session),
+                                           action, id, &status);
+      }
+      ipc::Writer w;
+      w.I32(static_cast<int32_t>(status));
+      if (!send_reply(ipc::Op::kNeuralSelect, req.session, w.take())) break;
+    } else if (op == ipc::Op::kNeuralPinyinMatch) {
+      std::string code, text;
+      bool ok = false, match = false;
+      if (r.Str(&code) && r.Str(&text) && r.remaining() == 0 &&
+          state->engine.HasSession(static_cast<uintptr_t>(req.session))) {
+        ok = state->engine.VerifyNeuralPredictionPinyin(
+            static_cast<uintptr_t>(req.session), code, text, &match);
+      }
+      ipc::Writer w;
+      w.I32(ok ? 1 : 0);
+      w.I32(match ? 1 : 0);
+      if (!send_reply(ipc::Op::kNeuralPinyinMatch, req.session, w.take())) break;
+    } else if (op == ipc::Op::kNeuralRerankRequest) {
+      uint64_t version = 0, token = 0, job_id = 0;
+      autoime::NeuralRerankStatus status = autoime::NeuralRerankStatus::kDisabled;
+      if (r.U64(&version) && r.U64(&token) && r.remaining() == 0 && version != 0) {
+        state->SyncNeuralConfig();
+        const uintptr_t sess = static_cast<uintptr_t>(req.session);
+        if (!state->engine.HasSession(sess)) {
+          status = autoime::NeuralRerankStatus::kStale;
+        } else if (!state->neural_jobs.configured()) {
+          status = autoime::NeuralRerankStatus::kDisabled;
+        } else {
+          linux_engine::Utf8Snapshot snap;
+          if (!state->engine.GetContext(sess, &snap) || snap.version != version) {
+            status = autoime::NeuralRerankStatus::kStale;
+          } else {
+            autoime::NeuralPool pool;
+            if (state->engine.EnumerateNeuralPool(sess, &pool) &&
+                pool.status == autoime::NeuralPoolStatus::kOk && pool.rerankable()) {
+              job_id = state->neural_jobs.Submit(req.session, token, pool,
+                                                state->engine.NeuralContextText(sess));
+              status = job_id ? autoime::NeuralRerankStatus::kPending
+                              : autoime::NeuralRerankStatus::kDisabled;
+            } else {
+              status = autoime::NeuralRerankStatus::kNotRerankable;
+            }
+          }
+        }
+      }
+      ipc::Writer w;
+      w.I32(static_cast<int32_t>(status));
+      w.U64(job_id);
+      if (!send_reply(ipc::Op::kNeuralRerankRequest, req.session, w.take())) break;
+    } else if (op == ipc::Op::kNeuralRerankPoll) {
+      uint64_t job_id = 0, expected_version = 0;
+      autoime::NeuralJobResult res;
+      if (r.U64(&job_id) && r.U64(&expected_version) && r.remaining() == 0) {
+        state->neural_jobs.Poll(job_id, &res);
+        res.job_id = job_id;
+        if (res.status == autoime::NeuralRerankStatus::kReady) {
+          const uintptr_t sess = static_cast<uintptr_t>(req.session);
+          linux_engine::Utf8Snapshot snap;
+          const bool ok = state->engine.HasSession(sess) && state->engine.GetContext(sess, &snap);
+          if (!ok || expected_version == 0 || snap.version != expected_version) {
+            res.status = autoime::NeuralRerankStatus::kStale;
+            res.view.clear();
+            res.has_suggestion = false;
+          } else if (res.job_ms > autoime::kNeuralFirstFrameBudgetMs) {
+            res.status = autoime::NeuralRerankStatus::kSuggestionOnly;
+            res.view.clear();
+          }
+        }
+      } else {
+        res.status = autoime::NeuralRerankStatus::kStale;
+      }
+      ipc::Writer w;
+      w.I32(static_cast<int32_t>(res.status));
+      w.Double(res.job_ms);
+      w.Double(res.score_ms);
+      w.Str(res.detail.substr(0, 128));
+      w.U32(static_cast<uint32_t>(res.view.size()));
+      for (const auto& v : res.view) autoime::neural_ipc::WriteViewItem(&w, v);
+      w.U8(res.has_suggestion ? 1 : 0);
+      if (res.has_suggestion) autoime::neural_ipc::WriteViewItem(&w, res.suggestion);
+      if (!send_reply(ipc::Op::kNeuralRerankPoll, req.session, w.take())) break;
     } else {
       break;
     }

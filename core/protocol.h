@@ -33,6 +33,7 @@ constexpr uint32_t kCapabilityDictionaryApply = 1u << 1;
 constexpr uint32_t kCapabilityEnglishCandidates = 1u << 2;
 constexpr uint32_t kCapabilityOfflineLookup = 1u << 3;
 constexpr uint32_t kCapabilityAiCandidateRead = 1u << 4;
+constexpr uint32_t kCapabilityNeuralRank = 1u << 5;
 #ifdef _WIN32
 constexpr wchar_t kPipePrefix[] = L"\\\\.\\pipe\\autoime-engine-";
 constexpr wchar_t kMutexPrefix[] = L"Local\\AutoIME.Engine.";
@@ -107,6 +108,19 @@ enum class Op : uint16_t {
                      // server: {i32 status (0 unavailable, 1 complete, 2 incomplete, 3 stale, 4 unsupported),
                      //          u64 version, i32 highlighted, i32 page_no, wstr text,
                      //          i32 learned_count, str reading}
+  // PLAN-025 optional local neural reranking. All payloads use UTF-8 str (cross-
+  // platform). Sent only to owners advertising kCapabilityNeuralRank.
+  kNeuralContext,    // client: {u8 clear, str text_utf8}; server: {i32 ok}
+  kNeuralPool,       // client: {}; server: pool summary + <=20 covering candidates
+  kNeuralSelect,     // client: {u8 action (1 select, 2 forget), u64 version, i32 abs_index,
+                     //          i32 end_pos, str text, str reading, str genuine_text}
+                     // server: {i32 status (NeuralSelectStatus)}
+  kNeuralPinyinMatch,  // client: {str code, str text}; server: {i32 ok, i32 match}
+  kNeuralRerankRequest,  // client: {u64 version, u64 client_token}; server: {i32 status, u64 job_id}
+  kNeuralRerankPoll,     // client: {u64 job_id, u64 expected_version}
+                         // server: {i32 status, double job_ms, double score_ms,
+                         //          u32 count, view items..., u8 has_sug, sug item...}
+                         // view item: {i32 abs_index, i32 end_pos, str text, str reading, str genuine_text}
 };
 
 #pragma pack(push, 1)
@@ -138,6 +152,7 @@ class Writer {
   void I32(int32_t v) { Raw(&v, sizeof(v)); }
   void U32(uint32_t v) { Raw(&v, sizeof(v)); }
   void U64(uint64_t v) { Raw(&v, sizeof(v)); }
+  void Double(double v) { Raw(&v, sizeof(v)); }
   void Bytes(const void* p, size_t n) { Raw(p, n); }
   void Str(const std::string& s) {
     U32(static_cast<uint32_t>(s.size()));
@@ -166,6 +181,7 @@ class Reader {
   bool I32(int32_t* v) { return Take(v, sizeof(*v)); }
   bool U32(uint32_t* v) { return Take(v, sizeof(*v)); }
   bool U64(uint64_t* v) { return Take(v, sizeof(*v)); }
+  bool Double(double* v) { return Take(v, sizeof(*v)); }
   bool Str(std::string* s) {
     uint32_t n = 0;
     if (!U32(&n) || !Room(n)) return false;

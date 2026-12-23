@@ -82,6 +82,7 @@ install(DIRECTORY ../shared/resources/
     PATTERN "*.lua"
     PATTERN "*.inc"
     PATTERN "grammar-model.json"
+    PATTERN "neural-model.json"
     PATTERN "README.md"
 )
 
@@ -123,6 +124,18 @@ if(nlohmann_json_FOUND)
     AUTOIME_TEST_CORPUS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../shared/tests"
   )
   add_test(NAME linux_corpus_test COMMAND linux_corpus_test)
+
+  add_executable(linux_neural_test tests/linux_neural_test.cpp)
+  target_link_libraries(linux_neural_test PRIVATE
+    autoime_linux_engine_lib
+    nlohmann_json::nlohmann_json
+  )
+  target_compile_definitions(linux_neural_test PRIVATE
+    AUTOIME_TEST_RESOURCES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../shared/resources"
+    AUTOIME_TEST_ENGINE_BIN="$<TARGET_FILE:autoime-engine>"
+  )
+  add_dependencies(linux_neural_test autoime-engine)
+  add_test(NAME linux_neural_test COMMAND linux_neural_test)
 
   add_executable(linux_grammar_probe tests/linux_grammar_probe.cpp)
   target_link_libraries(linux_grammar_probe PRIVATE

@@ -11,6 +11,7 @@
 
 #include <windows.h>
 
+#include "../../core/neural_rank.h"
 #include "protocol.h"
 
 namespace deployment {
@@ -19,6 +20,7 @@ struct PhraseResult;
 
 namespace autoime {
 
+struct NeuralJobResult;
 enum class LookupKind : uint8_t;
 
 // Mirror of RimeEngine::Snapshot over the wire. Keeping it separate lets the
@@ -165,6 +167,22 @@ class EngineClient {
   bool ReadAiCandidate(uint64_t session, uint64_t version, int highlighted,
                        const std::wstring& expected_text, AiCandidateRead* out,
                        std::string* error);
+  // PLAN-025 optional neural reranking. All methods check kCapabilityNeuralRank
+  // before sending any new IPC op to an owner.
+  bool NeuralContext(uint64_t session, uint8_t clear, const std::string& text,
+                     bool* ok, std::string* error);
+  bool ReadNeuralPool(uint64_t session, NeuralPool* out, std::string* error);
+  bool NeuralSelect(uint64_t session, uint8_t action,
+                    const NativeCandidateIdentity& id, NeuralSelectStatus* status,
+                    std::string* error);
+  bool NeuralPinyinMatch(uint64_t session, const std::string& code,
+                         const std::string& text, bool* match, bool* supported,
+                         std::string* error);
+  bool NeuralRerankRequest(uint64_t session, uint64_t version, uint64_t client_token,
+                           NeuralRerankStatus* status, uint64_t* job_id,
+                           std::string* error);
+  bool NeuralRerankPoll(uint64_t session, uint64_t job_id, uint64_t expected_version,
+                        NeuralJobResult* out, std::string* error);
   bool EnglishCandidates(const std::string& prefix, uint32_t page,
                          std::vector<std::wstring>* words, bool* more, std::string* error);
   bool ToggleProgrammerMode(std::string* error);

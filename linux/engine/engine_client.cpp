@@ -7,6 +7,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include "../../core/neural_ipc.h"
 #include "linux_deployment.h"
 #include "uds_transport.h"
 
@@ -200,7 +201,7 @@ bool UdsEngineClient::ProcessKey(uint64_t session, int keysym, int mods,
   ipc::Reader r(rep.data(), rep.size());
   int32_t c = 0;
   if (!r.I32(&c)) return false;
-  *consumed = c != 0;
+  if (consumed) *consumed = c != 0;
   return true;
 }
 
@@ -463,6 +464,164 @@ bool UdsEngineClient::LookupOffline(LookupKind kind, const std::string& code,
   *ok = ok_u != 0;
   *more = more_u != 0;
   return true;
+}
+
+}  // namespace linux_engine
+}  // namespace autoime
+
+namespace autoime {
+namespace linux_engine {
+
+bool UdsEngineClient::NeuralContext(uint64_t session, uint8_t clear,
+                                    const std::string& text, bool* ok,
+                                    std::string* error) {
+  if (!ok) return false;
+  *ok = false;
+  if (!(capabilities_ & ipc::kCapabilityNeuralRank)) return true;
+  ipc::Writer w;
+  w.U8(clear ? 1 : 0);
+  w.Str(text);
+  std::string rep;
+  if (!Call(ipc::Op::kNeuralContext, ipc::Op::kNeuralContext, session, w.take(), &rep, error))
+    return false;
+  ipc::Reader r(rep.data(), rep.size());
+  int32_t v = 0;
+  if (!r.I32(&v) || r.remaining() != 0) return false;
+  *ok = v != 0;
+  return true;
+}
+
+bool UdsEngineClient::ReadNeuralPool(uint64_t session, autoime::NeuralPool* out,
+                                     std::string* error) {
+  if (!out) return false;
+  *out = autoime::NeuralPool{};
+  if (!(capabilities_ & ipc::kCapabilityNeuralRank)) {
+    out->status = autoime::NeuralPoolStatus::kUnsupported;
+    return true;
+  }
+  std::string rep;
+  if (!Call(ipc::Op::kNeuralPool, ipc::Op::kNeuralPool, session, "", &rep, error))
+    return false;
+  ipc::Reader r(rep.data(), rep.size());
+  if (!neural_ipc::ReadPoolReply(&r, out)) {
+    if (error) *error = "malformed linux neural pool reply";
+    return false;
+  }
+  return true;
+}
+
+bool UdsEngineClient::NeuralSelect(uint64_t session, uint8_t action,
+                                   const autoime::NativeCandidateIdentity& id,
+                                   autoime::NeuralSelectStatus* status,
+                                   std::string* error) {
+  if (!status) return false;
+  *status = autoime::NeuralSelectStatus::kUnsupported;
+  if (!(capabilities_ & ipc::kCapabilityNeuralRank)) return true;
+  ipc::Writer w;
+  w.U8(action);
+  w.U64(id.version);
+  w.I32(id.abs_index);
+  w.I32(id.end_pos);
+  w.Str(id.text);
+  w.Str(id.reading);
+  w.Str(id.genuine_text);
+  std::string rep;
+  if (!Call(ipc::Op::kNeuralSelect, ipc::Op::kNeuralSelect, session, w.take(), &rep, error))
+    return false;
+  ipc::Reader r(rep.data(), rep.size());
+  int32_t st = 0;
+  if (!r.I32(&st) || st < 1 || st > 8 || r.remaining() != 0) return false;
+  *status = static_cast<autoime::NeuralSelectStatus>(st);
+  return true;
+}
+
+bool UdsEngineClient::NeuralPinyinMatch(uint64_t session, const std::string& code,
+                                        const std::string& text, bool* match,
+                                        bool* supported, std::string* error) {
+  if (!match || !supported) return false;
+  *match = false;
+  *supported = false;
+  if (!(capabilities_ & ipc::kCapabilityNeuralRank)) return true;
+  *supported = true;
+  ipc::Writer w;
+  w.Str(code);
+  w.Str(text);
+  std::string rep;
+  if (!Call(ipc::Op::kNeuralPinyinMatch, ipc::Op::kNeuralPinyinMatch, session, w.take(), &rep, error))
+    return false;
+  ipc::Reader r(rep.data(), rep.size());
+  int32_t ok = 0, m = 0;
+  if (!r.I32(&ok) || !r.I32(&m) || r.remaining() != 0) return false;
+  *supported = ok != 0;
+  *match = m != 0;
+  return true;
+}
+
+bool UdsEngineClient::NeuralRerankRequest(uint64_t session, uint64_t version,
+                                          uint64_t client_token,
+                                          autoime::NeuralRerankStatus* status,
+                                          uint64_t* job_id, std::string* error) {
+  if (!status || !job_id) return false;
+  *status = autoime::NeuralRerankStatus::kUnsupported;
+  *job_id = 0;
+  if (!(capabilities_ & ipc::kCapabilityNeuralRank)) return true;
+  ipc::Writer w;
+  w.U64(version);
+  w.U64(client_token);
+  std::string rep;
+  if (!Call(ipc::Op::kNeuralRerankRequest, ipc::Op::kNeuralRerankRequest, session, w.take(), &rep, error))
+    return false;
+  ipc::Reader r(rep.data(), rep.size());
+  int32_t st = 0;
+  uint64_t jid = 0;
+  if (!r.I32(&st) || !r.U64(&jid) || r.remaining() != 0) return false;
+  *status = static_cast<autoime::NeuralRerankStatus>(st);
+  *job_id = jid;
+  return true;
+}
+
+bool UdsEngineClient::NeuralRerankPoll(uint64_t session, uint64_t job_id,
+                                       uint64_t expected_version,
+                                       autoime::NeuralJobResult* out,
+                                       std::string* error) {
+  if (!out) return false;
+  *out = autoime::NeuralJobResult{};
+  if (!(capabilities_ & ipc::kCapabilityNeuralRank)) {
+    out->status = autoime::NeuralRerankStatus::kUnsupported;
+    return true;
+  }
+  ipc::Writer w;
+  w.U64(job_id);
+  w.U64(expected_version);
+  std::string rep;
+  if (!Call(ipc::Op::kNeuralRerankPoll, ipc::Op::kNeuralRerankPoll, session, w.take(), &rep, error))
+    return false;
+  ipc::Reader r(rep.data(), rep.size());
+  int32_t st = 0;
+  double job_ms = 0.0, score_ms = 0.0;
+  std::string detail;
+  uint32_t count = 0;
+  uint8_t has_sug = 0;
+  if (!r.I32(&st) || !r.Double(&job_ms) || !r.Double(&score_ms) ||
+      !r.Str(&detail) || !r.U32(&count) || count > 64) return false;
+  out->status = static_cast<autoime::NeuralRerankStatus>(st);
+  out->job_ms = job_ms;
+  out->score_ms = score_ms;
+  out->detail = std::move(detail);
+  out->job_id = job_id;
+  for (uint32_t i = 0; i < count; ++i) {
+    autoime::NeuralViewCandidate vc;
+    if (!neural_ipc::ReadViewItem(&r, &vc)) return false;
+    vc.id.version = expected_version;
+    out->view.push_back(std::move(vc));
+  }
+  if (!r.U8(&has_sug) || has_sug > 1) return false;
+  if (has_sug) {
+    if (!neural_ipc::ReadViewItem(&r, &out->suggestion)) return false;
+    out->suggestion.id.version = expected_version;
+    out->has_suggestion = true;
+  }
+  return r.remaining() == 0;
 }
 
 }  // namespace linux_engine

@@ -29,6 +29,8 @@
 #include <thread>
 #include <vector>
 
+#include "../../core/neural_ipc.h"
+#include "../../core/neural_job.h"
 #include "engine_client.h"
 #include "engine_version.h"
 #include "protocol.h"
@@ -122,6 +124,41 @@ struct Options {
 
 RimeEngine g_engine;
 std::mutex g_engine_mutex;
+autoime::NeuralJobCenter g_neural_jobs;
+std::string g_neural_cfg_key;
+
+std::string NeuralEnv(const char* name) {
+  const char* v = std::getenv(name);
+  return v ? std::string(v) : std::string();
+}
+
+void SyncNeuralJobConfigLocked() {
+  const std::string model = NeuralEnv("AUTOIME_NEURAL_MODEL");
+  const std::string enable = NeuralEnv("AUTOIME_NEURAL_ENABLE");
+  const std::string ort = NeuralEnv("AUTOIME_NEURAL_ORT_LIB");
+  const std::string tmo = NeuralEnv("AUTOIME_NEURAL_TIMEOUT_MS");
+  const std::string key = enable + "|" + model + "|" + ort + "|" + tmo;
+  if (key == g_neural_cfg_key) return;
+  g_neural_cfg_key = key;
+  uint32_t timeout_ms = autoime::kNeuralInferTimeoutMs;
+  if (!tmo.empty()) {
+    const int v = std::atoi(tmo.c_str());
+    if (v >= 0 && v <= 60000) timeout_ms = static_cast<uint32_t>(v);
+  }
+  std::string resolved_ort = ort;
+  if (resolved_ort.empty()) {
+    char exe[MAX_PATH]{};
+    if (GetModuleFileNameA(nullptr, exe, MAX_PATH)) {
+      const std::string p(exe);
+      const size_t slash = p.find_last_of("\\/");
+      resolved_ort = (slash == std::string::npos ? std::string() : p.substr(0, slash + 1)) +
+                     "onnxruntime.dll";
+    }
+  }
+  const std::string manifest = !NeuralEnv("AUTOIME_NEURAL_MANIFEST").empty() ? NeuralEnv("AUTOIME_NEURAL_MANIFEST") : (g_engine.resources_dir() + "\\neural-model.json");
+  const std::string effective_model = (enable == "1") ? model : std::string();
+  g_neural_jobs.Configure(manifest, effective_model, resolved_ort, timeout_ms);
+}
 std::atomic<int> g_clients{0};
 std::atomic<bool> g_stop{false};
 std::atomic<uint64_t> g_last_activity_ms{0};
@@ -649,7 +686,7 @@ void HandleConnection(HANDLE pipe) {
         }
         out.U32(ipc::kCapabilityPhraseApply | ipc::kCapabilityDictionaryApply |
                 ipc::kCapabilityEnglishCandidates | ipc::kCapabilityOfflineLookup |
-                ipc::kCapabilityAiCandidateRead);
+                ipc::kCapabilityAiCandidateRead | ipc::kCapabilityNeuralRank);
         WriteMessage(pipe, ipc::Op::kHelloReply, 0, out.data());
         break;
       }
@@ -1253,6 +1290,147 @@ void HandleConnection(HANDLE pipe) {
         WriteMessage(pipe, ipc::Op::kReadAiCandidate, header.session, out.data());
         break;
       }
+      case ipc::Op::kNeuralContext: {
+        ipc::Reader in(payload, payload_size);
+        uint8_t clear = 0;
+        std::string text;
+        bool ok = false;
+        if (in.U8(&clear) && clear <= 1 && in.Str(&text) && in.remaining() == 0) {
+          std::lock_guard<std::mutex> lock(g_engine_mutex);
+          if (const uintptr_t native = native_session(header.session))
+            ok = g_engine.NeuralSetContext(native, clear != 0, text);
+        }
+        out.I32(ok ? 1 : 0);
+        WriteMessage(pipe, ipc::Op::kNeuralContext, header.session, out.data());
+        break;
+      }
+      case ipc::Op::kNeuralPool: {
+        autoime::NeuralPool pool;
+        pool.status = autoime::NeuralPoolStatus::kUnavailable;
+        if (sessions.count(header.session) != 0) {
+          std::lock_guard<std::mutex> lock(g_engine_mutex);
+          if (const uintptr_t native = native_session(header.session))
+            g_engine.EnumerateNeuralPool(native, &pool);
+        }
+        autoime::neural_ipc::WritePoolReply(&out, pool);
+        WriteMessage(pipe, ipc::Op::kNeuralPool, header.session, out.data());
+        break;
+      }
+      case ipc::Op::kNeuralSelect: {
+        ipc::Reader in(payload, payload_size);
+        uint8_t action = 0;
+        autoime::NativeCandidateIdentity id;
+        int32_t abs_i = -1, end_p = -1;
+        autoime::NeuralSelectStatus status = autoime::NeuralSelectStatus::kUnavailable;
+        if (in.U8(&action) && action >= 1 && action <= 2 && in.U64(&id.version) &&
+            in.I32(&abs_i) && in.I32(&end_p) && in.Str(&id.text) &&
+            in.Str(&id.reading) && in.Str(&id.genuine_text) && in.remaining() == 0) {
+          id.abs_index = abs_i;
+          id.end_pos = end_p;
+          std::lock_guard<std::mutex> lock(g_engine_mutex);
+          if (const uintptr_t native = native_session(header.session)) {
+            RimeEngine::Snapshot before;
+            if (g_engine.GetContext(native, &before)) {
+              std::string code = before.preedit_utf8;
+              code.erase(std::remove_if(code.begin(), code.end(), [](unsigned char c) {
+                return c == ' ' || c == '\t';
+              }), code.end());
+              last_code[header.session] = code;
+            }
+            if (!g_engine.SelectNeuralCandidate(native, action, id, &status))
+              status = autoime::NeuralSelectStatus::kUnavailable;
+          }
+        }
+        out.I32(static_cast<int32_t>(status));
+        WriteMessage(pipe, ipc::Op::kNeuralSelect, header.session, out.data());
+        break;
+      }
+      case ipc::Op::kNeuralPinyinMatch: {
+        ipc::Reader in(payload, payload_size);
+        std::string code, text;
+        bool ok = false, match = false;
+        if (in.Str(&code) && in.Str(&text) && in.remaining() == 0 &&
+            !code.empty() && !text.empty()) {
+          std::lock_guard<std::mutex> lock(g_engine_mutex);
+          if (const uintptr_t native = native_session(header.session)) {
+            ok = g_engine.VerifyNeuralPredictionPinyin(native, code, text, &match);
+          }
+        }
+        out.I32(ok ? 1 : 0);
+        out.I32(match ? 1 : 0);
+        WriteMessage(pipe, ipc::Op::kNeuralPinyinMatch, header.session, out.data());
+        break;
+      }
+      case ipc::Op::kNeuralRerankRequest: {
+        ipc::Reader in(payload, payload_size);
+        uint64_t version = 0, client_token = 0, job_id = 0;
+        autoime::NeuralRerankStatus status = autoime::NeuralRerankStatus::kDisabled;
+        if (in.U64(&version) && in.U64(&client_token) && in.remaining() == 0 && version != 0) {
+          std::lock_guard<std::mutex> lock(g_engine_mutex);
+          SyncNeuralJobConfigLocked();
+          const uintptr_t native = native_session(header.session);
+          if (!native) {
+            status = autoime::NeuralRerankStatus::kStale;
+          } else if (!g_neural_jobs.configured()) {
+            status = autoime::NeuralRerankStatus::kDisabled;
+          } else {
+            RimeEngine::Snapshot snap;
+            if (!g_engine.GetContext(native, &snap) || snap.version != version) {
+              status = autoime::NeuralRerankStatus::kStale;
+            } else {
+              autoime::NeuralPool pool;
+              if (g_engine.EnumerateNeuralPool(native, &pool) &&
+                  pool.status == autoime::NeuralPoolStatus::kOk && pool.rerankable()) {
+                job_id = g_neural_jobs.Submit(header.session, client_token, pool,
+                                             g_engine.NeuralContextText(native));
+                status = job_id ? autoime::NeuralRerankStatus::kPending
+                                : autoime::NeuralRerankStatus::kDisabled;
+              } else {
+                status = autoime::NeuralRerankStatus::kNotRerankable;
+              }
+            }
+          }
+        }
+        out.I32(static_cast<int32_t>(status));
+        out.U64(job_id);
+        WriteMessage(pipe, ipc::Op::kNeuralRerankRequest, header.session, out.data());
+        break;
+      }
+      case ipc::Op::kNeuralRerankPoll: {
+        ipc::Reader in(payload, payload_size);
+        uint64_t job_id = 0, expected_version = 0;
+        autoime::NeuralJobResult res;
+        if (in.U64(&job_id) && in.U64(&expected_version) && in.remaining() == 0) {
+          g_neural_jobs.Poll(job_id, &res);
+          res.job_id = job_id;
+          if (res.status == autoime::NeuralRerankStatus::kReady) {
+            std::lock_guard<std::mutex> lock(g_engine_mutex);
+            const uintptr_t native = native_session(header.session);
+            RimeEngine::Snapshot snap;
+            const bool ok = native && g_engine.GetContext(native, &snap);
+            if (!ok || expected_version == 0 || snap.version != expected_version) {
+              res.status = autoime::NeuralRerankStatus::kStale;
+              res.view.clear();
+              res.has_suggestion = false;
+            } else if (res.job_ms > autoime::kNeuralFirstFrameBudgetMs) {
+              res.status = autoime::NeuralRerankStatus::kSuggestionOnly;
+              res.view.clear();
+            }
+          }
+        } else {
+          res.status = autoime::NeuralRerankStatus::kStale;
+        }
+        out.I32(static_cast<int32_t>(res.status));
+        out.Double(res.job_ms);
+        out.Double(res.score_ms);
+        out.Str(res.detail.substr(0, 128));
+        out.U32(static_cast<uint32_t>(res.view.size()));
+        for (const auto& v : res.view) autoime::neural_ipc::WriteViewItem(&out, v);
+        out.U8(res.has_suggestion ? 1 : 0);
+        if (res.has_suggestion) autoime::neural_ipc::WriteViewItem(&out, res.suggestion);
+        WriteMessage(pipe, ipc::Op::kNeuralRerankPoll, header.session, out.data());
+        break;
+      }
       case ipc::Op::kEnglishCandidates: {
         ipc::Reader in(payload, payload_size);
         std::string prefix;
@@ -1350,6 +1528,7 @@ void HandleConnection(HANDLE pipe) {
         g_stop.store(true);
         {
           std::lock_guard<std::mutex> lock(g_engine_mutex);
+          g_neural_jobs.Shutdown();
           g_engine.Shutdown();
         }
         std::fflush(stdout);

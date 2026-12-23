@@ -5089,6 +5089,22 @@ void CaseGrammarPackDeploymentFallback() {
 int TestAiActionsFixture(int* checks);
 int TestAiRoutingFixture(int* checks);
 int TestAiCommitFixture(int* checks);
+int TestNeuralRankIdentityFixture(int* checks);
+int TestNeuralRankStaleFixture(int* checks);
+int RunNeuralOwnerFaultForScript(const std::string& kind);
+int RunNeuralOwnerLatencyForScript();
+int RunNeuralShutdownOwnerForScript(const std::string& instance);
+
+namespace {
+void CaseNeuralRankIdentityWrap() {
+  const int fails = TestNeuralRankIdentityFixture(&g_checks);
+  g_failures += fails;
+}
+void CaseNeuralRankStaleWrap() {
+  const int fails = TestNeuralRankStaleFixture(&g_checks);
+  g_failures += fails;
+}
+}  // namespace
 
 std::string AiFixtureResourcesDir() { return ResourcesDirUtf8(); }
 std::string AiFixtureExeDir() { return ExeDir(); }
@@ -5122,6 +5138,15 @@ struct CaseEntry {
 
 int main() {
   setvbuf(stdout, nullptr, _IONBF, 0);
+  if (__argc == 3 && strcmp(__argv[1], "--neural-fault") == 0) {
+    return RunNeuralOwnerFaultForScript(__argv[2]);
+  }
+  if (__argc == 2 && strcmp(__argv[1], "--neural-owner-lat") == 0) {
+    return RunNeuralOwnerLatencyForScript();
+  }
+  if (__argc == 3 && strcmp(__argv[1], "--neural-owner-shutdown") == 0) {
+    return RunNeuralShutdownOwnerForScript(__argv[2]);
+  }
   if (__argc == 3 && strcmp(__argv[1], "--capture") == 0)
     return SimulateVoice(reinterpret_cast<HANDLE>(_strtoui64(__argv[2], nullptr, 10)));
   SetConsoleOutputCP(CP_UTF8);
@@ -5204,6 +5229,8 @@ int main() {
       {"ai_actions", CaseAiActions},
       {"ai_routing", CaseAiRouting},
       {"ai_commit", CaseAiCommit},
+      {"neural_rank_identity", CaseNeuralRankIdentityWrap},
+      {"neural_rank_stale", CaseNeuralRankStaleWrap},
   };
   // Optional subset: `autoime_fixture.exe case_a case_b` (default: all).
   int argc = 0;
@@ -5220,7 +5247,9 @@ int main() {
     const bool uses_precompiled_profile = entry.run == CaseSegmentSelectionRealEngine ||
         entry.run == CaseTsfSegmentCommit || entry.run == CaseSegmentLearningReopen ||
         entry.run == CaseEnglishOwnerCandidates || entry.run == CaseAiActions ||
-        entry.run == CaseAiCommit;
+        entry.run == CaseAiCommit ||
+        strcmp(entry.name, "neural_rank_identity") == 0 ||
+        strcmp(entry.name, "neural_rank_stale") == 0;
     if (uses_precompiled_profile && g_profile_base.empty()) {
       const long long start = NowUs();
       const bool prepared = EnsureProfileBase();

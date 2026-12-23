@@ -557,12 +557,12 @@ STDMETHODIMP CTextService::Activate(ITfThreadMgr* ptim, TfClientId tid) {
     ToggleSegmentAt(version);
   });
   candidate_wnd_.SetForgetHandler([this](int index, uint64_t version) {
-    if (active_ctx_ && composition_ && rime_session_ &&
-        candidate_generation_ == generation_ && !IsSensitiveContext(active_ctx_) &&
-        AcceptCandidateClick(version, candidate_version_, index, candidate_count_) &&
-        engine_.ForgetLearnedCandidate(rime_session_, static_cast<size_t>(index), version)) {
-      RefreshCandidateWindow(active_ctx_);
+    if (!active_ctx_ || !composition_ || !rime_session_ ||
+        candidate_generation_ != generation_ || IsSensitiveContext(active_ctx_) ||
+        !AcceptCandidateClick(version, candidate_version_, index, candidate_count_)) {
+      return;
     }
+    if (ForgetNeuralSlot(index, version)) RefreshCandidateWindow(active_ctx_);
   });
   candidate_wnd_.SetVoiceCheck([this] {
     if (!VoiceTargetValid()) ClosePanel();
@@ -620,6 +620,7 @@ STDMETHODIMP CTextService::Activate(ITfThreadMgr* ptim, TfClientId tid) {
   // Caret-follow timer: re-query the host caret while the popup is visible so
   // window moves/zoom are picked up without another keypress.
   candidate_wnd_.SetRefreshHandler([this] {
+    PollNeural();
     if (english_query_pending_ || !english_prefix_.empty()) {
       RefreshEnglishPage();
       return;
@@ -879,6 +880,7 @@ void CTextService::PublishLangBar(bool enabled) {
 }
 
 STDMETHODIMP CTextService::OnSetFocus(ITfDocumentMgr*, ITfDocumentMgr*) {
+  ClearNeuralContextAndView();
   ClosePanel();
   UpdateTextEditSink(nullptr);
   HideModeHint();
@@ -1332,6 +1334,35 @@ bool CTextService::ProcessKey(int keysym, int rime_modifiers) {
   // "not answered", never "declined" (see KeyRouter::OnKeyDown).
   key_answered_ = false;
   if (!EnsureEngine()) return false;
+  if (neural_view_.active() && (keysym == 0x20 || keysym == 0xff20) && rime_modifiers == 0) {
+    key_answered_ = true;
+    const size_t hi = static_cast<size_t>(neural_view_.highlight() < 0 ? 0 : neural_view_.highlight());
+    if (neural_has_sug_ && hi >= neural_view_.items().size()) {
+      const auto sug = neural_sug_item_;
+      const bool sug_pred = neural_sug_is_prediction_;
+      const uint64_t ver = candidate_version_;
+      InvalidateNeuralView();
+      if (sug_pred) (void)AdoptNeuralPrediction(sug.id.text, ver);
+      else (void)ApplySelectedNeuralIdentity(sug.id, ver);
+      return true;
+    }
+    const autoime::NeuralViewItem* vi = neural_view_.MapSlot(hi, candidate_version_, generation_);
+    if (vi && !vi->is_prediction) {
+      const auto ident = vi->id;
+      (void)ApplySelectedNeuralIdentity(ident, candidate_version_);
+      return true;
+    }
+    InvalidateNeuralView();
+    RedrawNeuralCandidateWindow();
+    return true;
+  }
+  // Selection digits map through the active view inside TrySelectCandidateByKey,
+  // so they must NOT clear the view before that call. Other forwarded keys invalidate first.
+  const bool view_digit = neural_view_.active() && keysym >= '1' && keysym <= '9' && rime_modifiers == 0;
+  if (!view_digit) {
+    if (keysym == 0xff1b) ClearNeuralContextAndView();
+    else InvalidateNeuralView();
+  }
   if (pending_segment_token_) CancelComposition();
   if (!ascii_mode_ && !engine_composing_ && IsSupplementalKey(keysym)) {
     key_answered_ = true;
@@ -1673,6 +1704,7 @@ UINT CTextService::ShowLangBarMenu(POINT point, HMENU menu) {
 }
 
 void CTextService::CancelComposition() {
+  InvalidateNeuralView();
   AbortSegmentCommit();
   DismissChoices();
   programmer_flag_ = false;
@@ -2768,17 +2800,42 @@ void CTextService::ShowCandidatePage(ITfContext* pic, const RimeEngine::Snapshot
     }
   }
   const HWND focus_wnd = GetFocus();
+  RimeEngine::Snapshot show_snap = snap;
+  if (neural_view_.active()) {
+    if (!neural_view_.MapSlot(0, snap.version, generation_)) {
+      InvalidateNeuralView();
+      show_snap = snap;
+    } else {
+      const size_t take = (std::min)(snap.candidates.size(), neural_view_.items().size());
+      show_snap.candidates.clear();
+      show_snap.labels.clear();
+      show_snap.comments.clear();
+      for (size_t i = 0; i < take; ++i) {
+        show_snap.candidates.push_back(autoime::Utf8ToUtf16(neural_view_.items()[i].id.text));
+        show_snap.labels.push_back(std::to_wstring(i + 1));
+        show_snap.comments.push_back(L"");
+      }
+      show_snap.highlighted = show_snap.candidates.empty() ? 0 :
+          (std::min)(show_snap.candidates.size() - 1, static_cast<size_t>(show_snap.highlighted < 0 ? 0 : show_snap.highlighted));
+    }
+  }
+  native_display_count_ = show_snap.candidates.size();
+  if (neural_has_sug_ && neural_sug_item_.id.version == snap.version) {
+    show_snap.candidates.push_back(autoime::Utf8ToUtf16(neural_sug_item_.id.text));
+    show_snap.labels.push_back(L"F6");
+    show_snap.comments.push_back(neural_sug_is_prediction_ ? L"预测" : L"建议");
+  }
   candidate_version_ = 0;
   candidate_count_ = 0;
   if (candidate_wnd_.EnsureCreated(focus_wnd)) {
-    candidate_wnd_.Show(snap, caret);
+    candidate_wnd_.Show(show_snap, caret);
   } else {
     candidate_wnd_.Hide();
   }
   if (!candidate_wnd_.visible()) return;
   candidate_version_ = snap.version;
   candidate_generation_ = generation_;
-  candidate_count_ = snap.candidates.size();
+  candidate_count_ = show_snap.candidates.size();
 }
 
 void CTextService::SelectCandidate(int page_index, uint64_t version) {
@@ -2803,6 +2860,7 @@ void CTextService::SelectCandidate(int page_index, uint64_t version) {
 }
 
 void CTextService::ToggleSegmentAt(uint64_t version) {
+  InvalidateNeuralView();
   if (!composition_ || !active_ctx_ || !rime_session_ || ascii_mode_ ||
       IsSensitiveContext(active_ctx_) || candidate_generation_ != generation_ ||
       version == 0 || version != candidate_version_ ||
@@ -2841,6 +2899,28 @@ bool CTextService::TrySelectCandidateByKey(int keysym, int rime_modifiers) {
 bool CTextService::ApplySelectedCandidate(int page_index, uint64_t version,
                                           const std::wstring& suffix) {
   if (!EnsureEngine()) return false;
+  if (neural_has_sug_ && page_index == static_cast<int>(native_display_count_) &&
+      version == candidate_version_) {
+    const auto sug = neural_sug_item_;
+    const bool pred = neural_sug_is_prediction_;
+    if (pred) return AdoptNeuralPrediction(sug.id.text, version);
+    return ApplySelectedNeuralIdentity(sug.id, version, suffix);
+  }
+  if (neural_view_.active()) {
+    const size_t view_n = neural_view_.items().size();
+    if (page_index >= 0 && static_cast<size_t>(page_index) < view_n) {
+      const autoime::NeuralViewItem* vi = neural_view_.MapSlot(static_cast<size_t>(page_index), version, generation_);
+      if (vi && !vi->is_prediction) return ApplySelectedNeuralIdentity(vi->id, version, suffix);
+      if (vi && vi->is_prediction) return AdoptNeuralPrediction(vi->id.text, version);
+      InvalidateNeuralView();
+      RedrawNeuralCandidateWindow();
+      return false;
+    }
+    // Any unmapped click/index on a reranked view refuses rather than choosing native slot.
+    InvalidateNeuralView();
+    RedrawNeuralCandidateWindow();
+    return false;
+  }
   if (!engine_.SelectCandidateOnPage(rime_session_,
                                      static_cast<size_t>(page_index), version, !suffix.empty())) {
     diag::Event("candidate", "select_failed");
@@ -3227,8 +3307,16 @@ void CTextService::ApplyCompositionState(
     // failed one so the failed confirmation is not counted.
     if (SUCCEEDED(hr_commit)) {
       if (rime_session_) engine_.ConfirmCommit(rime_session_);
+      if (NeuralEnabled() && rime_session_ && !commit_utf8.empty() && !neural_applying_prediction_) {
+        if (engine_.NeuralSetContext(rime_session_, false, commit_utf8)) {
+          neural_context_live_ = true;
+          neural_context_chars_ += autoime::NeuralUtf8CharCount(commit_utf8);
+          ++neural_context_epoch_;
+        }
+      }
     } else {
       if (rime_session_) engine_.ForgetCommit(rime_session_, commit_utf8);
+      ClearNeuralContextAndView();
       return;
     }
     if (action == autoime::EditAction::kCommit) return;
@@ -3247,6 +3335,7 @@ void CTextService::ApplyCompositionState(
 STDMETHODIMP CTextService::OnSetFocus(BOOL fForeground) {
   ImeLog("OnSetFocus foreground=%d", fForeground);
   if (!fForeground) {
+    ClearNeuralContextAndView();
     ClosePanel();
     emoji_confirm_vk_ = 0;
     UpdateTextEditSink(nullptr);
@@ -3273,6 +3362,7 @@ STDMETHODIMP CTextService::OnTestKeyDown(ITfContext* pic, WPARAM wParam,
   if (!pic) return S_OK;
   const KeyEvent key = MakeKeyEvent(wParam, lParam);
   if (EmojiKey(pic, key, false)) { *pfEaten = TRUE; return S_OK; }
+  if (NeuralSuggestionKey(pic, key, false)) { *pfEaten = TRUE; return S_OK; }
   ObserveChoiceKey(pic, key);
   current_ctx_ = pic;
   const RouteDecision decision = router_.OnTestKeyDown(key, generation_);
@@ -3291,6 +3381,7 @@ STDMETHODIMP CTextService::OnKeyDown(ITfContext* pic, WPARAM wParam,
   if (!pic) return S_OK;
   const KeyEvent key = MakeKeyEvent(wParam, lParam);
   if (EmojiKey(pic, key, true)) { *pfEaten = TRUE; return S_OK; }
+  if (NeuralSuggestionKey(pic, key, true)) { *pfEaten = TRUE; return S_OK; }
   ObserveChoiceKey(pic, key);
   current_ctx_ = pic;
   const RouteDecision decision = router_.OnKeyDown(key, generation_);
@@ -3474,4 +3565,337 @@ STDMETHODIMP CTextService::OnCompositionTerminated(
   router_.OnFocus(generation_, false);
   diag::Event("composition", "terminated_by_host");
   return S_OK;
+}
+
+bool CTextService::NeuralEnabled() {
+  if (neural_enabled_override_ >= 0) return neural_enabled_override_ == 1;
+  if (!neural_enabled_init_) {
+    neural_enabled_init_ = true;
+    char buf[16]{};
+    const DWORD n = GetEnvironmentVariableA("AUTOIME_NEURAL_ENABLE", buf, sizeof(buf));
+    neural_enabled_cached_ = n == 1 && buf[0] == '1';
+  }
+  return neural_enabled_cached_ && neural_supported_;
+}
+
+void CTextService::InvalidateNeuralView() {
+  neural_view_.Invalidate();
+  neural_has_sug_ = false;
+  neural_sug_is_prediction_ = false;
+  neural_job_id_ = 0;
+  neural_req_version_ = 0;
+  ++neural_input_epoch_;
+}
+
+void CTextService::ClearNeuralContextAndView() {
+  InvalidateNeuralView();
+  ++neural_context_epoch_;
+  neural_context_chars_ = 0;
+  if (rime_session_ && NeuralEnabled() && neural_context_live_) {
+    engine_.NeuralSetContext(rime_session_, true, "");
+    neural_context_live_ = false;
+  }
+}
+
+void CTextService::RedrawNeuralCandidateWindow() {
+  if (!rime_session_ || !active_ctx_) return;
+  RimeEngine::Snapshot snap;
+  if (engine_.GetContext(rime_session_, &snap) && !snap.candidates.empty()) {
+    candidate_version_ = snap.version;
+    candidate_generation_ = generation_;
+    candidate_count_ = snap.candidates.size();
+    // Temporarily hide-free direct Show via ShowCandidatePage when no panel open.
+    if (!candidate_wnd_.PanelVisible()) {
+      ShowCandidatePage(active_ctx_, snap);
+    }
+  }
+}
+
+bool CTextService::ApplySelectedNeuralIdentity(const autoime::NativeCandidateIdentity& id,
+                                               uint64_t version,
+                                               const std::wstring& suffix) {
+  if (!EnsureEngine() || !rime_session_) return false;
+  if (version == 0 || version != candidate_version_ || candidate_generation_ != generation_ ||
+      !active_ctx_ || IsSensitiveContext(active_ctx_)) {
+    InvalidateNeuralView();
+    return false;
+  }
+  autoime::NeuralSelectStatus st = autoime::NeuralSelectStatus::kUnavailable;
+  if (!engine_.SelectNeuralCandidate(rime_session_, 1, id, &st) ||
+      st != autoime::NeuralSelectStatus::kSelected) {
+    InvalidateNeuralView();
+    RedrawNeuralCandidateWindow();
+    return false;
+  }
+  InvalidateNeuralView();
+  bool has_commit = false;
+  uint64_t segment_token = 0;
+  const std::string commit = engine_.TakeCommit(rime_session_, &has_commit,
+                                               nullptr, &segment_token);
+  RimeEngine::Snapshot snap;
+  if (!engine_.GetContext(rime_session_, &snap)) snap = RimeEngine::Snapshot{};
+  engine_composing_ = snap.is_composing || !snap.candidates.empty();
+  bool disabled = false;
+  engine_.GetStatus(rime_session_, &ascii_mode_, &disabled);
+  ITfContext* ctx = active_ctx_ ? active_ctx_ : current_ctx_;
+  ApplyCompositionState(ctx, has_commit, commit, snap, segment_token, suffix);
+  return true;
+}
+
+bool CTextService::AdoptNeuralPrediction(const std::string& pred_utf8,
+                                         uint64_t expected_version) {
+  if (!rime_session_ || pred_utf8.empty() || !active_ctx_ ||
+      expected_version == 0 || expected_version != candidate_version_ ||
+      candidate_generation_ != generation_ || IsSensitiveContext(active_ctx_)) {
+    return false;
+  }
+  RimeEngine::Snapshot snap;
+  if (!engine_.GetContext(rime_session_, &snap) || snap.version != expected_version) {
+    InvalidateNeuralView();
+    return false;
+  }
+  ITfContext* ctx = active_ctx_;
+  ctx->AddRef();
+  neural_applying_prediction_ = true;
+  const HRESULT hr = FinalizeComposition(ctx, autoime::Utf8ToUtf16(pred_utf8));
+  neural_applying_prediction_ = false;
+  if (SUCCEEDED(hr)) {
+    engine_.ClearComposition(rime_session_);
+    engine_composing_ = false;
+    // Explicitly confirmed text enters in-memory context only, never user dictionary.
+    engine_.NeuralSetContext(rime_session_, false, pred_utf8);
+    neural_context_live_ = true;
+    neural_context_chars_ += autoime::NeuralUtf8CharCount(pred_utf8);
+    ++neural_context_epoch_;
+  }
+  InvalidateNeuralView();
+  ctx->Release();
+  return SUCCEEDED(hr);
+}
+
+bool CTextService::OfferNeuralPrediction(const std::string& pred_utf8,
+                                         uint64_t expected_version,
+                                         uint32_t pause_ms) {
+  if (!NeuralEnabled() || !rime_session_ || expected_version == 0 ||
+      expected_version != candidate_version_ || candidate_generation_ != generation_ ||
+      !active_ctx_ || IsSensitiveContext(active_ctx_)) {
+    return false;
+  }
+  RimeEngine::Snapshot snap;
+  if (!engine_.GetContext(rime_session_, &snap) || snap.version != expected_version ||
+      snap.segment_local || snap.segment_prefix_end != 0) {
+    return false;
+  }
+  std::string code;
+  for (unsigned char ch : snap.preedit_utf8) {
+    if (ch >= 'a' && ch <= 'z') code.push_back(static_cast<char>(ch));
+    else if (ch == ' ') continue;
+    else return false;
+  }
+  autoime::NeuralPool pool;
+  if (!engine_.EnumerateNeuralPool(rime_session_, &pool) ||
+      pool.status != autoime::NeuralPoolStatus::kOk || pool.version != expected_version) {
+    return false;
+  }
+  bool pm = false;
+  if (!engine_.VerifyNeuralPredictionPinyin(rime_session_, code, pred_utf8, &pm)) return false;
+  const bool ctx_present = neural_context_chars_ > 0;
+  const bool eligible = autoime::PredictionEligible(
+      true, true, false, pause_ms, ctx_present ? std::string("x") : std::string(),
+      code, pm, true);
+  if (!eligible || !autoime::IsCleanPredictionText(pred_utf8, 2) ||
+      autoime::IsPredictionDuplicate(pred_utf8, pred_utf8, pool)) {
+    return false;
+  }
+  autoime::NeuralViewItem item;
+  item.id.version = expected_version;
+  item.id.text = pred_utf8;
+  item.id.end_pos = pool.input_len;
+  item.is_prediction = true;
+  neural_view_.SetSuggestionSlot(item, expected_version);
+  neural_sug_item_ = item;
+  neural_has_sug_ = true;
+  neural_sug_is_prediction_ = true;
+  RedrawNeuralCandidateWindow();
+  return true;
+}
+
+bool CTextService::ForgetNeuralSlot(int index, uint64_t version) {
+  if (!neural_view_.active() && neural_has_sug_ &&
+      index == static_cast<int>(native_display_count_) &&
+      !neural_sug_is_prediction_ && version == candidate_version_) {
+    const auto target = neural_sug_item_.id;
+    InvalidateNeuralView();
+    autoime::NeuralSelectStatus st = autoime::NeuralSelectStatus::kUnavailable;
+    const bool ok = engine_.SelectNeuralCandidate(rime_session_, 2, target, &st) &&
+                    st == autoime::NeuralSelectStatus::kForgot;
+    RedrawNeuralCandidateWindow();
+    return ok;
+  }
+  if (neural_view_.active()) {
+    const size_t view_n = neural_view_.items().size();
+    const autoime::NeuralViewItem* vi = (index >= 0 && static_cast<size_t>(index) < view_n)
+        ? neural_view_.MapSlot(static_cast<size_t>(index), version, generation_) : nullptr;
+    autoime::NativeCandidateIdentity target;
+    bool have = false;
+    if (vi && !vi->is_prediction) {
+      target = vi->id;
+      have = true;
+    } else if (neural_has_sug_ && index == static_cast<int>(view_n) &&
+               !neural_sug_is_prediction_ && version == candidate_version_) {
+      target = neural_sug_item_.id;
+      have = true;
+    }
+    InvalidateNeuralView();
+    if (!have) {
+      RedrawNeuralCandidateWindow();
+      return false;
+    }
+    autoime::NeuralSelectStatus st = autoime::NeuralSelectStatus::kUnavailable;
+    const bool ok = engine_.SelectNeuralCandidate(rime_session_, 2, target, &st) &&
+                    st == autoime::NeuralSelectStatus::kForgot;
+    RedrawNeuralCandidateWindow();
+    return ok;
+  }
+  return engine_.ForgetLearnedCandidate(rime_session_, static_cast<size_t>(index), version);
+}
+
+bool CTextService::NeuralSuggestionKey(ITfContext* context, const KeyEvent& key,
+                                       bool apply) {
+  if (key.vk != VK_F6 || key.mods.shift || key.mods.ctrl || key.mods.alt || key.mods.win)
+    return false;
+  if (!NeuralEnabled() || !rime_session_ || !composition_ || !active_ctx_ ||
+      candidate_generation_ != generation_ || IsSensitiveContext(active_ctx_)) {
+    return false;
+  }
+  RimeEngine::Snapshot snap;
+  if (!neural_has_sug_ || !engine_.GetContext(rime_session_, &snap) ||
+      snap.version != candidate_version_ || snap.version != neural_sug_item_.id.version) {
+    neural_has_sug_ = false;
+    return false;
+  }
+  if (!apply) return true;
+  if (key.repeat) return true;
+  const auto sug = neural_sug_item_;
+  const bool pred = neural_sug_is_prediction_;
+  const uint64_t ver = candidate_version_;
+  if (pred) (void)AdoptNeuralPrediction(sug.id.text, ver);
+  else (void)ApplySelectedNeuralIdentity(sug.id, ver);
+  (void)context;
+  return true;
+}
+
+void CTextService::PollNeural() {
+  if (!NeuralEnabled()) {
+    if (neural_view_.active() || neural_has_sug_ || neural_job_id_) {
+      InvalidateNeuralView();
+      RedrawNeuralCandidateWindow();
+    }
+    return;
+  }
+  if (!neural_supported_) return;
+  if (!rime_session_ || !composition_ || !active_ctx_ ||
+      IsSensitiveContext(active_ctx_) || candidate_generation_ != generation_) {
+    if (active_ctx_ && IsSensitiveContext(active_ctx_)) ClearNeuralContextAndView();
+    else InvalidateNeuralView();
+    return;
+  }
+  RimeEngine::Snapshot snap;
+  if (!engine_.GetContext(rime_session_, &snap) || snap.candidates.empty()) {
+    InvalidateNeuralView();
+    return;
+  }
+  const uint64_t cur_version = snap.version;
+
+  if (neural_job_id_ != 0) {
+    autoime::NeuralJobResult jr;
+    if (!engine_.NeuralRerankPoll(rime_session_, neural_job_id_, neural_req_version_, &jr)) {
+      InvalidateNeuralView();
+      RedrawNeuralCandidateWindow();
+      return;
+    }
+    neural_poll_diag_poll_status_ = static_cast<int>(jr.status);
+    neural_poll_diag_view_count_ = jr.view.size();
+    if (jr.status == autoime::NeuralRerankStatus::kPending) return;
+    neural_job_id_ = 0;
+    if (jr.status == autoime::NeuralRerankStatus::kReady) {
+      std::vector<autoime::NeuralViewItem> vitems;
+      for (const auto& vc : jr.view) {
+        autoime::NeuralViewItem it;
+        it.id = vc.id;
+        it.id.version = neural_req_version_;
+        it.is_prediction = false;
+        vitems.push_back(it);
+      }
+      const auto res = neural_view_.Complete(
+          neural_request_id_, neural_req_version_, neural_context_epoch_, cur_version,
+          generation_, neural_input_epoch_, snap.page_no, snap.highlighted, vitems,
+          nullptr, false);
+      if (jr.has_suggestion) {
+        autoime::NeuralViewItem s;
+        s.id = jr.suggestion.id;
+        s.id.version = neural_req_version_;
+        neural_view_.SetSuggestionSlot(s, cur_version);
+      }
+      if (res == autoime::ViewApplyResult::kAppliedView) RedrawNeuralCandidateWindow();
+    } else if (jr.status == autoime::NeuralRerankStatus::kSuggestionOnly && jr.has_suggestion) {
+      autoime::NeuralViewItem s;
+      s.id = jr.suggestion.id;
+      s.id.version = neural_req_version_;
+      neural_view_.SetSuggestionSlot(s, cur_version);
+      RedrawNeuralCandidateWindow();
+    } else {
+      // Stale/failed/timeout/disabled/model fault: keep or restore original native page.
+      if (neural_view_.active() || jr.status == autoime::NeuralRerankStatus::kDisabled ||
+          jr.status == autoime::NeuralRerankStatus::kMissingOrCorrupt ||
+          jr.status == autoime::NeuralRerankStatus::kTimeout ||
+          jr.status == autoime::NeuralRerankStatus::kFailed) {
+        InvalidateNeuralView();
+        RedrawNeuralCandidateWindow();
+      }
+    }
+    // Sync suggestion mirror from model suggestion slot.
+    if (const auto* ms = neural_view_.suggestion()) {
+      if (ms->id.version == cur_version) {
+        neural_sug_item_ = *ms;
+        neural_has_sug_ = true;
+        neural_sug_is_prediction_ = ms->is_prediction;
+      } else {
+        neural_has_sug_ = false;
+      }
+    } else {
+      neural_has_sug_ = false;
+    }
+    return;
+  }
+
+  if (!neural_view_.active() && !neural_has_sug_ &&
+      snap.version != neural_last_attempt_version_ && snap.is_composing &&
+      !snap.segment_local && snap.segment_prefix_end == 0) {
+    neural_last_attempt_version_ = snap.version;
+    neural_req_version_ = snap.version;
+    neural_request_id_ = ++neural_client_token_;
+    neural_view_.BeginRequest(neural_request_id_, snap.version, generation_,
+                              neural_input_epoch_, neural_context_epoch_, snap.page_no,
+                              snap.highlighted);
+    autoime::NeuralRerankStatus st = autoime::NeuralRerankStatus::kDisabled;
+    uint64_t jid = 0;
+    if (!engine_.NeuralRerankRequest(rime_session_, snap.version, neural_request_id_,
+                                     &st, &jid)) {
+      neural_poll_diag_req_status_ = -1;
+      neural_view_.Invalidate();
+      return;
+    }
+    neural_poll_diag_req_status_ = static_cast<int>(st);
+    if (st == autoime::NeuralRerankStatus::kUnsupported) {
+      neural_supported_ = false;
+      neural_view_.Invalidate();
+      return;
+    }
+    if (st == autoime::NeuralRerankStatus::kPending && jid != 0) {
+      neural_job_id_ = jid;
+    } else {
+      neural_view_.Invalidate();
+    }
+  }
 }

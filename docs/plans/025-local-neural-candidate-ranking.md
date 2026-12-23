@@ -152,6 +152,10 @@ stage: review | plan_id: PLAN-025 | plan_revision: r2 | review_scope: internal |
 
 2026-12-23 Round 2 独立聚焦内部复审：`F-01`–`F-03` 与 `N-01`–`N-08` 全部确认关闭；SD-01 §8 所有数值、三轮延迟保留数据、脚本/二进制哈希链与折叠文件引用逐项核对零误差。复审仅留两个非阻塞测试断言收紧建议（R2-1/R2-2），已当场收紧并以两轮全过测试验证。最终复审（`review_scope: final`）仍需在桌面解锁后补跑物理键 `run-plan025-host.ps1`（WinForms/Notepad）与前台 `ai_actions`/`ai_commit`，随后重新冻结证据与正式 Review。
 
+stage: review | plan_id: PLAN-025 | plan_revision: r2 | review_scope: internal | outcome: pass (Round 2 内部修复范围；final pass 未授予) | reviewed_commit: ccb02a2f4295babf5d6dadb838a1e15c9b9194e1（产品 C++/Lua 代码；复审基线 980e9b4 + 测试断言收紧至 feef0b4，正式产品二进制哈希不变） | reviewer: 独立 explore 子代理 agent-9（Round 1 needs_fix、Round 2 聚焦复审 pass） | task_ids: T-01–T-03 verified, T-04 partial（宿主物理测试未完成） | acceptance_ids: AC-01–AC-03 已完成无头部分通过，最终全量门控未过 | review: [../reviews/025-local-neural-candidate-ranking.md](../reviews/025-local-neural-candidate-ranking.md) | folded_evidence: [../evidence/025/manifest.json](../evidence/025/manifest.json) | next: 桌面解锁后补宿主物理测试并做 review_scope: final
+
+2026-12-23 当前外部阻塞与状态（Plan 保持 `status: executing`，不伪报 `execution_done`/`reviewed`、不归档）：Windows 工作站前台持续为 `LockApp`（PID 7796）已超过 3 小时，锁屏安全桌面截获物理键输入，阻止了 T-04 明确要求的记事本与 WinForms 物理键宿主证据以及前台 `ai_actions`/`ai_commit` 重跑。代码、A/B/C/D、提交/边界/回退、三轮延迟保留与正式全过轮、Linux 四组与 UDS/内存/精确 ctest 正则、停顿预测离线评估、SD-01/SD-02 增量和两轮独立内部复审均已完成并提交（`manifest.json` `identities.reviewed_commit` 因尚无 final pass 刻意留空）。解锁后运行 `D:/autostack/plan-artifacts/plan-025/work/after-unlock-run.ps1` 即可一次性补跑宿主与前台用例，随后重折叠宿主日志、做 `review_scope: final` 独立复审并进入 `auto-plan-merge`。本计划自有暂存目录（排除无关 `auto-forge/`）与 WSL 构建/模型暂存已作为具名未解决持有登记于 `D:/autostack/plan-artifacts/.retention/policy.json`（scope key `auto-input-plan-025-lockapp-hold`）。
+
 ## 10. 待澄清事项
 
 T-01 负责人验证只读枚举和可信词来源可识别性。T-02 在选型前用固定硬件确定推理与内存预算。无法证明原生身份一致时只做离线评分，禁止发布改序。

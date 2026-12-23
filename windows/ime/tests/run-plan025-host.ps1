@@ -263,14 +263,6 @@ function Type-SafeL([string]$s, [IntPtr]$h, [IntPtr]$focusHwnd) {
   }
   return $true
 }
-function Toggle-Ime([IntPtr]$h) {
-  if (-not (Force-Fg $h)) { $script:unsafeAbort = $true; return }
-  [HostAccept]::keybd_event(0x5B, 0, 0, [UIntPtr]::Zero)
-  [HostAccept]::keybd_event(0x20, 0, 0, [UIntPtr]::Zero)
-  [HostAccept]::keybd_event(0x20, 0, $KEYUP, [UIntPtr]::Zero)
-  [HostAccept]::keybd_event(0x5B, 0, $KEYUP, [UIntPtr]::Zero)
-  Pump 220
-}
 function Wait-Candidate([uint32]$wpid, [int]$timeoutMs) {
   $deadline = [Environment]::TickCount64 + $timeoutMs
   while ([Environment]::TickCount64 -lt $deadline) {
@@ -359,7 +351,7 @@ try {
       if (-not (Safe-Tap 0x31 $hwnd $boxHwnd 24)) { break }
       Pump 90
       $active = ($box.Text -ceq 'ROS 2')
-      if (-not $active) { Toggle-Ime $hwnd }
+      if (-not $active) { [void][HostAccept]::ActivateAutoInput(); Pump 120 }
     }
     Check $active "[$Neural] WinForms AutoInput identity probe ros->ROS 2"
 
@@ -502,10 +494,23 @@ try {
         return (Ensure-Target $hwnd ([IntPtr]::Zero))
       }
       $clearNp = {
-        if (-not (& $focusNp)) { return $false }
-        [System.Windows.Forms.SendKeys]::SendWait('^a{DEL}')
-        Pump 40
-        return $true
+        try {
+          $w = [System.Windows.Automation.AutomationElement]::FromHandle($hwnd)
+          $found = $false
+          foreach ($kind in @([System.Windows.Automation.ControlType]::Document, [System.Windows.Automation.ControlType]::Edit)) {
+            $cond = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, $kind)
+            foreach ($el in $w.FindAll([System.Windows.Automation.TreeScope]::Descendants, $cond)) {
+              $vp = $null
+              if ($el.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$vp)) {
+                $vp.SetValue(''); $found = $true; break
+              }
+            }
+            if ($found) { break }
+          }
+          if (-not $found) { return $false }
+          Pump 30
+          return ((& $readClean) -ceq '')
+        } catch { return $false }
       }
       Pump 150
       $active = $false
@@ -516,7 +521,7 @@ try {
         if (-not (Safe-Tap 0x31 $hwnd ([IntPtr]::Zero) 24)) { break }
         Pump 100
         $active = ((& $readClean) -ceq 'ROS 2')
-        if (-not $active) { Toggle-Ime $hwnd }
+        if (-not $active) { [void][HostAccept]::ActivateAutoInput(); Pump 120 }
       }
       Check $active "[$Neural] Notepad AutoInput identity probe ros->ROS 2"
 

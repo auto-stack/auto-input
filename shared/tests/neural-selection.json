@@ -1,0 +1,246 @@
+{
+  "format": "autoime-neural-selection@1",
+  "purpose": "PLAN-025 T-02 8M vs 25M model selection only; disjoint from long-sentences.json and reserved gongshi column",
+  "cases": [
+    {
+      "id": "nrs-03",
+      "group": "context-homophone",
+      "context": "我们去银行办理存款，顺便换了些外币的",
+      "keys": "huilv",
+      "target": "汇率",
+      "form": "full",
+      "match": "text",
+      "scan_pages": 20
+    },
+    {
+      "id": "nrs-04",
+      "group": "context-homophone",
+      "context": "这道菜做法很简单，先把鸡蛋放进油锅里",
+      "keys": "fanchao",
+      "target": "翻炒",
+      "form": "full",
+      "match": "text",
+      "scan_pages": 20
+    },
+    {
+      "id": "nrs-05",
+      "group": "context-homophone",
+      "context": "他每天都坚持晨跑锻炼身体，从不",
+      "keys": "landuo",
+      "target": "懒惰",
+      "form": "full",
+      "match": "text",
+      "scan_pages": 20
+    },
+    {
+      "id": "nrs-06",
+      "group": "context-homophone",
+      "context": "会议结束后大家对方案进行了热烈的",
+      "keys": "taolun",
+      "target": "讨论",
+      "form": "full",
+      "match": "text",
+      "scan_pages": 20
+    },
+    {
+      "id": "nrs-07",
+      "group": "context-homophone",
+      "context": "工人们正在车间里紧张有序地组装新的",
+      "keys": "jiqi",
+      "target": "机器",
+      "form": "full",
+      "match": "text",
+      "scan_pages": 20
+    },
+    {
+      "id": "nrs-08",
+      "group": "context-homophone",
+      "context": "孩子在幼儿园里和小伙伴们一起唱歌做",
+      "keys": "youxi",
+      "target": "游戏",
+      "form": "full",
+      "match": "text",
+      "scan_pages": 20
+    },
+    {
+      "id": "nrs-09",
+      "group": "context-homophone",
+      "context": "我们开车沿着山路缓缓行驶，两边的",
+      "keys": "fengjing",
+      "target": "风景",
+      "form": "full",
+      "match": "text",
+      "scan_pages": 20
+    },
+    {
+      "id": "nrs-10",
+      "group": "context-homophone",
+      "context": "爷爷喜欢每天下午坐在院子里喝茶看",
+      "keys": "baozhi",
+      "target": "报纸",
+      "form": "full",
+      "match": "text",
+      "scan_pages": 20
+    },
+    {
+      "id": "nrs-12",
+      "group": "context-homophone",
+      "context": "他认真研究菜谱，终于学会了怎么做这道",
+      "keys": "hongshao",
+      "target": "红烧",
+      "form": "full",
+      "match": "text",
+      "scan_pages": 20
+    },
+    {
+      "id": "nrs-13",
+      "group": "context-homophone",
+      "context": "最近天气变化无常，出门记得带把雨伞防止被",
+      "keys": "linshi",
+      "target": "淋湿",
+      "form": "full",
+      "match": "text",
+      "scan_pages": 20
+    },
+    {
+      "id": "nrs-14",
+      "group": "context-homophone",
+      "context": "公司决定引进先进的生产设备来提高产品的",
+      "keys": "pinzhi",
+      "target": "品质",
+      "form": "full",
+      "match": "text",
+      "scan_pages": 20
+    },
+    {
+      "id": "nrs-15",
+      "group": "context-homophone",
+      "context": "那条小路两旁种满了高大的梧桐树，夏天十分",
+      "keys": "yinliang",
+      "target": "阴凉",
+      "form": "full",
+      "match": "text",
+      "scan_pages": 20
+    },
+    {
+      "id": "nrs-16",
+      "group": "context-homophone",
+      "context": "妈妈把刚洗好的衣服晾在阳台上，阳光照在上面很",
+      "keys": "ganjing",
+      "target": "干净",
+      "form": "full",
+      "match": "text",
+      "scan_pages": 20
+    },
+    {
+      "id": "nrs-17",
+      "group": "context-homophone",
+      "context": "我们要保护好这片森林，不能随意",
+      "keys": "kanfa",
+      "target": "砍伐",
+      "form": "full",
+      "match": "text",
+      "scan_pages": 20
+    },
+    {
+      "id": "nrs-18",
+      "group": "context-homophone",
+      "context": "这部小说情节曲折动人，读起来让人",
+      "keys": "rumi",
+      "target": "入迷",
+      "form": "full",
+      "match": "text",
+      "scan_pages": 20
+    },
+    {
+      "id": "nrs-19",
+      "group": "context-homophone",
+      "context": "战士们日夜坚守在边疆哨所，保卫祖国的",
+      "keys": "heping",
+      "target": "和平",
+      "form": "full",
+      "match": "text",
+      "scan_pages": 20
+    },
+    {
+      "id": "nrs-20",
+      "group": "context-homophone",
+      "context": "厨师把切好的牛肉放进锅里慢慢炖得软烂",
+      "keys": "xiangnong",
+      "target": "香浓",
+      "form": "full",
+      "match": "text",
+      "scan_pages": 20
+    },
+    {
+      "id": "nrs-21",
+      "group": "context-homophone",
+      "context": "孩子们兴奋地在雪地里堆雪人打雪仗，笑声传遍了整个",
+      "keys": "yuanzi",
+      "target": "院子",
+      "form": "full",
+      "match": "text",
+      "scan_pages": 20
+    },
+    {
+      "id": "nrs-22",
+      "group": "context-homophone",
+      "context": "他每天坚持练习书法，字迹变得越来越工整",
+      "keys": "xiuli",
+      "target": "秀丽",
+      "form": "full",
+      "match": "text",
+      "scan_pages": 20
+    },
+    {
+      "id": "nrs-23",
+      "group": "context-homophone",
+      "context": "洪水退去后，村民们开始重建被冲毁的",
+      "keys": "fangwu",
+      "target": "房屋",
+      "form": "full",
+      "match": "text",
+      "scan_pages": 20
+    },
+    {
+      "id": "nrs-24",
+      "group": "context-homophone",
+      "context": "记者赶到了事发现场，向目击者详细了解了事情的",
+      "keys": "jingguo",
+      "target": "经过",
+      "form": "full",
+      "match": "text",
+      "scan_pages": 20
+    },
+    {
+      "id": "nrs-p-single-char-f",
+      "group": "protected",
+      "keys": "f",
+      "context": "保护单字首选",
+      "target": "发",
+      "form": "full",
+      "match": "text",
+      "scan_pages": 5
+    },
+    {
+      "id": "nrs-p-en-autoos",
+      "group": "protected",
+      "keys": "autoos",
+      "context": "使用工具",
+      "target": "AutoOS",
+      "form": "alias",
+      "match": "text",
+      "scan_pages": 5
+    },
+    {
+      "id": "nrs-p-en-autoedit",
+      "group": "protected",
+      "keys": "autoedit",
+      "context": "使用工具",
+      "target": "AutoEdit",
+      "form": "alias",
+      "match": "text",
+      "scan_pages": 5
+    }
+  ]
+}

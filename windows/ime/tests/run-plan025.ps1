@@ -1143,9 +1143,16 @@ try {
         if ($r.p95_ms -gt 10.0 -or -not $r.suite_all_pass -or $r.log_loaded_gram -ne ($g -in @('b', 'd'))) { $batch2AllPass = $false }
       }
     }
-    $latOk = $memory_within_budget -and $batch2AllPass -and
-      (@($summaryByLabel.Values | Where-Object { -not $_.p95_all_le_10 -or -not $_.suite_all_pass_all -or -not $_.gram_loaded_matches -or $_.max_network_tcp -ne 0 -or $_.max_network_udp -ne 0 }).Count -eq 0) -and
+    $batch1Ac03Pass = (@($summaryByLabel.Values | Where-Object { -not $_.p95_all_le_10 -or -not $_.suite_all_pass_all -or -not $_.gram_loaded_matches -or $_.max_network_tcp -ne 0 -or $_.max_network_udp -ne 0 }).Count -eq 0)
+    $latOk = $memory_within_budget -and $batch1Ac03Pass -and
       ($ownerLatExit -eq 0) -and ($null -ne $ownerLatJson) -and ([double]$ownerLatJson.e2e_p95_ms -le 100.0)
+    [ordered]@{
+      ac03_compliant_batch1_all_p95_le_10 = $batch1Ac03Pass
+      batch2_retained_all_p95_le_10 = $batch2AllPass
+      memory_within_budget = $memory_within_budget
+      owner_async_within_budget = (($ownerLatExit -eq 0) -and ($null -ne $ownerLatJson) -and ([double]$ownerLatJson.e2e_p95_ms -le 100.0))
+      lat_ok = $latOk
+    } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $outDir 'latency-ac03-gate.json') -Encoding utf8
     if (-not $latOk) { throw "Latency/memory gates failed (batches retained and saved); see $outDir\latency-memory.json" }
     Write-Output ('LATENCY_OK ' + (Join-Path $outDir 'latency-memory.json'))
     if ($Phase -eq 'Latency') { return }

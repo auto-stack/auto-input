@@ -1,6 +1,6 @@
 # AutoInput 智能输入与快查设计
 
-2026-12-23 · [PLAN-024](../reports/024-rime-grammar-and-long-sentences.md) 已交付可选语法模型与长句评测，PLAN-026 已在 Windows 开发版实现 F4 助手（待归档交付）。神经重排、语音增强和快查仍为草案，进度见[产品路线](../ROADMAP.md#智能输入与快查)。现有行为见[日用规范](../specs/autoime/windows-daily-use.md)、[离线语音规范](../specs/autoime/voice-panel.md)和[长句规范](../specs/autoime/sentence-models.md)。
+2026-12-23 · [PLAN-024](../reports/024-rime-grammar-and-long-sentences.md) 已交付可选语法模型与长句评测，PLAN-026 已交付 [F4 助手](../reports/026-windows-autoai-assistant.md)（Windows 开发版）。神经重排、语音增强和快查仍为草案，进度见[产品路线](../ROADMAP.md#智能输入与快查)。现有行为见[日用规范](../specs/autoime/windows-daily-use.md)、[离线语音规范](../specs/autoime/voice-panel.md)和[长句规范](../specs/autoime/sentence-models.md)。
 
 ## 1. 产品分工
 
@@ -76,7 +76,7 @@ PLAN-024 执行补充两条方法纪律并已在仓内固化：其一，因为 O
 
 **PLAN-024 已验证范围（2026-12-23）**：可选语法包采用 `grammar-model.json` 大小 + magic + SHA-256 锁定与 `deployment.cpp` 持久启停/回退，模型不入 git 与安装包。Windows 1.13.1 关闭态（A1）与原版 A0 池零差异；B（`zh-hant`）在主评测 17 例首选/前五 12→13（净 +1/+1），误改 0/12，保护零新增失败，`ls-disable-option` 确认次数 8→1（全 39 例确认总和 64→57）；B 在无外部编译突发批次 3/3 轮 §7 P95 ≤5.292ms（并发编译批次曾出现单轮 10.493ms 尖峰，如实保留）。故 Windows 对已安装并核验模型的用户建议可选启用；Linux 1.16.1 同模型在 Nix 词库基线上首选/前五净增为 0 且 `VmRSS` +221MB，保持默认关闭且不建议启用。产品出厂默认两端均不设 `language`。具体门槛与原始身份见[可选语法模型规范](../specs/autoime/sentence-models.md)。
 
-**PLAN-026 已验证范围（2026-12-23，work 实测，review/merge 待复审）**：F4 助手在 Windows 开发版实现候选裸 `F4`、选区/空闲 `Ctrl+Shift+F4` 与工具栏 `AI` 按钮，六动作预览、Enter 单次写入（候选 `FinalizeComposition` + `ClearComposition`，不选词不学习）、Esc 还原、只读问答剪贴板复制与 `Ctrl+Enter` 显式插入、语音 Preview 回填与 `F2` 恢复均已通过原生 `ai_actions`（252 checks）、`ai_routing`（51 checks）、`ai_commit`（54 checks）及无焦点接缝的真实物理键 WinForms（23 checks，`NATIVE_CASE` 6082.540ms）与记事本（26 checks，`NATIVE_CASE` 7572.890ms）验收。本地路由经显式单候选 `model_chain` 加 `/v1/models` 与 `.at` loopback `base_url` 双重核验，本地 503 时远端请求为 0。本机无 `.gram` 模型，`ls-disable-option` 语法核验启用态按 V-01 单列未验（默认关闭态真实共享所有者核验通过）。详见[AI 助手规范](../specs/autoime/ai-assistant.md)。
+**PLAN-026 已验证范围（2026-12-23，已交付）**：F4 助手在 Windows 开发版实现候选裸 `F4`、选区/空闲 `Ctrl+Shift+F4` 与工具栏 `AI` 按钮，六动作预览、Enter 单次写入（候选 `FinalizeComposition` + `ClearComposition`，不选词不学习）、Esc 还原、只读问答剪贴板复制与 `Ctrl+Enter` 显式插入、语音 Preview 回填与 `F2` 恢复均通过原生 `ai_actions`（253 checks）、`ai_routing`（56 checks）、`ai_commit`（63 checks，单进程墙钟 4.11/4.25/4.20s）以及无焦点接缝的真实物理键 WinForms（23 checks，`NATIVE_CASE` 6697.138ms / `NATIVE_TOTAL` 7823.632ms）与记事本（26 checks，`NATIVE_CASE` 6666.598ms / `NATIVE_TOTAL` 7248.034ms）验收。本地路由经显式单候选 `model_chain` 加 `/v1/models` 与 `.at` loopback `base_url` 核验，本地 503 时远端请求为 0。本机无 `.gram` 模型，`ls-disable-option` 语法核验启用态按 V-01 单列未验（默认关闭态真实共享所有者核验通过）。详见[AI 助手规范](../specs/autoime/ai-assistant.md)、[PLAN-026 交付报告](../reports/026-windows-autoai-assistant.md)与[最终复审](../reviews/026-windows-autoai-assistant.md)。
 
 ## 8. 开源参考与选择理由
 

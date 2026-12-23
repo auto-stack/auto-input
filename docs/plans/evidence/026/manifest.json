@@ -1,0 +1,270 @@
+{
+  "note": "PLAN-026 durable folded evidence. Copied .log/.txt files are byte-identical to originals under D:/autostack/plan-artifacts/plan-026/ and record their original paths and SHA-256. Binary hashes index prebuilt Debug artifacts verified during review and dual-host runs; build intermediates were removed by delete-at-merge cleanup.",
+  "identities": {
+    "plan_revision": 2,
+    "base_commit": "36658578001261eb53ed45e80eae6de31ef1e667",
+    "initial_code_commit": "af783b2c6b83c3d8e425b94152bf122cbfd12d21",
+    "final_code_commit": "ab1adfb45b01090d850ef914ad351473aa1856a5",
+    "reviewed_commit": "d64c24390b95fb5829da9043ac90e25889264eec",
+    "review_landing_commit": "d3d2d8741c1eef8a1cdd4ba37a9da17c9f52e16f",
+    "librime_windows": "1.13.1 (Weasel 0.17.4)",
+    "rime_dll_sha256": "2D8F1BC3737635A11D9FB1BFCA4DC9E70533633930A8A0142A81CA879C39C45B",
+    "aaid_revision": "f1cac46",
+    "binary_sha256": {
+      "autoime_ime.dll": "6F4C0EEAB3FDDF093B7140293A87DEFF5C8144CF094143DFD8D7A679AB6F7DB6",
+      "autoime_engine.exe": "390216F6CCCA723D45D1E4C2A193EB1488A2FFE45CC36E0BA7A71B0BC52420D5",
+      "autoime_fixture.exe": "7F64087EEF2DC65CB0FA20976B583BCA946D1802CC848EF38346B8E346979FE2",
+      "autoime_deploy.exe": "BA1C6BF81B6E4A682601F4F9B451B1802BC8CC22BC3EDB65D3EA6BB4D85FE4CA",
+      "HostAccept.dll": "6834DB1FFDC289CDD5EDCF71536FD5E634A7F141A54D304B53F65F6662CA5962"
+    }
+  },
+  "unverified_scope": [
+    "ls-disable-option grammar-model enabled state NOT_RUN: no .gram model on machine; explicitly allowed by Plan V-01 (default-off state verified complete coverage on real shared owner).",
+    "Model text quality not evaluated (controlled local/remote providers prove routing, count, boundary and commit contracts); strict external OpenAI remote interop with think:false untested."
+  ],
+  "files": {
+    "final-cleanup.log": {
+      "bytes": 68,
+      "sources": [
+        {
+          "path": "plan-026/repair1-evidence/final-Cleanup.log",
+          "sha256": "5A8CB0865D092D18A539B68E91D64332DC1BB65F89D1EC6A39149F5A28A893C3"
+        }
+      ]
+    },
+    "final-notepad.log": {
+      "bytes": 2528,
+      "sources": [
+        {
+          "path": "plan-026/repair1-evidence/final-Notepad.log",
+          "sha256": "2F0A1B01036BF1CFF0978291C4D37AE890BE5644A155DC3F22177369A31FB782"
+        }
+      ]
+    },
+    "final-outer-walls-1.txt": {
+      "bytes": 57,
+      "sources": [
+        {
+          "path": "plan-026/repair1-evidence/outer-walls-part1.txt",
+          "sha256": "F834AE2D563BCD3E39C5A176918A0728A0794637B1518C11F46E80D6F909715F"
+        }
+      ]
+    },
+    "final-outer-walls-2.txt": {
+      "bytes": 54,
+      "sources": [
+        {
+          "path": "plan-026/repair1-evidence/outer-walls-part2.txt",
+          "sha256": "EFA43328EBF7FC3D95E7613E309FFEBC1CF10677F118A2A88E27A7AB80F5E66D"
+        }
+      ]
+    },
+    "final-prepare.log": {
+      "bytes": 240,
+      "sources": [
+        {
+          "path": "plan-026/repair1-evidence/final-Prepare.log",
+          "sha256": "233EDEA01A2078381D5233B824067FCCD35261CAC2792660ED9C7E729AD156D8"
+        }
+      ]
+    },
+    "final-script-sha256.txt": {
+      "bytes": 204,
+      "sources": [
+        {
+          "path": "plan-026/repair1-evidence/script-sha256.txt",
+          "sha256": "23C001254FD8EB50CDF7CB9555D0A6E13FE1FEAEC30D2FACF530D4CBF1A9EC41"
+        }
+      ]
+    },
+    "final-winforms.log": {
+      "bytes": 2327,
+      "sources": [
+        {
+          "path": "plan-026/repair1-evidence/final-WinForms.log",
+          "sha256": "7C50D63CA98F8CD0F5279BFF010B31D1964D3C1DA907B1906677F16C32AD6AED"
+        }
+      ]
+    },
+    "r2-single-ai_actions.log": {
+      "bytes": 572,
+      "sources": [
+        {
+          "path": "plan-026/review2-evidence/r2-ai_actions.log",
+          "sha256": "10F42DB2810EFE83F6B8C6CD6116335941D09E20D3EF65190CDEC39B4F00A306"
+        }
+      ]
+    },
+    "r2-single-ai_commit.log": {
+      "bytes": 269,
+      "sources": [
+        {
+          "path": "plan-026/review2-evidence/r2-ai_commit.log",
+          "sha256": "5AF2D71785B3D4AABD71ACDE18F8ED208BEC2BFC596097E157FACD3340DE0EC1"
+        }
+      ]
+    },
+    "r2-single-ai_routing.log": {
+      "bytes": 325,
+      "sources": [
+        {
+          "path": "plan-026/review2-evidence/r2-ai_routing.log",
+          "sha256": "6D9285F3ABF4B76BCF38B8C6AD8AB73D1C513C7AD06F22310725A952FA7DFD11"
+        }
+      ]
+    },
+    "repair-batch-23.log": {
+      "bytes": 2794,
+      "sources": [
+        {
+          "path": "plan-026/repair1-evidence/batch-23.log",
+          "sha256": "25F95927D294FD62A88226020824D35C2E818919FDCC669745CAEA66D501DB8D"
+        }
+      ]
+    },
+    "repair-notepad-pass.log": {
+      "bytes": 2527,
+      "sources": [
+        {
+          "path": "plan-026/repair1-evidence/phase-Notepad-v5.log",
+          "sha256": "5478AB511C5CE1F2CE9CCD2DCEAE541765776E3FBA3B803E8076BD1FFE0530B1"
+        }
+      ]
+    },
+    "repair-prepare.log": {
+      "bytes": 240,
+      "sources": [
+        {
+          "path": "plan-026/repair1-evidence/phase-Prepare-v5.log",
+          "sha256": "F0AE9AA9D515BE98B4529C181F56B010A3ACBE2101B0FDB199C0514E74586937"
+        }
+      ]
+    },
+    "repair-single-ai_actions.log": {
+      "bytes": 573,
+      "sources": [
+        {
+          "path": "plan-026/repair1-evidence/single-ai_actions.log",
+          "sha256": "C27D16792D2176564FEDBBFEE13C25F6EAE832C398C0BBF521D5AAE7A6FE641B"
+        }
+      ]
+    },
+    "repair-single-ai_commit.log": {
+      "bytes": 269,
+      "sources": [
+        {
+          "path": "plan-026/repair1-evidence/single-ai_commit.log",
+          "sha256": "3E97FE35905348781DF7AE6AD306E53FD9220AB87712C7683579942BC81FE952"
+        }
+      ]
+    },
+    "repair-single-ai_routing.log": {
+      "bytes": 325,
+      "sources": [
+        {
+          "path": "plan-026/repair1-evidence/single-ai_routing.log",
+          "sha256": "A0631D3A625BD61C1DE03C51BAF9562609A4845EA09EED3540EA26BF6B15C677"
+        }
+      ]
+    },
+    "repair-winforms-pass.log": {
+      "bytes": 2325,
+      "sources": [
+        {
+          "path": "plan-026/repair1-evidence/phase-WinForms-v5.log",
+          "sha256": "CE3B7795840469C5C65C723763A0B65815F36219ECAD552D15FF37B65167A99D"
+        }
+      ]
+    },
+    "retained-notepad-hostwall-10185ms.log": {
+      "bytes": 2692,
+      "sources": [
+        {
+          "path": "plan-026/repair1-evidence/phase-Notepad-overrun-10185ms.log",
+          "sha256": "6CF3CE69474DA9994DB09454D35419E60176FD98DF1AB96E98E9D253420105FE"
+        }
+      ]
+    },
+    "retained-notepad-hostwall-10244ms.log": {
+      "bytes": 2692,
+      "sources": [
+        {
+          "path": "plan-026/repair1-evidence/phase-Notepad-4.log",
+          "sha256": "27480102337570239EF492EEEFD29AF02DBD31ADD8E2E86EB4A990C8BDC7688B"
+        }
+      ]
+    },
+    "retained-notepad-inputrace-1fail.log": {
+      "bytes": 2526,
+      "sources": [
+        {
+          "path": "plan-026/repair1-evidence/phase-Notepad-inputrace-1fail.log",
+          "sha256": "4EFC3EA6BA97E33E86089E475AC94EBD3B8D273233EAEC41EBBA928A026F1A22"
+        }
+      ]
+    },
+    "retained-notepad-runspace-focus-fail.log": {
+      "bytes": 2586,
+      "sources": [
+        {
+          "path": "plan-026/repair1-evidence/phase-Notepad-clean.log",
+          "sha256": "8612ECED6CB5076D0D738E141F4A0F2B4CDBF72D9ADD9CB0820DB261D7D7D1CC"
+        }
+      ]
+    },
+    "work-host-Notepad.log": {
+      "bytes": 2319,
+      "sources": [
+        {
+          "path": "plan-026/work-host-logs-backup/host-Notepad.log",
+          "sha256": "EFD533BD400440864751550B22C5DD0520CFBF2AB805972A147E7375A7548C8B"
+        }
+      ]
+    },
+    "work-host-WinForms.log": {
+      "bytes": 2116,
+      "sources": [
+        {
+          "path": "plan-026/work-host-logs-backup/host-WinForms.log",
+          "sha256": "0DBAAADD414ABFD7C6D3305DE5A0E2970E7F6ED58EFD9FD347F4BB9426EA6574"
+        }
+      ]
+    },
+    "work-single-ai_actions.log": {
+      "bytes": 529,
+      "sources": [
+        {
+          "path": "plan-026/final-single-ai_actions.log",
+          "sha256": "829426B538AE341B07E2E28E180DFA9329307E3128D0C6F4B261E0217A2C411F"
+        }
+      ]
+    },
+    "work-single-ai_commit.log": {
+      "bytes": 269,
+      "sources": [
+        {
+          "path": "plan-026/final-single-ai_commit.log",
+          "sha256": "6495EF3B9C384ACFFEF1485C45A0FD69DD48B034C88AB4D85801E52219D1FFD1"
+        }
+      ]
+    },
+    "work-single-ai_routing.log": {
+      "bytes": 325,
+      "sources": [
+        {
+          "path": "plan-026/final-single-ai_routing.log",
+          "sha256": "FDB6E411F698B711BF5A6EE92CD3F05D7FFD83E945D4925EFB430B2AE816BC29"
+        }
+      ]
+    },
+    "work-union.log": {
+      "bytes": 2752,
+      "sources": [
+        {
+          "path": "plan-026/final-union.log",
+          "sha256": "AC173D5C09B4B8D4B9CDC63D466DC342DF714C7F6C762587DC74AD4D207C3185"
+        }
+      ]
+    }
+  }
+}

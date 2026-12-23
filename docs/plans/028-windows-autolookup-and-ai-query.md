@@ -43,13 +43,13 @@ Windows TSF 只读编辑会话、现有宿主进程、AutoLookup quick-lookup Fe
 
 1. 选区直达快捷键与 087 T-01 共同冻结，避免与 F1–F5 冲突。显式动作只读当前获准选区。F4 查询动作也可传入用户确认的完整候选或手输问题。空选区直达不发送正文。禁止扫描整页、文件路径或跨应用历史。
 2. 先协商接口和来源权限。草案 `quick-lookup.fpack/1` 包含 `capabilities` 和 `lookup`，单次单来源、请求 ID、最多 512 UTF-8 字节、结果最多 10 项。`en-zh` 和 `zh-reference` 先行，错误与未命中分开。真实来源未发布时仅做契约测试。关闭快查返回原有效焦点，用户另行切窗时不抢焦点。
-3. 知识库需复核访问范围和文档定位。网页仅显式联网后查询。AI 解释只处理用户准许的文本和所选证据，显示引用与可访问原文，缺证据时明确提示。普通问答由 [PLAN-026](026-windows-autoai-assistant.md) 负责。快查只读，可复制，若用户另选插入则走助手的独立确认事务。
+3. 知识库需复核访问范围和文档定位。网页仅显式联网后查询。AI 解释只处理用户准许的文本和所选证据，显示引用与可访问原文，缺证据时明确提示。普通问答由 [PLAN-026](archived/026-windows-autoai-assistant.md) 负责。快查只读，可复制，若用户另选插入则走助手的独立确认事务。
 
 ### 规范增量
 
 - SD-01 `docs/specs/autoime/windows-daily-use.md` 新增选区直达入口、失效与焦点返还，保留预编辑、候选和学习。对应 AC-01、AC-02。
 - SD-02 `docs/specs/autoime/quick-lookup.md` 新增本仓消费边界、来源选择、授权、状态和引用验证。服务格式由 AutoLookup 维护。对应 AC-01、AC-02、AC-03。
-- SD-03 `docs/specs/autoime/ai-assistant.md` 在 [PLAN-026](026-windows-autoai-assistant.md) 上新增显式快查动作，区分无来源回答、已检索证据和带引用解释。对应 AC-03。
+- SD-03 `docs/specs/autoime/ai-assistant.md` 在 [PLAN-026](archived/026-windows-autoai-assistant.md) 上新增显式快查动作，区分无来源回答、已检索证据和带引用解释。对应 AC-03。
 
 交付时更新路线状态和设计中的已验证范围。草案阶段不修改已交付的行为规范。
 
@@ -76,7 +76,7 @@ Windows TSF 只读编辑会话、现有宿主进程、AutoLookup quick-lookup Fe
 - [ ] T-01 核对 AutoLookup 001 及 AutoOS 087 契约、快捷键与责任分工，在 `windows/ime/tests/` 建立可控响应与边界样例。AC-01、AC-02。
 - [ ] T-02 依赖 T-01 与已交付的 001、087 所需发现授权接口。实现 `windows/ime/textservice.cpp` 只读取值与 `windows/engine/` 启动桥，接通共享面板。AC-01、AC-02。
 - [ ] T-03 依赖 T-02。配合 087 T-04 在独立 Windows 和系统环境联合回放，记录离线验收及宿主焦点，更新日用与快查规范。AC-01、AC-02。
-- [ ] T-04 依赖 T-03、[PLAN-026](026-windows-autoai-assistant.md) 和各来源实际交付。按来源接通 F4 查询、知识库、网页与 AI 解释，核对引用、撤权和复制／插入边界。AC-03。
+- [ ] T-04 依赖 T-03、[PLAN-026](archived/026-windows-autoai-assistant.md) 和各来源实际交付。按来源接通 F4 查询、知识库、网页与 AI 解释，核对引用、撤权和复制／插入边界。AC-03。
 
 ## 9. 复审记录
 

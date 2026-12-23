@@ -1,0 +1,5 @@
+PREPARE compiled_profile_base ms=0.122 ok=1
+AI_HOST hwnd=0000000000CE432E fg=0000000000CE432E focus=0000000000CE432E last_err=0
+CASE ai_commit ms=5839.280 failures=0
+SUMMARY {"fixture": "key_router", "cases": 69, "checks": 63, "failures": 0, "total_ms": 5839.280}
+

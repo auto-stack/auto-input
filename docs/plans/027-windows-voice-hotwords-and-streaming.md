@@ -43,12 +43,12 @@ Windows x64、WinMM、sherpa-onnx C API、SenseVoice INT8、FunASR Nano、流式
 
 1. 标准包保留 SenseVoice。增强包优先比较 FunASR Nano 启用和关闭热词的差异。流式试验采用 Paraformer。若仍有质量缺口，再评估 Qwen3-ASR 0.6B / 1.7B。逐包记录版本、大小、许可、摘要和最低硬件。只从本机允许的术语中选取有限热词，验证同音误替换。
 2. 测冷启、可取消预热和受限空闲复用。只有显式录音时才持有麦克风。保留时限、心跳和退出清理。流式片段带序号与最终标志，乱序、关窗与过期会话不能覆盖定稿。中间结果永不直接上屏。
-3. 文本整理依赖 [PLAN-026](026-windows-autoai-assistant.md)。用户主动选择后仅发送已展示的最终转写。展示原稿、整理稿和差异，可恢复原稿，返回语音预览再由用户确认一次。无助手时保留原听写。
+3. 文本整理依赖 [PLAN-026](archived/026-windows-autoai-assistant.md)。用户主动选择后仅发送已展示的最终转写。展示原稿、整理稿和差异，可恢复原稿，返回语音预览再由用户确认一次。无助手时保留原听写。
 
 ### 规范增量
 
 - SD-01 `docs/specs/autoime/voice-panel.md` 从按次整句扩展为可选热词、流式预览和空闲释放。保留标准包、30 秒、确认及取消语义。对应 AC-01、AC-02。
-- SD-02 `docs/specs/autoime/ai-assistant.md` 在 [PLAN-026](026-windows-autoai-assistant.md) 的动作接口上增加定稿整理回填。音频、流式中间稿、热词与个人词库不得外发。对应 AC-03。
+- SD-02 `docs/specs/autoime/ai-assistant.md` 在 [PLAN-026](archived/026-windows-autoai-assistant.md) 的动作接口上增加定稿整理回填。音频、流式中间稿、热词与个人词库不得外发。对应 AC-03。
 
 交付时更新路线状态和设计中的已验证范围。草案阶段不修改已交付的行为规范。
 
@@ -75,7 +75,7 @@ Windows x64、WinMM、sherpa-onnx C API、SenseVoice INT8、FunASR Nano、流式
 - [ ] T-01 冻结 `windows/voice/main.cpp` 现状和有授权的评测集，补齐 PLAN-023 真实设备基线，制定质量与延迟门槛。AC-01。
 - [ ] T-02 依赖 T-01。扩展 `windows/voice/prepare.ps1` 与识别适配，完成模型、热词、预热和释放对照。AC-01、AC-02。
 - [ ] T-03 依赖 T-02。扩展 `windows/voice/channel.h`、`windows/ime/voice_panel.cpp` 与试用窗口，验证流式顺序、超时及旧包回退。AC-02。
-- [ ] T-04 依赖 T-03 与 [PLAN-026](026-windows-autoai-assistant.md) 的文本动作接口。接入定稿整理、恢复和确认，完成双宿主验收及规范。AC-03。
+- [ ] T-04 依赖 T-03 与 [PLAN-026](archived/026-windows-autoai-assistant.md) 的文本动作接口。接入定稿整理、恢复和确认，完成双宿主验收及规范。AC-03。
 
 ## 9. 复审记录
 

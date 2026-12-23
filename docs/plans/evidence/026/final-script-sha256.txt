@@ -1,0 +1,2 @@
+15b587970291754251b456bdea347e16e2da7a9e365372b6c85a77dfb340efe7 *windows/ime/tests/run-plan026.ps1
+aff094a80580af2164d333b0259ea33dead0c7191b3537063332039b2e5e0493 *windows/ime/tests/host-acceptance.ps1

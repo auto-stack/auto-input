@@ -1,6 +1,7 @@
 ---
 plan_id: PLAN-026
-status: reviewed
+status: archived
+completion_kind: delivered
 feature_name: Windows F4 助手与 AutoAI 文本处理
 author: [Codex]
 created_at: 2026-12-13
@@ -33,11 +34,11 @@ Windows x64、TSF、原生候选窗、C++17、既有 IPC、aaid 的 CompletionRe
 
 ## 4. 需求分析与背景调查
 
-[路线与依赖](../ROADMAP.md#智能输入与快查) · [智能输入设计 §2、§4、§6](../design/09-intelligent-input.md) · 优先级 P0。立项依据为设计提交 `2df080b` 和产品基线 `5fc3370`。
+[路线与依赖](../../ROADMAP.md#智能输入与快查) · [智能输入设计 §2、§4、§6](../../design/09-intelligent-input.md) · 优先级 P0。立项依据为设计提交 `2df080b` 和产品基线 `5fc3370`。
 
-[候选窗与键位](../specs/autoime/windows-daily-use.md)当前 F1 语音、F2 分词、F3 表情、F5 符号。`windows/ime/textservice.cpp` 提供 OpenPanel、OnPreservedKey、选区校验与 SubmitEmoji，后者的拼音追加语义不适用于替换。核对 [AutoAI 服务路由](../../../auto-ai/crates/auto-ai-daemon/src/server.rs)与 [Ollama 提供方](../../../auto-ai/crates/auto-ai-daemon/src/provider/ollama.rs)，当前无专用语音或网页搜索入口。
+[候选窗与键位](../../specs/autoime/windows-daily-use.md)当前 F1 语音、F2 分词、F3 表情、F5 符号。`windows/ime/textservice.cpp` 提供 OpenPanel、OnPreservedKey、选区校验与 SubmitEmoji，后者的拼音追加语义不适用于替换。核对 [AutoAI 服务路由](../../../../auto-ai/crates/auto-ai-daemon/src/server.rs)与 [Ollama 提供方](../../../../auto-ai/crates/auto-ai-daemon/src/provider/ollama.rs)，当前无专用语音或网页搜索入口。
 
-[PLAN-024 交付报告 §1](../reports/024-rime-grammar-and-long-sentences.md) 的 `sentence` 观测使用本地引擎。[`CandidateCoversInput`](../../windows/ime/rime_engine.cpp#L1684) 在远程适配器固定返回 false，[`kSelectCompleteCandidate`](../../windows/engine/engine_server.cpp#L829) 成功时会选词。F4 需要由共享所有者在选词前提供只读判定，可独立于 [PLAN-025](025-local-neural-candidate-ranking.md) 实现。
+[PLAN-024 交付报告 §1](../../reports/024-rime-grammar-and-long-sentences.md) 的 `sentence` 观测使用本地引擎。[`CandidateCoversInput`](../../../windows/ime/rime_engine.cpp#L1684) 在远程适配器固定返回 false，[`kSelectCompleteCandidate`](../../../windows/engine/engine_server.cpp#L829) 成功时会选词。F4 需要由共享所有者在选词前提供只读判定，可独立于 [PLAN-025](../025-local-neural-candidate-ranking.md) 实现。
 
 本轮授权限 AutoInput 文档与立项。实施时复核 main 基线和上游版本，跨仓接口只读对照。保留原注册、方案、安装标识与用户数据兼容。
 
@@ -145,7 +146,7 @@ stage: new | plan_id: PLAN-026 | plan_revision: r2 | outcome: pass | next: work�
 
 stage: work | plan_id: PLAN-026 | plan_revision: r2 | status: execution_done | outcome: pass | worktree_path: D:/autostack/auto-input | branch: main | base_commit: 36658578001261eb53ed45e80eae6de31ef1e667 | code_commit: af783b2c6b83c3d8e425b94152bf122cbfd12d21 | dependency_revisions: librime 1.13.1 Weasel 0.17.4 rime.dll sha256 2D8F1BC3…C45B, aaid f1cac46 (Windows debug binary) | task_ids: T-01–T-04 done (current_step=4/4) | acceptance_ids: AC-01 AC-02 AC-03 (work-owned evidenced; review/merge pending) | unverified_scope: ls-disable-option grammar-enabled state NOT_RUN (no local .gram model, allowed by V-01) | test_times: ai_actions 2833.989ms (wall 2869.4ms), ai_routing 4197.662ms (wall 4233.8ms), ai_commit 3682.198ms (wall 3738ms), host WinForms NATIVE_CASE 6082.540ms / phase wall 7871.1ms, host Notepad NATIVE_CASE 7572.890ms / phase wall 9393.8ms | next: review (最终复审；单会话无分派独立复审人时按规约标注限制，并优先使用独立上下文复核) | next_responsible_role: review
 
-stage: review | plan_id: PLAN-026 | plan_revision: r2 | review_scope: final | outcome: needs_fix | reviewed_commit: 5533a361eb728a70819a68cadd9653e24d6a2de7 | code_commit: af783b2c6b83c3d8e425b94152bf122cbfd12d21 | base_commit: 36658578001261eb53ed45e80eae6de31ef1e667 | reviewer: 独立 explore 子代理上下文（只读静态）+ 主会话动态复跑 | task_ids: T-02 T-03 T-04 reopened for R1 repair (T-01 retained done, current_step=1/4) | acceptance_ids: AC-01 AC-02 AC-03 (re-verification pending after repair) | findings: 0 blocking, 9 non-blocking F-01..F-09 (F-02/F-03 contract/fault-matrix mismatches plus low-cost closures elect bounded repair cycle 1/3) | review: [../reviews/026-windows-autoai-assistant.md](../reviews/026-windows-autoai-assistant.md) | next: work (repair cycle 1) | next_responsible_role: work
+stage: review | plan_id: PLAN-026 | plan_revision: r2 | review_scope: final | outcome: needs_fix | reviewed_commit: 5533a361eb728a70819a68cadd9653e24d6a2de7 | code_commit: af783b2c6b83c3d8e425b94152bf122cbfd12d21 | base_commit: 36658578001261eb53ed45e80eae6de31ef1e667 | reviewer: 独立 explore 子代理上下文（只读静态）+ 主会话动态复跑 | task_ids: T-02 T-03 T-04 reopened for R1 repair (T-01 retained done, current_step=1/4) | acceptance_ids: AC-01 AC-02 AC-03 (re-verification pending after repair) | findings: 0 blocking, 9 non-blocking F-01..F-09 (F-02/F-03 contract/fault-matrix mismatches plus low-cost closures elect bounded repair cycle 1/3) | review: [../reviews/026-windows-autoai-assistant.md](../../reviews/026-windows-autoai-assistant.md) | next: work (repair cycle 1) | next_responsible_role: work
 
 2026-12-23 Round 1 复审（详见上链 Review）：独立子代理评 0 blocking / 9 non-blocking；主会话另做动态复跑（3 个新用例独立进程 3.7705s/4.2615s/3.7083s、点名 5 回归全过、真实 WinForms 23 checks 阶段 8.1125s、Notepad 26 checks 阶段 9.5108s、隐私与安装版保护全过）。因 F-02（preserved key 第二次 Ctrl+Shift+F4 不收起、面板 Ctrl 组合透传编辑器）与 F-03（非数组 `tool_calls` 放行）直接偏离已批准 SD-01/故障矩阵，且 F-01/F-04–F-09 均可小范围闭合，决定返回 work repair cycle 1 一并修复。Round 1 数字勘误（合并批次实为 23 例、`12 chat` 为选区来源矩阵）已同步更正于上文表格。
 
@@ -190,7 +191,13 @@ stage: review | plan_id: PLAN-026 | plan_revision: r2 | review_scope: final | ou
 
 stage: work | plan_id: PLAN-026 | plan_revision: r2 | status: execution_done | outcome: pass | worktree_path: D:/autostack/auto-input | branch: main | base_commit: 36658578001261eb53ed45e80eae6de31ef1e667 | code_commit: ab1adfb45b01090d850ef914ad351473aa1856a5 | dependency_revisions: librime 1.13.1 Weasel 0.17.4 rime.dll sha256 2D8F1BC3…C45B, aaid f1cac46 | task_ids: T-01–T-04 done (current_step=4/4, R1 repair cycle 1 complete) | acceptance_ids: AC-01 AC-02 AC-03 (work-owned evidenced on ab1adfb; R2 review/merge pending) | unverified_scope: ls-disable-option grammar-enabled state NOT_RUN (no local .gram model, allowed by V-01) | test_times: ai_actions CASE 4059.948ms/wall 4114.4ms (253 checks), ai_routing CASE 4208.084ms/wall 4247.6ms (56 checks), ai_commit CASE 4164.687ms/wall 4195.6ms (63 checks); host WinForms NATIVE_CASE 6697.138ms/NATIVE_TOTAL 7823.632ms/HOST_PHASE 8974.3ms/outer 9851ms (23 checks); host Notepad NATIVE_CASE 6666.598ms/NATIVE_TOTAL 7248.034ms/HOST_PHASE 7894.9ms/outer 8474ms (26 checks) | next: review (Round 2 最终复审，绑定 ab1adfb) | next_responsible_role: review
 
-stage: review | plan_id: PLAN-026 | plan_revision: r2 | review_scope: final | outcome: pass | reviewed_commit: d64c24390b95fb5829da9043ac90e25889264eec | code_commit: ab1adfb45b01090d850ef914ad351473aa1856a5 | base_commit: 36658578001261eb53ed45e80eae6de31ef1e667 | reviewer: 独立 explore 子代理上下文（只读静态 R1 与 R2 续作）+ 主会话动态复跑 | task_ids: T-01–T-04 verified | acceptance_ids: AC-01 AC-02 AC-03 pass | findings: 0 blocking (R1 F-01–F-09 all closed; R2 non-blocking N-01/N-02 recorded in Review; ls-disable-option grammar-enabled state NOT_RUN per V-01 exception disclosed) | review: [../reviews/026-windows-autoai-assistant.md](../reviews/026-windows-autoai-assistant.md) | next: merge | next_responsible_role: merge
+stage: review | plan_id: PLAN-026 | plan_revision: r2 | review_scope: final | outcome: pass | reviewed_commit: d64c24390b95fb5829da9043ac90e25889264eec | code_commit: ab1adfb45b01090d850ef914ad351473aa1856a5 | base_commit: 36658578001261eb53ed45e80eae6de31ef1e667 | reviewer: 独立 explore 子代理上下文（只读静态 R1 与 R2 续作）+ 主会话动态复跑 | task_ids: T-01–T-04 verified | acceptance_ids: AC-01 AC-02 AC-03 pass | findings: 0 blocking (R1 F-01–F-09 all closed; R2 non-blocking N-01/N-02 recorded in Review; ls-disable-option grammar-enabled state NOT_RUN per V-01 exception disclosed) | review: [../reviews/026-windows-autoai-assistant.md](../../reviews/026-windows-autoai-assistant.md) | folded_evidence: [../evidence/026/manifest.json](../evidence/026/manifest.json) | next: merge | next_responsible_role: merge
+
+stage: merge | plan_id: PLAN-026 | plan_revision: r2 | outcome: pass(partial: archived, cleaned pending)
+- checkpoint `prepared`: PASS。`status: reviewed`、`review_scope: final` 最终 Round 2 通过（0 阻断 findings，F-01–F-09 全闭合），`reviewed_commit` `d64c24390b95fb5829da9043ac90e25889264eec` 与最终代码 `code_commit` `ab1adfb45b01090d850ef914ad351473aa1856a5` 均为 `main` HEAD `d3d2d8741c1eef8a1cdd4ba37a9da17c9f52e16f` 祖先；`ab1adfb..d3d2d87` 改动仅为 Plan 与 Review 文档（`git diff --name-only ab1adfb d3d2d87` 核实），交付代码、测试脚本与依赖自最终原生/双宿主实测起未变；程序核对 Plan §0–§4 与 §6–§7 自 `base_commit` `3665857` 起逐字未变。`DEBTS.md` 用户未提交改动未纳入。
+- checkpoint `landed`: PASS（本仓按 AGENTS.md 与 Plan §8 直接在 `main` 主检出开发，无独立 Plan worktree/分支需 rebase 或 `git merge --ff-only`，已提交代码 `ab1adfb` 与复审落盘 `d3d2d87` 均在本地 `main`；未执行 `git push`，main 本地领先 origin 的提交保持本地未推送状态）。回归按测试纪律复用代码/脚本/二进制身份完全未变的冻结实测证据，未在文档归档阶段重复构建或跑统一 union。
+- checkpoint `canonical_verified`: PASS。SD-01 `docs/specs/autoime/windows-daily-use.md`、SD-02 `docs/specs/autoime/input-preferences.md` 与 SD-03 `docs/specs/autoime/ai-assistant.md` 均已在 `main` 且经 Round 2 复审与代码逐项核对一致（含 R1 修复后的 `tool_calls` 严格拒收、`api_key`/作用域释放、Ctrl 键路由与写入失败语义）；`supersedes_spec_components`/`new_spec_components`/`touched_goals` 与文件路径核对无误；`docs/design/09-intelligent-input.md` 与 `docs/ROADMAP.md` 的 PLAN-026 交付状态已同步；无 `specs.json`。
+- checkpoint `archived`: 本归档提交内计划移入 `docs/plans/archived/026-windows-autoai-assistant.md`（`git mv`），`status: archived`、`completion_kind: delivered`、`current_step: 4/4`、T-01–T-04 `[x]`；交付报告 `docs/reports/026-windows-autoai-assistant.md` 与路线 `docs/ROADMAP.md`、设计 `docs/design/09-intelligent-input.md`、PLAN-025/027/028 兄弟计划引用链接同步更新，相对链接程序校验 0 失效；折叠证据保留于 `docs/plans/evidence/026/`（28 个原始小日志/摘要副本 + `manifest.json`）。`cleaned` 待受控清理后另记。
 
 ## 10. 待澄清事项
 

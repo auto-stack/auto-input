@@ -1,0 +1,44 @@
+HKCU CLSID pre-check clean
+[host] installed=6F4C0EEAB3FDDF093B7140293A87DEFF5C8144CF094143DFD8D7A679AB6F7DB6
+[host] build    =6F4C0EEAB3FDDF093B7140293A87DEFF5C8144CF094143DFD8D7A679AB6F7DB6
+PASS prep installed resources contain autoime_words.dict.yaml
+PASS prep installed schema equals the repository schema
+PASS prep installed resources contain the personal-term template
+PASS prep installed resources contain the personal-term dependency schema
+[host] isolated user data dir: C:\Users\zhaop\AppData\Local\Temp\autoime-host-user-f9da2e1ced90473f8b735870db937f24
+PASS per-user HKCU COM override resolves staged DLL path
+[host] notepad window pid=74368 title=autoime-host-40c45be1ee6c4266ac8e9f4621b88a90.txt - Notepad
+PASS notepad is the foreground window
+PASS notepad was launched after the installed TSF DLL build
+PASS notepad editing surface exposes the owned scratch document
+PASS notepad AutoIME active (probe ros -> ROS 2)
+PASS AI host starts in verified foreground
+AI_STEP 0 ms=2.6
+PASS 74368 idle bare F4 passes through with zero requests
+AI_STEP 1 ms=431.2
+PASS candidate page visible before candidate F4
+PASS candidate F4 opens non-activating preview panel with zero requests
+PASS action 1 returns preview with one local request
+PASS Enter applies candidate rewrite exactly once
+PASS follow-up Enter does not re-apply or re-request
+AI_STEP 2 ms=816.8
+PASS Ctrl+Shift+F4 on selection opens without sending
+PASS Esc on selection preview keeps original text and zero calls
+AI_STEP 3 ms=749.8
+PASS local service failure never falls back to remote or edits text
+AI_STEP 4 ms=394.5
+PASS question Chinese pinyin never writes preedit into editor
+PASS Ask answer defaults to clipboard copy with zero editor writes
+AI_STEP 5 ms=777.5
+PASS remote disabled: Ctrl+L cannot switch off local route
+PASS explicit remote after permission + Ctrl+L sends once and applies once
+PASS remote request carries selected text only
+PASS host editor regains/keeps target focus at end of AI checks
+AI_STEP 6 ms=1324.9
+NATIVE_CASE Notepad ms=6666.598
+PASS Notepad native case within 10 seconds
+[host] staged HKCU override removed: True
+SUMMARY {"suite": "host-acceptance", "checks": 26, "failures": 0, "user_data_dir": "C:\\\\Users\\\\zhaop\\\\AppData\\\\Local\\\\Temp\\\\autoime-host-user-f9da2e1ced90473f8b735870db937f24"}
+[host] kept user data dir: C:\Users\zhaop\AppData\Local\Temp\autoime-host-user-f9da2e1ced90473f8b735870db937f24
+NATIVE_TOTAL ms=7248.034
+HOST_PHASE Notepad exit=0 wall_ms=7894.9

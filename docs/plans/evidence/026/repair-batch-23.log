@@ -1,0 +1,40 @@
+CASE stale_focus ms=0.021 failures=0
+CASE shortcuts ms=0.001 failures=0
+CASE sensitive_unready ms=0.003 failures=0
+CASE voice_panel ms=165.629 failures=0
+CASE emoji_conversion ms=0.013 failures=0
+CASE emoji_panel_catalog_keys ms=76.850 failures=0
+CASE candidate_layout_horizontal ms=0.028 failures=0
+CASE candidate_layout_wrap_narrow ms=0.024 failures=0
+CASE candidate_click_version ms=0.000 failures=0
+CASE candidate_metrics_dpi ms=0.017 failures=0
+CASE candidate_digit_selection ms=0.001 failures=0
+CASE candidate_window_render_click ms=25.341 failures=0
+CASE symbol_panel_catalog_keys ms=8.798 failures=0
+CASE symbol_panel_window_render_click ms=59.000 failures=0
+CASE diagnostics_payload_free ms=1.321 failures=0
+CASE user_settings_store ms=72.403 failures=0
+PREPARE compiled_profile_base ms=0.019 ok=1
+CASE tsf_segment_commit ms=684.668 failures=0
+CASE segment_pipe_binding ms=8467.549 failures=0
+CASE settings_window_load_error ms=297.215 failures=0
+SETTINGS headless op=--settings-get exit=0 ms=16 json={"ok":true,"via":"owner","path":"C:\\Users\\zhaop\\AppData\\Local\\Temp\\autoime-fixture-settings-76660\\settings.ini","traditional":1,"full_width":1,"ascii_punct":0,"programmer_mode":1,"generation":4}
+SETTINGS headless op=--settings-set exit=0 ms=31 json={"ok":true,"via":"owner","path":"C:\\Users\\zhaop\\AppData\\Local\\Temp\\autoime-fixture-settings-76660\\settings.ini","traditional":0,"full_width":1,"ascii_punct":0,"programmer_mode":0,"generation":5}
+SETTINGS headless op=--settings-set exit=1 ms=32 json={"ok":false,"via":"owner","error":"cannot write settings file"}
+SETTINGS headless op=--settings-get exit=0 ms=15 json={"ok":true,"via":"local","path":"C:\\Users\\zhaop\\AppData\\Local\\Temp\\autoime-fixture-settings-76660\\settings.ini","traditional":0,"full_width":1,"ascii_punct":0,"programmer_mode":0,"generation":7}
+CASE settings_owner_pipe ms=1670.334 failures=0
+AI_ACTIONS_AAID ready_ms=531
+AI_HOST hwnd=0000000001BC43B6 fg=0000000001BC43B6 focus=0000000001BC43B6 last_err=0
+AI_LS_DISABLE default_off_candidate=用户可以在设置礼冠比这个选项 covers_complete=1
+AI_GRAMMAR_ENABLED status=NOT_RUN reason=grammar_model_not_present_on_machine
+AI_PARTIAL_COVERAGE page=2 idx=1 status=2
+AI_ACTIONS six_action_matrix done chat_requests=12
+CASE ai_actions ms=3530.797 failures=0
+AI_AAID ready_ms=531 base=http://127.0.0.1:1400
+AI_UNAVAILABLE submit_ms=0 result_code=no_service
+AI_HOST hwnd=0000000000630218 fg=0000000000630218 focus=0000000000630218 last_err=0
+CASE ai_routing ms=4741.962 failures=0
+AI_HOST hwnd=0000000000640218 fg=0000000000640218 focus=0000000000640218 last_err=0
+CASE ai_commit ms=3606.476 failures=0
+SUMMARY {"fixture": "key_router", "cases": 69, "checks": 1017, "failures": 0, "total_ms": 23408.451}
+

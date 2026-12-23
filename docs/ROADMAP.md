@@ -8,22 +8,23 @@
 
 ## 智能输入与快查
 
-[智能输入与快查设计](design/09-intelligent-input.md) 记录本地组句、神经候选、AutoAI 文本处理、离线语音升级与 AutoLookup 分工。现有 F1 语音继续可用，F4 助手为拟议入口。先比较原版、语法模型、神经重排和两者叠加的效果，再决定默认配置。远程处理只在用户主动选择并允许时使用。
+[智能输入与快查设计](design/09-intelligent-input.md) 记录本地组句、神经候选、AutoAI 文本处理、离线语音升级与 AutoLookup 分工。现有 F1 语音继续可用，F4 AI 助手已由 PLAN-026 交付（Windows 开发版）。先比较原版、语法模型、神经重排和两者叠加的效果，再决定默认配置。远程处理只在用户主动选择并允许时使用。
 
 | 计划 | 优先级 | 依赖与交付条件 |
 |---|---|---|
 | [PLAN-024 Rime 万象语法模型与长句组词](plans/archived/024-rime-grammar-and-long-sentences.md)（已交付归档） | P0 | 已冻结 39 长句 + 21 边界语料与候选池观测口径。语法模型可选、产品默认关闭：Windows 对已安装并核验模型用户建议可选启用（A/B 首选/前五净 +1/+1、误改 0），Linux 净增 0 且 RSS +221MB 不建议启用；模型不入包。见[交付报告](reports/024-rime-grammar-and-long-sentences.md)。 |
 | [PLAN-025 本地神经候选重排与上下文预测](plans/025-local-neural-candidate-ranking.md) | P0 | PLAN-024 基线已就绪。先测固定候选池的召回和可重排比例，再按平台比较 C 对 A、D 对 B，验证数字键、上屏和学习身份一致。 |
-| [PLAN-026 Windows F4 助手与 AutoAI 文本处理](plans/026-windows-autoai-assistant.md) | P0 | 可独立于候选模型推进。由共享引擎只读核实完整候选，供 F4 与后续快查复用。验证选区、提问、本地限定与确认写入。 |
+| [PLAN-026 Windows F4 助手与 AutoAI 文本处理](plans/archived/026-windows-autoai-assistant.md)（已交付归档） | P0 | 已交付 Windows 开发版 F4 助手：共享 owner 只读核实完整候选（协议保持 3 + 能力位），候选/选区/提问/语音预览四来源六动作非激活预览；默认本地单候选 `model_chain` + loopback 端点核验，远程须设置许可再显式切换；确认写入不学习、语音 Preview 回填可恢复；见[交付报告](reports/026-windows-autoai-assistant.md)。 |
 | [PLAN-027 Windows 语音热词、流式预览与听写整理](plans/027-windows-voice-hotwords-and-streaming.md) | P1 | 本地 ASR 可先行，整理依赖 PLAN-026。比较热词、首字和定稿延迟，保留原转写与离线回退。 |
 | [PLAN-028 Windows AutoLookup 快查与有来源的 AI 查询](plans/028-windows-autolookup-and-ai-query.md) | P1 | 衔接 AutoLookup 001 与 AutoOS 087。先验证离线选区快查，再按 PLAN-026 与各来源交付情况接通知识库、网页及 AI 解释。 |
 
-以上 PLAN-024 已交付归档（2026-12-23），PLAN-025–028 仍为草案。长句基线与候选池观测已由 PLAN-024 冻结（供 PLAN-025 复用），下一步优先 F4 文本动作接口。涉及同一候选窗、协议或设置文件的改动按 main 顺序交付。语音与快查的后续任务分别复用助手的定稿回填、显式查询入口。
+以上 PLAN-024 与 PLAN-026 已交付归档（2026-12-23），PLAN-025、PLAN-027、PLAN-028 仍为草案。长句基线与候选池观测已由 PLAN-024 冻结（供 PLAN-025 复用）；F4 文本动作、只读完整候选取值与语音定稿回填接口已由 PLAN-026 就绪（供 PLAN-027/028 复用）。涉及同一候选窗、协议或设置文件的改动按 main 顺序交付。
 
 ## 已交付计划与验收记录
 
 | 顺序 | 计划与状态 | 交付门槛 |
 |---|---|---|
+| Windows F4 助手与 AutoAI 文本处理 | [PLAN-026](plans/archived/026-windows-autoai-assistant.md) 已交付归档（Windows 开发版） | 共享 owner 只读完整候选判定（协议 3 不变 + 能力位，旧端零字节降级）；候选/选区/提问/语音预览四来源六动作预览，确认一次写入且改写与问答不学习；本地限定 + 显式单候选 `model_chain` 与远程许可双闸，本地故障远端零回退；原生 `ai_actions`/`ai_routing`/`ai_commit` 与物理键 WinForms/记事本双宿主全过，单用例 ≤10s。可选语法模型本身仍按 PLAN-024 默认关闭不入包，与本助手独立。见[交付报告](reports/026-windows-autoai-assistant.md)。 |
 | Rime 万象语法模型与长句组词 | [PLAN-024](plans/archived/024-rime-grammar-and-long-sentences.md) 已交付归档（默认关闭） | 冻结 39+21 长句/边界语料与候选池观测接口；锁定 `wanxiang-lts-zh-hant` 模型清单（CC BY 4.0 覆盖待确认不入包），部署五态校验/持久启停/回退与升级学习保持全过；Windows 可选启用建议（默认关闭 A1=A0 零差异），Linux 净增 0 保持关闭。见[交付报告](reports/024-rime-grammar-and-long-sentences.md)。 |
 | Linux Fcitx 5 插件与 Aunix 实机验收 | [PLAN-022](plans/archived/022-linux-fcitx5-addon-and-aunix-trial.md) 已归档 | 实现 Fcitx 5 插件 libautoinput.so、XKB 路由、纯矢量「中」/「A」状态图标与 nixosModules.autoinput；通过 5/5 CTest、Aunix check-config 与 VMware COSMIC Wayland 三宿主、跨窗口学习、密码直通及锁屏解锁验收。 |
 | Linux 共享引擎与 Nix Flake | [PLAN-021](plans/archived/021-linux-shared-engine-and-nix-flake.md) 已归档 | 抽取零 Win32 核心库 core/；Linux UDS 单实例引擎 autoime-engine 与 autoime-deploy 通过 librime 1.16.1 全部语料、双进程学习探针、nix flake check 3/3 及 Windows 零回归。 |

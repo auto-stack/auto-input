@@ -1,0 +1,42 @@
+HKCU CLSID pre-check clean
+[host] installed=6F4C0EEAB3FDDF093B7140293A87DEFF5C8144CF094143DFD8D7A679AB6F7DB6
+[host] build    =6F4C0EEAB3FDDF093B7140293A87DEFF5C8144CF094143DFD8D7A679AB6F7DB6
+PASS prep installed resources contain autoime_words.dict.yaml
+PASS prep installed schema equals the repository schema
+PASS prep installed resources contain the personal-term template
+PASS prep installed resources contain the personal-term dependency schema
+[host] isolated user data dir: C:\Users\zhaop\AppData\Local\Temp\autoime-host-user-f9da2e1ced90473f8b735870db937f24
+PASS per-user HKCU COM override resolves staged DLL path
+True
+[host] WinForms TSF profile activation=0x00000000
+PASS self-host AutoIME active (probe ros -> ROS 2)
+PASS AI host starts in verified foreground
+AI_STEP 0 ms=27.4
+PASS 61532 idle bare F4 passes through with zero requests
+AI_STEP 1 ms=340.2
+PASS candidate page visible before candidate F4
+PASS candidate F4 opens non-activating preview panel with zero requests
+PASS action 1 returns preview with one local request
+PASS Enter applies candidate rewrite exactly once
+PASS follow-up Enter does not re-apply or re-request
+AI_STEP 2 ms=907.2
+PASS Ctrl+Shift+F4 on selection opens without sending
+PASS Esc on selection preview keeps original text and zero calls
+AI_STEP 3 ms=806.7
+PASS local service failure never falls back to remote or edits text
+AI_STEP 4 ms=553.8
+PASS question Chinese pinyin never writes preedit into editor
+PASS Ask answer defaults to clipboard copy with zero editor writes
+AI_STEP 5 ms=821.1
+PASS remote disabled: Ctrl+L cannot switch off local route
+PASS explicit remote after permission + Ctrl+L sends once and applies once
+PASS remote request carries selected text only
+PASS host editor regains/keeps target focus at end of AI checks
+AI_STEP 6 ms=1631.8
+NATIVE_CASE WinForms ms=6697.138
+PASS WinForms native case within 10 seconds
+[host] staged HKCU override removed: True
+SUMMARY {"suite": "host-acceptance", "checks": 23, "failures": 0, "user_data_dir": "C:\\\\Users\\\\zhaop\\\\AppData\\\\Local\\\\Temp\\\\autoime-host-user-f9da2e1ced90473f8b735870db937f24"}
+[host] kept user data dir: C:\Users\zhaop\AppData\Local\Temp\autoime-host-user-f9da2e1ced90473f8b735870db937f24
+NATIVE_TOTAL ms=7823.632
+HOST_PHASE WinForms exit=0 wall_ms=8974.3

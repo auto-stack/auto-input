@@ -1,0 +1,42 @@
+HKCU CLSID pre-check clean
+[host] installed=6F4C0EEAB3FDDF093B7140293A87DEFF5C8144CF094143DFD8D7A679AB6F7DB6
+[host] build    =6F4C0EEAB3FDDF093B7140293A87DEFF5C8144CF094143DFD8D7A679AB6F7DB6
+PASS prep installed resources contain autoime_words.dict.yaml
+PASS prep installed schema equals the repository schema
+PASS prep installed resources contain the personal-term template
+PASS prep installed resources contain the personal-term dependency schema
+[host] isolated user data dir: C:\Users\zhaop\AppData\Local\Temp\autoime-host-user-3bed149de9b14f1db70d309a53ab4fae
+PASS per-user HKCU COM override resolves staged DLL path
+[host] notepad window pid=66900 title=autoime-host-f8ad9a745590480b91a2c20894e63385.txt - Notepad
+PASS notepad is the foreground window
+PASS notepad was launched after the installed TSF DLL build
+PASS notepad editing surface exposes the owned scratch document
+PASS notepad AutoIME active (probe ros -> ROS 2)
+PASS AI host starts in verified foreground
+PASS 66900 idle bare F4 passes through with zero requests
+PASS candidate page visible before candidate F4
+PASS candidate F4 opens non-activating preview panel with zero requests
+PASS action 1 returns preview with one local request
+PASS Enter applies candidate rewrite exactly once
+PASS follow-up Enter does not re-apply or re-request
+PASS Ctrl+Shift+F4 on selection opens without sending
+PASS Esc on selection preview keeps original text and zero calls
+PASS local service failure never falls back to remote or edits text
+PASS question Chinese pinyin never writes preedit into editor
+PASS Ask answer defaults to clipboard copy with zero editor writes
+PASS remote disabled: Ctrl+L cannot switch off local route
+PASS explicit remote after permission + Ctrl+L sends once and applies once
+PASS remote request carries selected text only
+PASS host editor regains/keeps target focus at end of AI checks
+NATIVE_CASE Notepad ms=7852.549
+PASS Notepad native case within 10 seconds
+[host] staged HKCU override removed: True
+SUMMARY {"suite": "host-acceptance", "checks": 26, "failures": 0, "user_data_dir": "C:\\\\Users\\\\zhaop\\\\AppData\\\\Local\\\\Temp\\\\autoime-host-user-3bed149de9b14f1db70d309a53ab4fae"}
+[host] kept user data dir: C:\Users\zhaop\AppData\Local\Temp\autoime-host-user-3bed149de9b14f1db70d309a53ab4fae
+NATIVE_TOTAL ms=9118.762
+HOST_PHASE Notepad exit=0 wall_ms=10185.1
+Exception: D:\autostack\auto-input\windows\ime\tests\run-plan026.ps1:272
+Line |
+ 272 |  … -gt 10.0) { throw "$Phase phase wall exceeded 10s: $($sw.Elapsed.Tota …
+     |                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | Notepad phase wall exceeded 10s: 10.1850895

@@ -1,0 +1,6 @@
+AI_AAID ready_ms=125 base=http://127.0.0.1:4197
+AI_UNAVAILABLE submit_ms=0 result_code=no_service
+AI_HOST hwnd=00000000006A4416 fg=00000000006A4416 focus=00000000006A4416 last_err=0
+CASE ai_routing ms=4622.501 failures=0
+SUMMARY {"fixture": "key_router", "cases": 69, "checks": 56, "failures": 0, "total_ms": 4622.501}
+

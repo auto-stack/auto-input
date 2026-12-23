@@ -38,7 +38,7 @@ C++17、Rime、ONNX Runtime／ORT，优先试水杉逐键 8M 和 25M。生成式
 
 [PLAN-024 交付报告 §1、§3–5](../reports/024-rime-grammar-and-long-sentences.md) 与[长句规范](../specs/autoime/sentence-models.md)已满足基线依赖。Windows 冷档主集 17 例首选和前五均从 12 增至 13，唯一新增命中 `ls-disable-option`，39 例确认总数 64→57。`ls-meeting-plan` 两组均未命中，须先查目标是否在可重排范围。Linux 两项均为 13→13，VmRSS 增约 221 MB。两端出厂均关闭语法，Windows 已核验用户可选，Linux 不建议启用。
 
-[探针](../../windows/probe/quality_cases.cpp#L507)可在一次性本地会话观测完整候选。[引擎快照](../../windows/ime/rime_engine.h)只有当前页，[`CandidateCoversInput`](../../windows/ime/rime_engine.cpp#L1684) 仅本地可判定。沿用[分词合同](../specs/autoime/segment-selection-learning.md)的前缀、提交与学习约束，与 [PLAN-026](026-windows-autoai-assistant.md) 共用所有者侧完整性判定，先交付的一方保留兼容接口。参考[水杉模型](https://github.com/metasequoiaime/chinese-ime-lm)和 [librime-ai-predict](https://github.com/openbankai/librime-ai-predict)。
+[探针](../../windows/probe/quality_cases.cpp#L507)可在一次性本地会话观测完整候选。[引擎快照](../../windows/ime/rime_engine.h)只有当前页，[`CandidateCoversInput`](../../windows/ime/rime_engine.cpp#L1684) 仅本地可判定。沿用[分词合同](../specs/autoime/segment-selection-learning.md)的前缀、提交与学习约束，与 [PLAN-026](archived/026-windows-autoai-assistant.md) 共用所有者侧完整性判定，先交付的一方保留兼容接口。参考[水杉模型](https://github.com/metasequoiaime/chinese-ime-lm)和 [librime-ai-predict](https://github.com/openbankai/librime-ai-predict)。
 
 本轮授权限 AutoInput 文档与立项。实施时复核 main 基线和上游版本，跨仓接口只读对照。保留原注册、方案、安装标识与用户数据兼容。
 

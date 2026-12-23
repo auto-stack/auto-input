@@ -1,6 +1,6 @@
 ---
 plan_id: PLAN-025
-status: drafting
+status: executing
 feature_name: 本地神经候选重排与上下文预测
 author: [Codex]
 created_at: 2026-12-13
@@ -55,6 +55,26 @@ C++17、Rime、ONNX Runtime／ORT，优先试水杉逐键 8M 和 25M。生成式
 
 交付时更新路线状态和设计中的已验证范围。草案阶段不修改已交付的行为规范。
 
+### 评测冻结（2026-12-23 进入 executing 时预登记，先于选型与 A/B/C/D 质量跑批）
+
+固定硬件：Windows 主检 i5-13600KF（20 逻辑 CPU），推理只用 CPU（线程数 `intra_op_num_threads=1`，禁用 GPU 提供方），Linux 在 WSL2 Ubuntu-22.04 + Nix `librime 1.16.1` 同一 CPU 上运行。
+
+- **模型清单**：`shared/resources/neural-model.json`（格式 `autoime-neural-model@1`）锁定水杉 `rerank-v2` 两档逐键模型：`8m`（`rerank-6x256.ort`，8220336 B，self_normalized=true）与 `25m`（`rerank-8x448.ort`，30834960 B，self_normalized=false），均附词表与 `model.json` 的字节数和 SHA-256；`margin_nats_per_char=0.0`（均值对数概率最大者胜，平分保持原相对次序，无额外门槛调参）。模型文件、ORT 运行库不入 git 和安装包，`redistribute_in_installer=false`。模型/清单摘要或尺寸不符即拒绝加载并记 `corrupt`/`missing`，绝不回退计作启用。
+- **池参数**：`pool_width=20`（收集的完整覆盖候选上限），`max_scan=200`（原始菜单候选扫描上限，等价 40 页×5），只读 Lua 批查询每批 8 项。枚举停止原因 `exhausted`（菜单遍历到底）/ `pool_full`（覆盖池满 20）/ `scan_limit`（原始扫描达 200）。原 024 `sentence` 阶段（`pool` ≤20、`PrintSentencePool` 提前命中即停）保持不变，仅用于历史口径复核。
+- **完整覆盖与身份**：`end_pos`（候选 `_end` 字节偏移）等于 `get_input` 原始串字节长度且输入非空、会话无分词局部态（`segment_local=false`、`segment_prefix_end==0`、无已锁 parts、无 literal 组合、非 `ascii_mode`）。每条候选记录 `abs_index`（0 起始全菜单绝对下标，同时作为原生选择索引）、`pool_index`、`text`（显示文本）、`genuine_text`、`reading`（规范音节空格分隔）、`genuine_type`、`outer_type`、`learned_count`、`end_pos` 与 `version`（首屏 `snapshot_version`）。来源无法识别（无解码 `reading`、`genuine_type` 不在 `sentence/phrase/user_phrase`、或 `table`/`user_table`/符号/标点等表来源）一律排除出可移位集。选择按 `version + abs_index + end_pos + text + genuine_text + reading` 复核后调用 `api_->select_candidate(abs_index)`（librime `Context::Select` 的全局菜单下标），禁止用界面显示下标调用页内选择。预测项不走原生 `select_candidate`。
+- **保护与门控（预登记规则）**：
+  - 整池保护（`protected_local`）：上述任一局部态/英文模式/空输入成立时跳过重排，返回原页。
+  - 锚定项（不移动位置）：`genuine_type` 以 `autoime_personal/` 开头（个人显式词库）、`autoime_terms/` 开头（项目可信术语源）、`table`/`user_table` 等表来源、无法识别来源、单字（UTF-8 字数 <2）、含 ASCII 字母或数字的英文别名/标识符、非完整覆盖项。
+  - 可移位项（`movable`）：完整覆盖 + `genuine_type ∈ {sentence, phrase, user_phrase}` 且 `reading` 非空且 `reading` 音节数等于 `text` UTF-8 字数 + 字数 ≥2 + 无 ASCII 字母/数字 + 非上述保护命名空间。
+  - 首选信任门（`leader_trusted`）：原首选（原生第 1 项，非仅覆盖项）属于可信词典命中（完整覆盖的 `phrase`/`user_phrase`）或个人显式/项目术语/表来源/单字/英文标识符保护类时，不重排（C 回到 A、D 回到 B 的原池顺序）。非信任首选且可移位候选数 ≥2 时才重排：仅把可移位项按分数降序排入原可移位位置，锚定项保持原池下标不动。
+- **目标缺失与分组**：目标只在收集与评分全部完成后比对。分组：`movable_in_pool`（在池内且可移位）、`protected_or_cannot_move`（在池内但目标自身锚定或整池不可重排）、`protected_single`（池内仅 0/1 个可移位候选）、`absent_exhausted`（未入池且枚举到 `exhausted` 末页；`text_rank` 按全部已扫原始候选文字名次单列，0 表示已扫范围文字也未出现）、`not_scanned_limit`（未入池但因 `pool_full`/`scan_limit` 提前停止，`not_scanned` 不算缺词）。另记 `pool_count`（收集到的完整覆盖数）、`raw_scanned`、`rerankable`（池实际发生重排且顺序改变）。
+- **T-02 选型集与预声明规则**：仅用独立选型集 `shared/tests/grammar-selection.json`（25 主样本 + 5 保护样本，与 `long-sentences.json` 零重叠）在 A 池（不设 `language`）上比较 `8m` 与 `25m`（`margin=0.0`）。选型规则字典序：保护样本新增失败少者优先 → 主样本首选 `text_rank==1`（重排后第 1 位目标文字）命中数高者优先 → 误改数（原本首选文字正确的样本中被改错者）少者优先 → 主样本前五 `text_rank<=5` 高者优先 → 单池推理 p95 低者优先 → 模型文件小者优先。选定后把 `selected_model` 写回清单并单独提交锁定，随后只在冻结验收 `long-sentences.json` 上正式跑一次 A/B/C/D（不在验收集上调参）。
+- **预算冻结（AC-03 判据，T-02 选型前依据硬件预测试冻结）**：
+  - Windows §7 `rime_shared_probe` 预热 key→snapshot IPC 3 轮 ×200，每轮 p95 ≤10 ms（开启神经增强所有者与 C 配置均须满足，争用批次保留不删）。
+  - Linux 所有者 UDS key→snapshot 往返（预热 n=200）3 轮每轮 p95 ≤15 ms；两端本地神经打分器单池（≤20 可移位项、含必要上文编码）推理超时硬预算 `timeout_ms=50`，后台建议端到端延迟（请求入队到可用结果）p95 ≤100 ms。
+  - 内存增量预算（同口径对比 C−A 与 D−B）：Windows 共享所有者峰值工作集增量 ≤96 MB（8M 模型启用时）；Linux 进程 `VmRSS` 均值增量 ≤128 MB（8M 模型）。若选型锁定 25m，则对应放宽上限分别为 Windows ≤160 MB、Linux ≤192 MB（仍在本冻结表内按 `selected_model` 唯一对应取值）。预算先冻结后测量，超预算即不建议启用。
+- **停顿预测边界**：默认关闭，仅在可选显式开启且协议有 `kCapabilityNeuralRank` 时运行；新协议能力位缺失一律不发送新 op、关闭增强并保持正常拼音。触发条件要求当前输入为纯 `[a-z']` 拼音、非敏感/局部态、停顿阈值 ≥300 ms、会话有已确认上文或输入 ≥12 字符；输出须 ≥2 个非标点汉字、去标点、与该输入规范拼音完全匹配（Lua `dictiter_lookup`/`useriter_lookup` 在码上命中该词）、不在原生候选池内（去重后无新增则不出预测）。预测单独标记置于独立建议位（不占当前数字键、不替换首屏、不改原页），只能由用户显式采用；采用走 `FinalizeComposition` + `ClearComposition`（不 `SelectCandidate`、不 `ConfirmCommit` 学习），正文未落盘成功则不写入也不学习；切焦、撤销、继续输入或版本失效即作废。评测与日志不记录真实键流或上下文原文（冻结合成语料探针行只输出案例 `id` 与名次/计数指标）。生成式预测质量与延迟离线单列报告。
+
 ## 6. 测试设计
 
 扩展 `windows/ime/tests/key_router_test.cpp`，拟新增 `autoime_fixture.exe neural_rank_identity neural_rank_stale`，复跑 `autoime_fixture.exe tsf_segment_commit candidate_click_version stale_focus`。复用 [024 对照脚本](../../windows/ime/tests/run-plan024-ab.ps1)的隔离与身份校验，扩展 A/B/C/D 回放。Linux 单独运行 [`linux_grammar_probe`](../../linux/tests/linux_grammar_probe.cpp) 并复跑 `ctest --test-dir <build> -R "linux_corpus_test|linux_uds_probe|linux_fcitx5" --output-on-failure`。
@@ -91,6 +111,10 @@ stage: new | plan_id: PLAN-025 | plan_revision: r1 | outcome: pass | next: work�
 stage: new | plan_id: PLAN-025 | plan_revision: r2 | outcome: pass | next: work（待单独启动） | task_ids: T-01–T-04 | acceptance_ids: AC-01–AC-03
 
 2026-12-23 依据 `3e5ac97` 所含 024 交付报告 §1、§3–5、长句规范与探针实现修订 §1、§4–8。依赖已交付，尚未运行神经模型评测。
+
+stage: work | plan_id: PLAN-025 | plan_revision: r2 | outcome: executing | base_commit: 324af9c8a9699768021e837b32a57079bb6e219d（以实际 git rev-parse 为准） | tree: D:/autostack/auto-input (main，按 §8 主检出执行；无独立 worktree；用户既有 DEBTS.md 未提交改动全程不碰不提交) | task_ids: T-01–T-04 | acceptance_ids: AC-01–AC-03
+
+2026-12-23 进入 `executing`。已核验 024 与 026 均归档交付（026 `ReadCompleteCandidate` 与 `kCapabilityAiCandidateRead` 接口只读复用，不冲突）；锁定外部模型清单 `neural-model.json`（模型文件与 ORT 运行库仅在 `D:/autostack/plan-artifacts/plan-025/work/` 外部暂存）并在 §5 预登记池宽、扫描上限、保护/门控、缺失分组、选型规则、延迟与内存预算及预测边界。选型与正式 A/B/C/D 尚未运行。
 
 ## 10. 待澄清事项
 

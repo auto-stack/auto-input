@@ -1,0 +1,62 @@
+{
+  "format": "autoime-neural-model@1",
+  "selected_model": "",
+  "margin_nats_per_char": 0.0,
+  "redistribute_in_installer": false,
+  "models": {
+    "8m": {
+      "upstream_name": "pinyin-ime-keystroke-reranker-8M (rerank-v2 rerank-6x256)",
+      "file_name": "rerank-6x256.ort",
+      "bytes": 8220336,
+      "sha256": "E036FEBFB8F7BDF941F1637BE127FF539EA95B937A4C2A27F4C6AB897138FC6C",
+      "vocab_file": "rerank-6x256.vocab.json",
+      "vocab_bytes": 85613,
+      "vocab_sha256": "D7FB2E70DE9F0C2C65B822A8FBF604655BFEF6D0DCD8F1975D73F1CD5EA7F038",
+      "meta_file": "rerank-6x256.model.json",
+      "meta_bytes": 951,
+      "meta_sha256": "33E2B903A0D576730488864A007E67D518D8C7123572E6F4F77A80487FB5EDA5",
+      "layers": 6,
+      "heads": 4,
+      "head_dim": 64,
+      "width": 256,
+      "context_chars": 64,
+      "bos": 2,
+      "unk": 1,
+      "self_normalized": true,
+      "release": "rerank-v2",
+      "source_url": "https://github.com/metasequoiaime/chinese-ime-lm/releases/tag/rerank-v2",
+      "license": "Apache-2.0"
+    },
+    "25m": {
+      "upstream_name": "pinyin-ime-keystroke-reranker-25M (rerank-v2 rerank-8x448)",
+      "file_name": "rerank-8x448.ort",
+      "bytes": 30834960,
+      "sha256": "827D9ECAE4FDFB8AC06D15FBCEF827705A55F72EA5E39C96F805F2F1350EE58F",
+      "vocab_file": "rerank-8x448.vocab.json",
+      "vocab_bytes": 85613,
+      "vocab_sha256": "D7FB2E70DE9F0C2C65B822A8FBF604655BFEF6D0DCD8F1975D73F1CD5EA7F038",
+      "meta_file": "rerank-8x448.model.json",
+      "meta_bytes": 954,
+      "meta_sha256": "FDEB4F150FD6A9F937B130CCEF4F3248436A9B783202E125FD0A2D1FE3661283",
+      "layers": 8,
+      "heads": 8,
+      "head_dim": 56,
+      "width": 448,
+      "context_chars": 64,
+      "bos": 2,
+      "unk": 1,
+      "self_normalized": false,
+      "release": "rerank-v2",
+      "source_url": "https://github.com/metasequoiaime/chinese-ime-lm/releases/tag/rerank-v2",
+      "license": "Apache-2.0"
+    }
+  },
+  "attribution": "Trained on the Chinese portion of C4 (ODC-BY, https://huggingface.co/datasets/allenai/c4), FineWeb-2 (cmn_Hani) (ODC-BY, https://huggingface.co/datasets/HuggingFaceFW/fineweb-2), LCCC (MIT, https://github.com/thu-coai/CDial-GPT) and synthetic one-sided chat messages written by DeepSeek deepseek-v4-pro for this project (neural/teacher/gen_chat.py) (DeepSeek Terms of Use, outputs assigned to the user and usable to train other models, https://cdn.deepseek.com/policies/en-US/deepseek-terms-of-use.html).",
+  "onnxruntime": {
+    "version": "1.22.0",
+    "license": "MIT",
+    "external_runtime": true,
+    "win_x64_dll_sha256": "579B636403983254346A5C1D80BD28F1519CD1E284CD204F8D4FF41F8D711559",
+    "linux_x64_so_sha256": "3DA6146E14E7B8AAEC625DDE11D6114C7457C87A5F93D744897DA8781E35C673"
+  }
+}

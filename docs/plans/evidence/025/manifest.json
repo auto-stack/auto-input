@@ -7,7 +7,7 @@
     "latency_runner_commit": "d0d55e307198902b024477e8e3bdfa634abfbb8c",
     "product_cpp_lua_unchanged_since_ccb02a2": true,
     "reviewed_commit": "",
-    "reducer_script_sha256": "5FBA91F0A131AB8AD9F7B87A875AC5517E55E90910FEBE6EABFE1C9338C7117E",
+    "reducer_script_sha256": "D1188DFF7A03571A8F8AFA9778DEE0EEAA4A2E99B003BEEF8748F015CFC7A828",
     "selected_model": "25m",
     "neural_model_sha256": "827D9ECAE4FDFB8AC06D15FBCEF827705A55F72EA5E39C96F805F2F1350EE58F",
     "grammar_model_sha256": "00F747B9B0DF1867E638244B599C2DD2FAF394C2986B07748440A4A5D9C10175",
@@ -886,7 +886,7 @@
       "sources": [
         {
           "path": "D:\\autostack\\plan-artifacts\\plan-025\\work\\final-neural-1.log",
-          "sha256": "9A30044F80DD47D52BAF98C87AEA50E81B48B8227D16279538A05F4CF3E54355"
+          "sha256": "25896A21A1320139470E15EB3FFC92FEE0147F09AC8D529BAF58FFF17A1EC26A"
         }
       ],
       "byte_identical_to_source": true
@@ -896,7 +896,7 @@
       "sources": [
         {
           "path": "D:\\autostack\\plan-artifacts\\plan-025\\work\\final-neural-2.log",
-          "sha256": "B8BEC5225CA7FA46700BA679EFB3DFB2DDB21FEB8E2A566573E913548AA85A82"
+          "sha256": "B6D947D9F1841058DDB725735311F1BDD1801866A719B3E63BEEF7D94D2ED071"
         }
       ],
       "byte_identical_to_source": true
@@ -967,6 +967,46 @@
         {
           "path": "D:\\autostack\\plan-artifacts\\plan-025\\work\\ce-test-results.log",
           "sha256": "8E76658E78F142A14DC200A7049D15FD048CC3215AB4695695C85605B712851B"
+        }
+      ],
+      "byte_identical_to_source": true
+    },
+    "owner-lat-standalone-quiet.log": {
+      "bytes": 429,
+      "sources": [
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\work\\r1-owner-lat.log",
+          "sha256": "EDB9AD989ED23FC2761F3C0F1ABDCDFB79195095E5FC0D59BF5472932F197CF1"
+        }
+      ],
+      "byte_identical_to_source": true
+    },
+    "latency-r1-b-run3-shared.log": {
+      "bytes": 3293,
+      "sources": [
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\work\\latency-r1-contention\\b-run3-shared.log",
+          "sha256": "1CB0A3C00D256E4AA9D3FA067362E9589CFAC665EDEA336BDA7764139958CD58"
+        }
+      ],
+      "byte_identical_to_source": true
+    },
+    "latency-r1-c-run1-shared.log": {
+      "bytes": 3291,
+      "sources": [
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\work\\latency-r1-contention\\c-run1-shared.log",
+          "sha256": "4C6414222806CFB35AD3EFB80D7B4C5BD19270EE4F1223323C82CB124D443EBB"
+        }
+      ],
+      "byte_identical_to_source": true
+    },
+    "final-owner-lat-r2.log": {
+      "bytes": 431,
+      "sources": [
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\work\\final-owner-lat-r2.log",
+          "sha256": "D67E179C4F3083AD1777EAD638A326F9A62EDE84E8BB97D9D062112F52048965"
         }
       ],
       "byte_identical_to_source": true

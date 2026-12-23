@@ -2815,12 +2815,11 @@ int TestNeuralRankIdentityFixture(int* checks) {
       for (const auto& w : watch_items) if (w.text == tx) return true;
       return false;
     };
-    std::string cand_sug, cand_hid;
+    std::string cand_hid = fp.pool[dn].text;
+    std::string cand_sug;
     for (const auto& pc : fp.pool)
-      if (pc.abs_index != 0 && !in_watch_text(pc.text) && cand_sug.empty()) cand_sug = pc.text;
-    for (const auto& pc : fp.pool)
-      if (pc.abs_index != 0 && !in_watch_text(pc.text) && pc.text != cand_sug && cand_hid.empty()) cand_hid = pc.text;
-    c.Check(!cand_sug.empty() && !cand_hid.empty(), "two distinct non-leader F-01 items found");
+      if (pc.abs_index != 0 && !in_watch_text(pc.text) && pc.text != cand_hid && cand_sug.empty()) cand_sug = pc.text;
+    c.Check(!cand_sug.empty() && cand_hid != cand_sug, "suggestion target and pinned hidden view[dn] target chosen");
     auto seed_one = [&](const std::string& txt) {
       const uintptr_t ls = engine.CreateSession();
       for (const char ch : std::string("gongshi")) engine.ProcessKey(ls, static_cast<int>(ch), 0);
@@ -2851,11 +2850,14 @@ int TestNeuralRankIdentityFixture(int* checks) {
       NeuralPool vp; engine.EnumerateNeuralPool(session, &vp);
       RimeEngine::Snapshot vsn; engine.GetContext(session, &vsn);
       std::vector<NeuralViewItem> vitems;
+      int hpos = -1;
       for (size_t i = 0; i < vp.pool.size(); ++i) {
         NeuralViewItem vi;
         vi.id = {vp.version, vp.pool[i].abs_index, vp.pool[i].end_pos, vp.pool[i].text, vp.pool[i].reading, vp.pool[i].genuine_text};
         vitems.push_back(vi);
+        if (vp.pool[i].text == cand_hid) hpos = static_cast<int>(i);
       }
+      if (hpos >= 0 && dn < vitems.size()) std::swap(vitems[dn], vitems[static_cast<size_t>(hpos)]);
       s->neural_view_.BeginRequest(9010, vp.version, s->generation_, s->neural_input_epoch_,
                                    s->neural_context_epoch_, vsn.page_no, 0);
       s->neural_view_.Complete(9010, vp.version, s->neural_context_epoch_, vsn.version,
@@ -2873,14 +2875,16 @@ int TestNeuralRankIdentityFixture(int* checks) {
     };
 
     build_full_view_with_sug(false);
-    c.Check(s->native_display_count_ == dn && s->candidate_count_ == dn + 1,
-            "suggestion row sits at native_display_count_ while view pool is larger");
+    const auto* pinned_vi = s->neural_view_.MapSlot(dn, s->candidate_version_, s->generation_);
+    c.Check(s->native_display_count_ == dn && s->candidate_count_ == dn + 1 &&
+                pinned_vi && pinned_vi->id.text == cand_hid,
+            "suggestion row at native_display_count_ and view slot dn pinned to hidden candidate");
     const int s_b = lookup_lc(cand_sug), h_b = lookup_lc(cand_hid);
     const bool ok_f = s->ForgetNeuralSlot(static_cast<int>(s->native_display_count_), s->candidate_version_);
     const int s_a = lookup_lc(cand_sug), h_a = lookup_lc(cand_hid);
     std::printf("NEURAL_FORGET_SUG_ROW sug=%d->%d hidden=%d->%d ok=%d\n", s_b, s_a, h_b, h_a, ok_f ? 1 : 0);
-    c.Check(ok_f && (s_b >= 0 || s_a != s_b) && h_a == h_b,
-            "forget on suggestion row never touches hidden pool item at index dn");
+    c.Check(ok_f && s_b >= 0 && s_a < s_b && h_b >= 0 && h_a == h_b,
+            "forget on suggestion row decrements only suggestion target and never view[dn] target");
 
     build_full_view_with_sug(true);
     const int ph_b = lookup_lc(cand_sug), hh_b = lookup_lc(cand_hid);
@@ -3710,6 +3714,7 @@ int RunNeuralOwnerLatencyForScript() {
       engine.NeuralRerankPoll(session3, jid_ac, v_after_clear, &jr_ac);
       if (jr_ac.status == NeuralRerankStatus::kPending) Sleep(1);
     }
+    if (jr_ac.status != NeuralRerankStatus::kReady && jr_ac.status != NeuralRerankStatus::kSuggestionOnly) ++failures;
   }
 
   engine.DestroySession(session3);

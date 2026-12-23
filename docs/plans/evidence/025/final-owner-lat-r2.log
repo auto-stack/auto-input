@@ -1,0 +1,2 @@
+NEURAL_OWNER_LAT {"cold_e2e_ms":749.450,"cold_job_ms":735.984,"cold_score_ms":6.671,"cold_status":9,"e2e_p50_ms":26.399,"e2e_p95_ms":32.128,"job_p50_ms":9.534,"job_p95_ms":17.907,"score_p50_ms":9.268,"score_p95_ms":17.616,"ctx_clear_append_p50_ms":2.870,"ctx_clear_append_p95_ms":4.032,"ready_count":30,"sug_count":0,"other_count":0,"ctx_clear_ok":1,"owner_gone":1,"failures":0}
+NEURAL_OWNER_LAT_WALL ms=7047 instance=nlat-56712

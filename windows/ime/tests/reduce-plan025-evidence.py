@@ -219,6 +219,10 @@ def main():
         ('fixture-owner-fault-timeout.log', os.path.join(ab, 'fallback', 'owner-fault-timeout.log')),
         ('fixture-owner-fault-corrupt.log', os.path.join(ab, 'fallback', 'owner-fault-corrupt.log')),
         ('ce-cross-page-counterexample.log', os.path.join(work, 'ce-test-results.log')),
+        ('owner-lat-standalone-quiet.log', os.path.join(work, 'r1-owner-lat.log')),
+        ('latency-r1-b-run3-shared.log', os.path.join(work, 'latency-r1-contention', 'b-run3-shared.log')),
+        ('latency-r1-c-run1-shared.log', os.path.join(work, 'latency-r1-contention', 'c-run1-shared.log')),
+        ('final-owner-lat-r2.log', os.path.join(work, 'final-owner-lat-r2.log')),
     ]:
         add_verbatim(fname, p)
 

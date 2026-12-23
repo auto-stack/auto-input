@@ -1,0 +1,19 @@
+RESULT engine_start_and_hello=PASS ms=18771.7 detail: connected=1, startup_ms=18765.653
+RESULT many_connected_hosts_keep_owner_alive=PASS ms=71.2 detail: background=20/20, original_alive=true
+RESULT baseline_lixian_rank=PASS ms=145.1 detail: rank=2 (needs >1 to prove learning)
+RESULT owner_process_learns=PASS ms=119.3 detail: committed=3/3
+RESULT same_process_second_session_sees_learning=PASS ms=35.5 detail: rank=1
+RESULT other_process_sees_owner_learning=PASS ms=63.0 detail: rank=1 exit=0
+RESULT second_process_learns_independently=PASS ms=231.8 detail: target=师姐 rank 2->1 exit=0
+RESULT composition_isolated_across_clients=PASS ms=1.8 detail: preedit='ni' candidates=5
+RESULT owner_sees_other_process_learning=PASS ms=58.3 detail: target=师姐 rank=1
+RESULT failed_host_edit_is_forgotten=PASS ms=61.7 detail: confirm=1 forget=1 rank=2
+RESULT ipc_key_to_snapshot_latency=FAIL ms=2547.5 detail: n=200 p50=5.183ms p95=18.873ms (limit 10ms)
+RESULT client_fails_closed_when_owner_dies=PASS ms=155.6 detail: ping_ok=0
+RESULT owner_restart=PASS ms=1236.1 detail: reconnected=1
+RESULT learning_survives_owner_restart=PASS ms=55.6 detail: lixian rank=1
+RESULT other_process_learning_survives_restart=PASS ms=31.9 detail: target=师姐 rank=1
+RESULT single_owner_guard=PASS ms=45.9 detail: duplicate exit=8
+RESULT graceful_shutdown=PASS ms=29.0 detail: 
+RESULT no_userdb_lock_failure=PASS ms=0.2 detail: engine log clean
+SUMMARY {"harness":"rime_shared_probe","checks":689,"failures":1,"startup_ms":18765.653,"results":[{"name":"engine_start_and_hello","pass":true,"ms":18771.695,"detail":"connected=1, startup_ms=18765.653"},{"name":"many_connected_hosts_keep_owner_alive","pass":true,"ms":71.192,"detail":"background=20/20, original_alive=true"},{"name":"baseline_lixian_rank","pass":true,"ms":145.093,"detail":"rank=2 (needs >1 to prove learning)"},{"name":"owner_process_learns","pass":true,"ms":119.319,"detail":"committed=3/3"},{"name":"same_process_second_session_sees_learning","pass":true,"ms":35.514,"detail":"rank=1"},{"name":"other_process_sees_owner_learning","pass":true,"ms":63.021,"detail":"rank=1 exit=0"},{"name":"second_process_learns_independently","pass":true,"ms":231.812,"detail":"target=师姐 rank 2->1 exit=0"},{"name":"composition_isolated_across_clients","pass":true,"ms":1.750,"detail":"preedit='ni' candidates=5"},{"name":"owner_sees_other_process_learning","pass":true,"ms":58.316,"detail":"target=师姐 rank=1"},{"name":"failed_host_edit_is_forgotten","pass":true,"ms":61.677,"detail":"confirm=1 forget=1 rank=2"},{"name":"ipc_key_to_snapshot_latency","pass":false,"ms":2547.467,"detail":"n=200 p50=5.183ms p95=18.873ms (limit 10ms)"},{"name":"client_fails_closed_when_owner_dies","pass":true,"ms":155.628,"detail":"ping_ok=0"},{"name":"owner_restart","pass":true,"ms":1236.137,"detail":"reconnected=1"},{"name":"learning_survives_owner_restart","pass":true,"ms":55.576,"detail":"lixian rank=1"},{"name":"other_process_learning_survives_restart","pass":true,"ms":31.919,"detail":"target=师姐 rank=1"},{"name":"single_owner_guard","pass":true,"ms":45.914,"detail":"duplicate exit=8"},{"name":"graceful_shutdown","pass":true,"ms":28.974,"detail":""},{"name":"no_userdb_lock_failure","pass":true,"ms":0.180,"detail":"engine log clean"}]}

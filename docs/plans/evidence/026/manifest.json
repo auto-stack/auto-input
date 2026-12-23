@@ -266,5 +266,6 @@
         }
       ]
     }
-  }
+  },
+  "line_endings_note": "SHA-256 and byte counts in sources[] and bytes record the exact original on-disk files (CRLF for PowerShell-written logs) before scratch deletion; committed .log copies are byte-identical in the working tree at folding time and git may store LF-normalized text blobs."
 }

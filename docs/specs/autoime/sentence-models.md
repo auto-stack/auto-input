@@ -468,17 +468,26 @@ P95 上限 10 ms）**：测得两轮独立 3×3 批次（另有一次短批只�
   `forget` 路径；绝不按界面显示下标调用页内选择。重排视图映射状态机
   `NeuralViewModel` 绑定 `request_id`、`source_version`、`generation`、
   `input_epoch`、`context_epoch`、`page_no` 与高亮槽位；视图激活时数字键、点击、
-  空格必须经 `MapSlot` 解析出 `NativeCandidateIdentity`，映射失败一律拒绝并恢复
-  原生页。确认与学习仍走原会话提交确认/补偿通道（见 SD-02）。
+  空格、未修饰 Enter 必须经 `MapSlot` 解析出 `NativeCandidateIdentity`，映射失败
+  一律拒绝并恢复原生页。确认与学习仍走原会话提交确认/补偿通道（见 SD-02）。
 - 首帧预算 `first_frame_budget_ms=100` ms：版本未变但任务从入队到完成墙钟
   `job_ms > 100` ms 时，结果降级为独立建议位（`kSuggestionOnly`），不替换首屏、
   不改变当前数字键；冷加载 25m 模型首次请求实测落入 `kSuggestionOnly`，模型预热后
-  第二次请求返回 `kReady` 重排视图。
+  第二次请求返回 `kReady` 重排视图。返回 `kReady` 并应用重排视图时清空独立建议位，
+  不在视图下方重复附加与视图首项相同的建议行；`kSuggestionOnly` 只发布独立建议位。
+  模型打分超时参数 `timeout_ms`（默认 50 ms）是单次 ORT 推理返回后的超限丢弃判据
+  （用于超时后回退原池），并非抢占中断正在执行的 ORT `Run`；`timeout_ms=0` 用于
+  确定性触发超时回退测试。后台工作线程 `Shutdown` 等待当前打分返回后排空 join，
+  不可移位池在加载模型前即直接判 `kNotRerankable` 返回。
 - 独立建议位由无修饰 `F6` 显式采用（非自动采用、不占数字键 1..5、不替换首屏）。
   视图或建议在继续输入、翻页、F2 分词切换、切焦（含文档管理器焦点切换与前台窗口
   失焦）、敏感域或版本变化时立即失效；采用预测后或显式清空上下文后不再携带旧
-  会话上文。乱序后台任务按 `session_key` supersede，旧任务结果一律丢弃；退出或
-  关闭任务中心时工作线程排空 join（活动工作线程数为 0）。
+  会话上文。乱序后台任务按 `session_key` supersede，旧任务结果一律丢弃；所有者
+  `kNeuralRerankPoll` 绑定请求会话与任务 `session_key` 及 `source_version`：跨会话
+  `job_id` 或 `source_version` 与客户端 `expected_version` 不符的已完成结果一律按
+  `kStale` 丢弃并清空 `view` 与建议，不向客户端下发错归属视图；上下文单条 IPC 追加
+  长度上限 4096 字节（超出拒绝），内存存储本身也按尾部 UTF-8 字符裁剪至最多 128 字。
+  退出或关闭任务中心时工作线程排空 join（活动工作线程数为 0）。
 
 ### 6. 会话上下文生命周期
 
@@ -502,9 +511,12 @@ P95 上限 10 ms）**：测得两轮独立 3×3 批次（另有一次短批只�
     非局部态/敏感域/英文模式，快照版本与代次当前有效，停顿 `pause_ms >= 300` ms；
   - 有已提交会话上文或紧凑拼音字母数 `>=12`；≥2 个非标点汉字、不含 ASCII 字母；
   - 输出与当前输入规范音节完全匹配：Lua `pinyin_match` 用真实只读
-    `composition:back()`（保留 tags）调用 `script_translator` 组件查询，核对
-    `cand._end` 等于去 `'` 输入长度、规范音节字母串等于去 `'` 输入串、显示/内部/
-    简繁转换文本匹配，最多扫 80 项，绝不写 `userdb`；
+    `composition:back()`（保留 tags）以去 `'` 紧凑串 `input_compact` 调用
+    `script_translator` 组件 `query(input_compact, seg)`；先强制要求调用方传入的
+    `pm_code` 去空格与 `'` 后（`pm_compact`）与 `input_compact` 完全相等（不同即
+    拒绝），再核对候选 `cand._end` 等于紧凑查询串长度 `#input_compact`、候选规范音节
+    字母串等于 `input_compact`、显示/内部/简繁转换文本匹配；最多扫 80 项，请求码与
+    文本拒绝控制字符且文本长度受限，绝不写 `userdb`；
   - 去重范围是收集的原生候选池（`pool_width=20` 池内 `text`/`genuine_text`），不在
     池内才作为新增建议进入独立建议位。离线批量评测拼音初筛另用 `pypinyin`
     （STYLE.NORMAL）作正字法近似核对并单独注明，不以它替代引擎内 `pinyin_match`。

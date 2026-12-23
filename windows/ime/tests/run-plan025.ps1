@@ -1136,6 +1136,7 @@ try {
         max_tcp = $latMaxTcp; max_udp = $latMaxUdp; parsed = $ownerLatJson
       }
     })
+    $memory_within_budget = ($memDeltaCA -le $memBudgetMb -and $memDeltaDB -le $memBudgetMb)
     $batch2AllPass = $true
     foreach ($g in 'a', 'b', 'c', 'd') {
       foreach ($r in $batch2[$g]) {

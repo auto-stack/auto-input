@@ -6,7 +6,7 @@ author: [Codex]
 created_at: 2026-12-13
 updated_at: 2026-12-23
 plan_revision: 2
-current_step: 4
+current_step: 1
 total_steps: 4
 supersedes_spec_components: [docs/specs/autoime/windows-daily-use.md, docs/specs/autoime/input-preferences.md]
 new_spec_components: [docs/specs/autoime/ai-assistant.md]
@@ -94,9 +94,9 @@ Windows x64、TSF、原生候选窗、C++17、既有 IPC、aaid 的 CompletionRe
 按 AGENTS.md 在 `D:/autostack/auto-input` 主检出 `main` 执行。work 负责以下任务，review 逐项核实证据，merge 核对交付范围与归档链接。
 
 - [x] T-01 冻结快捷键、编辑目标、AutoAI 请求样例与故障矩阵。核对 `core/protocol.h` 和 `windows/engine/` 只读判定与版本兼容，核实当前 aaid 在独立 Windows 的发现与可用路由。AC-01、AC-02。
-- [x] T-02 依赖 T-01。新增 `windows/engine/` 后台适配器和可控服务夹具，接通设置、取消及路由计数。AC-02。
-- [x] T-03 依赖 T-01/02。接通共享所有者的只读候选判定，扩展 `windows/ime/candidate_window.cpp`、`textservice.cpp` 和面板键路，完成预览、确认、恢复及回填接口。AC-01、AC-03。
-- [x] T-04 依赖 T-03。跑隔离回放与双宿主，复核旧设置、故障降级和协议，更新三份规范。AC-01 至 AC-03。
+- [ ] T-02 依赖 T-01。新增 `windows/engine/` 后台适配器和可控服务夹具，接通设置、取消及路由计数。AC-02。（Round 1 复审重开：F-03/F-04/F-07/F-08 修复）
+- [ ] T-03 依赖 T-01/02。接通共享所有者的只读候选判定，扩展 `windows/ime/candidate_window.cpp`、`textservice.cpp` 和面板键路，完成预览、确认、恢复及回填接口。AC-01、AC-03。（Round 1 复审重开：F-01/F-02/F-07 修复）
+- [ ] T-04 依赖 T-03。跑隔离回放与双宿主，复核旧设置、故障降级和协议，更新三份规范。AC-01 至 AC-03。（Round 1 复审重开：F-05/F-06/F-08/F-09 与复验）
 
 ## 9. 复审记录
 
@@ -126,10 +126,10 @@ stage: new | plan_id: PLAN-026 | plan_revision: r2 | outcome: pass | next: work�
 
 | 运行项（命令/范围） | 结果 | 准备（单列） | 用例内计时（含各自内部 setup/断言/清理） | 清理与进程总墙钟 | 总墙钟 |
 |---|---|---|---|---|---|
-| `autoime_fixture.exe ai_actions`（独立单进程，`run-native-final.ps1`） | 1/1 过，252 checks，0 failures，exit 0；六动作×两类句子×候选/选区/提问经真实 aaid 到受控提供方共 12 次 chat；键盘鼠标同请求；DPI/窄宽几何；`ls-disable-option` 默认关闭态覆盖核验；分段/过期/身份不符/旧端零请求拒绝 | 外部 `autoime_deploy` 基座准备 7.689s（单列）；进程内基座接管 0.192ms；aaid 就绪 78ms（含于 CASE） | CASE `2833.989 ms` | 含在全进程墙钟（未单独切分内部清理） | `wall_ms=2869.4`（2.869s ≤10s） |
+| `autoime_fixture.exe ai_actions`（独立单进程，`run-native-final.ps1`） | 1/1 过，252 checks，0 failures，exit 0；六动作×两类句子在选区来源经真实 aaid 到受控提供方共 12 次 chat（候选/提问/语音来源另有各自单动作覆盖）；键盘鼠标同请求；DPI/窄宽几何；`ls-disable-option` 默认关闭态覆盖核验；分段/过期/身份不符/旧端零请求拒绝 | 外部 `autoime_deploy` 基座准备 7.689s（单列）；进程内基座接管 0.192ms；aaid 就绪 78ms（含于 CASE） | CASE `2833.989 ms` | 含在全进程墙钟（未单独切分内部清理） | `wall_ms=2869.4`（2.869s ≤10s） |
 | `autoime_fixture.exe ai_routing`（独立单进程） | 1/1 过，51 checks，0 failures，exit 0；本地 503 远端 0；显式远程正负例；非 loopback/未知模型拒发 chat=0；密码/PIN/只读/经典密码/失效目标零外发；取消/超时/无服务/畸形 JSON；旧档默认关远程 | 复用基座/编译档案 | CASE `4197.662 ms`（含 aaid 启动 531ms；`AI_UNAVAILABLE submit_ms=0`） | 含在全进程墙钟 | `wall_ms=4233.8`（4.234s ≤10s） |
 | `autoime_fixture.exe ai_commit`（独立单进程） | 1/1 过，54 checks，0 failures，exit 0；乱序旧结果不覆盖；改写/问答 `learned_count` 不变与普通选词 +1 对照；同长改文/版本变/写失败/重复 Enter/切焦取消/经典替换/语音回填与 F2 恢复 | 外部基座接管 0.028ms | CASE `3682.198 ms` | 含在全进程墙钟 | `wall_ms=3738`（3.738s ≤10s） |
-| 定向受影响合并批次（同进程 24 例，含计划 §6 点名 5 例与全部候选/符号/设置/协议回归） | 24 例全过，`cases:69 checks:1002 failures:0 total_ms=24576.447`，exit 0。点名 5 例：`stale_focus` 0.285ms、`sensitive_unready` 0.002ms、`voice_panel` 160.013ms、`user_settings_store` 55.940ms、`tsf_segment_commit` 743.450ms；另 `segment_pipe_binding` 9714.442ms（<10s）、`settings_owner_pipe` 1933.330ms、新三例 3516.595/4730.010/3482.040ms | 进程内基座 0.018ms | 24 例 `total_ms=24576.447`（合计值；批次为既有用例合并回放器而非单一 CTest 用例，内部最大单例 9714.442ms <10s） | 含在进程墙钟内（每例自清） | `wall_ms=24623.4` |
+| 定向受影响合并批次（同进程 23 例，含计划 §6 点名 5 例与全部候选/符号/设置/协议回归；`SUMMARY` 中 `cases:69` 为静态注册表总数而非本次执行数） | 23 例全过，`checks:1002 failures:0 total_ms=24576.447`（23 个 `CASE` ms 之和精确等于 24576.447），exit 0。点名 5 例：`stale_focus` 0.285ms、`sensitive_unready` 0.002ms、`voice_panel` 160.013ms、`user_settings_store` 55.940ms、`tsf_segment_commit` 743.450ms；另 `segment_pipe_binding` 9714.442ms（<10s）、`settings_owner_pipe` 1933.330ms、新三例 3516.595/4730.010/3482.040ms | 进程内基座 0.018ms | 23 例 `total_ms=24576.447`（合计值；批次为既有用例合并回放器而非单一 CTest 用例，内部最大单例 9714.442ms <10s） | 含在进程墙钟内（每例自清） | `wall_ms=24623.4` |
 | 双宿主 `Prepare`（`run-plan026.ps1 -Phase Prepare`） | `PREPARE_SUMMARY ok` | 部署编译隔离 profile `deploy_ms=8970.9` | —（纯准备阶段） | 清理含在总准备 | `total_ms=11110.9`（准备阶段，非测试用例） |
 | 双宿主 `WinForms`（独立 Bash `pwsh -File run-plan026.ps1 -Phase WinForms`；`--multiInst` 独立实例/隔离用户目录） | 23 checks，0 failures，exit 0；`staged HKCU override removed: True`；`installed` 与 `build` DLL 哈希均 `DB64A95B…` | 复用 Prepare 与运行中 staged owner/aaid（aaid 由 Prepare 启动） | `NATIVE_CASE WinForms ms=6082.540`（≤10s PASS）；`NATIVE_TOTAL ms=7348.004` | 含于阶段包装墙钟（finally 内删 HKCU 覆盖） | `HOST_PHASE WinForms exit=0 wall_ms=7871.1`（≤10s） |
 | 双宿主 `Notepad`（独立 Bash `pwsh -File run-plan026.ps1 -Phase Notepad`；`notepad.exe --multiInst` + 唯一文件名） | 26 checks，0 failures，exit 0；同一 DLL `DB64A95B…`；HKCU 覆盖清理 True | 复用 Prepare | `NATIVE_CASE Notepad ms=7572.890`（≤10s PASS）；`NATIVE_TOTAL ms=8647.120` | 含于阶段包装墙钟 | `HOST_PHASE Notepad exit=0 wall_ms=9393.8`（≤10s） |
@@ -144,6 +144,10 @@ stage: new | plan_id: PLAN-026 | plan_revision: r2 | outcome: pass | next: work�
   3. `F4` 六动作均依赖文本模型生成；原生矩阵用受控本地提供方（经真实 aaid）固定回包验证链路、计数、预览/确认与学习边界，不声称大模型真实纠错/翻译质量。真实宿主覆盖 F1/F2/F3/F5 中原有 F2/F3 键位回归由原生 `emoji_*`/`tsf_segment_commit`/`shortcuts` 等用例覆盖，未在双宿主逐键重打 F1 麦克风录音（F1 语音回填接口在 `ai_commit` 内验证）。
 
 stage: work | plan_id: PLAN-026 | plan_revision: r2 | status: execution_done | outcome: pass | worktree_path: D:/autostack/auto-input | branch: main | base_commit: 36658578001261eb53ed45e80eae6de31ef1e667 | code_commit: af783b2c6b83c3d8e425b94152bf122cbfd12d21 | dependency_revisions: librime 1.13.1 Weasel 0.17.4 rime.dll sha256 2D8F1BC3…C45B, aaid f1cac46 (Windows debug binary) | task_ids: T-01–T-04 done (current_step=4/4) | acceptance_ids: AC-01 AC-02 AC-03 (work-owned evidenced; review/merge pending) | unverified_scope: ls-disable-option grammar-enabled state NOT_RUN (no local .gram model, allowed by V-01) | test_times: ai_actions 2833.989ms (wall 2869.4ms), ai_routing 4197.662ms (wall 4233.8ms), ai_commit 3682.198ms (wall 3738ms), host WinForms NATIVE_CASE 6082.540ms / phase wall 7871.1ms, host Notepad NATIVE_CASE 7572.890ms / phase wall 9393.8ms | next: review (最终复审；单会话无分派独立复审人时按规约标注限制，并优先使用独立上下文复核) | next_responsible_role: review
+
+stage: review | plan_id: PLAN-026 | plan_revision: r2 | review_scope: final | outcome: needs_fix | reviewed_commit: 5533a361eb728a70819a68cadd9653e24d6a2de7 | code_commit: af783b2c6b83c3d8e425b94152bf122cbfd12d21 | base_commit: 36658578001261eb53ed45e80eae6de31ef1e667 | reviewer: 独立 explore 子代理上下文（只读静态）+ 主会话动态复跑 | task_ids: T-02 T-03 T-04 reopened for R1 repair (T-01 retained done, current_step=1/4) | acceptance_ids: AC-01 AC-02 AC-03 (re-verification pending after repair) | findings: 0 blocking, 9 non-blocking F-01..F-09 (F-02/F-03 contract/fault-matrix mismatches plus low-cost closures elect bounded repair cycle 1/3) | review: [../reviews/026-windows-autoai-assistant.md](../reviews/026-windows-autoai-assistant.md) | next: work (repair cycle 1) | next_responsible_role: work
+
+2026-12-23 Round 1 复审（详见上链 Review）：独立子代理评 0 blocking / 9 non-blocking；主会话另做动态复跑（3 个新用例独立进程 3.7705s/4.2615s/3.7083s、点名 5 回归全过、真实 WinForms 23 checks 阶段 8.1125s、Notepad 26 checks 阶段 9.5108s、隐私与安装版保护全过）。因 F-02（preserved key 第二次 Ctrl+Shift+F4 不收起、面板 Ctrl 组合透传编辑器）与 F-03（非数组 `tool_calls` 放行）直接偏离已批准 SD-01/故障矩阵，且 F-01/F-04–F-09 均可小范围闭合，决定返回 work repair cycle 1 一并修复。Round 1 数字勘误（合并批次实为 23 例、`12 chat` 为选区来源矩阵）已同步更正于上文表格。
 
 ## 10. 待澄清事项
 

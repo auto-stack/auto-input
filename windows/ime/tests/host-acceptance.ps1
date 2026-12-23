@@ -61,7 +61,8 @@ param(
   [switch]$AiAssistant,
   [string]$StagedInstallDir = '',
   [string]$LocalProviderStats = '',
-  [string]$RemoteProviderStats = ''
+  [string]$RemoteProviderStats = '',
+  [string]$PrebuiltHostHelperDll = ''
 )
 
 $suiteWatch = [Diagnostics.Stopwatch]::StartNew()
@@ -70,6 +71,12 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
+if ($PrebuiltHostHelperDll) {
+  if (-not (Test-Path -LiteralPath $PrebuiltHostHelperDll)) {
+    throw "Prebuilt HostAccept helper DLL missing (run Prepare first): $PrebuiltHostHelperDll"
+  }
+  Add-Type -LiteralPath $PrebuiltHostHelperDll
+} else {
 Add-Type @"
 using System;
 using System.Text;
@@ -276,6 +283,8 @@ public static class HostAccept {
   }
 }
 "@
+}
+
 
 if ($NativeIndicator -or $QuickAddRecovery -or $ProgrammerCase -or $AiAssistant) {
   [void][HostAccept]::SetProcessDpiAwarenessContext([IntPtr](-4))
@@ -818,16 +827,28 @@ function Test-AiAssistantHost([IntPtr]$window, [uint32]$ownerPid, [scriptblock]$
     [System.Windows.Forms.SendKeys]::SendWait('^a')
     Pump 35
   }
-  $typeNihaoCommit = {
+  $typeNihaoCommitOnce = {
     & $clearText
     Pump 30
     foreach ($ch in 'nihao'.ToCharArray()) { Tap (Get-TestVk $ch) -DelayMs 12 }
+    $candDeadline = [Environment]::TickCount64 + 600
+    while (-not [HostAccept]::HasVisibleCandidate($ownerPid) -and [Environment]::TickCount64 -lt $candDeadline) {
+      Pump 20
+    }
     Pump 40
     Tap 0x20 -DelayMs 15
     Pump 35
   }
+  $typeNihaoCommit = {
+    for ($attempt = 0; $attempt -lt 3 -and ((& $clean) -cne '你好'); $attempt++) {
+      & $typeNihaoCommitOnce
+    }
+  }
 
+  $swStep = [Diagnostics.Stopwatch]::StartNew()
+  $markStep = { param($n) $swStep.Stop(); Write-Host ('AI_STEP ' + $n + ' ms=' + [math]::Round($swStep.Elapsed.TotalMilliseconds,1)); $swStep.Restart() }
   Check (Assert-Foreground $window 'AI host start') 'AI host starts in verified foreground'
+  & $markStep 0
   # 1. Idle bare F4 belongs to host, never opens AI or sends requests.
   & $clearText; Pump 20
   $l0 = Get-ProviderChatCount $LocalProviderStats
@@ -836,6 +857,7 @@ function Test-AiAssistantHost([IntPtr]$window, [uint32]$ownerPid, [scriptblock]$
   Check ((-not (& $hasAi)) -and ((& $clean) -eq '') -and
       (Get-ProviderChatCount $LocalProviderStats) -eq $l0) "$ownerPid idle bare F4 passes through with zero requests"
 
+  & $markStep 1
   # 2. Complete candidate -> F4 opens without sending -> action 1 -> Enter applies once.
   Set-ProviderBehavior $LocalProviderStats @{ status = 200; content = '候选改写定稿'; delay_ms = 0 }
   & $clearText; Pump 20
@@ -860,6 +882,7 @@ function Test-AiAssistantHost([IntPtr]$window, [uint32]$ownerPid, [scriptblock]$
   Check ((Get-ProviderChatCount $LocalProviderStats) -eq $callsAfterAccept -and
       ((& $clean) -ceq '候选改写定稿')) 'follow-up Enter does not re-apply or re-request'
 
+  & $markStep 2
   # 3. Selection via Ctrl+Shift+F4 opens with zero requests; Esc keeps original.
   & $typeNihaoCommit
   & $selectAll
@@ -873,6 +896,7 @@ function Test-AiAssistantHost([IntPtr]$window, [uint32]$ownerPid, [scriptblock]$
   Check ((-not (& $hasAi)) -and ((& $clean) -ceq $selTextBefore) -and
       (Get-ProviderChatCount $LocalProviderStats) -eq $callsBeforeSelOpen) 'Esc on selection preview keeps original text and zero calls'
 
+  & $markStep 3
   # 4. Local outage with remote configured in aaid: remote count stays zero, original kept.
   Set-ProviderBehavior $LocalProviderStats @{ status = 503; content = 'simulated-local-outage'; delay_ms = 0 }
   & $selectAll
@@ -896,6 +920,7 @@ function Test-AiAssistantHost([IntPtr]$window, [uint32]$ownerPid, [scriptblock]$
   Pump 20
   Set-ProviderBehavior $LocalProviderStats @{ status = 200; content = '本地恢复结果'; delay_ms = 0 }
 
+  & $markStep 4
   # 5. Blank Ctrl+Shift+F4 question: Chinese pinyin stays in panel, Ask Enter copies only.
   & $clearText; Pump 25
   Tap-CtrlShift 0x73
@@ -913,6 +938,7 @@ function Test-AiAssistantHost([IntPtr]$window, [uint32]$ownerPid, [scriptblock]$
   $clip = (Get-Clipboard) -join ''
   Check ($askReady -and (-not (& $hasAi)) -and ((& $clean) -eq '') -and ($clip -ceq '这是只读答案')) 'Ask answer defaults to clipboard copy with zero editor writes'
 
+  & $markStep 5
   # 6. Remote permission gate and explicit Ctrl+L location choice.
   $ini = Join-Path $SCRIPT:USER_DIR 'settings.ini'
   $txt = [IO.File]::ReadAllText($ini)
@@ -956,6 +982,7 @@ function Test-AiAssistantHost([IntPtr]$window, [uint32]$ownerPid, [scriptblock]$
   Check ($remBody.Contains('"content":"你好"')) 'remote request carries selected text only'
   [IO.File]::WriteAllText($ini, $txtOff, [Text.UTF8Encoding]::new($false))
   Check (& $inTarget) 'host editor regains/keeps target focus at end of AI checks'
+  & $markStep 6
 }
 
 $ZH_NIHAO = [string][char]0x4F60 + [char]0x597D
@@ -2116,7 +2143,12 @@ try {
     Remove-Item -LiteralPath $clsidParent -Force -ErrorAction SilentlyContinue
   }
   if ($stagedMode) {
-    Write-Host ('[host] staged HKCU override removed: ' + (-not (Test-Path -LiteralPath $hkcuClsid)))
+    $hkcuGone = -not (Test-Path -LiteralPath $hkcuClsid)
+    Write-Host ('[host] staged HKCU override removed: ' + $hkcuGone)
+    if (-not $hkcuGone) {
+      $script:failures += 1
+      Write-Host 'FAIL staged HKCU override still present after cleanup'
+    }
   }
 }
 

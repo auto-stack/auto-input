@@ -71,6 +71,10 @@ AiResponse ExecuteAiRequest(const AiRequest& request,
                             const std::atomic<bool>* cancel_flag);
 std::wstring AiStatusMessage(const AiResponse& response);
 
+// Number of detached worker threads currently running ExecuteAiRequest.
+// Consumed by DllCanUnloadNow so the DLL image cannot unload under a worker.
+int AiActiveWorkerCount();
+
 class AiJobCenter {
  public:
   AiJobCenter();

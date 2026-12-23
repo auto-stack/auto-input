@@ -386,6 +386,27 @@ bool CopyWideToClipboard(const std::wstring& text) {
   return ok;
 }
 
+bool ReadClipboardWide(std::wstring* out) {
+  if (!out || !OpenClipboard(nullptr)) return false;
+  bool ok = false;
+  HANDLE data = GetClipboardData(CF_UNICODETEXT);
+  if (data) {
+    const SIZE_T bytes = GlobalSize(data);
+    const size_t max_chars = bytes / sizeof(wchar_t);
+    const wchar_t* p = static_cast<const wchar_t*>(GlobalLock(data));
+    if (p && max_chars > 0) {
+      const size_t n = wcsnlen_s(p, max_chars);
+      if (n < max_chars && n <= 65536) {
+        *out = std::wstring(p, n);
+        ok = true;
+      }
+    }
+    if (p) GlobalUnlock(data);
+  }
+  CloseClipboard();
+  return ok;
+}
+
 }  // namespace
 
 STDMETHODIMP CTextService::QueryInterface(REFIID riid, void** ppv) {
@@ -2280,8 +2301,16 @@ bool CTextService::AiKey(ITfContext* context, const KeyEvent& key, bool apply) {
       return true;
     }
     if (panel.HandleKey(key, apply)) return true;
-    if (key.vk != VK_CONTROL && apply) ClosePanel(true);
-    return false;
+    if (key.vk == 'V' && !key.mods.alt && !key.mods.win && !key.mods.shift &&
+        panel.focus_input()) {
+      if (apply && !key.repeat) {
+        std::wstring pasted;
+        if (ReadClipboardWide(&pasted) && !pasted.empty()) panel.InsertText(pasted);
+      }
+      return true;
+    }
+    // Never close the panel and forward arbitrary Ctrl chords into the editor.
+    return true;
   }
   if (key.mods.alt || key.mods.win) return false;
   if (key.vk == VK_CONTROL || key.vk == VK_SHIFT || key.vk == VK_MENU) return false;
@@ -2468,6 +2497,7 @@ void CTextService::RunAiAction(autoime::AiAction action) {
   req.input_utf8 = input_utf8;
   req.settings = settings;
   ai_request_id_ = ai_jobs_->Start(req);
+  ai_jobs_->ForgetOther(ai_request_id_);
   diag::Event("ai", "run_started");
   panel.ShowRunning(panel.location() == autoime::AiLocation::kLocal
                         ? L"处理位置：正在核验本地模型端点…"
@@ -2604,6 +2634,7 @@ void CTextService::AcceptAiResult(bool explicit_insert) {
   } applying_guard(ai_applying_);
 
   HRESULT hr = E_FAIL;
+  bool replaced_unverified = false;
   if (composition_) {
     hr = FinalizeComposition(context.Get(), result);
     if (SUCCEEDED(hr)) {
@@ -2625,6 +2656,7 @@ void CTextService::AcceptAiResult(bool explicit_insert) {
         ReadClassicTextSlice(classic, s, e, &cur) && cur == ai_original_input_) {
       SendMessageW(classic, EM_SETSEL, static_cast<WPARAM>(s), static_cast<LPARAM>(e));
       SendMessageW(classic, EM_REPLACESEL, TRUE, reinterpret_cast<LPARAM>(result.c_str()));
+      replaced_unverified = true;
       DWORD cs = 0, ce = 0;
       SendMessageW(classic, EM_GETSEL, reinterpret_cast<WPARAM>(&cs),
                    reinterpret_cast<LPARAM>(&ce));
@@ -2632,6 +2664,7 @@ void CTextService::AcceptAiResult(bool explicit_insert) {
       hr = (cs == ce && cs == s + result.size() &&
             ReadClassicTextSlice(classic, s, s + static_cast<DWORD>(result.size()), &written) &&
             written == result) ? S_OK : E_FAIL;
+      if (SUCCEEDED(hr)) replaced_unverified = false;
     }
   } else if (emoji_selection_) {
     const std::wstring expected = ai_original_input_;
@@ -2651,7 +2684,9 @@ void CTextService::AcceptAiResult(bool explicit_insert) {
       sel.range = span.Get();
       sel.style.ase = TF_AE_END;
       sel.style.fInterimChar = FALSE;
-      return context->SetSelection(ec, 1, &sel);
+      // Text is already replaced; caret placement failure is not a zero write.
+      (void)context->SetSelection(ec, 1, &sel);
+      return S_OK;
     });
   }
   diag::Event("ai", SUCCEEDED(hr) ? "accept_write_ok" : "accept_write_fail");
@@ -2660,7 +2695,12 @@ void CTextService::AcceptAiResult(bool explicit_insert) {
     emoji_confirm_vk_ = VK_RETURN;
     ClosePanel(false);
   } else {
-    if (composition_ && active_ctx_ == context.Get()) {
+    if (replaced_unverified) {
+      ai_accepted_once_ = true;
+      emoji_confirm_vk_ = VK_RETURN;
+      panel.ShowError(L"替换已执行但回读不一致，请核对正文（已禁止重复写入）");
+      candidate_wnd_.RefreshAiPanel();
+    } else if (composition_ && active_ctx_ == context.Get()) {
       ClosePanel(false);
       RefreshCandidateWindow(context.Get());
       ShowModeHint(context.Get(), L"写入未生效，已保留原组合");
@@ -3297,10 +3337,18 @@ STDMETHODIMP CTextService::OnPreservedKey(ITfContext* context, REFGUID command,
                                           BOOL* pfEaten) {
   if (IsEqualGUID(command, kAiKeyId)) {
     router_.ObserveExternalChord();
-    *pfEaten = !(GetKeyState(VK_MENU) & 0x8000) &&
-               !(GetKeyState(VK_LWIN) & 0x8000) &&
-               !(GetKeyState(VK_RWIN) & 0x8000) &&
-               (candidate_wnd_.ai().visible() || OpenAi(context));
+    const bool alt_win = (GetKeyState(VK_MENU) & 0x8000) ||
+                         (GetKeyState(VK_LWIN) & 0x8000) ||
+                         (GetKeyState(VK_RWIN) & 0x8000);
+    *pfEaten = FALSE;
+    if (!alt_win && CanUseFocusedEditor(context)) {
+      if (candidate_wnd_.ai().visible()) {
+        ClosePanel(true);
+        *pfEaten = TRUE;
+      } else {
+        *pfEaten = OpenAi(context) ? TRUE : FALSE;
+      }
+    }
     return S_OK;
   }
   if (IsEqualGUID(command, kSymbolKeyId)) {

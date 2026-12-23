@@ -382,6 +382,7 @@ class AtParser {
       else if (tok_.kind != AtToken::LBrace) return false;
       AtVal child;
       if (!Value(&child, 1)) return false;
+      if (key == "api_key") { child.s.clear(); child.items.clear(); child.fields.clear(); }
       obj->fields[key] = std::move(child);
     }
   }
@@ -597,7 +598,8 @@ bool IsProviderBlock(const AtVal& v) {
   const AtVal* kind = v.Find("kind");
   const AtVal* models = v.Find("models");
   return v.type == AtVal::Obj && kind && kind->type == AtVal::Str &&
-         models && models->type == AtVal::Arr;
+         models && (models->type == AtVal::Arr ||
+                    (models->type == AtVal::Str && !models->s.empty()));
 }
 
 struct ProviderCfg {
@@ -620,9 +622,21 @@ std::map<std::string, ProviderCfg> ExtractProviders(const AtVal& daemon) {
     p.kind = kv.second.Find("kind")->s;
     if (const AtVal* b = kv.second.Find("base_url"); b && b->type == AtVal::Str) p.base_url = b->s;
     const AtVal* models = kv.second.Find("models");
-    for (const auto& m : models->items) {
-      if (m.type == AtVal::Str) p.models.push_back(m.s);
-      else if (const AtVal* id = m.Find("id"); id && id->type == AtVal::Str) p.models.push_back(id->s);
+    if (models->type == AtVal::Str) {
+      size_t pos = 0;
+      while (pos <= models->s.size()) {
+        const size_t comma = models->s.find(',', pos);
+        const size_t end = comma == std::string::npos ? models->s.size() : comma;
+        const std::string item = TrimAscii(models->s.substr(pos, end - pos));
+        if (!item.empty()) p.models.push_back(item);
+        if (comma == std::string::npos) break;
+        pos = comma + 1;
+      }
+    } else {
+      for (const auto& m : models->items) {
+        if (m.type == AtVal::Str) p.models.push_back(m.s);
+        else if (const AtVal* id = m.Find("id"); id && id->type == AtVal::Str) p.models.push_back(id->s);
+      }
     }
     out[p.name] = std::move(p);
   }
@@ -707,7 +721,9 @@ bool ParseAiCompletionResponse(const std::string& body,
     }
   }
   if (const JVal* tools = root.Find("tool_calls")) {
-    if (tools->type == JVal::Arr && !tools->arr.empty()) {
+    const bool ok_tools = tools->type == JVal::Null ||
+                          (tools->type == JVal::Arr && tools->arr.empty());
+    if (!ok_tools) {
       if (error_code) *error_code = "tool_calls";
       return false;
     }
@@ -753,66 +769,69 @@ AiResponse ExecuteAiRequest(const AiRequest& request,
 
   std::string config_path = request.config_path_override;
   if (config_path.empty()) config_path = DefaultAaidConfigPath();
-  std::string config_text;
-  if (config_path.empty() || !ReadFileCapped(config_path, 4u << 20, &config_text))
-    return Fail(AiResultStatus::kBoundaryUnverified, "no_config", started);
-  AtVal root;
-  if (!AtParser(config_text).Root(&root)) return Fail(AiResultStatus::kBoundaryUnverified, "bad_config", started);
-  const AtVal* daemon = root.Find("daemon");
-  if (!daemon || daemon->type != AtVal::Obj)
-    return Fail(AiResultStatus::kBoundaryUnverified, "no_daemon_config", started);
-  const auto providers = ExtractProviders(*daemon);
-
   std::string provider, model, endpoint;
-  if (request.location == AiLocation::kLocal) {
-    if (!request.settings.ai_local_provider.empty()) {
-      provider = request.settings.ai_local_provider;
+  {
+    std::string config_text;
+    if (config_path.empty() || !ReadFileCapped(config_path, 4u << 20, &config_text))
+      return Fail(AiResultStatus::kBoundaryUnverified, "no_config", started);
+    AtVal root;
+    if (!AtParser(config_text).Root(&root)) return Fail(AiResultStatus::kBoundaryUnverified, "bad_config", started);
+    const AtVal* daemon = root.Find("daemon");
+    if (!daemon || daemon->type != AtVal::Obj)
+      return Fail(AiResultStatus::kBoundaryUnverified, "no_daemon_config", started);
+    const auto providers = ExtractProviders(*daemon);
+
+    if (request.location == AiLocation::kLocal) {
+      if (!request.settings.ai_local_provider.empty()) {
+        provider = request.settings.ai_local_provider;
+        const auto it = providers.find(provider);
+        if (it == providers.end()) return Fail(AiResultStatus::kDenied, "unknown_provider", started);
+        model = !request.settings.ai_local_model.empty()
+                    ? request.settings.ai_local_model
+                    : (it->second.models.empty() ? "" : it->second.models.front());
+      } else {
+        for (const auto& kv : providers) {
+          const ProviderCfg& p = kv.second;
+          if (p.kind != "openai" && p.kind != "ollama") continue;
+          const ParsedUrlInfo bu = ParseHttpUrl(p.base_url, true, false);
+          if (!IsLoopbackEndpoint(bu) || p.models.empty()) continue;
+          if (!request.settings.ai_local_model.empty() &&
+              !p.has_model(request.settings.ai_local_model))
+            continue;
+          provider = p.name;
+          model = !request.settings.ai_local_model.empty() ? request.settings.ai_local_model
+                                                           : p.models.front();
+          break;
+        }
+        if (provider.empty()) return Fail(AiResultStatus::kBoundaryUnverified, "no_local_provider", started);
+      }
+      const auto it = providers.find(provider);
+      const ProviderCfg& p = it->second;
+      if (p.kind != "openai" && p.kind != "ollama")
+        return Fail(AiResultStatus::kBoundaryUnverified, "bad_provider_kind", started);
+      const ParsedUrlInfo bu = ParseHttpUrl(p.base_url, true, false);
+      if (!IsLoopbackEndpoint(bu))
+        return Fail(AiResultStatus::kBoundaryUnverified, "nonlocal_endpoint", started);
+      if (model.empty() || !p.has_model(model))
+        return Fail(AiResultStatus::kDenied, "unknown_model", started);
+      endpoint = bu.origin;
+    } else {
+      if (!request.settings.ai_remote_enabled)
+        return Fail(AiResultStatus::kDenied, "remote_disabled", started);
+      provider = request.settings.ai_remote_provider;
+      model = request.settings.ai_remote_model;
+      if (provider.empty() || model.empty())
+        return Fail(AiResultStatus::kDenied, "no_remote_model_config", started);
       const auto it = providers.find(provider);
       if (it == providers.end()) return Fail(AiResultStatus::kDenied, "unknown_provider", started);
-      model = !request.settings.ai_local_model.empty()
-                  ? request.settings.ai_local_model
-                  : (it->second.models.empty() ? "" : it->second.models.front());
-    } else {
-      for (const auto& kv : providers) {
-        const ProviderCfg& p = kv.second;
-        if (p.kind != "openai" && p.kind != "ollama") continue;
-        const ParsedUrlInfo bu = ParseHttpUrl(p.base_url, true, false);
-        if (!IsLoopbackEndpoint(bu) || p.models.empty()) continue;
-        if (!request.settings.ai_local_model.empty() &&
-            !p.has_model(request.settings.ai_local_model))
-          continue;
-        provider = p.name;
-        model = !request.settings.ai_local_model.empty() ? request.settings.ai_local_model
-                                                         : p.models.front();
-        break;
-      }
-      if (provider.empty()) return Fail(AiResultStatus::kBoundaryUnverified, "no_local_provider", started);
+      const ProviderCfg& p = it->second;
+      const ParsedUrlInfo bu = ParseHttpUrl(p.base_url, true, false);
+      if (!bu.ok) return Fail(AiResultStatus::kDenied, "bad_remote_url", started);
+      if (!p.has_model(model)) return Fail(AiResultStatus::kDenied, "unknown_model", started);
+      endpoint = bu.origin;
     }
-    const auto it = providers.find(provider);
-    const ProviderCfg& p = it->second;
-    if (p.kind != "openai" && p.kind != "ollama")
-      return Fail(AiResultStatus::kBoundaryUnverified, "bad_provider_kind", started);
-    const ParsedUrlInfo bu = ParseHttpUrl(p.base_url, true, false);
-    if (!IsLoopbackEndpoint(bu))
-      return Fail(AiResultStatus::kBoundaryUnverified, "nonlocal_endpoint", started);
-    if (model.empty() || !p.has_model(model))
-      return Fail(AiResultStatus::kDenied, "unknown_model", started);
-    endpoint = bu.origin;
-  } else {
-    if (!request.settings.ai_remote_enabled)
-      return Fail(AiResultStatus::kDenied, "remote_disabled", started);
-    provider = request.settings.ai_remote_provider;
-    model = request.settings.ai_remote_model;
-    if (provider.empty() || model.empty())
-      return Fail(AiResultStatus::kDenied, "no_remote_model_config", started);
-    const auto it = providers.find(provider);
-    if (it == providers.end()) return Fail(AiResultStatus::kDenied, "unknown_provider", started);
-    const ProviderCfg& p = it->second;
-    const ParsedUrlInfo bu = ParseHttpUrl(p.base_url, true, false);
-    if (!bu.ok) return Fail(AiResultStatus::kDenied, "bad_remote_url", started);
-    if (!p.has_model(model)) return Fail(AiResultStatus::kDenied, "unknown_model", started);
-    endpoint = bu.origin;
   }
+
   if (is_cancelled()) return Fail(AiResultStatus::kCancelled, "cancelled", started);
 
   // Confirm aaid serves this (provider, model) before any chat call.
@@ -929,6 +948,15 @@ struct AiJobCenter::State {
 AiJobCenter::AiJobCenter() : state_(std::make_shared<State>()) {}
 AiJobCenter::~AiJobCenter() { CancelAll(); }
 
+namespace {
+std::atomic<int> g_active_ai_workers{0};
+struct ActiveWorkerGuard {
+  ~ActiveWorkerGuard() { --g_active_ai_workers; }
+};
+}  // namespace
+
+int AiActiveWorkerCount() { return g_active_ai_workers.load(); }
+
 uint64_t AiJobCenter::Start(const AiRequest& request) {
   auto cancel = std::make_shared<std::atomic<bool>>(false);
   uint64_t id = 0;
@@ -941,30 +969,43 @@ uint64_t AiJobCenter::Start(const AiRequest& request) {
     state_->jobs.emplace(id, std::move(job));
   }
   std::shared_ptr<State> st = state_;
-  std::thread([st, id, cancel, request] {
-    AiResponse result;
-    try {
-      result = ExecuteAiRequest(request, cancel.get());
-    } catch (...) {
-      result = AiResponse{};
-      result.status = AiResultStatus::kUnavailable;
-      result.code = "exception";
-    }
-    if (cancel->load() || result.status == AiResultStatus::kCancelled) {
-      result.status = AiResultStatus::kCancelled;
-      result.code = "cancelled";
-      result.text_utf8.clear();
-    }
+  g_active_ai_workers.fetch_add(1, std::memory_order_relaxed);
+  try {
+    std::thread([st, id, cancel, request] {
+      ActiveWorkerGuard guard;
+      AiResponse result;
+      try {
+        result = ExecuteAiRequest(request, cancel.get());
+      } catch (...) {
+        result = AiResponse{};
+        result.status = AiResultStatus::kUnavailable;
+        result.code = "exception";
+      }
+      if (cancel->load() || result.status == AiResultStatus::kCancelled) {
+        result.status = AiResultStatus::kCancelled;
+        result.code = "cancelled";
+        result.text_utf8.clear();
+      }
+      std::lock_guard<std::mutex> lock(st->mutex);
+      const auto it = st->jobs.find(id);
+      if (it == st->jobs.end()) return;
+      if (it->second.forget) {
+        st->jobs.erase(it);
+        return;
+      }
+      it->second.result = std::move(result);
+      it->second.done = true;
+    }).detach();
+  } catch (...) {
+    g_active_ai_workers.fetch_sub(1, std::memory_order_relaxed);
     std::lock_guard<std::mutex> lock(st->mutex);
     const auto it = st->jobs.find(id);
-    if (it == st->jobs.end()) return;
-    if (it->second.forget) {
-      st->jobs.erase(it);
-      return;
+    if (it != st->jobs.end()) {
+      it->second.done = true;
+      it->second.result.status = AiResultStatus::kUnavailable;
+      it->second.result.code = "thread_spawn_failed";
     }
-    it->second.result = std::move(result);
-    it->second.done = true;
-  }).detach();
+  }
   return id;
 }
 

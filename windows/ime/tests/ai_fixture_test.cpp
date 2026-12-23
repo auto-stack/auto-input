@@ -636,6 +636,27 @@ struct SettingsFileGuard {
   }
 };
 
+struct EnvVarGuard {
+  std::wstring name, previous;
+  bool had_previous = false;
+  explicit EnvVarGuard(const wchar_t* n) : name(n) {
+    const DWORD need = GetEnvironmentVariableW(n, nullptr, 0);
+    if (need > 0) {
+      std::wstring buf(need, L'\0');
+      const DWORD got = GetEnvironmentVariableW(n, buf.data(), need);
+      if (got > 0 && got < need) {
+        buf.resize(got);
+        previous = buf;
+        had_previous = true;
+      }
+    }
+  }
+  ~EnvVarGuard() {
+    SetEnvironmentVariableW(name.c_str(), had_previous ? previous.c_str() : nullptr);
+  }
+  void Set(const std::wstring& value) { SetEnvironmentVariableW(name.c_str(), value.c_str()); }
+};
+
 }  // namespace
 
 struct AiTestAccess {
@@ -709,6 +730,10 @@ struct AiTestAccess {
   static void RunAction(CTextService* s, autoime::AiAction a) { s->RunAiAction(a); }
   static void Poll(CTextService* s) { s->PollAi(); }
   static void Accept(CTextService* s, bool explicit_insert) { s->AcceptAiResult(explicit_insert); }
+  static bool AiKey(CTextService* s, ITfContext* ctx, const KeyEvent& k, bool apply) {
+    return s->AiKey(ctx, k, apply);
+  }
+  static size_t AiPending(CTextService* s) { return s->ai_jobs_->PendingCount(); }
   static void CancelComposition(CTextService* s) { s->CancelComposition(); }
   static void SetCandidateVersion(CTextService* s, uint64_t v) { s->candidate_version_ = v; }
   static uint64_t CandidateVersion(CTextService* s) { return s->candidate_version_; }
@@ -729,6 +754,20 @@ struct AiTestAccess {
 int TestAiRoutingFixture(int* checks) {
   Checker c{checks, 0};
   using namespace autoime;
+  {
+    EnvVarGuard outer(L"AAID_URL");
+    outer.Set(L"http://127.0.0.1:54321");
+    {
+      EnvVarGuard inner(L"AAID_URL");
+      inner.Set(L"http://127.0.0.1:12345");
+      wchar_t mid[128]{}; GetEnvironmentVariableW(L"AAID_URL", mid, ARRAYSIZE(mid));
+      c.Check(std::wstring(mid) == L"http://127.0.0.1:12345", "inner env guard value active");
+    }
+    wchar_t restored[128]{};
+    GetEnvironmentVariableW(L"AAID_URL", restored, ARRAYSIZE(restored));
+    c.Check(std::wstring(restored) == L"http://127.0.0.1:54321",
+            "EnvVarGuard restores pre-existing AAID_URL value");
+  }
   using namespace autoime::test;
 
   const std::string scratch = ScratchDir("routing");
@@ -762,6 +801,13 @@ int TestAiRoutingFixture(int* checks) {
       "        base_url : \"" + remote_p.base_url() + "\"\n"
       "        api_key : \"dummy-controlled-key\"\n"
       "        models : [{ id : \"m-remote\", tier : \"min\" }]\n"
+      "    }\n"
+      "    locstr {\n"
+      "        kind : \"openai\"\n"
+      "        base_url : \"" + local_p.base_url() + "\"\n"
+      "        auth_required : false\n"
+      "        api_key : \"str-prov-secret\"\n"
+      "        models : \"m-local, m-local-2\"\n"
       "    }\n"
       "    offsite {\n"
       "        kind : \"openai\"\n"
@@ -825,6 +871,24 @@ int TestAiRoutingFixture(int* checks) {
     }
     c.Check(ok.endpoint.find("127.0.0.1:" + std::to_string(local_p.port())) != std::string::npos,
             "response endpoint reports verified local endpoint");
+  }
+
+  // 1b. aaid-compatible comma-separated string models list + api_key present in block.
+  {
+    AiRequest r = base_req();
+    r.settings.ai_local_provider = "locstr";
+    r.settings.ai_local_model = "m-local";
+    local_p.SetResponse(200, "字符串模型列表回复");
+    const int loc_calls_before = local_p.CountForPath("/v1/chat/completions");
+    const AiResponse rstr = ExecuteAiRequest(r, nullptr);
+    const auto lreqs = local_p.requests();
+    const bool secret_not_sent = lreqs.empty() ||
+        lreqs.back().body.find("str-prov-secret") == std::string::npos;
+    c.Check(rstr.status == AiResultStatus::kOk && rstr.text_utf8 == "字符串模型列表回复" &&
+                rstr.endpoint.find("127.0.0.1:" + std::to_string(local_p.port())) != std::string::npos &&
+                local_p.CountForPath("/v1/chat/completions") == loc_calls_before + 1 &&
+                remote_p.CountForPath("/v1/chat/completions") == 0 && secret_not_sent,
+            "comma-separated models string local route verified and isolated");
   }
 
   // 2. Local failure with remote fallback configured -> remote stays zero.
@@ -924,6 +988,13 @@ int TestAiRoutingFixture(int* checks) {
     AiResponse rr = ExecuteAiRequest(r, nullptr);
     c.Check(rr.status == AiResultStatus::kInvalidResponse && rr.text_utf8.empty(),
             "tool_calls response rejected");
+    fake_aaid.SetRawResponse(200, "{\"content\":\"被接受\",\"tool_calls\":{\"name\":\"x\"}}");
+    AiResponse rr_obj = ExecuteAiRequest(r, nullptr);
+    c.Check(rr_obj.status == AiResultStatus::kInvalidResponse && rr_obj.text_utf8.empty(),
+            "object tool_calls rejected");
+    fake_aaid.SetRawResponse(200, "{\"content\":\"被接受\",\"tool_calls\":\"call_1\"}");
+    c.Check(ExecuteAiRequest(r, nullptr).status == AiResultStatus::kInvalidResponse,
+            "string tool_calls rejected");
     fake_aaid.SetRawResponse(200, "{\"error\":{\"message\":\"bad\"},\"content\":\"部分\",\"tool_calls\":[],\"model\":\"m-local\"}");
     rr = ExecuteAiRequest(r, nullptr);
     c.Check(rr.status == AiResultStatus::kInvalidResponse && rr.text_utf8.empty(),
@@ -1104,13 +1175,11 @@ int TestAiRoutingFixture(int* checks) {
       s.ai_local_model = "m-local";
       s.ai_daemon_url = fake_aaid.url();
       autoime::SaveUserSettings(ini_path, &s, &err);
-      SetEnvironmentVariableW(L"AAID_URL", Utf8Local(fake_aaid.url()).c_str());
-      SetEnvironmentVariableW(L"AUTOIME_AAID_CONFIG", Utf8Local(cfg_path).c_str());
+      EnvVarGuard aaid_url_env(L"AAID_URL");
+      aaid_url_env.Set(Utf8Local(fake_aaid.url()).c_str());
+      EnvVarGuard aaid_cfg_env(L"AUTOIME_AAID_CONFIG");
+      aaid_cfg_env.Set(Utf8Local(cfg_path).c_str());
       fake_aaid.SetResponse(200, "不应该发出");
-      ScopeExit restore_env{[&] {
-        SetEnvironmentVariableW(L"AAID_URL", nullptr);
-        SetEnvironmentVariableW(L"AUTOIME_AAID_CONFIG", nullptr);
-      }};
       service->settings_ = autoime::UserSettingsCache(ini_path);
 
       c.Check(AiTestAccess::OpenAi(service, static_cast<ITfContext*>(&doc)) &&
@@ -1147,6 +1216,22 @@ bool ClickRect(HWND wnd, const RECT& r) {
   SendMessageW(wnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(x, y));
   SendMessageW(wnd, WM_LBUTTONUP, 0, MAKELPARAM(x, y));
   return true;
+}
+
+bool WriteClipboardTextWide(const std::wstring& text) {
+  if (!OpenClipboard(nullptr)) return false;
+  EmptyClipboard();
+  const SIZE_T bytes = (text.size() + 1) * sizeof(wchar_t);
+  HGLOBAL mem = GlobalAlloc(GMEM_MOVEABLE, bytes);
+  bool ok = false;
+  if (mem) {
+    void* p = GlobalLock(mem);
+    if (p) { std::memcpy(p, text.c_str(), bytes); GlobalUnlock(mem); }
+    if (p && SetClipboardData(CF_UNICODETEXT, mem)) ok = true;
+    else GlobalFree(mem);
+  }
+  CloseClipboard();
+  return ok;
 }
 
 std::wstring ReadClipboardTextWide() {
@@ -1386,8 +1471,8 @@ int TestAiActionsFixture(int* checks) {
   init_s.ai_daemon_url = aaid.url();
   std::string serr;
   c.Check(autoime::SaveUserSettings(ini_path, &init_s, &serr), "actions settings saved");
-  SetEnvironmentVariableW(L"AUTOIME_AAID_CONFIG", Utf8Local(cfg_path).c_str());
-  ScopeExit clear_cfg_env{[] { SetEnvironmentVariableW(L"AUTOIME_AAID_CONFIG", nullptr); }};
+  EnvVarGuard aaid_cfg_env(L"AUTOIME_AAID_CONFIG");
+  aaid_cfg_env.Set(Utf8Local(cfg_path).c_str());
 
   HWND host = CreateForegroundHostWindow();
   c.Check(host != nullptr && GetForegroundWindow() == host && GetFocus() == host,
@@ -1536,12 +1621,58 @@ int TestAiActionsFixture(int* checks) {
 
   // Grammar-enabled state of ls-disable-option (optional model not bundled).
   const std::wstring gram_env = WideEnv(L"AUTOIME_GRAMMAR_MODEL");
-  if (!gram_env.empty() && GetFileAttributesW(gram_env.c_str()) != INVALID_FILE_ATTRIBUTES) {
-    // Explicitly run verified-enabled state via a fresh isolated user profile only
-    // when caller supplied a verified model through AUTOIME_GRAMMAR_MODEL.
-    std::printf("AI_GRAMMAR_ENABLED candidate_env_model_present=1 (deploy env path verified separately)\n");
-  } else {
-    std::printf("AI_GRAMMAR_ENABLED status=NOT_RUN reason=grammar_model_not_present_on_machine\n");
+  std::printf("AI_GRAMMAR_ENABLED status=NOT_RUN reason=%s\n",
+              gram_env.empty() ? "grammar_model_not_present_on_machine"
+                               : "env_model_alone_does_not_verify_enabled_state");
+
+  // Non-segment partial coverage highlighted candidate returns kIncomplete.
+  // Black-box via remote ReadCompleteCandidate: a 1-Han candidate on a 2-syllable
+  // input ("zhongguo") cannot cover both syllables.
+  {
+    AiTestAccess::CancelComposition(raw);
+    engine.ClearComposition(session);
+    doc.sel_start = doc.sel_end = 0;
+    doc.text.clear();
+    TypeAsciiThroughService(raw, static_cast<ITfContext*>(&doc), "zhongguo");
+    int partial_idx = -1, target_page = -1;
+    std::wstring target_cand;
+    RimeEngine::Snapshot cur;
+    for (int p = 0; p < 5 && partial_idx < 0; ++p) {
+      if (!engine.GetContext(session, &cur)) break;
+      for (int idx = 0; idx < static_cast<int>(cur.candidates.size()); ++idx) {
+        if (cur.candidates[idx].size() == 1) {
+          partial_idx = idx;
+          target_page = cur.page_no;
+          target_cand = cur.candidates[idx];
+          break;
+        }
+      }
+      if (partial_idx < 0) engine.ProcessKey(session, 0xff56, 0);
+    }
+    bool incomplete_ok = false;
+    int diag_status = -1;
+    if (partial_idx >= 0) {
+      for (int step = 0; step < 32; ++step) {
+        if (!engine.GetContext(session, &cur)) break;
+        if (cur.page_no == target_page && cur.highlighted == partial_idx) break;
+        engine.ProcessKey(session, 0xff54, 0);
+      }
+      if (engine.GetContext(session, &cur) && cur.page_no == target_page &&
+          cur.highlighted == partial_idx && !cur.segment_local &&
+          cur.candidates[partial_idx] == target_cand) {
+        AiCandidateRead pr;
+        incomplete_ok = engine.ReadCompleteCandidate(
+                            session, cur.version, cur.highlighted,
+                            target_cand, &pr) &&
+                        pr.status == AiCandidateStatus::kIncomplete &&
+                        pr.text == target_cand;
+        diag_status = static_cast<int>(pr.status);
+      }
+    }
+    std::printf("AI_PARTIAL_COVERAGE page=%d idx=%d status=%d\n",
+                target_page, partial_idx, diag_status);
+    c.Check(partial_idx >= 0 && incomplete_ok,
+            "non-segment partial coverage highlighted candidate returns kIncomplete");
   }
 
   // F2 segment local must not send highlighted partial candidate.
@@ -1859,8 +1990,8 @@ int TestAiCommitFixture(int* checks) {
   fake_aaid.SetFakeAaid(true, "{\"models\":[{\"provider\":\"loc\",\"model\":\"m-local\"}]}");
   fake_aaid.SetResponse(200, "默认改写结果");
   MakeAaidConfigFile(cfg_path, "127.0.0.1:1", upstream.base_url(), upstream.base_url());
-  SetEnvironmentVariableW(L"AUTOIME_AAID_CONFIG", Utf8Local(cfg_path).c_str());
-  ScopeExit clear_cfg_env{[] { SetEnvironmentVariableW(L"AUTOIME_AAID_CONFIG", nullptr); }};
+  EnvVarGuard aaid_cfg_env(L"AUTOIME_AAID_CONFIG");
+  aaid_cfg_env.Set(Utf8Local(cfg_path).c_str());
 
   UserSettings us;
   us.ai_local_provider = "loc";
@@ -2122,7 +2253,16 @@ int TestAiCommitFixture(int* checks) {
             "Esc/origin recovery after failed write restores clean original");
   }
 
-  // 6. Ask explicit insert via Insert button (Ctrl+Enter equivalent), once only.
+  // 6. Ask explicit insert via Insert button and keyboard Ctrl+Enter, once only,
+  // never learning into Rime.
+  auto compose_nihao_learn = [&]() {
+    reset_comp();
+    SetFocus(host);
+    type("nihao");
+    return learned_now(L"你好");
+  };
+  const int ask_learn_base = compose_nihao_learn();
+  c.Check(ask_learn_base >= 1, "Ask baseline learned_count positive");
   {
     reset_comp();
     doc.writes = 0;
@@ -2145,6 +2285,75 @@ int TestAiCommitFixture(int* checks) {
     AiTestAccess::Accept(raw, true);
     c.Check(doc.writes == w && doc.text == L"问题前缀显式插入的回答后缀",
             "second accept call after close writes zero");
+    c.Check(compose_nihao_learn() == ask_learn_base,
+            "Ask button insert leaves learned_count unchanged");
+  }
+  {
+    reset_comp();
+    doc.writes = 0;
+    doc.text = L"键盘前缀后缀";
+    doc.sel_start = doc.sel_end = 4;
+    SetFocus(host);
+    BOOL pe = FALSE;
+    raw->OnPreservedKey(ctx, kTestAiKeyGuid, &pe);
+    panel.InsertText(L"键盘插入问题");
+    fake_aaid.SetResponse(200, "键盘插入答案");
+    AiTestAccess::RunAction(raw, autoime::AiAction::kAsk);
+    const bool kp_ok = poll_preview(3000);
+    KeyEvent kce{}; kce.vk = VK_RETURN; kce.mods.ctrl = true;
+    AiTestAccess::ClearKeyGuard(raw);
+    const bool ate_ce = AiTestAccess::AiKey(raw, ctx, kce, true);
+    c.Check(kp_ok && ate_ce && !panel.visible() &&
+                doc.text == L"键盘前缀键盘插入答案后缀" &&
+                compose_nihao_learn() == ask_learn_base,
+            "keyboard Ctrl+Enter inserts Ask once with zero learning");
+  }
+
+  // 6b. Preserved key Ctrl+Shift+F4 toggles closed; Ctrl+V/Ctrl+Z in question input
+  // never close panel or leak into editor (F-02).
+  {
+    reset_comp();
+    doc.writes = 0;
+    doc.text = L"编辑器原稿正文";
+    doc.sel_start = doc.sel_end = 4;
+    SetFocus(host);
+    BOOL pe1 = FALSE, pe2 = FALSE;
+    raw->OnPreservedKey(ctx, kTestAiKeyGuid, &pe1);
+    c.Check(pe1 == TRUE && panel.visible() && panel.focus_input(),
+            "first preserved Ctrl+Shift+F4 opens question input");
+    raw->OnPreservedKey(ctx, kTestAiKeyGuid, &pe2);
+    c.Check(pe2 == TRUE && !panel.visible() &&
+                doc.text == L"编辑器原稿正文" && doc.writes == 0,
+            "second preserved Ctrl+Shift+F4 closes panel with zero editor writes");
+
+    BOOL pe3 = FALSE;
+    raw->OnPreservedKey(ctx, kTestAiKeyGuid, &pe3);
+    c.Check(pe3 == TRUE && panel.visible() && panel.focus_input(),
+            "reopen question input for Ctrl paste test");
+    const bool clip_ok = WriteClipboardTextWide(L"面板粘贴词");
+    KeyEvent kv{}; kv.vk = 'V'; kv.mods.ctrl = true;
+    AiTestAccess::ClearKeyGuard(raw);
+    const bool ate_v = AiTestAccess::AiKey(raw, ctx, kv, true);
+    c.Check(clip_ok && ate_v && panel.visible() &&
+                panel.input().find(L"面板粘贴词") != std::wstring::npos &&
+                doc.text == L"编辑器原稿正文" && doc.writes == 0,
+            "Ctrl+V pastes into question input without closing panel or editor write");
+    KeyEvent kz{}; kz.vk = 'Z'; kz.mods.ctrl = true;
+    const bool ate_z = AiTestAccess::AiKey(raw, ctx, kz, true);
+    c.Check(ate_z && panel.visible() &&
+                doc.text == L"编辑器原稿正文" && doc.writes == 0,
+            "unhandled Ctrl+Z is consumed without closing panel or editor undo");
+    bool drained = false;
+    for (int i = 0; i < 40; ++i) {
+      if (AiTestAccess::AiPending(raw) == 0 && autoime::AiActiveWorkerCount() == 0) {
+        drained = true;
+        break;
+      }
+      Sleep(50);
+      PumpMessages();
+    }
+    c.Check(drained, "cancelled/replaced AI jobs drain and active worker count returns to 0");
+    raw->ClosePanel(true);
   }
 
   // 7. Out-of-order two requests: old slow response cannot overwrite newer result.

@@ -1,6 +1,7 @@
 // AutoIME TSF text service - DLL entry points (PLAN-069 T-02).
 #include <initguid.h>
 #include "ime.h"
+#include "../engine/ai_assistant.h"
 
 #include <cstdarg>
 #include <cstdio>
@@ -62,7 +63,8 @@ BOOL APIENTRY DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
 }
 
 STDAPI DllCanUnloadNow(void) {
-  return (g_objects == 0 && g_server_lock == 0) ? S_OK : S_FALSE;
+  return (g_objects == 0 && g_server_lock == 0 &&
+          autoime::AiActiveWorkerCount() == 0) ? S_OK : S_FALSE;
 }
 
 STDAPI DllGetClassObject(REFCLSID rclsid, REFIID riid, void** ppv) {

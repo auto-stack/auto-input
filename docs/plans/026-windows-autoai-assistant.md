@@ -1,6 +1,6 @@
 ---
 plan_id: PLAN-026
-status: execution_done
+status: reviewed
 feature_name: Windows F4 助手与 AutoAI 文本处理
 author: [Codex]
 created_at: 2026-12-13
@@ -189,6 +189,8 @@ stage: review | plan_id: PLAN-026 | plan_revision: r2 | review_scope: final | ou
 - 仍未验边界保持不变：`ls-disable-option` 语法模型启用态（本机无 `.gram`，V-01 明文允许单列未验，且现在即使误设 `AUTOIME_GRAMMAR_MODEL` 也不会冒充通过）；既有债务 `AUTOIME-FORGET-SIMPLIFIED-RANK-CHECK` 涉及的 `remote_engine_session` 与本次修改无关。
 
 stage: work | plan_id: PLAN-026 | plan_revision: r2 | status: execution_done | outcome: pass | worktree_path: D:/autostack/auto-input | branch: main | base_commit: 36658578001261eb53ed45e80eae6de31ef1e667 | code_commit: ab1adfb45b01090d850ef914ad351473aa1856a5 | dependency_revisions: librime 1.13.1 Weasel 0.17.4 rime.dll sha256 2D8F1BC3…C45B, aaid f1cac46 | task_ids: T-01–T-04 done (current_step=4/4, R1 repair cycle 1 complete) | acceptance_ids: AC-01 AC-02 AC-03 (work-owned evidenced on ab1adfb; R2 review/merge pending) | unverified_scope: ls-disable-option grammar-enabled state NOT_RUN (no local .gram model, allowed by V-01) | test_times: ai_actions CASE 4059.948ms/wall 4114.4ms (253 checks), ai_routing CASE 4208.084ms/wall 4247.6ms (56 checks), ai_commit CASE 4164.687ms/wall 4195.6ms (63 checks); host WinForms NATIVE_CASE 6697.138ms/NATIVE_TOTAL 7823.632ms/HOST_PHASE 8974.3ms/outer 9851ms (23 checks); host Notepad NATIVE_CASE 6666.598ms/NATIVE_TOTAL 7248.034ms/HOST_PHASE 7894.9ms/outer 8474ms (26 checks) | next: review (Round 2 最终复审，绑定 ab1adfb) | next_responsible_role: review
+
+stage: review | plan_id: PLAN-026 | plan_revision: r2 | review_scope: final | outcome: pass | reviewed_commit: d64c24390b95fb5829da9043ac90e25889264eec | code_commit: ab1adfb45b01090d850ef914ad351473aa1856a5 | base_commit: 36658578001261eb53ed45e80eae6de31ef1e667 | reviewer: 独立 explore 子代理上下文（只读静态 R1 与 R2 续作）+ 主会话动态复跑 | task_ids: T-01–T-04 verified | acceptance_ids: AC-01 AC-02 AC-03 pass | findings: 0 blocking (R1 F-01–F-09 all closed; R2 non-blocking N-01/N-02 recorded in Review; ls-disable-option grammar-enabled state NOT_RUN per V-01 exception disclosed) | review: [../reviews/026-windows-autoai-assistant.md](../reviews/026-windows-autoai-assistant.md) | next: merge | next_responsible_role: merge
 
 ## 10. 待澄清事项
 

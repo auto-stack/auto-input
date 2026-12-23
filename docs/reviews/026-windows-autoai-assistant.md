@@ -78,3 +78,65 @@
 
 - 保持 `code_commit`/`reviewed_commit` 历史可追溯：R1 结论作为 documentation-only 提交落在 `main` 后进入 work repair cycle 1，修复后重新增量 Debug 构建、复跑受影响新用例/回归用例与双宿主，并在新提交上绑定新的 `code_commit` 与 Round 2 `reviewed_commit`。
 - 本文件在 R1 提交后保持 Round 1 原文不篡改，Round 2 复审结论追加新章节。
+
+---
+
+## Round 2（`pass`，2026-12-23，复审 `ab1adfb` 修复后最终交付候选）
+
+- `review_scope`: `final`
+- **Verdict**: `pass`（**0 blocking findings**；Round 1 的 F-01–F-09 经独立复核全部闭合且无回归；Round 2 新提 2 条非阻断测试加固备注 N-01/N-02，不阻塞交付，如实记录于本节）。
+- **Plan / revision**: `PLAN-026`，`plan_revision: 2`（复审进入时 `status: execution_done`、`current_step: 4`、`total_steps: 4`、T-01–T-04 全部 `[x]`；记录复审结论后 `status: reviewed`）。
+- **Reviewer identity / limits**:
+  - Round 2 修复复核由 Round 1 同一独立 `explore` 子代理上下文（`agent-8`，与实施主会话隔离）续作执行，全程只读文件与只读 git/哈希命令，未写文件、未运行构建或测试进程。
+  - 主会话在 `reviewed_commit` 上独立执行 Round 2 新鲜原生定向复跑、脚本/二进制字节身份核对、隐私源审计与文档链接校验。
+  - 局限（与 R1 一致且产品边界已如实披露）：本机无 `.gram` 模型，`ls-disable-option` 语法模型核验启用态按 V-01 明文例外单列未验（且现已无法被 `AUTOIME_GRAMMAR_MODEL` 环境变量假阳性冒充）；受控本地/远端提供方验证链路、路由、计数与事务合同，不声称大模型真实改写质量；远程严格 OpenAI 端点对 `think:false` 的互操作未用外部远端实测。
+- **Worktree / branch**: `D:/autostack/auto-input`，`main`。
+- **Commits**:
+  - `base_commit`: `36658578001261eb53ed45e80eae6de31ef1e667`
+  - 初次实施 `code_commit`：`af783b2c6b83c3d8e425b94152bf122cbfd12d21`；R1 `reviewed_commit`：`5533a361eb728a70819a68cadd9653e24d6a2de7`（R1 `needs_fix` 复审提交 `b7d1891`，R1 重开提交 `77d5014`）。
+  - 最终代码 `code_commit`：`ab1adfb45b01090d850ef914ad351473aa1856a5`（R1 修复 8 文件，含代码/测试/脚本/SD-03 规范，不含 `DEBTS.md`）。
+  - `reviewed_commit`（Round 2 最终绑定值，固定不变）：`d64c24390b95fb5829da9043ac90e25889264eec`（程序核对 `ab1adfb..d64c243` 仅改 Plan §9 R1 修复证据与 `execution_done` 交接 front matter）。本 Review R2 章节、Plan `reviewed` 回执及后续归档/报告/路线/折叠证据提交均为 documentation-only 后代提交，`reviewed_commit` 保持不变。
+- **Approved semantic baseline**: 程序核对 `3665857` 与 `d64c243` 的 Plan §0–§4 与 §6–§7 逐字一致；`supersedes_spec_components` 两份文件与 `new_spec_components`（`docs/specs/autoime/ai-assistant.md`）均真实存在，`touched_goals: []`；无 `specs.json`。`git status --short` 复审进入与动态复跑后均仅 ` M docs/plans/DEBTS.md`（用户既有未提交改动；`git log 3665857..d64c243 -- docs/plans/DEBTS.md` 为空，本计划从未提交 `DEBTS.md`）。
+- **Dependencies / identities**: Windows librime `1.13.1`（Weasel 0.17.4，`rime.dll` SHA-256 `2D8F1BC3…C45B`）；aaid `D:/autostack/auto-ai/target/debug/aaid.exe`（AutoAI rev `f1cac46`，只读未改）。最终四二进制 SHA-256 经复审子代理与主会话只读哈希复核均与 Plan 一致：`autoime_ime.dll` `6F4C0EEAB3FDDF093B7140293A87DEFF5C8144CF094143DFD8D7A679AB6F7DB6`、`autoime_engine.exe` `390216F6CCCA723D45D1E4C2A193EB1488A2FFE45CC36E0BA7A71B0BC52420D5`、`autoime_fixture.exe` `7F64087EEF2DC65CB0FA20976B583BCA946D1802CC848EF38346B8E346979FE2`、`autoime_deploy.exe` `BA1C6BF81B6E4A682601F4F9B451B1802BC8CC22BC3EDB65D3EA6BB4D85FE4CA`。最终 `run-plan026.ps1`（`15b58797…`）与 `host-acceptance.ps1`（`aff094a8…`）工作树、`ab1adfb` git blob、`script-sha256.txt` 三方哈希一致，预编 `HostAccept.dll` 哈希与 `state.json` 一致，确认最终双宿主 `final-*` 日志精确绑定当前 `code_commit` 的脚本与二进制字节。
+
+### R2.1 AC / SD 与 findings 闭合复核结论
+
+- **AC-01 / SD-01 — PASS**：键位与 preserved key 双路径一致（修复后 `OnPreservedKey` 二次 `Ctrl+Shift+F4` 收起在真实双宿主单次物理键测试与原生 6b 两次直调中均无冲突，独立复审确认 TSF preserved key 注册消费不会与 `OnKeyDown` 双触发）；完整候选只读覆盖核验与旧端零字节降级、四种来源与独立拼音会话、非激活几何/键鼠同字节均在 `ab1adfb` 成立。F-02 闭合。
+- **AC-02 / SD-02 — PASS**：本地边界核验顺序与单候选 `model_chain` 绕回 TierRouter/`preferred_provider` 保持正确；新增 `locstr` 逗号分隔字符串 `models` 经真实 aaid 到 loopback 本地提供方正向通过且 `api_key` 不外泄、不入 DOM 值、配置文本/DOM 在 HTTP 前释放；`tool_calls` 非数组/非 Null 与非空数组全拒收。远程默认关闭与旧档默认 0、设置保存保留 `ai_*` 不变。F-03、F-04、F-06、F-08 闭合。
+- **AC-03 / SD-03 — PASS**：单次确认/重复 Enter 抑制、写入后段失败的诚实反馈（`replaced_unverified` 禁止二次写并明确提示核对正文）、不学习边界（问答按钮插入与键盘 `Ctrl+Enter` 前后 `learned_count` 正整数基线不变）、非分段局部覆盖不全候选 `kIncomplete` 拒绝均经原生与真实双宿主验证；F-01、F-05、F-07（worker 计数纳入 `DllCanUnloadNow` 与 `ForgetOther` 不误伤 `keep_id`）闭合。
+- 独立子代理 F-01–F-09 闭合核对全部为「已闭合」，逐项代码行号证据与其原始报告一致（本 Review 不重复粘贴子代理全文，关键证据已浓缩在上述与下表）。
+
+### R2.2 两项专项合规判断（独立复审结论与主复核一致）
+
+1. **预编译 `HostAccept.dll`（`Prepare` 阶段显式编译）——合规**：C# 源从 `host-acceptance.ps1` 唯一 here-string 精确提取（正则非贪婪边界与直接 `Add-Type @"..."@` 字符串逐字符一致），只在显式 `Prepare` 中 `Add-Type -OutputAssembly` 编译并记录 DLL SHA-256；宿主 phase 前校验哈希，测试体内仅 `Add-Type -LiteralPath` 加载 PE 程序集，无 C# 编译器调用、无失败回退重编，缺失即具名准备失败。这是把编译移到显式预测试准备阶段，符合测试纪律，非测试体内隐藏编译；不传 `-PrebuiltHostHelperDll` 的其他既有宿主模式原样未动。
+2. **`HOST_PHASE` 仅上报、`NATIVE_CASE`/`NATIVE_TOTAL` 保留 10s 硬门控——合规且最终证据无任何一层超 10s**：最终双宿主四个计时层（`NATIVE_CASE`、`NATIVE_TOTAL`、`HOST_PHASE`、外层 Bash 全进程墙钟）实测分别为 WinForms **6.697s / 7.824s / 8.974s / 9.851s** 与 Notepad **6.667s / 7.248s / 7.895s / 8.474s**，全部 ≤10s。`NATIVE_TOTAL` 从脚本首个可执行语句前（`Add-Type`/准备检查之前）计时到 `finally` HKCU 清理之后并硬 `exit 1`，`NATIVE_CASE` 在 `Invoke-HostCase` 的 `finally` 中 `Check <=10000`，覆盖纪律要求的测试入口经 setup/断言/清理。先前两次 `HOST_PHASE` 外层墙钟 10.185s/10.245s 属早期子 PowerShell 冷启动叠加未预编 C# 的中间态，日志保留且在 Plan §9 如实披露，后续通过消除每进程 C# 编译使外层也回落 ≤10s，非靠放宽阈值硬吞当前超限。`typeNihaoCommit` 最多 3 次的前置文本重试只用于非核心候选步骤的夹具输入准备，候选 F4 核心步骤（第 2 步）不走该重试，17 项 AI 断言与 23/26 总 checks 数未减，10s 硬门控仍在。
+
+### R2.3 Round 2 实测与证据核对表
+
+Round 2 主会话新鲜原生复跑（`reviewed_commit = d64c243` 工作树，二进制哈希同上 `6F4C0EEA…` / `7F64087E…`，独立进程逐例启动、内部含 setup/断言/清理）：系统当时有其他仓后台负载（未单独切分占用等待，无本计划编译），三例全进程墙钟仍均 ≤6.3s。
+
+| 检查范围 | 结果与计数 | 准备 (s) | 用例计时 CASE (s) | 清理 (s) | 全进程总墙钟 (s) |
+|---|---|---|---|---|---|
+| Round 2 新跑 `autoime_fixture.exe ai_actions`（独立进程，`review2-evidence/r2-ai_actions.log`） | exit 0；253 checks，0 failures；`kIncomplete` 局部候选与 `NOT_RUN` 通过 | 外部基座接管含于 CASE（未单独切分） | **5.759612** | 含于进程墙钟（内部自清） | **6.2802**（≤10s） |
+| Round 2 新跑 `autoime_fixture.exe ai_routing`（独立进程） | exit 0；56 checks，0 failures | 沿用外部基座 | **4.622501** | 含于进程墙钟 | **4.7852**（≤10s） |
+| Round 2 新跑 `autoime_fixture.exe ai_commit`（独立进程） | exit 0；63 checks，0 failures | 沿用外部基座 | **5.839280** | 含于进程墙钟 | **5.9897**（≤10s） |
+| 复用字节身份完全相同的最终双宿主 `final-WinForms.log`（已证脚本=`ab1adfb` blob、DLL=`6F4C0EEA…`） | 23 checks，0 failures，exit 0，HKCU `removed: True` | 显式 `Prepare`（`total_ms` 16.960s，`deploy_ms` 13.942s，单列） | `NATIVE_CASE` **6.697138**；`NATIVE_TOTAL` **7.823632** | 含于 `NATIVE_TOTAL` | `HOST_PHASE` **8.9743**；外层 Bash 墙钟 **9.851**（四档均 ≤10s） |
+| 复用同身份最终双宿主 `final-Notepad.log`（同身份校验如上） | 26 checks，0 failures，exit 0，HKCU `removed: True` | 复用显式 `Prepare` | `NATIVE_CASE` **6.666598**；`NATIVE_TOTAL` **7.248034** | 含于 `NATIVE_TOTAL` | `HOST_PHASE` **7.8949**；外层 Bash 墙钟 **8.474**（四档均 ≤10s） |
+| 隐私源审计（`test.cmd` `findstr`）、Markdown 相对链接程序校验、清理/安装版保护终检 | `findstr` exit=1（0 匹配通过）；4 份计划/复审/规范/设计文档 `BROKEN_LINKS []`；`HKCU` 无覆盖、Program Files DLL 哈希 `085B69BA…` 不变、用户 owner PID 16968 存活、无遗留测试进程 | 无编译 | 毫秒级（未单独计时） | 含在命令内 | 未单独计时 |
+
+复用证据身份说明：双宿主最终 `final-*` 运行发生在 `ab1adfb` 提交之后（仅在其上做了不改文件内容的 `git commit`），其使用的 `run-plan026.ps1`/`host-acceptance.ps1` 与 `ab1adfb` 提交 blob 逐字节相同（SHA-256 `15b58797…`/`aff094a8…`），`autoime_ime.dll` SHA-256 `6F4C0EEA…` 与 `ab1adfb` 对应最终构建产物一致；故复用在 Round 2 有效且身份完全受控。中间失败/超墙钟尝试日志（`phase-Notepad-overrun-10185ms.log`、`phase-Notepad-4.log`、`phase-Notepad-inputrace-1fail.log`、`phase-Notepad-clean.log` 等）均核对存在且 Plan §9 如实披露。
+
+### R2.4 非阻断备注（不阻塞 `pass`）
+
+- **N-01（测试脚本加固）**：`run-plan026.ps1` `state.json` 只记录了预编 `HostAccept.dll` 文件哈希，未同时记录 C# 源文本哈希（若 `Prepare` 后手改内联 C# 再跑 phase 不会自动发现 DLL 过期；本次最终证据已三方核对脚本字节与 DLL 哈希一致，不受影响）；外层 `HOST_PHASE` 目前仅打印上报不硬失败，最终 WinForms 外层 Bash 墙钟 9.851s 距 10s 余 0.149s（后续外部机器若抖动可在 `NATIVE_TOTAL` 内或外层 runner 卡 ≤10s）。后续最小加固：`state.json` 增记 C# 源哈希并在 phase 前比对，及在稳定预编性能基础上恢复外层 `HOST_PHASE` 非零硬门控（或外部 runner 硬卡）。
+- **N-02（测试断言覆盖点）**：`ai_commit` 6b 的排空断言（`PendingCount()==0` 且 `AiActiveWorkerCount()==0`）执行点在无在途慢任务时运行，直接证明完成态归零；「在途慢请求被取消后排空归零」已由 `ai_routing` 的取消终态 `Cancelled` 用例覆盖产品行为，静态复核 `ForgetOther` 与 RAII 计数配对正确。后续可将该断言前补一个 `SetDelayMs` 慢请求再立即取消/替换以更直白地压测在途排空。
+- 关于债务台账：用户 `docs/plans/DEBTS.md` 存在本计划开始前已有的未提交改动，为避免混入/误提交用户改动，本计划**全程不修改、不提交 `DEBTS.md`**；N-01/N-02 记录于此与交付报告，后续可在 `DEBTS.md` 无未提交改动的干净环境另行登记。
+
+### R2.5 留给 merge 的收口门（均非产品实现缺陷）
+
+1. 核对 `status: reviewed`、`review_scope: final` 通过、`reviewed_commit`（`d64c243…`）与最终代码 `code_commit`（`ab1adfb…`）为 `main` 祖先，且 `reviewed_commit` 之后到 merge 提交的差异全部为文档/折叠证据。
+2. 更新 `docs/ROADMAP.md`：PLAN-026 移入已交付（链接归档计划与交付报告），更新第 11 行（去掉 F4「拟议入口」）与第 21 行（PLAN-025–028 草案范围改为 PLAN-025/027/028，PLAN-026 已交付）；**保留第 30 行历史 F4 不改**（第 7 行明文规定历史快捷键记录保留）。
+3. 同步 `docs/design/09-intelligent-input.md` 头部与 §7「PLAN-026 已验证范围」的「待归档交付 / review/merge 待复审」措辞及新用例 checks（253/56/63）与最终双宿主计时。
+4. 将 Plan 归档至 `docs/plans/archived/026-windows-autoai-assistant.md`（`status: archived`、`completion_kind: delivered`），修正相对链接（含 Plan 内指向 `../reviews/...`、`../ROADMAP.md` 等的链接）并程序校验 0 失效；写交付报告 `docs/reports/026-windows-autoai-assistant.md`；折叠可复查小摘要与原始文件 SHA-256 索引到 `docs/plans/evidence/026/manifest.json`（遵循仓规 `keep scratch outside checkouts`，不复制大体积构建产物/临时档案）。
+5. 清理前核对 `.retention/policy.json` 是否登记本计划 scratch 范围并遵守其策略；核实本计划无残留测试进程后清理 `D:/autostack/plan-artifacts/plan-026/`（含 `build-debug`、`profile-base`、`host-state`、`repair1-*` 等），不动无关 `plan-024`（`auto-forge`）或用户默认配置/用户 owner（PID 16968）；确认 `HKCU` CLSID 覆盖不存在。绝不提交 `DEBTS.md`。
+

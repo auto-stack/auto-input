@@ -634,12 +634,9 @@ bool IsPredictionDuplicate(const std::string& text_utf8,
                            const std::string& genuine_text,
                            const NeuralPool& pool) {
   for (const auto& item : pool.pool) {
-    if (item.text == text_utf8 || (!genuine_text.empty() && item.genuine_text == genuine_text))
+    if (item.text == text_utf8 || item.text == genuine_text ||
+        (!genuine_text.empty() && item.genuine_text == genuine_text))
       return true;
-  }
-  if (!genuine_text.empty()) {
-    for (const auto& obs : pool.observed)
-      if (obs.text == text_utf8) return true;
   }
   return false;
 }

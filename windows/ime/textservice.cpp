@@ -3689,7 +3689,7 @@ bool CTextService::OfferNeuralPrediction(const std::string& pred_utf8,
   std::string code;
   for (unsigned char ch : snap.preedit_utf8) {
     if (ch >= 'a' && ch <= 'z') code.push_back(static_cast<char>(ch));
-    else if (ch == ' ') continue;
+    else if (ch == ' ' || ch == '\'') continue;
     else return false;
   }
   autoime::NeuralPool pool;

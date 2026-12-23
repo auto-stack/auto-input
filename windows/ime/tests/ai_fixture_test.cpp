@@ -2611,6 +2611,9 @@ int TestNeuralRankIdentityFixture(int* checks) {
   // 1) Mouse click on swapped view slot 0 -> native pool[2].
   NeuralPool pool1;
   c.Check(setup_swapped_view("gongshi", 0, &pool1), "swapped view built for mouse click");
+  c.Check(pool1.observed.size() == pool1.raw_scanned && pool1.raw_scanned > 0 &&
+              pool1.pool[0].abs_index >= 0,
+          "remote neural pool IPC roundtrips observed scan list without field shift");
   const std::string expect_click = pool1.pool[2].text;
   const std::string not_chosen1 = pool1.pool[0].text;
   auto lc_before_map = count_map();
@@ -3066,6 +3069,23 @@ int TestNeuralRankStaleFixture(int* checks) {
     c.Check(!new_pred.empty(), "found exact-pinyin non-pool candidate text for prediction test");
     if (!new_pred.empty()) {
       c.Check(!s->OfferNeuralPrediction(new_pred, ver, 100), "prediction below pause threshold rejected");
+      c.Check(!autoime::PredictionEligible(true, true, false, 100, std::string("x"), pred_code, true, true) &&
+                  autoime::PredictionEligible(true, true, false, 450, std::string("x"), pred_code, true, true),
+              "pure pause gate rejects 100ms and accepts 450ms (non-vacuous pause test)");
+      {
+        RimeEngine::Snapshot ds; engine.GetContext(session, &ds);
+        NeuralPool dp; engine.EnumerateNeuralPool(session, &dp);
+        std::string dc;
+        for (unsigned char ch : ds.preedit_utf8) { if (ch >= 'a' && ch <= 'z') dc.push_back(static_cast<char>(ch)); }
+        bool dpm = false; engine.VerifyNeuralPredictionPinyin(session, dc, new_pred, &dpm);
+        std::printf("PRED_OFFER_DIAG ver_match=%d cv_eq=%d gen_eq=%d pool_st=%d pool_ver_eq=%d pm=%d dup=%d clean=%d has_sug=%d active_view=%d ctx_chars=%d\n",
+                    ds.version == ver ? 1 : 0, s->candidate_version_ == ver ? 1 : 0,
+                    s->candidate_generation_ == s->generation_ ? 1 : 0,
+                    static_cast<int>(dp.status), dp.version == ver ? 1 : 0, dpm ? 1 : 0,
+                    autoime::IsPredictionDuplicate(new_pred, new_pred, dp) ? 1 : 0,
+                    autoime::IsCleanPredictionText(new_pred, 2) ? 1 : 0,
+                    s->neural_has_sug_ ? 1 : 0, s->neural_view_.active() ? 1 : 0, s->neural_context_chars_);
+      }
       c.Check(s->OfferNeuralPrediction(new_pred, ver, 450), "eligible pinyin-matching new prediction offered");
       c.Check(s->neural_has_sug_ && s->neural_sug_is_prediction_ && !s->neural_view_.active() &&
                   s->candidate_version_ == ver,

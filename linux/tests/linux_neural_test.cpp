@@ -214,6 +214,14 @@ int CaseCoreLogic() {
   NeuralPool pool = MakeSyntheticPool();
   Check(IsPredictionDuplicate("公式", "公式", pool), "dedup finds existing pool text");
   Check(!IsPredictionDuplicate("恭逢", "恭逢", pool), "new distinct text not duplicate");
+  {
+    NeuralPool obs_pool = pool;
+    ObservedCandidate oc;
+    oc.abs_index = 30; oc.text = "池外扫描词";
+    obs_pool.observed.push_back(oc);
+    Check(!IsPredictionDuplicate("池外扫描词", "池外扫描词", obs_pool),
+          "dedup scope is collected pool_width pool rather than raw scan window");
+  }
 
   // Model manifest fault classes.
   const std::string res = AUTOIME_TEST_RESOURCES_DIR;
@@ -413,6 +421,10 @@ int CaseUdsOwner(const PreparedBase& base, const std::string& res_dir) {
   client.GetContext(session, &before, &sess_ok, &err);
   autoime::NeuralPool pool;
   Check(client.ReadNeuralPool(session, &pool, &err) && pool.status == autoime::NeuralPoolStatus::kOk, "UDS ReadNeuralPool ok");
+  Check(pool.observed.size() == pool.raw_scanned && pool.raw_scanned > 0 &&
+            !pool.observed.empty() && pool.observed[0].abs_index == 0 &&
+            !pool.pool.empty() && pool.pool[0].abs_index >= 0,
+        "UDS ReadNeuralPool roundtrips observed scan list and aligned pool items");
   client.GetContext(session, &after, &sess_ok, &err);
   Check(before.version == after.version && before.candidates == after.candidates, "UDS pool read preserves native page");
 

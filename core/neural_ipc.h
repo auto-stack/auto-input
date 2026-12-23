@@ -79,8 +79,7 @@ inline bool ReadPoolReply(ipc::Reader* r, NeuralPool* p) {
   if (!r->I32(&status) || !r->U64(&version) || !r->I32(&page_no) ||
       !r->I32(&hl) || !r->I32(&page_size) || !r->I32(&input_len) ||
       !r->U32(&raw_scanned) || !r->Str(&term) || !r->U8(&lt) || lt > 1 ||
-      !r->U32(&movable) || !r->U32(&count) || count > 64 ||
-      !r->U32(&obs_count) || obs_count > 1024)
+      !r->U32(&movable) || !r->U32(&count) || count > 64)
     return false;
   p->status = static_cast<NeuralPoolStatus>(status);
   p->version = version;
@@ -99,6 +98,7 @@ inline bool ReadPoolReply(ipc::Reader* r, NeuralPool* p) {
     if (!ReadPoolItem(r, &c)) return false;
     p->pool.push_back(std::move(c));
   }
+  if (!r->U32(&obs_count) || obs_count > 1024) return false;
   p->observed.clear();
   p->observed.reserve(obs_count);
   for (uint32_t i = 0; i < obs_count; ++i) {

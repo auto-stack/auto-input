@@ -1,6 +1,6 @@
 {
   "format": "autoime-neural-model@1",
-  "selected_model": "",
+  "selected_model": "25m",
   "margin_nats_per_char": 0.0,
   "redistribute_in_installer": false,
   "models": {

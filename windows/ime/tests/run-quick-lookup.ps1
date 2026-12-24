@@ -246,7 +246,7 @@ ai_remote_enabled=0
   }
   if (-not $vcvars) { throw 'vcvars64.bat not found for pre-test hook build' }
   $batPath = Join-Path $Root 'build-hook.bat'
-  $batText = "@echo off`r`ncall `"$vcvars`" >nul`r`ncl /nologo /LD /O2 /EHsc `"$hookSrc`" /Fo:`"$Root\ql_tsftest_hook.obj`" /link /OUT:`"$hookDll`" ole32.lib user32.lib uuid.lib`r`n"
+  $batText = "@echo off`r`ncall `"$vcvars`" >nul`r`ncd /d `"$Root`"`r`ncl /nologo /LD /O2 /EHsc `"$hookSrc`" /Fo:`"$Root\ql_tsftest_hook.obj`" /link /OUT:`"$hookDll`" /IMPLIB:`"$Root\ql_tsftest_hook.lib`" ole32.lib user32.lib uuid.lib`r`n"
   [IO.File]::WriteAllText($batPath, $batText, [Text.Encoding]::ASCII)
   $clOut = & cmd.exe /c $batPath 2>&1
   $swCl.Stop()

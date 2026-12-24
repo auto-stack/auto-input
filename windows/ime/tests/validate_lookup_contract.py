@@ -113,7 +113,7 @@ class StaleLookupGate:
 
 
 def main():
-    default_path = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'shared', 'tests', 'quick-lookup-contract.json'))
+    default_path = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'shared', 'tests', 'quick-lookup-contract.json'))
     mpath = sys.argv[1] if len(sys.argv) > 1 else default_path
     meta = json.load(open(mpath, encoding='utf-8'))
     t0 = time.perf_counter()

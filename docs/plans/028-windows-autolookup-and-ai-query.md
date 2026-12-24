@@ -172,6 +172,12 @@ stage: review | plan_id: PLAN-028 | plan_revision: r2 | review_scope: phase | ro
 
 stage: work | plan_id: PLAN-028 | plan_revision: r2 | status: executing (T-02 local bridge delivered; T-03 joint host replay pending) | task_ids: T-02 done (T-04 remains out-of-scope pending) | acceptance_ids: T-02 native scope verified; AC-01 AC-02 host joint scope pending T-03 | evidence: 原生增量构建 2.639s，`autoime_fixture` 8 组 `cases=77 checks=136 failures=0`（`lookup_bridge` 0.135ms）；`Ctrl+Shift+L` 已绑定 `PreserveKey`（`OnPreservedKey` 与 `OnTestKeyDown`/`OnKeyDown` 三路一致）与 TSF `TF_ES_READ` 最小选区 + classic `EM_GETSEL` 回退、受限/密码/空白/超限零交接、200ms 突发去重、`origin_hwnd` GA_ROOT 焦点记录；`windows/engine/lookup_bridge.{h,cpp}` 经 stdin 管道传 UTF-8 正文给 `ql-broker open --caller auto-input`（正文零 argv、CREATE_NO_WINDOW、后台线程非阻塞）；发现序 env→HKCU `Software\AutoOS\QuickLookup`→缺省 `install.json`；规范增量 SD-01（`windows-daily-use.md` §7）与 SD-02（`docs/specs/autoime/quick-lookup.md`）已按已交付消费契约落稿。上游 AutoLookup `001`（`dd30e84`）与 AutoOS `087` 已交付可消费。T-03 真实 WinForms/Notepad 四阶段宿主验收脚本（`run-quick-lookup.ps1` 支持 A/B 拆分 ≤10s 硬门）已就绪，待 Windows 会话非锁屏窗口内执行 | next: T-03 host replay on unlocked session + 087 V-01 joint evidence | next_responsible_role: work
 
+### T-02/T-03 阶段复审第 3 轮（review，2026-12-25）
+
+检出外 Debug 构建回放 8 组 `cases=77 checks=136 failures=0`，与 work 记录一致；变异对照 M1b（丢弃受限标志）、M2（忽略环境变量）各 1 失败，恢复后 0 失败。生产代码未发现行为缺陷。真实宿主四阶段与联合 5 例本轮未重放（会接管桌面焦点并改写 HKCU CLSID），沿用 work 记录与 AutoOS 已提交证据，后者用例、耗时与 broker SHA 逐项一致。查出 T-03 证据未登记进清单、跨仓哈希不匹配、§9 回执不合模板、§4 链接失效、规范与实现两处措辞偏差（F-1 至 F-4，均为文档与证据修复）。结论 **needs_fix**，T-02、T-03 勾选不变，T-04 仍阻塞。详见[阶段复审 §10](../reviews/028-windows-autolookup-and-ai-query.md)。
+
+stage: review | plan_id: PLAN-028 | plan_revision: r2 | review_scope: phase | round: 3 | status: executing | outcome: needs_fix | reviewed_commit: 1ec46f6f62c66d80cab0539bd4e830939a590ee2 | task_ids: T-02 T-03 (findings F-1 F-2 F-3 F-4, docs/evidence only); T-04 pending-blocked | acceptance_ids: AC-01 AC-02 joint scope evidenced (host phases not replayed this round); AC-03 not claimed | review: [docs/reviews/028-windows-autolookup-and-ai-query.md](../reviews/028-windows-autolookup-and-ai-query.md) | next: work（修复 F-1 至 F-4，修复轮次 1/3）后受影响复审 | next_responsible_role: work
+
 ## 10. 待澄清事项
 
 T-01 负责人同 087 对齐正式接口、快捷键与独立安装授权。T-02、T-04 各自等待相应上游能力，禁止以测试替身声明真实交付。跨仓服务改动由所属仓独立立项。

@@ -179,3 +179,72 @@ AC-01/AC-02 的真链路部分（真实离线词条一致性、真实编辑器�
 - **T-02–T-04** 上游阻塞未变（2026-12-24 复核：`001` 仍 `drafting` 0/7，`087` 仍 `drafting` 0/8）。
 
 Plan 保持 `status: executing`。T-01 阶段复审通过；T-01 代码已在 `main`，是否作为独立增量落地由用户确认。整体计划不进入最终复审、合并或归档。
+
+## 10. 第 3 轮：T-02/T-03 阶段复审（review_scope: phase）
+
+stage: review | plan_id: PLAN-028 | plan_revision: r2 | review_scope: phase | round: 3 | status: executing | outcome: needs_fix | reviewed_commit: 1ec46f6f62c66d80cab0539bd4e830939a590ee2 | worktree_path: D:/autostack/auto-input | branch: main (与 origin/main 一致) | task_ids: T-02 T-03 (findings F-1 F-2 F-3 F-4); T-04 pending-blocked | acceptance_ids: AC-01 AC-02 联合范围有证据支持; AC-03 not claimed | next: work（文档与证据修复，轮次 1/3）后受影响复审 | next_responsible_role: work
+
+### 10.1 基线与范围
+
+- 2026-12-25。复审对象是 `68bec80..1ec46f6`（T-01 阶段落地之后的 18 个提交）：生产改动为 `windows/engine/lookup_bridge.{h,cpp}`（新增）与 `windows/ime/textservice.cpp`（`Ctrl+Shift+L` 三路处理与只读取值），其余为宿主探针、脚本与规范。工作树仅有用户未提交的 `docs/plans/DEBTS.md`，未触碰。
+- 复审者为本会话上下文，未参与 T-02/T-03 实施；与 work 不是同一上下文。基线冻结时无编译或测试进程占用。
+- 上游：AutoLookup `PLAN-001`、AutoOS `PLAN-087` 均已归档（AutoOS main `4c8fcf2`）。T-04 依赖的知识库、网页与 AI 解释来源在 AutoLookup 路线中仍为「待立项」，T-04 保持阻塞。
+
+### 10.2 代码检查结论
+
+未发现行为缺陷。逐项核对如下。
+
+- **入口三路一致**：`LookupKey` 在 `OnTestKeyDown` 零副作用，`OnKeyDown` 与 `OnPreservedKey` 走同一 `OpenQuickLookupFromContext`；两条调用路径都先过 `CanUseFocusedEditor`（前台焦点、`IsSensitiveContext`、classic `ES_PASSWORD`/`ES_READONLY`、`TF_SD_READONLY`）与 `composition_`。
+- **最小取值**：`TF_ES_READ` 同步只读锁内读选区，至多 4×512 码元；`>512` UTF-8 字节在本地拒绝，不截断。
+- **零正文外泄**：正文只经匿名管道 stdin 进入 `ql-broker`，argv 只有固定字面量、句柄与时间戳；`CREATE_NO_WINDOW`，stdout/stderr 指向 NUL；worker 线程不阻塞 TSF 输入线程，管道缓冲 64 KiB 大于 512 字节上限，写入不会阻塞。
+- **受限目标**：`PrepareLookupBridge` 对受限输入传空串，密码文本在进入转换前即丢弃。
+
+### 10.3 本轮实测
+
+检出外 Debug 构建（`D:/autostack/plan-artifacts/plan-028/review-t03/b1`，57 步全量，构建墙钟未单独计量），占用门控零等待，8 组原生回放：
+
+| 用例 | ms | 结果 |
+|---|---|---|
+| stale_focus | 0.025 | 0 失败 |
+| shortcuts | 0.002 | 0 失败 |
+| sensitive_unready | 0.005 | 0 失败 |
+| tsf_segment_commit | 716.801 | 0 失败 |
+| lookup_selection | 0.979 | 0 失败 |
+| lookup_contract | 24.448 | 0 失败（含 57 例回放） |
+| lookup_bridge | 0.270 | 0 失败（12 项断言） |
+| lookup_stale | 0.028 | 0 失败 |
+
+`cases=77 checks=136 failures=0`，例内合计 742.558ms，单例均 ≤10s；`PREPARE compiled_profile_base` 8177.381ms 单列。与 work 记录一致。
+
+**未在本轮重放**：四个真实宿主阶段（WinFormsA/B、NotepadA/B）与 T-06 联合 5 例。它们会接管桌面焦点并临时改写 HKCU CLSID，正是此前让本机输入法失效的那类操作，未经用户同意不在其工作桌面上重跑。这部分沿用 work 记录与 AutoOS 已提交证据（`auto-os` `cc4243c` 起 `docs/plans/evidence/087/t04-host-verification.json`、`t06-joint-live-verification.json`），后者用例 ID、耗时、broker SHA `63dff541…` 与本仓记录逐项一致，属另一会话的独立产物。
+
+**变异对照**（检出外 `git archive HEAD` 副本，`lookup_bridge` 12 项断言）：
+
+| 变异 | 结果 |
+|---|---|
+| 未变异对照 | 0 失败 |
+| M1b 丢弃 `restricted_target` 标志 | 1 失败（restricted target rejects） |
+| M2 忽略 `QL_BROKER_EXE` 环境变量 | 1 失败（env discovery overrides） |
+| M1 只去掉空串替换（标志仍传入） | 0 失败，等价变异 |
+| M3 `WC_ERR_INVALID_CHARS` 改 0 | 0 失败，等价变异（未配对代理项已被上游 `EvaluateDirectSelection` 拦截） |
+| 恢复后对照 | 0 失败 |
+
+`LaunchLookupBridgeAsync` 的实际派生与管道写入没有原生用例，只由真实宿主阶段覆盖（本轮未重放）。
+
+### 10.4 Findings
+
+- **F-1（P2）T-03 证据未绑定**。`evidence/028/manifest.json` 仍是 `plan-028-t01-evidence/v1`：`task_verified: T-01`、`tasks_not_delivered_blocked_upstream: [T-02, T-03, T-04]`，`files` 未登记 `t03-host-joint-verification.json`（无字节数与哈希）。该文件 `evidence_refs` 记录的 AutoOS 证据哈希 `5bd6d4c4…`、`11f95e95…` 与已提交文件（`4e406228…`、`3ba437ee…`）不符，遍历两文件在 AutoOS 的全部历史提交也无匹配，应为提交前草稿版的哈希。文件与 §9 回执均未记录本仓 `code_commit`。复现：`sha256sum ../auto-os/docs/plans/evidence/087/{t04-host-verification,t06-joint-live-verification}.json`。
+- **F-2（P2）§9 回执不合模板**。T-02 回执是一段无 `stage:` 前缀的自由文本；T-03 回执写在 §10「待澄清事项」而非 §9，缺 `code_commit`、`branch`、`reviewed` 基线。
+- **F-3（P3）§4 陈旧且链接失效**。仍写两上游「均为草案」，链接指向 `auto-lookup/docs/plans/001-…` 与 `auto-os/docs/plans/087-…`，两者已移入 `archived/`。
+- **F-4（P3）规范与实现有两处偏差**。`docs/specs/autoime/quick-lookup.md` §1 写「同上下文重复触发去重」，实现 `lookup_last_launch_tick_` 是 `CTextService` 实例级，不区分上下文；§2 写「禁止读取整篇文档」，classic 回退的 `ReadClassicTextSlice` 用 `WM_GETTEXT` 整读控件文本（上限 4 MiB）后本地切片，只有选区离开宿主进程。两处都应改规范措辞以匹配实现（实现本身可接受）。
+
+### 10.5 非阻断观察
+
+- `quick-lookup.md` §4 末段与 `windows-daily-use.md` §7 末条把实测耗时写进了行为规范正文，证据数字应留在 Plan 与证据文件；可在 merge 核验规范增量时精简。
+- T-01 遗留的 N-3、N-4（响应 JSON 的重复键与 `not_found` 缺 `items`）在已交付路径上不可达：输入法只交接正文，不解析响应。可关闭或留作未来消费响应时处理。
+- 已安装的 `C:\Program Files\AutoIME`（v0.3.18.0）不含 `Ctrl+Shift+L`，本功能目前只在 main 源码中。
+- 宿主证据所用暂存 DLL 由 `3258df1` 之后的生产源码构建，此后生产改动仅 `textservice.cpp` 一行 `ImeLog`，行为等价。
+
+### 10.6 待决事项（用户）
+
+T-04 留在 PLAN-028 等来源交付，还是在其来源立项时拆成独立计划。`quick-lookup.md` 已写「PLAN-028 T-04，另行立项交付」，与 Plan §8 把 T-04 列为本计划第 4 步不一致，需在 T-04 恢复前定下来。

@@ -266,6 +266,20 @@ public static class QuickLookupHostProbe {
         return found;
     }
 
+    static bool LogTailContains(string needle) {
+        string path = Path.Combine(Path.GetTempPath(), "autoime-host.log");
+        if (!File.Exists(path)) return false;
+        using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {
+            long start = Math.Max(0, fs.Length - 4 * 1024 * 1024);
+            fs.Seek(start, SeekOrigin.Begin);
+            using (var sr = new StreamReader(fs, Encoding.UTF8, true)) {
+                sr.ReadLine();
+                string all = sr.ReadToEnd();
+                return all.Contains(needle);
+            }
+        }
+    }
+
     static string ReadServiceLog(string install) {
         try {
             string stateDir = (string)Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(install))["state_dir"];
@@ -516,7 +530,8 @@ public static class QuickLookupHostProbe {
             ActionDel extraPw = delegate() {
                 pwHwnd = CreateWindowExW(0, "EDIT", "", 0x50000020u, 10, 10, 320, 30, formHwnd, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
                 try {
-                    SetWindowText(pwHwnd, "SecretPW99");
+                    string pwSecret = "QLPW" + Guid.NewGuid().ToString("N");
+                    SetWindowText(pwHwnd, pwSecret);
                     FocusTarget(formHwnd);
                     SetFocus(pwHwnd);
                     SendMessage(pwHwnd, 0xB1, IntPtr.Zero, new IntPtr(-1));
@@ -527,10 +542,14 @@ public static class QuickLookupHostProbe {
                     Pump(700);
                     int lp1 = LogCountForPid((uint)GetCurrentProcessId(), "lookup_handoff status=launched");
                     long vp1 = ToLong(PanelStateSafeLong(broker, install, "view_seq"));
-                    Check(lp1 == lp0 && vp0 == vp1 && WTitle(pwHwnd) == "SecretPW99",
-                          "ES_PASSWORD field refuses lookup with zero handoff/view change", "lp " + lp0 + "->" + lp1 + " pw=" + WTitle(pwHwnd));
-                    string slog = ReadServiceLog(install);
-                    Check(!slog.Contains("SecretPW99"), "password text never appears in service log", "");
+                    int pwLen = WTitle(pwHwnd) == null ? -1 : WTitle(pwHwnd).Length;
+                    bool pwIntact = WTitle(pwHwnd) == pwSecret;
+                    bool inSvcLog = ReadServiceLog(install).Contains(pwSecret);
+                    bool inHostLog = LogTailContains(pwSecret);
+                    Check(lp1 == lp0 && vp0 == vp1 && pwIntact,
+                          "ES_PASSWORD field refuses lookup with zero handoff/view change", "lp " + lp0 + "->" + lp1 + " pw_len=" + pwLen + " pw_intact=" + pwIntact);
+                    Check(!inSvcLog && !inHostLog, "password text never appears in service or IME host log",
+                          "in_svc=" + inSvcLog + " in_ime_host=" + inHostLog);
                 } finally {
                     if (pwHwnd != IntPtr.Zero) DestroyWindow(pwHwnd);
                 }

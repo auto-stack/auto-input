@@ -20,6 +20,7 @@ add_library(autoime_ime SHARED
   edit_model.cpp
   deployment.cpp
   rime_engine.cpp
+  vocabulary_learning.cpp
   ../../core/user_settings.cpp
   candidate_layout.cpp
   candidate_window.cpp
@@ -33,7 +34,7 @@ target_sources(autoime_ime PRIVATE english_candidates.cpp emoji_panel.cpp symbol
 target_compile_features(autoime_ime PRIVATE cxx_std_17)
 target_compile_definitions(autoime_ime PRIVATE _CRT_SECURE_NO_WARNINGS
                                             UNICODE _UNICODE)
-target_link_libraries(autoime_ime PRIVATE uuid advapi32 user32 comctl32 d2d1 dwrite)
+target_link_libraries(autoime_ime PRIVATE uuid advapi32 user32 comctl32 d2d1 dwrite uiautomationcore)
 set_target_properties(autoime_ime PROPERTIES OUTPUT_NAME "autoime_ime")
 
 add_executable(verify_registered verify_registered.cpp)
@@ -65,13 +66,17 @@ add_executable(autoime_fixture
   # driven by the fixture (quickadd_window_save, personal_headless_owner).
   ../engine/engine_dialogs.cpp
   ../engine/engine_ui.cpp
+  ../engine/programming_vocabulary_store.cpp
+  vocabulary_learning.cpp
+  tests/programming_vocabulary_test.cpp
 )
 target_sources(autoime_fixture PRIVATE english_candidates.cpp emoji_panel.cpp symbol_panel.cpp voice_panel.cpp ai_panel.cpp ../engine/ai_assistant.cpp ../engine/profile_backup.cpp tests/ai_fixture_test.cpp tests/ai_provider_fixture.cpp tests/voice_stream_test.cpp tests/lookup_fixture_test.cpp ../engine/lookup_contract.cpp tests/lookup_bridge_test.cpp ../engine/lookup_bridge.cpp)
 target_compile_features(autoime_fixture PRIVATE cxx_std_17)
 target_compile_definitions(autoime_fixture PRIVATE _CRT_SECURE_NO_WARNINGS AUTOIME_VOICE_FIXTURE
                                                 UNICODE _UNICODE)
 target_compile_definitions(autoime_fixture PRIVATE AUTOIME_LOOKUP_FIXTURE_PATH="${CMAKE_CURRENT_SOURCE_DIR}/../../shared/tests/quick-lookup-contract.json")
-target_link_libraries(autoime_fixture PRIVATE advapi32 user32 shell32 comdlg32 uuid ole32 bcrypt comctl32 d2d1 dwrite)
+target_compile_definitions(autoime_fixture PRIVATE AUTOIME_PROGRAMMING_VOCABULARY_CORPUS="${CMAKE_CURRENT_SOURCE_DIR}/../../shared/tests/programming-vocabulary.json")
+target_link_libraries(autoime_fixture PRIVATE advapi32 user32 shell32 comdlg32 uuid ole32 bcrypt comctl32 d2d1 dwrite uiautomationcore)
 
 # PLAN-070 T-04 deployment CLI: synchronous deploy + schema validation with
 # rollback/fallback, first-deploy timing and key-to-candidate latency.
@@ -103,6 +108,7 @@ add_executable(autoime_engine
   ../engine/personal_reading.cpp
   ../engine/personal_service.cpp
   ../engine/profile_backup.cpp
+  ../engine/programming_vocabulary_store.cpp
   ../../core/user_settings.cpp
   key_router.cpp
   deployment.cpp
@@ -129,7 +135,8 @@ target_link_libraries(autoime_offline_lookup_fixture PRIVATE advapi32 user32)
 
 foreach(target autoime_ime autoime_fixture autoime_deploy autoime_engine
                autoime_offline_lookup_fixture)
-  target_sources(${target} PRIVATE ../../core/offline_lookup.cpp
+  target_sources(${target} PRIVATE ../../core/programming_vocabulary.cpp
+                                   ../../core/offline_lookup.cpp
                                    ../../core/neural_rank.cpp
                                    ../../core/neural_ort.cpp
                                    ../../core/neural_job.cpp)

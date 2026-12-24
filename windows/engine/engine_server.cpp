@@ -46,6 +46,7 @@
 #include "personal_reading.h"
 #include "personal_service.h"
 #include "profile_backup.h"
+#include "programming_vocabulary_store.h"
 
 // The protocol lives in autoime::ipc; the server code reads better with the
 // short alias.
@@ -61,6 +62,8 @@ void ImeLog(const char* fmt, ...) {
 }
 
 namespace {
+
+void HostLog(const char* fmt, ...);
 
 constexpr const char* kEngineVersion =
     "autoime-engine " AUTOIME_PRODUCT_VERSION "/config1";
@@ -165,6 +168,7 @@ std::atomic<uint64_t> g_last_activity_ms{0};
 
 // PLAN-003/PLAN-004 user data owned by this process (the only writer).
 autoime::UserSettings g_settings;
+autoime::ProgrammingVocabularyStore g_vocabulary;
 autoime::PinyinReadingSource g_readings;
 // Per-session settings generation already applied. Sessions that are composing
 // keep the configuration their composition started with and pick up the new one
@@ -322,6 +326,8 @@ void AdoptSettings(const autoime::UserSettings& disk) {
   g_settings = disk;
   g_settings.generation = generation;
   g_settings_loaded = true;
+  if (g_vocabulary.loaded())
+    g_vocabulary.SetEnabled(g_settings.programming_vocabulary_learning);
 }
 
 // Brings g_settings in line with the file (throttled as described above).
@@ -369,12 +375,57 @@ bool ApplyAndSaveSettings(const autoime::UserSettings& next, std::string* detail
     return false;
   }
   g_settings = saved;
+  if (g_vocabulary.loaded())
+    g_vocabulary.SetEnabled(g_settings.programming_vocabulary_learning);
   g_settings_path = autoime::DefaultSettingsPath();
   g_settings_stamp = autoime::FileStamp(g_settings_path);
   for (const uint64_t session : g_live_sessions)
     ApplyPendingSettings(session, false);
   if (detail)
     *detail = "已保存（generation " + std::to_string(g_settings.generation) + "）";
+  return true;
+}
+
+uint64_t VocabularyProcessNonce() {
+  LARGE_INTEGER counter{};
+  QueryPerformanceCounter(&counter);
+  return static_cast<uint64_t>(counter.QuadPart) ^
+         (static_cast<uint64_t>(GetCurrentProcessId()) << 32) ^
+         static_cast<uint64_t>(GetTickCount64());
+}
+
+// All callers hold g_engine_mutex. The store itself is memory-only pending
+// state; Load() validates the persisted bytes before accepting any write.
+void ReloadProgrammingVocabularyLocked() {
+  autoime::ProgrammingVocabularyStore fresh;
+  std::string detail;
+  if (fresh.Load(g_engine.user_data_dir(), &detail, VocabularyProcessNonce())) {
+    fresh.SetEnabled(g_settings.programming_vocabulary_learning);
+  } else {
+    HostLog("programming vocabulary load failed: %s", detail.c_str());
+  }
+  g_vocabulary = std::move(fresh);
+}
+
+void RefreshVocabularyAfterProfileChangeLocked() {
+  std::string detail;
+  LoadSettingsFromDisk(&detail);
+  ReloadProgrammingVocabularyLocked();
+}
+
+// All callers hold g_engine_mutex. Reading a corrupt settings file fails closed
+// instead of guessing whether learning is allowed.
+bool SyncVocabularySettings(std::string* detail) {
+  if (!g_vocabulary.loaded()) {
+    if (detail) *detail = "编程词汇档案未成功读取";
+    return false;
+  }
+  std::string error;
+  if (!SyncSettings(&error)) {
+    if (detail) *detail = error.empty() ? "无法读取设置" : error;
+    return false;
+  }
+  g_vocabulary.SetEnabled(g_settings.programming_vocabulary_learning);
   return true;
 }
 
@@ -412,6 +463,39 @@ void BindSettingsHost(autoime::UiHost* host) {
     std::lock_guard<std::mutex> lock(g_engine_mutex);
     SyncSettings(nullptr);
     return PendingSettingsSessions();
+  };
+  host->list_programming_vocabulary =
+      [](std::vector<autoime::ProgrammingVocabularyWord>* rows,
+         std::string* detail) {
+        std::lock_guard<std::mutex> lock(g_engine_mutex);
+        std::string error;
+        if (!SyncVocabularySettings(&error)) {
+          if (detail) *detail = error;
+          return false;
+        }
+        return g_vocabulary.List(rows, detail);
+      };
+  host->forget_programming_word =
+      [](const std::string& word, std::string* detail) {
+        std::lock_guard<std::mutex> lock(g_engine_mutex);
+        std::string error;
+        if (!SyncVocabularySettings(&error)) {
+          if (detail) *detail = error;
+          return false;
+        }
+        bool removed = false;
+        const bool ok = g_vocabulary.Forget(word, &removed, detail);
+        if (ok && !removed && detail) *detail = "该词已不存在";
+        return ok;
+      };
+  host->clear_programming_vocabulary = [](std::string* detail) {
+    std::lock_guard<std::mutex> lock(g_engine_mutex);
+    std::string error;
+    if (!SyncVocabularySettings(&error)) {
+      if (detail) *detail = error;
+      return false;
+    }
+    return g_vocabulary.Clear(detail);
   };
 }
 
@@ -686,7 +770,8 @@ void HandleConnection(HANDLE pipe) {
         }
         out.U32(ipc::kCapabilityPhraseApply | ipc::kCapabilityDictionaryApply |
                 ipc::kCapabilityEnglishCandidates | ipc::kCapabilityOfflineLookup |
-                ipc::kCapabilityAiCandidateRead | ipc::kCapabilityNeuralRank);
+                ipc::kCapabilityAiCandidateRead | ipc::kCapabilityNeuralRank |
+                ipc::kCapabilityProgrammingVocabulary);
         WriteMessage(pipe, ipc::Op::kHelloReply, 0, out.data());
         break;
       }
@@ -1204,6 +1289,7 @@ void HandleConnection(HANDLE pipe) {
         out.I32(full_shape ? 1 : 0);
         out.I32(ascii_punct ? 1 : 0);
         out.U32(applied_generation);
+        out.I32(g_settings.programming_vocabulary_learning ? 1 : 0);
         WriteMessage(pipe, ipc::Op::kSettingsGet, 0, out.data());
         break;
       }
@@ -1212,6 +1298,12 @@ void HandleConnection(HANDLE pipe) {
         int32_t traditional = 0, full_width = 0, ascii_punct = 0, programmer = 0;
         bool ok = in.I32(&traditional) && in.I32(&full_width) &&
                   in.I32(&ascii_punct) && in.I32(&programmer);
+        int32_t programming_learning = 0;
+        const bool has_programming_learning = in.I32(&programming_learning);
+        if (has_programming_learning &&
+            (programming_learning < 0 || programming_learning > 1))
+          ok = false;
+        if (in.remaining() != 0) ok = false;
         std::string detail;
         uint32_t saved_generation = 0;
         uint32_t pending_sessions = 0;
@@ -1219,11 +1311,14 @@ void HandleConnection(HANDLE pipe) {
           detail = "请求格式错误";
         } else {
           std::lock_guard<std::mutex> lock(g_engine_mutex);
+          SyncSettings(nullptr);
           autoime::UserSettings next = g_settings;
           next.traditional = traditional != 0;
           next.full_width = full_width != 0;
           next.ascii_punct = ascii_punct != 0;
           next.programmer_mode = programmer != 0;
+          if (has_programming_learning)
+            next.programming_vocabulary_learning = programming_learning != 0;
           ok = ApplyAndSaveSettings(next, &detail);
           // Final-review finding: the generation and the pending count were
           // read after the lock was released; PendingSettingsSessions also
@@ -1439,31 +1534,211 @@ void HandleConnection(HANDLE pipe) {
         uint32_t page = 0;
         bool more = false;
         std::vector<std::string> matches;
-        if (in.Str(&prefix) && in.U32(&page) && autoime::IsEnglishCode(prefix)) {
+        std::vector<uint8_t> match_sources;
+        uint64_t vocabulary_revision = 0;
+        const bool parsed =
+            in.Str(&prefix) && in.U32(&page) && in.remaining() == 0;
+        if (parsed) {
           std::unique_lock<std::mutex> lock(g_engine_mutex, std::try_to_lock);
-          if (!lock.owns_lock()) {
-            out.U8(0);
-            out.U32(0);
-            WriteMessage(pipe, ipc::Op::kEnglishCandidates, 0, out.data());
-            break;
+          if (lock.owns_lock()) {
+            SyncSettings(nullptr);
+            const bool vocabulary_visible =
+                g_settings.english_candidates &&
+                g_settings.programming_vocabulary_learning &&
+                g_vocabulary.loaded();
+            const bool vocabulary_prefix =
+                vocabulary_visible &&
+                autoime::IsProgrammingVocabularyPrefix(prefix);
+            if (autoime::IsEnglishCode(prefix) || vocabulary_prefix) {
+              const std::string path = g_engine.resources_dir() + "\\" +
+                                       autoime::kEnglishWordList;
+              static std::string loaded_path;
+              static std::vector<std::string> words;
+              static const std::vector<std::string> no_words;
+              if (loaded_path != path && autoime::LoadEnglishWords(path, &words))
+                loaded_path = path;
+              std::vector<autoime::EnglishPhrase> phrases;
+              autoime::LoadEnglishPhrases(g_engine.user_data_dir() + "\\" +
+                                         autoime::kEnglishPhraseFile, &phrases);
+              std::vector<std::string> vocabulary;
+              if (vocabulary_prefix) {
+                for (size_t page_no = 0;; ++page_no) {
+                  bool auto_more = false;
+                  const auto chunk = autoime::MatchProgrammingVocabulary(
+                      prefix, g_vocabulary.words(), page_no, &auto_more);
+                  for (const auto& item : chunk)
+                    vocabulary.push_back(item.text);
+                  if (!auto_more) break;
+                }
+              }
+              matches = autoime::MatchEnglishCandidates(
+                  prefix, phrases, loaded_path == path ? words : no_words, page,
+                  &more, vocabulary, vocabulary_prefix, &match_sources);
+              if (g_vocabulary.loaded())
+                vocabulary_revision = g_vocabulary.revision();
+            }
           }
-          const std::string path = g_engine.resources_dir() + "\\" +
-                                   autoime::kEnglishWordList;
-          static std::string loaded_path;
-          static std::vector<std::string> words;
-          static const std::vector<std::string> no_words;
-          if (loaded_path != path && autoime::LoadEnglishWords(path, &words))
-            loaded_path = path;
-          std::vector<autoime::EnglishPhrase> phrases;
-          autoime::LoadEnglishPhrases(g_engine.user_data_dir() + "\\" +
-                                     autoime::kEnglishPhraseFile, &phrases);
-          matches = autoime::MatchEnglishCandidates(
-              prefix, phrases, loaded_path == path ? words : no_words, page, &more);
         }
         out.U8(more ? 1 : 0);
         out.U32(static_cast<uint32_t>(matches.size()));
         for (const auto& text : matches) out.WStr(autoime::Utf8ToUtf16(text));
+        out.U64(vocabulary_revision);
+        for (uint8_t source : match_sources) out.U8(source);
         WriteMessage(pipe, ipc::Op::kEnglishCandidates, 0, out.data());
+        break;
+      }
+      case ipc::Op::kVocabularyObserve: {
+        ipc::Reader in(payload, payload_size);
+        uint64_t event_id = 0;
+        std::string word;
+        const bool parsed = in.U64(&event_id) && in.Str(&word) &&
+                            in.remaining() == 0;
+        autoime::VocabularyObservation result;
+        std::string detail;
+        if (!parsed) {
+          detail = "请求格式错误";
+        } else {
+          std::lock_guard<std::mutex> lock(g_engine_mutex);
+          if (SyncVocabularySettings(&detail))
+            result = g_vocabulary.Observe(word, event_id, NowMs());
+        }
+        out.I32(result.ok ? 1 : 0);
+        out.U8(result.accepted ? 1 : 0);
+        out.U8(result.duplicate ? 1 : 0);
+        out.U8(result.pending ? 1 : 0);
+        out.U8(result.persisted ? 1 : 0);
+        out.U32(result.typed);
+        out.U32(result.selected);
+        out.U64(result.revision);
+        out.Str(result.detail.empty() ? detail : result.detail);
+        WriteMessage(pipe, ipc::Op::kVocabularyObserve, 0, out.data());
+        break;
+      }
+      case ipc::Op::kVocabularyQuery: {
+        ipc::Reader in(payload, payload_size);
+        std::string prefix;
+        uint32_t page = 0;
+        const bool parsed = in.Str(&prefix) && in.U32(&page) &&
+                            in.remaining() == 0 &&
+                            autoime::IsProgrammingVocabularyPrefix(prefix);
+        autoime::VocabularyQueryResult result;
+        std::string detail;
+        if (!parsed) {
+          detail = "请求格式错误";
+        } else {
+          std::lock_guard<std::mutex> lock(g_engine_mutex);
+          if (SyncVocabularySettings(&detail))
+            result = g_vocabulary.Query(prefix, page);
+        }
+        out.I32(result.ok ? 1 : 0);
+        out.U8(result.enabled ? 1 : 0);
+        out.U8(result.more ? 1 : 0);
+        out.U64(result.revision);
+        out.U32(static_cast<uint32_t>(result.total));
+        out.U32(static_cast<uint32_t>(result.items.size()));
+        for (const auto& item : result.items) {
+          out.Str(item.text);
+          out.U32(item.typed);
+          out.U32(item.selected);
+          out.U64(item.score);
+          out.U8(item.literal ? 1 : 0);
+        }
+        WriteMessage(pipe, ipc::Op::kVocabularyQuery, 0, out.data());
+        break;
+      }
+      case ipc::Op::kVocabularyConfirm: {
+        ipc::Reader in(payload, payload_size);
+        std::string word, query;
+        uint64_t revision = 0, confirmation_id = 0;
+        const bool parsed = in.Str(&word) && in.Str(&query) &&
+                            in.U64(&revision) && in.U64(&confirmation_id) &&
+                            in.remaining() == 0 && revision != 0;
+        autoime::VocabularyConfirmation result;
+        std::string detail;
+        if (!parsed) {
+          detail = "请求格式错误";
+        } else {
+          std::lock_guard<std::mutex> lock(g_engine_mutex);
+          if (SyncVocabularySettings(&detail))
+            result =
+                g_vocabulary.Confirm(word, query, revision, confirmation_id);
+        }
+        out.I32(result.ok ? 1 : 0);
+        out.U8(result.counted ? 1 : 0);
+        out.U8(result.stale ? 1 : 0);
+        out.U8(result.duplicate ? 1 : 0);
+        out.U32(result.typed);
+        out.U32(result.selected);
+        out.U64(result.revision);
+        out.Str(result.detail.empty() ? detail : result.detail);
+        WriteMessage(pipe, ipc::Op::kVocabularyConfirm, 0, out.data());
+        break;
+      }
+      case ipc::Op::kVocabularyForget: {
+        ipc::Reader in(payload, payload_size);
+        std::string word;
+        const bool parsed = in.Str(&word) && in.remaining() == 0 &&
+                            autoime::IsProgrammingVocabularyWord(word);
+        bool ok = false, removed = false;
+        std::string detail;
+        uint64_t revision = 0;
+        if (!parsed) {
+          detail = "请求格式错误";
+        } else {
+          std::lock_guard<std::mutex> lock(g_engine_mutex);
+          if (SyncVocabularySettings(&detail))
+            ok = g_vocabulary.Forget(word, &removed, &detail);
+          revision = g_vocabulary.revision();
+        }
+        out.I32(ok ? 1 : 0);
+        out.U8(removed ? 1 : 0);
+        out.U64(revision);
+        out.Str(detail);
+        WriteMessage(pipe, ipc::Op::kVocabularyForget, 0, out.data());
+        break;
+      }
+      case ipc::Op::kVocabularyClear: {
+        ipc::Reader in(payload, payload_size);
+        bool ok = false;
+        std::string detail;
+        uint64_t revision = 0;
+        if (in.remaining() != 0) {
+          detail = "请求格式错误";
+        } else {
+          std::lock_guard<std::mutex> lock(g_engine_mutex);
+          if (SyncVocabularySettings(&detail))
+            ok = g_vocabulary.Clear(&detail);
+          revision = g_vocabulary.revision();
+        }
+        out.I32(ok ? 1 : 0);
+        out.U64(revision);
+        out.Str(detail);
+        WriteMessage(pipe, ipc::Op::kVocabularyClear, 0, out.data());
+        break;
+      }
+      case ipc::Op::kVocabularyList: {
+        ipc::Reader in(payload, payload_size);
+        bool ok = false;
+        std::string detail;
+        std::vector<autoime::ProgrammingVocabularyWord> rows;
+        uint64_t revision = 0;
+        if (in.remaining() != 0) {
+          detail = "请求格式错误";
+        } else {
+          std::lock_guard<std::mutex> lock(g_engine_mutex);
+          if (SyncVocabularySettings(&detail))
+            ok = g_vocabulary.List(&rows, &detail);
+          revision = g_vocabulary.revision();
+        }
+        out.I32(ok ? 1 : 0);
+        out.U64(revision);
+        out.U32(static_cast<uint32_t>(rows.size()));
+        for (const auto& row : rows) {
+          out.Str(row.text);
+          out.U32(row.typed);
+          out.U32(row.selected);
+        }
+        WriteMessage(pipe, ipc::Op::kVocabularyList, 0, out.data());
         break;
       }
       case ipc::Op::kEmojiFavorite: {
@@ -1693,6 +1968,8 @@ void ParseSettingsSpec(const std::string& spec, autoime::UserSettings* settings)
       else if (key == "full_width") settings->full_width = value;
       else if (key == "ascii_punct") settings->ascii_punct = value;
       else if (key == "programmer_mode") settings->programmer_mode = value;
+      else if (key == "programming_vocabulary_learning")
+        settings->programming_vocabulary_learning = value;
     }
     if (comma == std::string::npos) break;
     pos = comma + 1;
@@ -1702,10 +1979,11 @@ void ParseSettingsSpec(const std::string& spec, autoime::UserSettings* settings)
 void PrintSettings(const char* via, const autoime::UserSettings& s) {
   std::printf("{\"ok\":true,\"via\":\"%s\",\"path\":\"%s\",\"traditional\":%d,"
               "\"full_width\":%d,\"ascii_punct\":%d,\"programmer_mode\":%d,"
-              "\"generation\":%u}\n",
+              "\"programming_vocabulary_learning\":%d,\"generation\":%u}\n",
               via, JsonEscape(autoime::DefaultSettingsPath()).c_str(),
               s.traditional ? 1 : 0, s.full_width ? 1 : 0, s.ascii_punct ? 1 : 0,
-              s.programmer_mode ? 1 : 0, s.generation);
+              s.programmer_mode ? 1 : 0,
+              s.programming_vocabulary_learning ? 1 : 0, s.generation);
   std::fflush(stdout);
 }
 
@@ -1729,6 +2007,8 @@ int RunSettingsOp(const Options& options) {
     current.full_width = snapshot.full_width;
     current.ascii_punct = snapshot.ascii_punct;
     current.programmer_mode = snapshot.programmer_mode;
+    current.programming_vocabulary_learning =
+        snapshot.programming_vocabulary_learning;
     current.generation = snapshot.generation;
   } else {
     std::string error;
@@ -1750,6 +2030,8 @@ int RunSettingsOp(const Options& options) {
     next.full_width = current.full_width;
     next.ascii_punct = current.ascii_punct;
     next.programmer_mode = current.programmer_mode;
+    next.programming_vocabulary_learning =
+        current.programming_vocabulary_learning;
     std::string error;
     uint32_t generation = current.generation;
     ok = g_owner_client->SettingsSet(next, &detail, &generation, &error);
@@ -2335,6 +2617,7 @@ bool OwnerProfileBackup(const std::string& file, std::string* detail) {
     RestartOwnerEngine(nullptr);
     return false;
   }
+  RefreshVocabularyAfterProfileChangeLocked();
   autoime::ProfileSummary summary;
   const bool backed_up =
       autoime::WriteProfileBackup(paths, file, &summary, detail);
@@ -2380,6 +2663,7 @@ bool OwnerProfileRestore(const std::string& file, const std::string& confirm,
     RestartOwnerEngine(nullptr);
     return false;
   }
+  RefreshVocabularyAfterProfileChangeLocked();
   // Bind to the state after any interrupted restore has been settled.
   const bool had_data = autoime::ProfileHasData(paths);
   std::string state_digest;
@@ -2469,6 +2753,7 @@ bool OwnerProfileRestore(const std::string& file, const std::string& confirm,
     RestartOwnerEngine(nullptr);
     return false;
   }
+  RefreshVocabularyAfterProfileChangeLocked();
   if (snapshot) *snapshot = autoime::ProfileHasData(paths) ? chosen_snapshot : "";
   return true;
 }
@@ -2660,6 +2945,12 @@ int RunHeadlessOp(const Options& options, const ProfileOwnership& ownership) {
       std::lock_guard<std::mutex> lock(g_engine_mutex);
       return ApplyAndSaveSettings(*next, detail);
     };
+    {
+      std::lock_guard<std::mutex> lock(g_engine_mutex);
+      if (!g_vocabulary.loaded()) ReloadProgrammingVocabularyLocked();
+      if (g_vocabulary.loaded())
+        g_vocabulary.SetEnabled(g_settings.programming_vocabulary_learning);
+    }
     BindSettingsHost(&host);
     host.version = kEngineVersion;
     host.reading_source = g_readings.path() + " " + g_readings.sha256_prefix();
@@ -3228,6 +3519,10 @@ int main(int argc, char** argv) {
   }
   if (recovered == deployment::PhraseRecovery::kRestored)
     HostLog("phrase recovery: %s", recovery_detail.c_str());
+  {
+    std::lock_guard<std::mutex> lock(g_engine_mutex);
+    ReloadProgrammingVocabularyLocked();
+  }
   const long long deploy_start = static_cast<long long>(NowMs());
   if (!g_engine.EnsureReady(&error)) {
     PrintStatus(false, static_cast<long long>(NowMs()) - deploy_start, error);

@@ -11,14 +11,16 @@
 # failed.
 param(
   [string]$Root = "",
-  [switch]$Keep
+  [switch]$Keep,
+  [string]$BuildDir = ""
 )
 
 $ErrorActionPreference = "Stop"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ime = Split-Path -Parent $here
 $repo = Split-Path -Parent (Split-Path -Parent $ime)
-$engine = Join-Path $ime "build\autoime_engine.exe"
+if ([string]::IsNullOrWhiteSpace($BuildDir)) { $BuildDir = Join-Path $ime "build" }
+$engine = Join-Path $BuildDir "autoime_engine.exe"
 $resources = Join-Path $repo "shared\resources"
 $rimeDll = Join-Path $repo "windows\installer\stage\rime\rime.dll"
 $rimeData = Join-Path $repo "windows\installer\stage\rime\data"

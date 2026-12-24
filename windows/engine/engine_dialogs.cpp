@@ -48,6 +48,8 @@ enum SettingsId : int {
   kIdEnglishCandidates = 211,
   kIdEnglishPhraseManager = 212,
   kIdAiRemote = 213,
+  kIdProgrammingVocabulary = 214,
+  kIdProgrammingVocabularyManager = 215,
   kIdSettingsSave = 220,
   kIdSettingsClose = 221,
 };
@@ -614,6 +616,7 @@ struct SettingsState {
   HWND en_punct = nullptr;
   HWND programmer = nullptr;
   HWND english_candidates = nullptr;
+  HWND programming_vocabulary = nullptr;
   HWND emoji_shortcut = nullptr;
   HWND ai_remote = nullptr;
   HWND status = nullptr;
@@ -649,6 +652,7 @@ bool SettingsLoadInto(SettingsState* state) {
          {state->simplified, state->traditional, state->half_shape,
           state->full_shape, state->cn_punct, state->en_punct,
           state->programmer, state->english_candidates, state->emoji_shortcut,
+          state->programming_vocabulary,
           state->ai_remote, state->save}) {
       if (control) EnableWindow(control, FALSE);
     }
@@ -671,6 +675,10 @@ bool SettingsLoadInto(SettingsState* state) {
                state->settings.programmer_mode ? BST_CHECKED : BST_UNCHECKED, 0);
   SendMessageW(state->english_candidates, BM_SETCHECK,
                state->settings.english_candidates ? BST_CHECKED : BST_UNCHECKED, 0);
+  SendMessageW(state->programming_vocabulary, BM_SETCHECK,
+               state->settings.programming_vocabulary_learning ? BST_CHECKED
+                                                               : BST_UNCHECKED,
+               0);
   SendMessageW(state->emoji_shortcut, CB_SETCURSEL,
                static_cast<WPARAM>(state->settings.emoji_shortcut), 0);
   SendMessageW(state->ai_remote, BM_SETCHECK,
@@ -679,6 +687,7 @@ bool SettingsLoadInto(SettingsState* state) {
        {state->simplified, state->traditional, state->half_shape,
         state->full_shape, state->cn_punct, state->en_punct,
         state->programmer, state->english_candidates, state->emoji_shortcut,
+        state->programming_vocabulary,
         state->ai_remote, state->save}) {
     if (control) EnableWindow(control, TRUE);
   }
@@ -712,6 +721,8 @@ void SettingsSave(SettingsState* state) {
   next.ascii_punct = IsChecked(state->en_punct) != 0;
   next.programmer_mode = IsChecked(state->programmer) != 0;
   next.english_candidates = IsChecked(state->english_candidates);
+  next.programming_vocabulary_learning =
+      IsChecked(state->programming_vocabulary);
   next.ai_remote_enabled = IsChecked(state->ai_remote);
   const LRESULT shortcut = SendMessageW(state->emoji_shortcut, CB_GETCURSEL, 0, 0);
   if (shortcut >= 0 && shortcut < ARRAYSIZE(kEmojiShortcutLabels))
@@ -870,7 +881,7 @@ LRESULT CALLBACK SettingsProc(HWND window, UINT message, WPARAM wparam,
       const int label_w = S(window, 92);
       const int option_w = S(window, 108);
       const int width = S(window, 468);
-      const int height = S(window, 402);
+      const int height = S(window, 432);
       int y = pad;
       auto make_label = [&](const wchar_t* text) {
         HWND control = CreateWindowExW(0, L"STATIC", text,
@@ -932,6 +943,22 @@ LRESULT CALLBACK SettingsProc(HWND window, UINT message, WPARAM wparam,
           window, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kIdEnglishPhraseManager)),
           GetModuleHandleW(nullptr), nullptr);
       ApplyFont(english_phrases, created->font);
+      y += row;
+      created->programming_vocabulary = CreateWindowExW(
+          0, L"BUTTON", L"学习编程词汇（仅本机跨应用保存）",
+          WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX, pad, y,
+          width - pad * 2 - S(window, 132), S(window, 22), window,
+          reinterpret_cast<HMENU>(static_cast<INT_PTR>(kIdProgrammingVocabulary)),
+          GetModuleHandleW(nullptr), nullptr);
+      ApplyFont(created->programming_vocabulary, created->font);
+      HWND vocabulary_manager = CreateWindowExW(
+          0, L"BUTTON", L"编程词库…", WS_CHILD | WS_VISIBLE | WS_TABSTOP,
+          width - pad - S(window, 124), y, S(window, 124), S(window, 24),
+          window,
+          reinterpret_cast<HMENU>(
+              static_cast<INT_PTR>(kIdProgrammingVocabularyManager)),
+          GetModuleHandleW(nullptr), nullptr);
+      ApplyFont(vocabulary_manager, created->font);
       y += row;
       make_label(L"表情快捷键：");
       created->emoji_shortcut = CreateWindowExW(
@@ -1008,6 +1035,10 @@ LRESULT CALLBACK SettingsProc(HWND window, UINT message, WPARAM wparam,
       const int id = LOWORD(wparam);
       if (id == kIdEnglishPhraseManager && state->host) {
         ShowEnglishPhrasesDialog(window, *state->host);
+        return 0;
+      }
+      if (id == kIdProgrammingVocabularyManager && state->host) {
+        ShowProgrammingVocabularyDialog(window, *state->host);
         return 0;
       }
       if (id == kIdSettingsSave) {
@@ -1277,7 +1308,7 @@ void ShowSettingsDialog(HWND owner, const UiHost& host) {
   }
   if (!EnsureClass(kSettingsClass, SettingsProc)) return;
   HWND window = CreateSizedWindow(owner, kSettingsClass, L"输入设置",
-                                  S(owner, 468), S(owner, 402));
+                                  S(owner, 468), S(owner, 432));
   if (!window) return;
   g_settings = reinterpret_cast<SettingsState*>(
       GetWindowLongPtrW(window, GWLP_USERDATA));
@@ -1305,13 +1336,198 @@ void ShowEnglishPhrasesDialog(HWND owner, const UiHost& host) {
   SetFocus(g_english_phrases->text);
 }
 
+struct ProgrammingVocabularyDialog {
+  const UiHost* host = nullptr;
+  HWND window = nullptr;
+  HWND list = nullptr;
+  HWND forget = nullptr;
+  HWND clear = nullptr;
+  HWND status = nullptr;
+  HFONT font = nullptr;
+  std::vector<ProgrammingVocabularyWord> rows;
+  int selected = -1;
+};
+
+enum : int {
+  kIdVocabularyList = 400,
+  kIdVocabularyForget,
+  kIdVocabularyClear,
+  kIdVocabularyClose
+};
+constexpr wchar_t kProgrammingVocabularyClass[] =
+    L"AutoInputProgrammingVocabularyManager";
+ProgrammingVocabularyDialog* g_programming_vocabulary = nullptr;
+
+void SelectVocabularyRow(ProgrammingVocabularyDialog* state, int index) {
+  if (index < 0 || index >= static_cast<int>(state->rows.size())) index = -1;
+  state->selected = index;
+  SendMessageW(state->list, LB_SETCURSEL, index, 0);
+  EnableWindow(state->forget, index >= 0);
+}
+
+bool ReloadVocabularyRows(ProgrammingVocabularyDialog* state) {
+  std::vector<ProgrammingVocabularyWord> rows;
+  std::string detail;
+  if (!state->host || !state->host->list_programming_vocabulary ||
+      !state->host->list_programming_vocabulary(&rows, &detail)) {
+    SetStatus(state->status,
+              detail.empty() ? L"无法读取个人编程词汇" : Wide(detail));
+    EnableWindow(state->forget, FALSE);
+    EnableWindow(state->clear, FALSE);
+    return false;
+  }
+  state->rows = std::move(rows);
+  SendMessageW(state->list, LB_RESETCONTENT, 0, 0);
+  for (const auto& row : state->rows) {
+    const std::wstring label =
+        Wide(row.text) + L"    手输 " + std::to_wstring(row.typed) +
+        L" · 选择 " + std::to_wstring(row.selected);
+    SendMessageW(state->list, LB_ADDSTRING, 0,
+                 reinterpret_cast<LPARAM>(label.c_str()));
+  }
+  SelectVocabularyRow(state, -1);
+  EnableWindow(state->clear, !state->rows.empty());
+  SetStatus(state->status,
+            state->rows.empty() ? L"当前没有已保存的个人编程词汇" : L"");
+  return true;
+}
+
+LRESULT CALLBACK ProgrammingVocabularyProc(HWND window, UINT message,
+                                           WPARAM wparam, LPARAM lparam) {
+  auto* state = reinterpret_cast<ProgrammingVocabularyDialog*>(
+      GetWindowLongPtrW(window, GWLP_USERDATA));
+  if (message == WM_CREATE) {
+    auto* created = new ProgrammingVocabularyDialog();
+    created->window = window;
+    created->font = DialogFont(window);
+    SetWindowLongPtrW(window, GWLP_USERDATA,
+                      reinterpret_cast<LONG_PTR>(created));
+    auto control = [=](const wchar_t* type, const wchar_t* text, DWORD style,
+                       int x, int y, int width, int height, int id = 0) {
+      HWND child = CreateWindowExW(
+          0, type, text, WS_CHILD | WS_VISIBLE | style, S(window, x),
+          S(window, y), S(window, width), S(window, height), window,
+          reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
+          GetModuleHandleW(nullptr), nullptr);
+      ApplyFont(child, created->font);
+      return child;
+    };
+    control(L"STATIC",
+            L"仅学习你逐键手输的编程词汇；两次完整输入后保存。\r\n"
+            L"数据只保存在本机，可在此逐词忘记或清空；密码等敏感字段不学习。",
+            0, 16, 14, 448, 38);
+    created->list = control(
+        L"LISTBOX", L"",
+        WS_TABSTOP | WS_BORDER | WS_VSCROLL | LBS_NOTIFY,
+        16, 58, 448, 176, kIdVocabularyList);
+    created->forget =
+        control(L"BUTTON", L"忘记所选", WS_TABSTOP, 16, 244, 108, 26,
+                kIdVocabularyForget);
+    created->clear =
+        control(L"BUTTON", L"清空全部…", WS_TABSTOP, 134, 244, 108, 26,
+                kIdVocabularyClear);
+    control(L"BUTTON", L"关闭", WS_TABSTOP, 360, 244, 104, 26,
+            kIdVocabularyClose);
+    created->status = control(L"STATIC", L"", 0, 16, 280, 448, 34);
+    EnableWindow(created->forget, FALSE);
+    EnableWindow(created->clear, FALSE);
+    return 0;
+  }
+  if (state && message == WM_COMMAND) {
+    const int id = LOWORD(wparam);
+    const int notice = HIWORD(wparam);
+    if (id == kIdVocabularyList && notice == LBN_SELCHANGE) {
+      SelectVocabularyRow(
+          state,
+          static_cast<int>(SendMessageW(state->list, LB_GETCURSEL, 0, 0)));
+      return 0;
+    }
+    if (id == kIdVocabularyForget) {
+      if (state->selected < 0 ||
+          state->selected >= static_cast<int>(state->rows.size()))
+        return 0;
+      const std::string word = state->rows[state->selected].text;
+      std::string detail;
+      if (!state->host || !state->host->forget_programming_word ||
+          !state->host->forget_programming_word(word, &detail)) {
+        SetStatus(state->status, detail.empty() ? L"忘记所选词失败"
+                                                : Wide(detail));
+        return 0;
+      }
+      if (ReloadVocabularyRows(state)) SetStatus(state->status, L"已忘记所选词");
+      return 0;
+    }
+    if (id == kIdVocabularyClear) {
+      if (MessageBoxW(window,
+                      L"清空所有已保存的个人编程词汇吗？\r\n"
+                      L"手动英文短语和普通英文候选不会被删除。",
+                      L"清空个人编程词汇",
+                      MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES)
+        return 0;
+      std::string detail;
+      if (!state->host || !state->host->clear_programming_vocabulary ||
+          !state->host->clear_programming_vocabulary(&detail)) {
+        SetStatus(state->status,
+                  detail.empty() ? L"清空个人编程词汇失败" : Wide(detail));
+        return 0;
+      }
+      if (ReloadVocabularyRows(state)) SetStatus(state->status, L"已清空个人编程词汇");
+      return 0;
+    }
+    if (id == kIdVocabularyClose) {
+      DestroyWindow(window);
+      return 0;
+    }
+  }
+  if (message == WM_CLOSE) {
+    DestroyWindow(window);
+    return 0;
+  }
+  if (message == WM_DESTROY) {
+    if (state) {
+      if (state->font) DeleteObject(state->font);
+      if (g_programming_vocabulary == state) g_programming_vocabulary = nullptr;
+      delete state;
+    }
+    SetWindowLongPtrW(window, GWLP_USERDATA, 0);
+    return 0;
+  }
+  return DefWindowProcW(window, message, wparam, lparam);
+}
+
+void ShowProgrammingVocabularyDialog(HWND owner, const UiHost& host) {
+  if (g_programming_vocabulary) {
+    SetForegroundWindow(g_programming_vocabulary->window);
+    return;
+  }
+  if (!EnsureClass(kProgrammingVocabularyClass, ProgrammingVocabularyProc))
+    return;
+  HWND window = CreateSizedWindow(
+      owner, kProgrammingVocabularyClass, L"个人编程词汇", S(owner, 480),
+      S(owner, 330));
+  if (!window) return;
+  g_programming_vocabulary = reinterpret_cast<ProgrammingVocabularyDialog*>(
+      GetWindowLongPtrW(window, GWLP_USERDATA));
+  if (!g_programming_vocabulary) return;
+  g_programming_vocabulary->host = &host;
+  ReloadVocabularyRows(g_programming_vocabulary);
+  SetForegroundWindow(window);
+}
+
 bool RouteEnglishPhraseDialogMessage(MSG* message) {
   return g_english_phrases &&
          IsDialogMessageW(g_english_phrases->window, message) != FALSE;
 }
 
+bool RouteProgrammingVocabularyDialogMessage(MSG* message) {
+  return g_programming_vocabulary &&
+         IsDialogMessageW(g_programming_vocabulary->window, message) != FALSE;
+}
+
 void CloseDialogs() {
   if (g_english_phrases) DestroyWindow(g_english_phrases->window);
+  if (g_programming_vocabulary)
+    DestroyWindow(g_programming_vocabulary->window);
   if (g_quick_add && g_quick_add->window) DestroyWindow(g_quick_add->window);
   if (g_settings && g_settings->window) DestroyWindow(g_settings->window);
 }

@@ -276,6 +276,8 @@ bool LoadUserSettings(const std::string& path, UserSettings* out,
     else if (key == "ascii_punct") ParseSwitch(value, &s.ascii_punct);
     else if (key == "programmer_mode") ParseSwitch(value, &s.programmer_mode);
     else if (key == "english_candidates") ParseSwitch(value, &s.english_candidates);
+    else if (key == "programming_vocabulary_learning")
+      ParseSwitch(value, &s.programming_vocabulary_learning);
     else if (key == "emoji_shortcut") {
       if (value == "off") s.emoji_shortcut = EmojiShortcut::kDisabled;
       else if (value == "ctrl_shift_f2") s.emoji_shortcut = EmojiShortcut::kCtrlShiftF2;
@@ -365,6 +367,8 @@ bool SaveUserSettings(const std::string& path, UserSettings* in,
           "\n";
   body += "generation=" + std::to_string(next.generation) + "\n";
   body += std::string("english_candidates=") + (next.english_candidates ? "1\n" : "0\n");
+  body += std::string("programming_vocabulary_learning=") +
+          (next.programming_vocabulary_learning ? "1\n" : "0\n");
   constexpr const char* shortcut[] = {"off", "ctrl_shift_f2", "ctrl_shift_f1", "ctrl_shift_f3"};
   body += std::string("emoji_shortcut=") + shortcut[static_cast<int>(next.emoji_shortcut)] + "\n";
   body += "emoji_favorites=" + next.emoji_favorites + "\n";

@@ -34,6 +34,8 @@ constexpr uint32_t kCapabilityEnglishCandidates = 1u << 2;
 constexpr uint32_t kCapabilityOfflineLookup = 1u << 3;
 constexpr uint32_t kCapabilityAiCandidateRead = 1u << 4;
 constexpr uint32_t kCapabilityNeuralRank = 1u << 5;
+// PLAN-029: separate personal programming vocabulary IPC and its settings tail.
+constexpr uint32_t kCapabilityProgrammingVocabulary = 1u << 6;
 #ifdef _WIN32
 constexpr wchar_t kPipePrefix[] = L"\\\\.\\pipe\\autoime-engine-";
 constexpr wchar_t kMutexPrefix[] = L"Local\\AutoIME.Engine.";
@@ -121,6 +123,29 @@ enum class Op : uint16_t {
                          // server: {i32 status, double job_ms, double score_ms,
                          //          u32 count, view items..., u8 has_sug, sug item...}
                          // view item: {i32 abs_index, i32 end_pos, str text, str reading, str genuine_text}
+  // PLAN-029 independent personal programming vocabulary. Only sent to owners
+  // advertising kCapabilityProgrammingVocabulary. Every word/query uses the
+  // ASCII grammar in core/programming_vocabulary.h; durable formatting stays
+  // private to the owner.
+  kVocabularyObserve,  // client: {u64 event_id, str word}
+                       // server: {i32 ok, u8 accepted, u8 duplicate, u8 pending,
+                       //          u8 persisted, u32 typed, u32 selected,
+                       //          u64 revision, str detail}
+  kVocabularyQuery,    // client: {str prefix, u32 page}
+                       // server: {i32 ok, u8 enabled, u8 more, u64 revision,
+                       //          u32 total, u32 count,
+                       //          {str text, u32 typed, u32 selected, u64 score, u8 literal}*}
+  kVocabularyConfirm,  // client: {str word, str query, u64 revision,
+                       //          u64 confirmation_id}
+                       // server: {i32 ok, u8 counted, u8 stale, u8 duplicate,
+                       //          u32 typed, u32 selected, u64 revision, str detail}
+  kVocabularyForget,   // client: {str word}
+                       // server: {i32 ok, u8 removed, u64 revision, str detail}
+  kVocabularyClear,    // client: {}
+                       // server: {i32 ok, u64 revision, str detail}
+  kVocabularyList,     // client: {}
+                       // server: {i32 ok, u64 revision, u32 count,
+                       //          {str text, u32 typed, u32 selected}*}
 };
 
 #pragma pack(push, 1)

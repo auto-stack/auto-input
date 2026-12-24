@@ -20,6 +20,7 @@
 #include "personal_lexicon.h"
 #include "personal_reading.h"
 #include "profile_backup.h"
+#include "programming_vocabulary_store.h"
 
 namespace autoime {
 
@@ -42,6 +43,15 @@ struct UiHost {
   std::function<bool(std::vector<EnglishPhrase>*, std::string*)> list_english_phrases;
   std::function<bool(const EnglishPhrase*, const EnglishPhrase*, std::string*)>
       update_english_phrase;
+  // PLAN-029: settings-window management of the separate personal programming
+  // vocabulary. These callbacks run on the owner UI thread; empty callbacks
+  // mean the feature is unavailable in this process.
+  std::function<bool(std::vector<ProgrammingVocabularyWord>* rows,
+                     std::string* detail)>
+      list_programming_vocabulary;
+  std::function<bool(const std::string& word, std::string* detail)>
+      forget_programming_word;
+  std::function<bool(std::string* detail)> clear_programming_vocabulary;
   // Live sessions that do not run the saved settings yet (busy with a
   // composition that started under other values). Optional.
   std::function<uint32_t()> pending_settings_sessions;

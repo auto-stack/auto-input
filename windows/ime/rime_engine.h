@@ -92,7 +92,15 @@ class RimeEngine {
   bool LookupOffline(autoime::LookupKind kind, const std::string& code,
                      uint32_t page, std::vector<std::wstring>* items, bool* more);
   bool EnglishCandidates(const std::string& prefix, uint32_t page,
-                         std::vector<std::wstring>* words, bool* more);
+                         std::vector<std::wstring>* words, bool* more,
+                         uint64_t* revision = nullptr,
+                         std::vector<uint8_t>* sources = nullptr);
+  bool VocabularyObserve(const std::string& word, uint64_t event_id,
+                         autoime::VocabularyObservation* out);
+  bool VocabularyConfirm(const std::string& word, const std::string& query,
+                         uint64_t revision, uint64_t confirmation_id,
+                         autoime::VocabularyConfirmation* out);
+  bool ProgrammingVocabularySupported();
   bool ToggleProgrammerMode();
   // PLAN-003 review F3: adopt an owner connection the caller made. The engine
   // works in remote mode against it (sessions, keys, reading probes) and never

@@ -48,6 +48,31 @@ Tab、Enter 和箭头。所有者不可用或当前文本不可验证时关闭�
 别名准入独立。设置及数据合同见 [input-preferences.md](input-preferences.md) 和
 [phrase-management.md](phrase-management.md)。
 
+### 1.1.1 个人编程词汇补全与学习（PLAN-029）
+
+用户明确开启「学习编程词汇」后，英文直输仍逐键上屏。TSF 在空闲英文模式的文档端、
+空白或已上屏汉字旁，只读取当前词的必要有限窗口；核对实际输入变化和空选区后，
+同一原文第二次独立完整手输才经本机共享引擎持久化。首次只在内存暂记 10 分钟，
+最多 128 条；持久层最多 1024 条。密码/PIN、只读、禁用、选择非空、读取失败、
+粘贴、程序赋值、语音、F4 和候选写回都不是手输，不学习；疑似凭据、路径、网址、
+邮箱、参数、赋值和随机串整词拒绝，不拆内部词。
+
+只有当「英文候选」与学习许可都开启时，英文窗口才显示自动词：完整手工短码之后、
+英文单词之前，按输出原文去重，跳过与当前前缀相同的原文，每页仍为 5 条。查询
+至少 3 个字母或数字、最长 64，忽略 ASCII 大小写；未输入分段符时可省略 `-`/`_`，
+已输入时按字面匹配。因此 `auto` 显示已学的 `auto-lang`、`auto-os`，`auto-`
+不显示 `AutoUI`，`autol` 可定位 `auto-lang`，`parsee` 保留 `parse_expr` 和
+`parseExpr`。字面前缀匹配优先，再按 `输入次数 + 2 × 选择次数` 降序、原文逐字节
+升序；不展开首字母简写。关闭英文窗口只停用英文展示，独立个人词查询与已学数据
+仍由共享引擎提供，供中文候选后续消费。
+
+键盘仍为 Ctrl+Shift+Insert 进入选词再 Enter/数字确认；鼠标单击原候选行。确认
+只统计当前页修订和原文仍有效且宿主实际成功写入的那一次；选择后的空格不重复
+学习。旧页、切焦、移动光标、改选区、切模式、拒写、忘记或清空后旧身份不再生效。
+打开「输入设置」的「编程词库…」可逐词忘记，或确认后清空全部自动词；不影响
+手工英文短语、个人英文术语及普通词表。完整协议、格式和备份规则见
+[programming-vocabulary.md](programming-vocabulary.md)。
+
 ### 1.2 离线符号面板（PLAN-019 r3）
 
 中文/英文可编辑目标上可通过工具栏 `Ω`、候选态裸 `F5`、空闲 `Ctrl+Shift+F5` 或语言栏右键菜单「插入符号…」打开[离线符号面板](symbol-panel.md)。
@@ -156,6 +181,7 @@ Tab、Enter 和箭头。所有者不可用或当前文本不可验证时关闭�
 | 共享学习 | `rime_shared_probe` 17 项（双进程双向学习、组合隔离、所有者被杀/重启、单所有者守卫、P95 < 10 ms、无 `LOCK`） |
 | 补充词学习 | `autoime_fixture` 的 `supplement_learning_shared_db`（确认写入、取消不写） |
 | 英文准入与术语 | `shared/tests/en-admission.json`、`user-terms.json` + `run-t05.ps1` 整链 |
+| 个人编程词汇 | `windows/ime/tests/run-plan029.ps1`：冻结语料、引擎 IPC/持久化/合并/备份，以及 WinForms/记事本跨应用学习、点击/键盘确认、重启和清除；详见 [编程词汇规范](programming-vocabulary.md#7-验收边界v-01v-05)。 |
 | 部署/回退/升级 | `windows/ime/tests/run-t04.ps1` |
 | 个人词库与收词 | `windows/ime/tests/run-plan003.ps1`（读音、三种拼写、重开、负例、事务与失败）+ 夹具 `personal_*`、`engine_declined_punctuation` |
 | 输入设置 | `windows/ime/tests/run-plan004.ps1`（缺省、旧档案、简繁/字宽/标点真实候选与上屏、跨进程、失败保留） |

@@ -8,6 +8,7 @@
 #include <windows.h>
 
 #include "edit_model.h"
+#include "../../core/programming_vocabulary.h"
 
 namespace autoime {
 namespace {
@@ -96,14 +97,19 @@ bool IsEnglishPhraseText(std::string_view phrase) {
 
 std::vector<std::string> MatchEnglishCandidates(
     std::string_view prefix, const std::vector<EnglishPhrase>& phrases,
-    const std::vector<std::string>& sorted_words, size_t page, bool* has_more) {
+    const std::vector<std::string>& sorted_words, size_t page, bool* has_more,
+    const std::vector<std::string>& vocabulary,
+    bool allow_vocabulary_prefix, std::vector<uint8_t>* sources) {
   if (has_more) *has_more = false;
-  if (!IsEnglishCode(prefix)) return {};
+  if (sources) sources->clear();
+  if (!IsEnglishCode(prefix) &&
+      !(allow_vocabulary_prefix && IsProgrammingVocabularyPrefix(prefix)))
+    return {};
   const std::string key = Lowercase(prefix);
   size_t skip = page * kEnglishPageSize;
   std::vector<std::string> matches;
   std::unordered_set<std::string_view> personal_text;
-  auto append = [&](const std::string& text) {
+  auto append = [&](const std::string& text, uint8_t source) {
     if (skip) {
       --skip;
       return false;
@@ -113,13 +119,22 @@ std::vector<std::string> MatchEnglishCandidates(
       return true;
     }
     matches.push_back(text);
+    if (sources) sources->push_back(source);
     return false;
   };
   for (const auto& phrase : phrases) {
     if (phrase.code == key && phrase.text != prefix &&
-        personal_text.insert(phrase.text).second && append(phrase.text)) {
+        personal_text.insert(phrase.text).second && append(phrase.text, 0)) {
       return matches;
     }
+  }
+  // PLAN-029: personal programming words follow complete manual shortcodes and
+  // precede the bundled English word list. Their matching/sorting was already
+  // fixed by the vocabulary contract; this loop only performs the shared
+  // output-text de-duplication and global five-item page offset.
+  for (const auto& text : vocabulary) {
+    if (text == prefix || !personal_text.insert(text).second) continue;
+    if (append(text, 1)) return matches;
   }
 
   const bool uppercase = std::all_of(prefix.begin(), prefix.end(), [](char c) {
@@ -137,7 +152,8 @@ std::vector<std::string> MatchEnglishCandidates(
     } else if (titlecase) {
       matched.front() = Upper(matched.front());
     }
-    if (personal_text.find(matched) == personal_text.end() && append(matched)) break;
+    if (personal_text.find(matched) == personal_text.end() &&
+        append(matched, 0)) break;
   }
   return matches;
 }

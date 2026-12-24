@@ -15,7 +15,9 @@
 #include "profile_backup.h"
 
 #include "engine_version.h"
+#include "../../core/programming_vocabulary.h"
 #include "../ime/english_candidates.h"
+#include "../ime/user_settings.h"
 
 #include <windows.h>
 #include <bcrypt.h>
@@ -38,6 +40,7 @@ namespace {
 constexpr char kMagic[8] = {'A', 'I', 'P', 'R', 'O', 'F', '0', '1'};
 constexpr uint32_t kLegacyFormatVersion = 1;
 constexpr uint32_t kEnglishPhrasesFormatVersion = 2;
+constexpr uint32_t kProfileVocabularyFormatVersion = 3;
 constexpr uint64_t kMaxArchiveBytes = 256ull << 20;  // 256 MiB
 constexpr uint64_t kMaxFileBytes = 64ull << 20;      // 64 MiB
 constexpr uint32_t kMaxFiles = 4096;
@@ -48,12 +51,14 @@ const char* const kPhraseLayer = "phrases";
 const char* const kTermLayer = "terms";
 const char* const kPersonalLayer = "personal";
 const char* const kLearningLayer = "learning";
+const char* const kVocabularyLayer = "vocabulary";
 
 const char* const kSettingsMember = "settings.ini";
 const char* const kPhraseMember = "custom_phrase.txt";
 const char* const kTermMember = "autoime_user_terms.dict.yaml";
 const char* const kPersonalMember = "autoime_personal.dict.yaml";
 const char* const kLearningMemberPrefix = "autoime_user.userdb/";
+const char* const kVocabularyMember = autoime::kProgrammingVocabularyFile;
 
 const char* const kJournalSuffix = ".restore-journal";
 const char* const kOldSettingsSuffix = ".restore-settings-old";
@@ -333,6 +338,7 @@ const char* LayerForMember(const std::string& name) {
   if (name == kPhraseMember || name == kEnglishPhraseFile) return kPhraseLayer;
   if (name == kTermMember) return kTermLayer;
   if (name == kPersonalMember) return kPersonalLayer;
+  if (name == kVocabularyMember) return kVocabularyLayer;
   if (name.size() > std::strlen(kLearningMemberPrefix) &&
       name.compare(0, std::strlen(kLearningMemberPrefix),
                    kLearningMemberPrefix) == 0) {
@@ -349,7 +355,7 @@ const char* LayerForMember(const std::string& name) {
 bool KnownLayer(const std::string& name) {
   return name == kSettingsLayer || name == kPhraseLayer ||
          name == kTermLayer || name == kPersonalLayer ||
-         name == kLearningLayer;
+         name == kVocabularyLayer || name == kLearningLayer;
 }
 
 std::string AsciiLower(std::string value) {
@@ -473,6 +479,14 @@ bool AddFile(const std::string& layer, const std::string& member,
       return false;
     }
     entry.records = static_cast<uint32_t>(rows.size());
+  } else if (member == kVocabularyMember) {
+    std::vector<autoime::ProgrammingVocabularyWord> rows;
+    std::string error;
+    if (!autoime::ParseProgrammingVocabulary(data, &rows, &error)) {
+      if (detail) *detail = "invalid personal programming vocabulary: " + error;
+      return false;
+    }
+    entry.records = static_cast<uint32_t>(rows.size());
   } else {
     entry.records = CountRows(data, layer);
   }
@@ -527,6 +541,7 @@ bool GatherProfile(const ProfilePaths& paths, std::vector<Entry>* entries,
       {kPhraseLayer, kEnglishPhraseFile, kEnglishPhraseFile},
       {kTermLayer, kTermMember, kTermMember},
       {kPersonalLayer, kPersonalMember, kPersonalMember},
+      {kVocabularyLayer, kVocabularyMember, kVocabularyMember},
   };
   for (const SimpleFile& item : simple) {
     const std::string path = Join(paths.user_dir, item.file);
@@ -553,7 +568,7 @@ bool GatherProfile(const ProfilePaths& paths, std::vector<Entry>* entries,
     return false;
   }
   const char* names[] = {kSettingsLayer, kPhraseLayer, kTermLayer,
-                         kPersonalLayer, kLearningLayer};
+                         kPersonalLayer, kVocabularyLayer, kLearningLayer};
   for (const char* name : names) {
     Layer layer;
     layer.name = name;
@@ -702,6 +717,8 @@ bool WriteProfileBackup(const ProfilePaths& paths, const std::string& file,
   for (const Entry& entry : entries) {
     if (entry.name == kEnglishPhraseFile)
       format_version = kEnglishPhrasesFormatVersion;
+    if (entry.name == kVocabularyMember)
+      format_version = kProfileVocabularyFormatVersion;
     payload += entry.data.size();
   }
   if (payload > kMaxArchiveBytes) {
@@ -718,6 +735,11 @@ bool WriteProfileBackup(const ProfilePaths& paths, const std::string& file,
   manifest += "total_files=" + std::to_string(entries.size()) + "\n";
   manifest += "total_bytes=" + std::to_string(payload) + "\n";
   for (const Layer& layer : layers) {
+    // v1/v2 are legacy container contracts. They must not gain an unknown
+    // layer.* manifest field for a layer that does not exist there.
+    if (format_version < kProfileVocabularyFormatVersion &&
+        layer.name == kVocabularyLayer)
+      continue;
     manifest += "layer." + layer.name + ".present=" +
                 (layer.present ? "1" : "0") + "\n";
     manifest += "layer." + layer.name + ".files=" +
@@ -875,7 +897,9 @@ bool ReadProfileBackup(const std::string& file, const std::string& extract_dir,
   }
   uint32_t version = 0;
   if (!ParseU32(FieldValue(fields, "version"), &version) ||
-      (version != kLegacyFormatVersion && version != kEnglishPhrasesFormatVersion)) {
+      (version != kLegacyFormatVersion &&
+       version != kEnglishPhrasesFormatVersion &&
+       version != kProfileVocabularyFormatVersion)) {
     if (detail) *detail = "unsupported profile format version";
     return false;
   }
@@ -903,10 +927,21 @@ bool ReadProfileBackup(const std::string& file, const std::string& extract_dir,
   };
   std::map<std::string, LayerState> layer_state;
   const char* layer_names[] = {kSettingsLayer, kPhraseLayer, kTermLayer,
-                               kPersonalLayer, kLearningLayer};
+                               kPersonalLayer, kVocabularyLayer,
+                               kLearningLayer};
   for (const char* name : layer_names) {
     LayerState state;
     const std::string prefix = std::string("layer.") + name + ".";
+    // v1/v2 archives predate the programming vocabulary layer and therefore
+    // carry no metadata block for it. Treat it as absent with the digest of an
+    // empty layer; v3 archives must provide the normal block.
+    if (std::strcmp(name, kVocabularyLayer) == 0 && version < 3 &&
+        fields.find(prefix + "present") == fields.end()) {
+      state.present = false;
+      state.sha256 = Sha256Hex(std::string());
+      layer_state[name] = state;
+      continue;
+    }
     uint32_t present = 0;
     uint64_t files = 0, bytes = 0;
     uint32_t records = 0;
@@ -975,7 +1010,9 @@ bool ReadProfileBackup(const std::string& file, const std::string& extract_dir,
       return false;
     }
     if (!ValidMemberPath(name) || !names.insert(AsciiLower(name)).second ||
-        (name == kEnglishPhraseFile && version == kLegacyFormatVersion)) {
+        (name == kEnglishPhraseFile && version == kLegacyFormatVersion) ||
+        (name == kVocabularyMember &&
+         version != kProfileVocabularyFormatVersion)) {
       if (detail) *detail = "member path is not allowed";
       return false;
     }
@@ -1002,6 +1039,15 @@ bool ReadProfileBackup(const std::string& file, const std::string& extract_dir,
       std::vector<EnglishPhrase> rows;
       if (!ParseEnglishPhrases(payload, &rows)) {
         if (detail) *detail = "invalid personal English phrases";
+        return false;
+      }
+      entry.records = static_cast<uint32_t>(rows.size());
+    } else if (name == kVocabularyMember) {
+      std::vector<autoime::ProgrammingVocabularyWord> rows;
+      std::string error;
+      if (!autoime::ParseProgrammingVocabulary(payload, &rows, &error)) {
+        if (detail)
+          *detail = "invalid personal programming vocabulary: " + error;
         return false;
       }
       entry.records = static_cast<uint32_t>(rows.size());
@@ -1090,6 +1136,7 @@ bool ProfileHasData(const ProfilePaths& paths) {
         Exists(Join(paths.user_dir, kEnglishPhraseFile)) ||
         Exists(Join(paths.user_dir, kTermMember)) ||
         Exists(Join(paths.user_dir, kPersonalMember)) ||
+        Exists(Join(paths.user_dir, kVocabularyMember)) ||
         IsDir(Join(paths.user_dir, "autoime_user.userdb")))
       return true;
   }
@@ -1195,26 +1242,60 @@ void DeleteJournalFiles(const std::string& user_dir) {
   DeleteFileW(Wide(OldSettingsPath(user_dir)).c_str());
 }
 
+// PLAN-029: the learning permission is a target-local decision. Read it from
+// the original target bytes (kept in the restore journal's sibling copy), not
+// from the incoming settings layer. A missing original settings file means the
+// default: learning is off.
+bool OriginalLearningPermission(const std::string& user_dir, bool* enabled,
+                                std::string* detail) {
+  *enabled = false;
+  const std::string old = OldSettingsPath(user_dir);
+  if (!Exists(old)) return true;
+  UserSettings previous;
+  std::string error;
+  if (!LoadUserSettings(old, &previous, &error)) {
+    if (detail)
+      *detail = "previous settings are invalid: " + error;
+    return false;
+  }
+  *enabled = previous.programming_vocabulary_learning;
+  return true;
+}
+
 // The restored settings were extracted as <target>\settings.ini; publish them
-// to the real settings path (which may be outside the profile itself).
+// to the real settings path (which may be outside the profile itself). Other
+// restored preferences are preserved, while the target's pre-restore learning
+// permission is applied in both normal publish and interrupted recovery.
 bool PublishSettingsFromTarget(const std::string& user_dir,
                                const ProfilePaths& paths, std::string* detail) {
   if (paths.settings_file.empty()) return true;
   const std::string restored = Join(user_dir, kSettingsMember);
-  if (!Exists(restored)) {
+  bool learning_enabled = false;
+  if (!OriginalLearningPermission(user_dir, &learning_enabled, detail))
+    return false;
+  const bool restored_present = Exists(restored);
+  UserSettings restored_settings;
+  if (restored_present) {
+    std::string error;
+    if (!LoadUserSettings(restored, &restored_settings, &error)) {
+      if (detail) *detail = "cannot read restored settings: " + error;
+      return false;
+    }
+  }
+  // A missing settings layer means documented defaults. With a locally
+  // disabled permission and no restored file there is nothing to publish.
+  if (!restored_present && !learning_enabled) {
     DeleteFileW(Wide(paths.settings_file).c_str());
     return true;
   }
-  std::string bytes;
-  if (!ReadWhole(restored, 1u << 20, &bytes, detail)) {
-    if (detail) *detail = "cannot read restored settings";
+  restored_settings.programming_vocabulary_learning = learning_enabled;
+  std::string error;
+  if (!SaveUserSettings(paths.settings_file, &restored_settings, &error)) {
+    if (detail)
+      *detail = error.empty() ? "cannot publish restored settings" : error;
     return false;
   }
-  if (!WriteWhole(paths.settings_file, bytes, detail)) {
-    if (detail) *detail = "cannot publish restored settings";
-    return false;
-  }
-  if (!SameFilePath(restored, paths.settings_file))
+  if (restored_present && !SameFilePath(restored, paths.settings_file))
     DeleteFileW(Wide(restored).c_str());
   return true;
 }
@@ -1271,6 +1352,15 @@ bool PublishLocked(const std::string& user_dir, const std::string& staging_dir,
       !ReadWhole(paths.settings_file, 1u << 20, &old_settings, detail)) {
     if (detail) *detail = "cannot read previous settings";
     return false;
+  }
+  if (settings_existed) {
+    std::string validation_error;
+    UserSettings previous;
+    if (!LoadUserSettings(paths.settings_file, &previous, &validation_error)) {
+      if (detail)
+        *detail = "previous settings are invalid: " + validation_error;
+      return false;
+    }
   }
   if (settings_existed &&
       !WriteWhole(OldSettingsPath(user_dir), old_settings, detail))

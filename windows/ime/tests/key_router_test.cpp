@@ -23,6 +23,7 @@
 #include "../key_router.h"
 #include "../rime_engine.h"
 #include "../user_settings.h"
+#include "programming_vocabulary_test.h"
 #include "../../engine/personal_lexicon.h"
 #include "../../engine/personal_reading.h"
 #include "../../engine/personal_service.h"
@@ -32,12 +33,14 @@
 
 #include <windows.h>
 
+#include <algorithm>
 #include <cctype>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <functional>
+#include <memory>
 #include <string>
 #include <thread>
 #include <vector>
@@ -3937,6 +3940,476 @@ void CaseEnglishOwnerCandidates() {
   RemoveTreeUtf8(user);
 }
 
+void CaseProgrammingVocabularyOwnerPipe() {
+  if (!RequirePersonalResources("programming_vocabulary_owner_pipe")) return;
+  if (!ExistsUtf8(EngineExePathUtf8())) {
+    std::printf("FAIL programming_vocabulary_owner_pipe: %s missing\n",
+                EngineExePathUtf8().c_str());
+    CHECK(false);
+    return;
+  }
+  const std::string user = CloneCompiledProfile("programming-vocabulary");
+  const std::string settings_path = user + "\\settings.ini";
+  const std::string phrases_path =
+      user + "\\" + autoime::kEnglishPhraseFile;
+  const std::string vocabulary_path =
+      user + "\\" + autoime::kProgrammingVocabularyFile;
+  WriteTextFile(phrases_path, "auto\tmanual-auto\n");
+  auto write_settings = [&](bool english, bool learning, uint32_t generation) {
+    WriteTextFile(settings_path,
+                  "version=1\ntraditional=0\nfull_width=0\nascii_punct=0\n"
+                  "programmer_mode=1\nenglish_candidates=" +
+                      std::to_string(english ? 1 : 0) +
+                      "\nprogramming_vocabulary_learning=" +
+                      std::to_string(learning ? 1 : 0) + "\ngeneration=" +
+                      std::to_string(generation) + "\n");
+  };
+  write_settings(false, false, 3);
+  EnvOverride settings_env("AUTOIME_SETTINGS_FILE", settings_path);
+  EnvOverride log_env("AUTOIME_HOST_LOG", user + "\\host.log");
+  autoime::EngineClient client;
+  std::string error;
+  std::unique_ptr<RimeEngine> owner;
+  auto connect = [&] {
+    std::string instance;
+    std::wstring pipe;
+    CHECK(autoime::ProfileInstanceForUserDir(user, &instance, &error));
+    CHECK(autoime::UserPipeName(instance, &pipe, &error));
+    client.Close();
+    CHECK(client.Connect(&error, 5000, pipe));
+    CHECK(client.Hello(&error));
+  };
+  auto start_owner = [&] {
+    owner = std::make_unique<RimeEngine>();
+    owner->SetModuleDir(ExeDir());
+    owner->SetRemote(true);
+    owner->SetPaths(ResourcesDirUtf8(), user);
+    std::string start_error;
+    const bool ok = owner->EnsureReady(&start_error);
+    if (!ok)
+      std::printf("FAIL programming_vocabulary_owner_pipe: owner unavailable: %s\n",
+                  start_error.c_str());
+    CHECK(ok);
+    if (!ok) return false;
+    connect();
+    return true;
+  };
+  auto stop_owner = [&] {
+    client.Close();
+    if (owner) {
+      std::string stop_error;
+      owner->ShutdownOwner(&stop_error);
+      owner->Shutdown();
+      owner.reset();
+    }
+    CHECK(WaitProfileReleased(user, 15000));
+  };
+  auto has = [](const std::vector<std::wstring>& words, const wchar_t* text) {
+    return std::find(words.begin(), words.end(), std::wstring(text)) !=
+           words.end();
+  };
+
+  if (!start_owner()) {
+    stop_owner();
+    RemoveTreeUtf8(user);
+    return;
+  }
+  autoime::EngineClient::SettingsSnapshot settings;
+  CHECK(client.SettingsGet(&settings, &error));
+  CHECK(!settings.programming_vocabulary_learning);
+  autoime::VocabularyQueryResult query;
+  CHECK(client.VocabularyQuery("auto", 0, &query, &error));
+  CHECK(query.ok && !query.enabled && query.items.empty());
+  autoime::VocabularyObservation observation;
+  CHECK(client.VocabularyObserve("auto-lang", 10, &observation, &error));
+  CHECK(!observation.ok);  // disabled: no observation enters the store
+  CHECK(!ExistsUtf8(vocabulary_path));
+
+  settings.programming_vocabulary_learning = true;
+  std::string detail;
+  uint32_t generation = 0, pending = 99;
+  CHECK(client.SettingsSet(settings, &detail, &generation, &error, &pending));
+  CHECK(client.SettingsGet(&settings, &error) &&
+        settings.programming_vocabulary_learning);
+  CHECK(client.VocabularyQuery("auto", 0, &query, &error) && query.ok &&
+        query.enabled && query.total == 0 && query.items.empty());
+  // Learning alone stores words but does not show them in the English window.
+  std::vector<std::wstring> english;
+  bool more = false;
+  uint64_t revision = 0;
+  CHECK(client.EnglishCandidates("auto", 0, &english, &more, &error,
+                                 &revision));
+  CHECK(has(english, L"manual-auto") && !has(english, L"auto-lang") &&
+        !has(english, L"auto-os"));
+
+  CHECK(client.VocabularyObserve("auto-lang", 11, &observation, &error));
+  CHECK(observation.ok && observation.accepted && observation.pending &&
+        !observation.persisted && observation.typed == 1);
+  CHECK(!ExistsUtf8(vocabulary_path));
+  auto observation_again = observation;
+  CHECK(client.VocabularyObserve("auto-lang", 11, &observation_again, &error));
+  CHECK(observation_again.ok && observation_again.duplicate &&
+        observation_again.typed == 1);
+  CHECK(client.VocabularyQuery("auto", 0, &query, &error) && query.total == 0);
+  CHECK(client.VocabularyObserve("auto-lang", 12, &observation, &error));
+  CHECK(observation.ok && observation.accepted && observation.persisted &&
+        observation.typed == 2 && observation.selected == 0);
+  CHECK(ExistsUtf8(vocabulary_path));
+  CHECK(ReadFileUtf8(vocabulary_path).find("auto-lang\t2\t0\n") !=
+        std::string::npos);
+  CHECK(client.VocabularyQuery("auto", 0, &query, &error) && query.total == 1 &&
+        query.items.front().text == "auto-lang");
+
+  // A first sight is memory-only and vanishes with the owner process.
+  CHECK(client.VocabularyObserve("auto-os", 20, &observation, &error));
+  CHECK(observation.ok && observation.pending);
+  stop_owner();
+  write_settings(true, true, generation);
+  if (!start_owner()) {
+    stop_owner();
+    RemoveTreeUtf8(user);
+    return;
+  }
+
+  CHECK(client.VocabularyQuery("auto", 0, &query, &error));
+  CHECK(query.ok && query.enabled && query.total == 1 &&
+        query.items.front().text == "auto-lang" &&
+        query.items.front().typed == 2);
+  CHECK(client.VocabularyObserve("auto-os", 21, &observation, &error));
+  CHECK(observation.ok && observation.pending && observation.typed == 1);
+  CHECK(client.VocabularyQuery("auto", 0, &query, &error) && query.total == 1);
+  CHECK(client.VocabularyObserve("auto-os", 22, &observation, &error));
+  CHECK(observation.ok && observation.persisted && observation.typed == 2);
+  CHECK(client.VocabularyQuery("auto", 0, &query, &error) && query.total == 2 &&
+        query.items.front().text == "auto-lang" &&
+        query.items.back().text == "auto-os");
+
+  // Leaving the learning switch alone, turning English off removes only the
+  // window's automatic words; PLAN-030's independent query still works.
+  settings.programming_vocabulary_learning = false;
+  CHECK(client.SettingsSet(settings, &detail, &generation, &error));
+  CHECK(client.VocabularyQuery("auto", 0, &query, &error) && query.ok &&
+        !query.enabled && query.items.empty());
+  CHECK(client.EnglishCandidates("auto", 0, &english, &more, &error,
+                                 &revision));
+  CHECK(!has(english, L"auto-lang") && !has(english, L"auto-os"));
+  CHECK(client.VocabularyObserve("auto-extra", 30, &observation, &error));
+  CHECK(!observation.ok);
+  settings.programming_vocabulary_learning = true;
+  CHECK(client.SettingsSet(settings, &detail, &generation, &error));
+  CHECK(client.VocabularyQuery("auto", 0, &query, &error) && query.enabled &&
+        query.total == 2);
+  // Manual full shortcodes remain first; automatic words follow and precede
+  // the bundled word list, with their own output spelling.
+  english.clear();
+  std::vector<uint8_t> sources;
+  CHECK(client.EnglishCandidates("auto", 0, &english, &more, &error,
+                                 &revision, &sources));
+  CHECK(english.size() >= 3 && english[0] == L"manual-auto" &&
+        english[1] == L"auto-lang" && english[2] == L"auto-os");
+  CHECK(sources.size() == english.size() && sources[0] == 0 &&
+        sources[1] == 1 && sources[2] == 1);
+  uint64_t page_revision = 0;
+  english.clear();
+  sources.clear();
+  CHECK(client.EnglishCandidates("auto-", 0, &english, &more, &error,
+                                 &page_revision, &sources));
+  CHECK(english.size() == 2 && english[0] == L"auto-lang" &&
+        english[1] == L"auto-os" && !has(english, L"AutoUI"));
+  CHECK(sources.size() == 2 && sources[0] == 1 && sources[1] == 1);
+  CHECK(page_revision != 0 && revision != 0);
+
+  // The page owns a revision. One successful confirmation counts once; its
+  // duplicate id remains idempotent while a differently-bound stale page does
+  // not increment and a confirmation never becomes a handwritten observation.
+  autoime::VocabularyConfirmation confirmation;
+  CHECK(client.VocabularyQuery("auto", 0, &query, &error));
+  CHECK(query.revision == page_revision);
+  CHECK(client.VocabularyConfirm("auto-lang", "auto", page_revision, 4001,
+                                 &confirmation, &error));
+  CHECK(confirmation.ok && confirmation.counted &&
+        confirmation.selected == 1 && confirmation.typed == 2);
+  const uint64_t confirmed_revision = confirmation.revision;
+  CHECK(confirmed_revision != page_revision);
+  auto duplicate_confirmation = confirmation;
+  CHECK(client.VocabularyConfirm("auto-lang", "auto", page_revision, 4001,
+                                 &duplicate_confirmation, &error));
+  CHECK(duplicate_confirmation.ok && duplicate_confirmation.duplicate &&
+        !duplicate_confirmation.counted &&
+        duplicate_confirmation.selected == 1);
+  auto stale_confirmation = confirmation;
+  CHECK(client.VocabularyConfirm("auto-lang", "auto", page_revision, 4002,
+                                 &stale_confirmation, &error));
+  CHECK(!stale_confirmation.ok && stale_confirmation.stale &&
+        !stale_confirmation.counted);
+  CHECK(client.VocabularyQuery("auto", 0, &query, &error) &&
+        query.revision == confirmed_revision && query.total == 2 &&
+        query.items.front().text == "auto-lang" &&
+        query.items.front().selected == 1);
+
+  // Forget removes the stored identity but not the same-spelled manual phrase;
+  // two new handwritten hits are required before the automatic row returns.
+  bool removed = false;
+  uint64_t changed_revision = 0;
+  CHECK(client.VocabularyForget("auto-lang", &removed, &changed_revision,
+                                &detail, &error) && removed);
+  CHECK(changed_revision > confirmed_revision);
+  CHECK(client.VocabularyQuery("auto", 0, &query, &error) && query.total == 1 &&
+        query.items.front().text == "auto-os");
+  english.clear();
+  CHECK(client.EnglishCandidates("auto", 0, &english, &more, &error) &&
+        english.size() >= 2 && english[0] == L"manual-auto" &&
+        !has(english, L"auto-lang"));
+  CHECK(client.VocabularyObserve("auto-lang", 40, &observation, &error));
+  CHECK(observation.ok && observation.pending);
+  CHECK(client.VocabularyQuery("auto", 0, &query, &error) && query.total == 1);
+  CHECK(client.VocabularyObserve("auto-lang", 41, &observation, &error));
+  CHECK(observation.ok && observation.persisted && observation.typed == 2 &&
+        observation.selected == 0);
+  CHECK(client.VocabularyQuery("auto", 0, &query, &error) && query.total == 2);
+
+  uint64_t cleared_revision = 0;
+  CHECK(client.VocabularyClear(&cleared_revision, &detail, &error));
+  CHECK(cleared_revision != 0);
+  CHECK(client.VocabularyQuery("auto", 0, &query, &error) &&
+        query.enabled && query.total == 0 && query.items.empty());
+  std::vector<autoime::ProgrammingVocabularyWord> rows;
+  CHECK(client.VocabularyList(&rows, &changed_revision, &detail, &error));
+  CHECK(rows.empty());
+  CHECK(ReadFileUtf8(phrases_path) == "auto\tmanual-auto\n");
+  CHECK(ReadFileUtf8(vocabulary_path) == "version=1\n");
+
+  stop_owner();
+  RemoveTreeUtf8(user);
+}
+
+void CaseProgrammingVocabularyProfile() {
+  const std::string root = TempDirUtf8() + "autoime-programming-profile-" +
+                           std::to_string(GetCurrentProcessId());
+  RemoveTreeUtf8(root);
+  CHECK(CreateDirectoryW(U8ToWide(root).c_str(), nullptr) != 0);
+  auto write_settings = [&](const std::string& path, bool traditional,
+                            bool learning, uint32_t generation) {
+    WriteTextFile(path,
+                  "version=1\ntraditional=" +
+                      std::to_string(traditional ? 1 : 0) +
+                      "\nfull_width=0\nascii_punct=0\nprogrammer_mode=1\n"
+                      "english_candidates=1\n"
+                      "programming_vocabulary_learning=" +
+                      std::to_string(learning ? 1 : 0) + "\ngeneration=" +
+                      std::to_string(generation) + "\n");
+  };
+  auto read_settings = [&](const std::string& path, bool* traditional,
+                           bool* learning) {
+    autoime::UserSettings settings;
+    std::string read_error;
+    if (!autoime::LoadUserSettings(path, &settings, &read_error)) return false;
+    if (traditional) *traditional = settings.traditional;
+    if (learning) *learning = settings.programming_vocabulary_learning;
+    return true;
+  };
+  auto find_layer = [](const autoime::ProfileSummary& summary,
+                       const char* name) -> const autoime::ProfileLayerInfo* {
+    for (const auto& layer : summary.layers)
+      if (layer.name == name) return &layer;
+    return nullptr;
+  };
+  std::string detail;
+  autoime::ProfileSummary summary;
+
+  // v1/v2 archives keep their original manifest shape when the new layer does
+  // not exist; the new reader treats the missing layer metadata as empty.
+  const std::string old_source = root + "\\old-source";
+  const std::string old_source_settings = root + "\\old-source.ini";
+  CHECK(CreateDirectoryW(U8ToWide(old_source).c_str(), nullptr) != 0);
+  write_settings(old_source_settings, true, true, 2);
+  WriteTextFile(old_source + "\\" + autoime::kEnglishPhraseFile,
+                "auto\told-manual\n");
+  const autoime::ProfilePaths old_paths{old_source, old_source_settings};
+  const std::string old_archive = root + "\\old-v2.aipb";
+  CHECK(autoime::WriteProfileBackup(old_paths, old_archive, &summary, &detail));
+  CHECK(summary.version == 2);
+  CHECK(ReadFileUtf8(old_archive).find("layer.vocabulary.") ==
+        std::string::npos);
+  CHECK(autoime::ReadProfileBackup(old_archive, "", &summary, &detail));
+  CHECK(summary.version == 2);
+  const autoime::ProfileLayerInfo* old_vocab =
+      find_layer(summary, "vocabulary");
+  CHECK(old_vocab && !old_vocab->present && old_vocab->records == 0 &&
+        old_vocab->files == 0);
+
+  const std::string old_target = root + "\\old-target";
+  const std::string old_target_settings = root + "\\old-target.ini";
+  CHECK(CreateDirectoryW(U8ToWide(old_target).c_str(), nullptr) != 0);
+  WriteTextFile(old_target + "\\" + autoime::kProgrammingVocabularyFile,
+                "version=1\nauto-os\t2\t0\n");
+  write_settings(old_target_settings, false, false, 1);
+  std::string staging = old_target + ".restore-staging-test";
+  CHECK(autoime::ReadProfileBackup(old_archive, staging, &summary, &detail));
+  bool rolled_back = true;
+  CHECK(autoime::PublishProfileRestore(
+      old_target, staging, {old_target, old_target_settings},
+      root + "\\old-snapshot.aipb", &rolled_back, &detail));
+  CHECK(!rolled_back);
+  CHECK(autoime::CommitProfileRestore(old_target, &detail));
+  bool traditional = false, learning = true;
+  CHECK(read_settings(old_target_settings, &traditional, &learning));
+  CHECK(traditional && !learning);
+  CHECK(!ExistsUtf8(old_target + "\\" + autoime::kProgrammingVocabularyFile));
+
+  // v3 when the automatic layer exists. Preview metadata carries its record
+  // count and archive payload; the target's pre-restore permission wins even
+  // when the incoming settings say the opposite.
+  const std::string source = root + "\\source";
+  const std::string source_settings = root + "\\source.ini";
+  CHECK(CreateDirectoryW(U8ToWide(source).c_str(), nullptr) != 0);
+  write_settings(source_settings, true, false, 7);
+  const std::string vocabulary_body =
+      "version=1\nauto-lang\t2\t1\nparse_expr\t3\t0\n";
+  WriteTextFile(source + "\\" + autoime::kProgrammingVocabularyFile,
+                vocabulary_body);
+  const std::string archive_v3 = root + "\\new-v3.aipb";
+  CHECK(autoime::WriteProfileBackup({source, source_settings}, archive_v3,
+                                    &summary, &detail));
+  CHECK(summary.version == 3);
+  const autoime::ProfileLayerInfo* written_vocab =
+      find_layer(summary, "vocabulary");
+  CHECK(written_vocab && written_vocab->present &&
+        written_vocab->records == 2 && written_vocab->files == 1 &&
+        written_vocab->bytes == vocabulary_body.size());
+  CHECK(ReadFileUtf8(archive_v3).find("layer.vocabulary.present=1") !=
+        std::string::npos);
+  CHECK(autoime::ReadProfileBackup(archive_v3, "", &summary, &detail));
+  CHECK(summary.version == 3);
+  written_vocab = find_layer(summary, "vocabulary");
+  CHECK(written_vocab && written_vocab->present &&
+        written_vocab->records == 2);
+
+  const std::string target = root + "\\target";
+  const std::string target_settings = root + "\\target.ini";
+  CHECK(CreateDirectoryW(U8ToWide(target).c_str(), nullptr) != 0);
+  WriteTextFile(target + "\\" + autoime::kProgrammingVocabularyFile,
+                "version=1\nwrong-word\t2\t0\n");
+  write_settings(target_settings, false, true, 3);
+  staging = target + ".restore-staging-test";
+  CHECK(autoime::ReadProfileBackup(archive_v3, staging, &summary, &detail));
+  rolled_back = true;
+  CHECK(autoime::PublishProfileRestore(
+      target, staging, {target, target_settings},
+      root + "\\new-snapshot.aipb", &rolled_back, &detail));
+  CHECK(!rolled_back);
+  CHECK(autoime::CommitProfileRestore(target, &detail));
+  CHECK(read_settings(target_settings, &traditional, &learning));
+  CHECK(traditional && learning);  // other restored values + target-local flag
+  CHECK(ReadFileUtf8(target + "\\" + autoime::kProgrammingVocabularyFile) ==
+        vocabulary_body);
+
+  // Restoring into a fresh target starts with learning disabled, regardless of
+  // the source archive's stored permission.
+  const std::string fresh = root + "\\fresh";
+  const std::string fresh_settings = root + "\\fresh.ini";
+  const std::string fresh_archive = root + "\\fresh.aipb";
+  CHECK(autoime::WriteProfileBackup({old_source, old_source_settings},
+                                    fresh_archive, &summary, &detail));
+  staging = fresh + ".restore-staging-test";
+  CHECK(autoime::ReadProfileBackup(fresh_archive, staging, &summary, &detail));
+  CHECK(autoime::PublishProfileRestore(
+      fresh, staging, {fresh, fresh_settings}, root + "\\fresh-snap.aipb",
+      &rolled_back, &detail));
+  CHECK(autoime::CommitProfileRestore(fresh, &detail));
+  CHECK(read_settings(fresh_settings, &traditional, &learning));
+  CHECK(traditional && !learning);
+
+  // A failed publish rolls both data and settings back to the original target,
+  // keeping its programming layer byte-identical.
+  const std::string failed_target = root + "\\failed-target";
+  const std::string failed_settings = root + "\\failed.ini";
+  CHECK(CreateDirectoryW(U8ToWide(failed_target).c_str(), nullptr) != 0);
+  const std::string failed_vocab = "version=1\nauto-old\t5\t2\n";
+  WriteTextFile(failed_target + "\\" + autoime::kProgrammingVocabularyFile,
+                failed_vocab);
+  write_settings(failed_settings, false, true, 11);
+  staging = failed_target + ".restore-staging-test";
+  CHECK(autoime::ReadProfileBackup(archive_v3, staging, &summary, &detail));
+  {
+    EnvOverride fail_publish("AUTOIME_PROFILE_TEST_FAIL_PUBLISH", "1");
+    rolled_back = false;
+    CHECK(!autoime::PublishProfileRestore(
+        failed_target, staging, {failed_target, failed_settings},
+        root + "\\failed-snap.aipb", &rolled_back, &detail));
+    CHECK(rolled_back);
+  }
+  CHECK(read_settings(failed_settings, &traditional, &learning));
+  CHECK(!traditional && learning);
+  CHECK(ReadFileUtf8(failed_target + "\\" +
+                    autoime::kProgrammingVocabularyFile) == failed_vocab);
+
+  // Simulate an interrupted restore after the new directory was moved into
+  // place but before settings publication. Recovery must keep the new data
+  // and the old target's permission, then remove the journal and old tree.
+  const std::string recover_target = root + "\\recover-target";
+  const std::string recover_settings = root + "\\recover.ini";
+  CHECK(CreateDirectoryW(U8ToWide(recover_target).c_str(), nullptr) != 0);
+  WriteTextFile(recover_target + "\\" + autoime::kProgrammingVocabularyFile,
+                "version=1\nrecover-old\t2\t0\n");
+  write_settings(recover_settings, false, true, 12);
+  const std::string recover_stage = recover_target + ".restore-staging-test";
+  CHECK(autoime::ReadProfileBackup(archive_v3, recover_stage, &summary,
+                                   &detail));
+  const std::string old_tree = recover_target + ".restore-old";
+  CopyTreeUtf8(recover_target, old_tree);
+  CHECK(ExistsUtf8(old_tree + "\\" + autoime::kProgrammingVocabularyFile));
+  WriteTextFile(recover_target + ".restore-settings-old",
+                ReadFileUtf8(recover_settings));
+  RemoveTreeUtf8(recover_target);
+  CopyTreeUtf8(recover_stage, recover_target);
+  CHECK(ExistsUtf8(recover_target + "\\" +
+                  autoime::kProgrammingVocabularyFile));
+  WriteTextFile(recover_target + ".restore-journal",
+                "state=old_moved\ntarget=" + recover_target +
+                    "\nstaging=" + recover_stage + "\nold=" + old_tree +
+                    "\nsnapshot=" + root + "\\recover-snap.aipb\n"
+                    "settings_existed=1\n");
+  {
+    autoime::ProfileSummary ignored;
+    CHECK(autoime::RecoverProfileJournal(
+        recover_target, {recover_target, recover_settings}, &detail));
+  }
+  CHECK(read_settings(recover_settings, &traditional, &learning));
+  CHECK(traditional && learning);
+  CHECK(ReadFileUtf8(recover_target + "\\" +
+                    autoime::kProgrammingVocabularyFile) == vocabulary_body);
+  CHECK(!ExistsUtf8(recover_target + ".restore-journal"));
+  CHECK(!ExistsUtf8(old_tree));
+
+  RemoveTreeUtf8(root);
+}
+
+void CaseProgrammingVocabularyContract() {
+  int checks = 0;
+  int failures = 0;
+  RunProgrammingVocabularyContract(AUTOIME_PROGRAMMING_VOCABULARY_CORPUS,
+                                    &checks, &failures);
+  g_checks += checks;
+  g_failures += failures;
+}
+
+void CaseProgrammingVocabularyStore() {
+  int checks = 0;
+  int failures = 0;
+  RunProgrammingVocabularyStoreContract(&checks, &failures);
+  g_checks += checks;
+  g_failures += failures;
+}
+
+void CaseVocabularyLearningState() {
+  int checks = 0;
+  int failures = 0;
+  RunVocabularyLearningContract(&checks, &failures);
+  g_checks += checks;
+  g_failures += failures;
+}
+
 void CaseSettingsOwnerPipe() {
   if (!RequirePersonalResources("settings_owner_pipe")) return;
   if (!ExistsUtf8(EngineExePathUtf8())) {
@@ -4771,12 +5244,15 @@ void CaseSettingsWindowLoadError() {
   HWND status = GetDlgItem(window, kStatus);
   HWND traditional = GetDlgItem(window, kTraditional);
   HWND full_shape = GetDlgItem(window, kFullShape);
+  HWND vocabulary = GetDlgItem(window, 214);
+  HWND vocabulary_manager = GetDlgItem(window, 215);
   CHECK(save && status && traditional && full_shape);
+  CHECK(vocabulary && vocabulary_manager);
   // PLAN-005: the backup row made the dialog taller; 保存/关闭 must stay in
   // the client area or the user can only close via the title bar.
   RECT client{};
   GetClientRect(window, &client);
-  for (int id : {kSave, 221}) {
+  for (int id : {kSave, 221, 214, 215}) {
     HWND control = GetDlgItem(window, id);
     CHECK(control != nullptr);
     if (!control) continue;
@@ -4790,6 +5266,7 @@ void CaseSettingsWindowLoadError() {
   CHECK(WindowText(status).rfind(L"读取设置失败：settings file unreadable", 0) == 0);
   CHECK(!IsWindowEnabled(save));
   CHECK(!IsWindowEnabled(traditional));
+  CHECK(!IsWindowEnabled(vocabulary));
   SendMessageW(window, WM_COMMAND, kSave, 0);
   CHECK(probe.saves == 0);  // the click does not write anything
 
@@ -4800,6 +5277,7 @@ void CaseSettingsWindowLoadError() {
   probe.current.full_width = true;
   probe.current.ascii_punct = true;
   probe.current.programmer_mode = true;
+  probe.current.programming_vocabulary_learning = true;
   autoime::ShowSettingsDialog(owner_window, host);
   CHECK(IsWindowEnabled(save));
   CHECK(IsWindowEnabled(traditional));
@@ -4807,6 +5285,8 @@ void CaseSettingsWindowLoadError() {
   CHECK(SendMessageW(full_shape, BM_GETCHECK, 0, 0) == BST_CHECKED);
   CHECK(SendMessageW(GetDlgItem(window, kEnPunct), BM_GETCHECK, 0, 0) ==
         BST_CHECKED);
+  CHECK(SendMessageW(vocabulary, BM_GETCHECK, 0, 0) == BST_CHECKED);
+  CHECK(IsWindowEnabled(vocabulary));
   CHECK(WindowText(status).empty());
 
   // 3. A save some sessions still wait for is distinguished from one that is
@@ -4843,6 +5323,16 @@ void CaseSettingsWindowLoadError() {
   CHECK(probe.saves == 4);
   CHECK(WindowText(status) ==
         L"已保存。已打开窗口的下一次输入生效；正在编辑的组合按原设置完成。");
+
+  // PLAN-029: the independent learning opt-in is loaded and saved separately
+  // from both the programmer preset and the existing English window switch.
+  SendMessageW(vocabulary, BM_CLICK, 0, 0);
+  CHECK(SendMessageW(vocabulary, BM_GETCHECK, 0, 0) == BST_UNCHECKED);
+  SendMessageW(window, WM_COMMAND, kSave, 0);
+  CHECK(probe.saves == 5);
+  CHECK(probe.saved.programming_vocabulary_learning == false);
+  CHECK(probe.saved.traditional && probe.saved.programmer_mode);
+  CHECK(probe.saved.english_candidates == probe.current.english_candidates);
 
   autoime::CloseDialogs();
   DestroyWindow(owner_window);
@@ -5225,6 +5715,13 @@ int main() {
       {"english_phrase_profile", CaseEnglishPhraseProfile},
       {"english_phrase_manager", CaseEnglishPhraseManager},
       {"english_owner_candidates", CaseEnglishOwnerCandidates},
+      {"programming_vocabulary_owner_pipe",
+       CaseProgrammingVocabularyOwnerPipe},
+      {"programming_vocabulary_profile",
+       CaseProgrammingVocabularyProfile},
+      {"programming_vocabulary_contract", CaseProgrammingVocabularyContract},
+      {"programming_vocabulary_store", CaseProgrammingVocabularyStore},
+      {"vocabulary_learning_state", CaseVocabularyLearningState},
       {"candidate_layout_wrap_narrow", CaseCandidateLayoutWrapNarrow},
       {"candidate_click_version", CaseCandidateClickVersionGuard},
       {"candidate_metrics_dpi", CaseCandidateMetricsScaleWithDpi},
@@ -5289,7 +5786,7 @@ int main() {
     const bool uses_precompiled_profile = entry.run == CaseSegmentSelectionRealEngine ||
         entry.run == CaseTsfSegmentCommit || entry.run == CaseSegmentLearningReopen ||
         entry.run == CaseEnglishOwnerCandidates || entry.run == CaseAiActions ||
-        entry.run == CaseAiCommit ||
+        entry.run == CaseAiCommit || entry.run == CaseProgrammingVocabularyOwnerPipe ||
         strcmp(entry.name, "neural_rank_identity") == 0 ||
         strcmp(entry.name, "neural_rank_stale") == 0;
     if (uses_precompiled_profile && g_profile_base.empty()) {

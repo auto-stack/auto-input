@@ -14,6 +14,10 @@ void ShowQuickAddDialog(HWND owner, const UiHost& host);
 void ShowSettingsDialog(HWND owner, const UiHost& host);
 void ShowEnglishPhrasesDialog(HWND owner, const UiHost& host);
 bool RouteEnglishPhraseDialogMessage(MSG* message);
+// PLAN-029: per-word forget and confirmed clear for the local programming
+// vocabulary layer.
+void ShowProgrammingVocabularyDialog(HWND owner, const UiHost& host);
+bool RouteProgrammingVocabularyDialogMessage(MSG* message);
 // Closes every dialog (owner shutdown).
 void CloseDialogs();
 

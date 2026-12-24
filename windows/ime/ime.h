@@ -12,6 +12,7 @@
 #include "lang_bar_item.h"
 #include "key_router.h"
 #include "rime_engine.h"
+#include "vocabulary_learning.h"
 #include "../../core/neural_job.h"
 #include "user_settings.h"
 
@@ -19,6 +20,10 @@
 #include <cstdio>
 #include <memory>
 #include <string>
+#include <vector>
+
+using autoime::VocabularyWindowHasToken;
+using autoime::VocabularyWordWindow;
 
 // {02e1e367-4389-429e-b13c-483eb5555d37}
 DEFINE_GUID(CLSID_AutoIMETextService,
@@ -234,6 +239,23 @@ class CTextService : public ITfTextInputProcessor,
   bool LoadEnglishPage(const std::string& prefix, int page);
   void DismissEnglishPage();
   void SelectEnglishCandidate(int index, uint64_t version);
+  // PLAN-029: personal vocabulary learning in the idle direct-typed English
+  // path. Reads are bounded to the current token and its two boundaries.
+  bool CanLearnVocabulary(ITfContext* context);
+  bool ReadVocabularyWindow(ITfContext* context, VocabularyWordWindow* out,
+                            ITfRange** new_anchor = nullptr,
+                            ITfRange* previous_anchor = nullptr, int delta = 0,
+                            bool* anchor_matches = nullptr);
+  void ObserveVocabularyKey(ITfContext* context, const KeyEvent& key);
+  void ScheduleVocabularyRefresh(ITfContext* context);
+  void RefreshVocabulary();
+  bool VerifyVocabularyPending(ITfContext* context);
+  void CancelVocabularyLearning();
+  void DropVocabularyConfirmation();
+  void FlushVocabularyConfirmation();
+  void QueueVocabularyConfirmation(const std::string& word,
+                                   const std::string& prefix,
+                                   uint64_t revision);
   // Confirm a candidate directly from the current page.
   bool TrySelectCandidateByKey(int keysym, int rime_modifiers);
   bool ApplySelectedCandidate(int page_index, uint64_t version,
@@ -322,6 +344,18 @@ class CTextService : public ITfTextInputProcessor,
   std::wstring voice_preview_backup_original_;
   bool english_selecting_ = false;
   bool english_applying_ = false;
+  autoime::VocabularyLearningState vocabulary_state_;
+  uint64_t vocabulary_observation_id_ = 1;
+  uint64_t vocabulary_confirmation_id_ = 1;
+  uint64_t english_vocabulary_revision_ = 0;
+  std::vector<uint8_t> english_candidate_sources_;
+  bool vocabulary_refresh_pending_ = false;
+  ITfRange* vocabulary_pending_anchor_ = nullptr;
+  bool vocabulary_confirmation_pending_ = false;
+  std::string vocabulary_confirmation_word_;
+  std::string vocabulary_confirmation_prefix_;
+  uint64_t vocabulary_confirmation_revision_ = 0;
+  uint64_t vocabulary_confirmation_generation_ = 0;
   bool programmer_flag_ = false;
   uint64_t choice_version_ = uint64_t{1} << 63;
   // PLAN-004: cached per-user preferences; Get() re-reads the file when its

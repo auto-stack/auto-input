@@ -49,7 +49,8 @@ param(
   [string]$EmojiEvidence,
   [byte]$EmojiTrigger = 0x71,
   [ValidateSet("Core","Protection","Saved")][string]$EmojiCoverage = "Core",
-  [ValidateSet('Selection','EnabledKeys','Disabled','Legacy')][string]$EnglishCoverage = 'Selection',
+  [ValidateSet('Selection','EnabledKeys','Disabled','Legacy','ProgrammingVocabulary')][string]$EnglishCoverage = 'Selection',
+  [ValidateSet('WinFormsLearn','NotepadSelectLearn','WinFormsSelect')][string]$VocabularyStage = 'WinFormsLearn',
   [datetime]$InstallVerifiedAt = [datetime]::MinValue,
   [ValidateSet('WinForms', 'Notepad')][string]$NativeHost,
   [string]$NativeProfile = '',
@@ -1235,6 +1236,10 @@ if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $Ai
     $validSettings = switch ($EnglishCoverage) {
       'Disabled' { $settingsContent -match '(?m)^english_candidates=0\r?$' }
       'Legacy' { $settingsContent -notmatch '(?m)^english_candidates=' }
+      'ProgrammingVocabulary' {
+        $settingsContent -match '(?m)^english_candidates=1\r?$' -and
+        $settingsContent -match '(?m)^programming_vocabulary_learning=1\r?$'
+      }
       default { $settingsContent -match '(?m)^english_candidates=1\r?$' }
     }
     if (-not $validSettings) { throw "The prepared profile has the wrong toggle for $EnglishCoverage" }
@@ -1556,6 +1561,127 @@ function Test-EnglishHost([uint32]$hostPid, [scriptblock]$read, [scriptblock]$cl
   Check ((& $read) -ceq 'enviro 2') 'ordinary space and digit stay literal after cancellation'
 }
 
+function Get-VocabularyRow([string]$word) {
+  $path = Join-Path $SCRIPT:USER_DIR 'autoime_programming_vocabulary.tsv'
+  if (-not (Test-Path -LiteralPath $path)) { return $null }
+  foreach ($line in (Get-Content -LiteralPath $path -ErrorAction SilentlyContinue)) {
+    $parts = $line -split "`t"
+    if ($parts.Length -eq 3 -and $parts[0] -ceq $word) {
+      return [pscustomobject]@{ typed = [int]$parts[1]; selected = [int]$parts[2] }
+    }
+  }
+  return $null
+}
+
+function Wait-VocabularyRow([string]$word, [int]$typed, [int]$selected, [int]$timeoutMs = 1500) {
+  $timer = [Diagnostics.Stopwatch]::StartNew()
+  while ($timer.ElapsedMilliseconds -lt $timeoutMs) {
+    $row = Get-VocabularyRow $word
+    if ($null -ne $row -and $row.typed -eq $typed -and $row.selected -eq $selected) {
+      return $true
+    }
+    Pump 20
+  }
+  return $false
+}
+
+function Test-ProgrammingVocabularyHost([uint32]$hostPid, [scriptblock]$read,
+                                         [scriptblock]$clear, [scriptblock]$isTarget) {
+  if (-not (& $isTarget)) { Check $false 'vocabulary test host is focused'; return }
+  $module = @(Get-Process -Id $hostPid -Module -ErrorAction SilentlyContinue |
+      Where-Object { $_.FileName -eq $installed })
+  $sameModule = $module.Count -eq 1 -and
+      (Get-FileHash -LiteralPath $module[0].FileName -Algorithm SHA256).Hash -eq $buildHash
+  Check $sameModule 'the actual editing process loaded the package-bound TSF DLL'
+  if (-not $sameModule) { return }
+  & $clear
+  Pump 35
+  Tap 0x10 -DelayMs 26
+  Pump 58
+  if (-not (& $isTarget)) { Check $false 'vocabulary test stays in the editing box'; return }
+
+  if ($VocabularyStage -eq 'WinFormsLearn') {
+    if ($NativeHost -ne 'WinForms') { Check $false 'WinFormsLearn requires WinForms'; return }
+    if (-not (Send-EnglishText 'auto-lang ' $isTarget)) { return }
+    Pump 260
+    Check ((& $read) -ceq 'auto-lang ') 'first handwritten auto-lang stays literal'
+    Check ($null -eq (Get-VocabularyRow 'auto-lang')) 'first handwritten auto-lang is pending only, not persisted'
+    & $clear
+    Pump 35
+    if (-not (Send-EnglishText 'auto-lang ' $isTarget)) { return }
+    Check (Wait-VocabularyRow 'auto-lang' 2 0) 'second independent handwritten auto-lang persists typed=2'
+
+    & $clear
+    Pump 35
+    if (-not (Send-EnglishText 'auto-os ' $isTarget)) { return }
+    Pump 220
+    Check ($null -eq (Get-VocabularyRow 'auto-os')) 'first handwritten auto-os remains memory-only'
+    & $clear
+    Pump 35
+    if (-not (Send-EnglishText 'auto-os ' $isTarget)) { return }
+    Check (Wait-VocabularyRow 'auto-os' 2 0) 'second independent handwritten auto-os persists typed=2'
+
+    & $clear
+    Pump 35
+    Send-EnglishText 'password ' $isTarget | Out-Null
+    & $clear
+    Send-EnglishText 'password ' $isTarget | Out-Null
+    Pump 250
+    Check ($null -eq (Get-VocabularyRow 'password')) 'sensitive-shaped handwritten word is never persisted'
+    return
+  }
+
+  if ($VocabularyStage -eq 'NotepadSelectLearn') {
+    if ($NativeHost -ne 'Notepad') { Check $false 'NotepadSelectLearn requires Notepad'; return }
+    & $clear
+    Pump 35
+    if (-not (Send-EnglishText 'auto' $isTarget)) { return }
+    Check ((Wait-EnglishCandidate $hostPid $isTarget) -ne [IntPtr]::Zero) 'cross-app auto prefix opens the learned vocabulary candidates'
+    if (-not (Enter-EnglishSelection $isTarget)) { return }
+    Tap 0x31 -DelayMs 18
+    Pump 180
+    Check ((& $read) -ceq 'auto-lang') 'keyboard selection commits the cross-app auto-lang spelling'
+    Check (Wait-VocabularyRow 'auto-lang' 2 1) 'keyboard selection increments auto-lang selected count exactly once'
+    if (-not (Send-EnglishText ' ' $isTarget)) { return }
+    Pump 240
+    Check ((& $read) -ceq 'auto-lang ' -and (Get-VocabularyRow 'auto-lang').typed -eq 2 -and (Get-VocabularyRow 'auto-lang').selected -eq 1) 'the space after a chosen candidate does not learn or confirm again'
+
+    & $clear
+    Pump 35
+    if (-not (Send-EnglishText 'auto-os' $isTarget)) { return }
+    Check ((Wait-EnglishCandidate $hostPid $isTarget) -ne [IntPtr]::Zero) 'second learned word is also visible as a candidate'
+    if (-not (Enter-EnglishSelection $isTarget)) { return }
+    Tap 0x32 -DelayMs 18
+    Pump 180
+    Check ((& $read) -ceq 'auto-os') 'keyboard selection commits auto-os'
+    Check (Wait-VocabularyRow 'auto-os' 2 1) 'auto-os selection increments only its own selected count'
+
+    & $clear
+    Pump 35
+    if (-not (Send-EnglishText 'parse_expr ' $isTarget)) { return }
+    Pump 260
+    Check ($null -eq (Get-VocabularyRow 'parse_expr')) 'Notepad first handwritten underscore word is pending only'
+    & $clear
+    Pump 35
+    if (-not (Send-EnglishText 'parse_expr ' $isTarget)) { return }
+    Check (Wait-VocabularyRow 'parse_expr' 2 0) 'Notepad persists parse_expr after its second handwritten occurrence'
+    return
+  }
+
+  if ($VocabularyStage -eq 'WinFormsSelect') {
+    if ($NativeHost -ne 'WinForms') { Check $false 'WinFormsSelect requires WinForms'; return }
+    & $clear
+    Pump 35
+    if (-not (Send-EnglishText 'parse' $isTarget)) { return }
+    $candidate = Wait-EnglishCandidate $hostPid $isTarget
+    Check ([HostAccept]::CandidateMouse($candidate, $true) -and [HostAccept]::CandidateMouse($candidate, $false)) 'mouse click selects a word learned from the other host'
+    Pump 220
+    Check ((& $read) -ceq 'parse_expr' -and (& $isTarget)) 'WinForms commits parse_expr learned in Notepad and keeps focus'
+    Check (Wait-VocabularyRow 'parse_expr' 2 1) 'mouse selection increments parse_expr selected count exactly once'
+    return
+  }
+}
+
 function Open-TestEmoji([int]$hostPid, [scriptblock]$isTarget, [byte]$trigger = $EmojiTrigger) {
   if (-not (& $isTarget)) { return [IntPtr]::Zero }
   [HostAccept]::keybd_event(0x11, 0, 0, [UIntPtr]::Zero)
@@ -1862,6 +1988,52 @@ function Run-SelfHostedChecks {
   if ($EnglishCase) {
     try {
       $boxHwnd = $box.Handle
+      if ($EnglishCoverage -eq 'ProgrammingVocabulary') {
+        $inBox = {
+          [HostAccept]::GetForegroundWindow() -eq $formHwnd -and [HostAccept]::GetFocus() -eq $boxHwnd
+        }
+        Test-ProgrammingVocabularyHost $PID { [string]$box.Text } { $box.Clear(); Pump 35 } $inBox
+        if ($VocabularyStage -eq 'WinFormsLearn' -and (& $inBox)) {
+          $box.Clear()
+          $box.Text = 'pasted-word'
+          $box.SelectionStart = $box.Text.Length
+          Pump 45
+          if (Send-EnglishText ' ' $inBox) {
+            Pump 220
+            Check ($box.Text -ceq 'pasted-word ' -and $null -eq (Get-VocabularyRow 'pasted-word')) 'programmatic paste plus a later space is never observed'
+          }
+        }
+        if ($VocabularyStage -eq 'WinFormsSelect' -and (& $inBox)) {
+          $box.Clear()
+          Pump 35
+          $password = [System.Windows.Forms.TextBox]::new()
+          $password.UseSystemPasswordChar = $true
+          $password.Dock = 'Top'
+          $form.Controls.Add($password)
+          $password.BringToFront()
+          $password.Focus()
+          Pump 55
+          $inPassword = {
+            [HostAccept]::GetForegroundWindow() -eq $formHwnd -and
+              [HostAccept]::GetFocus() -eq $password.Handle
+          }
+          Send-EnglishText 'protect-word ' $inPassword | Out-Null
+          Send-EnglishText 'protect-word ' $inPassword | Out-Null
+          Pump 250
+          Check ($null -eq (Get-VocabularyRow 'protect-word')) 'protected ordinary typing is not observed or persisted'
+          $password.Dispose()
+          & $clear
+          $box.ReadOnly = $true
+          $null = $box.Focus()
+          Pump 35
+          Send-EnglishText 'readonly-word ' $inBox | Out-Null
+          Send-EnglishText 'readonly-word ' $inBox | Out-Null
+          Pump 220
+          Check ($box.Text -ceq '' -and $null -eq (Get-VocabularyRow 'readonly-word')) 'read-only field receives no text and produces no observation'
+          $box.ReadOnly = $false
+        }
+        return
+      }
       Test-EnglishHost $PID { [string]$box.Text } { $box.Clear(); Pump 35 } {
         [HostAccept]::GetForegroundWindow() -eq $formHwnd -and [HostAccept]::GetFocus() -eq $boxHwnd
       }
@@ -2237,6 +2409,13 @@ function Run-NotepadChecks {
     $editorFocus = [HostAccept]::Gui($hwnd).focus
     Check ($editorFocus -ne [IntPtr]::Zero) 'notepad scratch editor owns keyboard focus'
     if ($editorFocus -eq [IntPtr]::Zero) { return }
+    if ($EnglishCoverage -eq 'ProgrammingVocabulary') {
+      Test-ProgrammingVocabularyHost $winPid { Read-NotepadText } { Clear-Notepad } {
+        (Test-NotepadTarget $hwnd $leaf -WithoutActivating) -and
+          [HostAccept]::Gui($hwnd).focus -eq $editorFocus
+      }
+      return
+    }
     Test-EnglishHost $winPid { Read-NotepadText } { Clear-Notepad } {
       (Test-NotepadTarget $hwnd $leaf -WithoutActivating) -and
         [HostAccept]::Gui($hwnd).focus -eq $editorFocus

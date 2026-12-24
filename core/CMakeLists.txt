@@ -6,6 +6,7 @@ find_package(Threads REQUIRED)
 add_library(autoime_core STATIC
   diag.cpp
   user_settings.cpp
+  programming_vocabulary.cpp
   offline_lookup.cpp
   deploy_manifest.cpp
   neural_rank.cpp

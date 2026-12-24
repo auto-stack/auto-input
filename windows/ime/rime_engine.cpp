@@ -742,12 +742,42 @@ bool RimeEngine::LookupOffline(autoime::LookupKind kind, const std::string& code
 }
 
 bool RimeEngine::EnglishCandidates(const std::string& prefix, uint32_t page,
-                                   std::vector<std::wstring>* words, bool* more) {
+                                   std::vector<std::wstring>* words, bool* more,
+                                   uint64_t* revision, std::vector<uint8_t>* sources) {
   if (!remote_) return false;
   std::lock_guard<std::mutex> guard(client_mutex_);
   std::string error;
   return client_ && client_->connected() &&
-         client_->EnglishCandidates(prefix, page, words, more, &error);
+         client_->EnglishCandidates(prefix, page, words, more, &error, revision,
+                                    sources);
+}
+
+bool RimeEngine::VocabularyObserve(const std::string& word, uint64_t event_id,
+                                   autoime::VocabularyObservation* out) {
+  if (!remote_) return false;
+  std::lock_guard<std::mutex> guard(client_mutex_);
+  std::string error;
+  return client_ && client_->connected() &&
+         client_->VocabularyObserve(word, event_id, out, &error);
+}
+
+bool RimeEngine::VocabularyConfirm(const std::string& word,
+                                   const std::string& query, uint64_t revision,
+                                   uint64_t confirmation_id,
+                                   autoime::VocabularyConfirmation* out) {
+  if (!remote_) return false;
+  std::lock_guard<std::mutex> guard(client_mutex_);
+  std::string error;
+  return client_ && client_->connected() &&
+         client_->VocabularyConfirm(word, query, revision, confirmation_id,
+                                    out, &error);
+}
+
+bool RimeEngine::ProgrammingVocabularySupported() {
+  if (!remote_) return false;
+  std::lock_guard<std::mutex> guard(client_mutex_);
+  return client_ && client_->connected() &&
+         client_->programming_vocabulary_supported();
 }
 
 bool RimeEngine::SetEmojiFavorite(const std::string& id, bool add, std::string* saved) {

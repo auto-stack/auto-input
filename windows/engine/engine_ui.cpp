@@ -220,6 +220,7 @@ void UiThreadMain(std::string module_dir, bool show_tray) {
   MSG msg;
   while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
     if (RouteEnglishPhraseDialogMessage(&msg)) continue;
+    if (RouteProgrammingVocabularyDialogMessage(&msg)) continue;
     TranslateMessage(&msg);
     DispatchMessageW(&msg);
   }

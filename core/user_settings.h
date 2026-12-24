@@ -32,6 +32,9 @@ struct UserSettings {
   // Programmer preset: ASCII punctuation for idle Chinese input.
   bool programmer_mode = true;
   bool english_candidates = false;
+  // PLAN-029: independent explicit opt-in, default off. It saves only personally
+  // handwritten programming identifiers into a separate local layer.
+  bool programming_vocabulary_learning = false;
   EmojiShortcut emoji_shortcut = EmojiShortcut::kCtrlShiftF3;
   std::string emoji_favorites;
   // PLAN-026: F4 assistant. Remote processing is off unless explicitly enabled.
@@ -58,6 +61,8 @@ inline bool SameSettingsValues(const UserSettings& a, const UserSettings& b) {
          a.ascii_punct == b.ascii_punct &&
          a.programmer_mode == b.programmer_mode &&
          a.english_candidates == b.english_candidates &&
+         a.programming_vocabulary_learning ==
+             b.programming_vocabulary_learning &&
          a.emoji_shortcut == b.emoji_shortcut && a.emoji_favorites == b.emoji_favorites &&
          a.ai_remote_enabled == b.ai_remote_enabled &&
          a.ai_local_provider == b.ai_local_provider &&

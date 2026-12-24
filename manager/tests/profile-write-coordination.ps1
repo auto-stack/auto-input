@@ -1,7 +1,8 @@
 # PLAN-012. Each invocation runs one isolated case against prepared tools.
 param(
   [Parameter(Mandatory)][ValidateSet('cli-restore', 'owner-restore', 'stale-confirm', 'term-rollback')][string]$Case,
-  [string]$ManagerExe
+  [string]$ManagerExe,
+  [string]$BuildDir
 )
 
 $ErrorActionPreference = 'Stop'
@@ -9,8 +10,9 @@ $timer = [Diagnostics.Stopwatch]::StartNew()
 $manager = Split-Path -Parent $PSScriptRoot
 $repo = Split-Path -Parent $manager
 if (-not $ManagerExe) { $ManagerExe = Join-Path $manager 'bin/autoime-config.exe' }
-$engine = Join-Path $repo 'windows/ime/build/autoime_engine.exe'
-$deploy = Join-Path $repo 'windows/ime/build/autoime_deploy.exe'
+if ([string]::IsNullOrWhiteSpace($BuildDir)) { $BuildDir = Join-Path $repo 'windows/ime/build' }
+$engine = Join-Path $BuildDir 'autoime_engine.exe'
+$deploy = Join-Path $BuildDir 'autoime_deploy.exe'
 $resources = Join-Path $repo 'shared/resources'
 $env:AUTOIME_RIME_DLL = Join-Path $repo 'windows/installer/stage/rime/rime.dll'
 $env:AUTOIME_RIME_SHARED_DATA_DIR = Join-Path $repo 'windows/installer/stage/rime/data'

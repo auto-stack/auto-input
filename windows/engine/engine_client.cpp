@@ -726,7 +726,10 @@ bool EngineClient::ReadAiCandidate(uint64_t session, uint64_t version,
 
 bool EngineClient::EnglishCandidates(const std::string& prefix, uint32_t page,
                                      std::vector<std::wstring>* words, bool* more,
-                                     std::string* error) {
+                                     std::string* error, uint64_t* revision,
+                                     std::vector<uint8_t>* sources) {
+  if (revision) *revision = 0;
+  if (sources) sources->clear();
   if (!(capabilities_ & ipc::kCapabilityEnglishCandidates)) return false;
   ipc::Writer out;
   out.Str(prefix);
@@ -740,14 +743,218 @@ bool EngineClient::EnglishCandidates(const std::string& prefix, uint32_t page,
   std::vector<std::wstring> result;
   if (!in.U8(&has_more) || !in.U32(&count) || count > kEnglishPageSize)
     return false;
+  const uint32_t expected_count = count;
   while (count--) {
     std::wstring word;
     if (!in.WStr(&word) || word.empty()) return false;
     result.push_back(std::move(word));
   }
+  // PLAN-029 appends the profile revision. An older owner ends the reply here;
+  // the caller then has no revision and will keep legacy matching only.
+  uint64_t reported_revision = 0;
+  const bool has_extended_reply = in.U64(&reported_revision);
+  if (revision) *revision = reported_revision;
+  if (has_extended_reply && sources && result.size() == expected_count) {
+    for (size_t i = 0; i < result.size(); ++i) {
+      uint8_t source = 0;
+      if (!in.U8(&source) || source > 1) {
+        result.clear();
+        if (error) *error = "malformed English candidate source";
+        return false;
+      }
+      sources->push_back(source);
+    }
+  }
   *words = std::move(result);
   *more = has_more != 0;
   return true;
+}
+
+bool EngineClient::VocabularyObserve(const std::string& word, uint64_t event_id,
+                                     VocabularyObservation* out,
+                                     std::string* error) {
+  if (out) *out = VocabularyObservation{};
+  if (!(capabilities_ & ipc::kCapabilityProgrammingVocabulary)) return false;
+  ipc::Writer request;
+  request.U64(event_id);
+  request.Str(word);
+  std::string reply;
+  if (!Transact(ipc::Op::kVocabularyObserve, 0, request.data(), &reply, error))
+    return false;
+  ipc::Reader in(reply.data(), reply.size());
+  int32_t ok = 0;
+  uint8_t accepted = 0, duplicate = 0, pending = 0, persisted = 0;
+  VocabularyObservation parsed;
+  if (!in.I32(&ok) || !in.U8(&accepted) || !in.U8(&duplicate) ||
+      !in.U8(&pending) || !in.U8(&persisted) || !in.U32(&parsed.typed) ||
+      !in.U32(&parsed.selected) || !in.U64(&parsed.revision) ||
+      !in.Str(&parsed.detail) || in.remaining() != 0) {
+    if (error) *error = "malformed vocabulary-observe reply";
+    return false;
+  }
+  parsed.ok = ok != 0;
+  parsed.accepted = accepted != 0;
+  parsed.duplicate = duplicate != 0;
+  parsed.pending = pending != 0;
+  parsed.persisted = persisted != 0;
+  if (out) *out = std::move(parsed);
+  return true;
+}
+
+bool EngineClient::VocabularyQuery(const std::string& prefix, uint32_t page,
+                                   VocabularyQueryResult* out,
+                                   std::string* error) {
+  if (out) *out = VocabularyQueryResult{};
+  if (!(capabilities_ & ipc::kCapabilityProgrammingVocabulary)) return false;
+  ipc::Writer request;
+  request.Str(prefix);
+  request.U32(page);
+  std::string reply;
+  if (!Transact(ipc::Op::kVocabularyQuery, 0, request.data(), &reply, error))
+    return false;
+  ipc::Reader in(reply.data(), reply.size());
+  int32_t ok = 0;
+  uint8_t enabled = 0, more = 0;
+  VocabularyQueryResult parsed;
+  uint32_t count = 0;
+  uint32_t total = 0;
+  if (!in.I32(&ok) || !in.U8(&enabled) || !in.U8(&more) ||
+      !in.U64(&parsed.revision) || !in.U32(&total) ||
+      !in.U32(&count) || count > kProgrammingVocabularyPageSize) {
+    if (error) *error = "malformed vocabulary-query header";
+    return false;
+  }
+  for (uint32_t i = 0; i < count; ++i) {
+    ProgrammingVocabularyCandidate item;
+    uint8_t literal = 0;
+    uint64_t score = 0;
+    if (!in.Str(&item.text) || !in.U32(&item.typed) ||
+        !in.U32(&item.selected) || !in.U64(&score) || !in.U8(&literal) ||
+        !IsProgrammingVocabularyPrefix(prefix) || literal > 1) {
+      if (error) *error = "malformed vocabulary-query item";
+      return false;
+    }
+    item.score = score;
+    item.literal = literal != 0;
+    parsed.items.push_back(std::move(item));
+  }
+  if (in.remaining() != 0) {
+    if (error) *error = "trailing vocabulary-query data";
+    return false;
+  }
+  parsed.ok = ok != 0;
+  parsed.enabled = enabled != 0;
+  parsed.more = more != 0;
+  parsed.total = total;
+  if (out) *out = std::move(parsed);
+  return true;
+}
+
+bool EngineClient::VocabularyConfirm(const std::string& word,
+                                     const std::string& query,
+                                     uint64_t revision,
+                                     uint64_t confirmation_id,
+                                     VocabularyConfirmation* out,
+                                     std::string* error) {
+  if (out) *out = VocabularyConfirmation{};
+  if (!(capabilities_ & ipc::kCapabilityProgrammingVocabulary)) return false;
+  ipc::Writer request;
+  request.Str(word);
+  request.Str(query);
+  request.U64(revision);
+  request.U64(confirmation_id);
+  std::string reply;
+  if (!Transact(ipc::Op::kVocabularyConfirm, 0, request.data(), &reply, error))
+    return false;
+  ipc::Reader in(reply.data(), reply.size());
+  int32_t ok = 0;
+  uint8_t counted = 0, stale = 0, duplicate = 0;
+  VocabularyConfirmation parsed;
+  if (!in.I32(&ok) || !in.U8(&counted) || !in.U8(&stale) ||
+      !in.U8(&duplicate) || !in.U32(&parsed.typed) ||
+      !in.U32(&parsed.selected) || !in.U64(&parsed.revision) ||
+      !in.Str(&parsed.detail) || in.remaining() != 0) {
+    if (error) *error = "malformed vocabulary-confirm reply";
+    return false;
+  }
+  parsed.ok = ok != 0;
+  parsed.counted = counted != 0;
+  parsed.stale = stale != 0;
+  parsed.duplicate = duplicate != 0;
+  if (out) *out = std::move(parsed);
+  return true;
+}
+
+bool EngineClient::VocabularyForget(const std::string& word, bool* removed,
+                                    uint64_t* revision, std::string* detail,
+                                    std::string* error) {
+  if (removed) *removed = false;
+  if (revision) *revision = 0;
+  if (!(capabilities_ & ipc::kCapabilityProgrammingVocabulary)) return false;
+  ipc::Writer request;
+  request.Str(word);
+  std::string reply;
+  if (!Transact(ipc::Op::kVocabularyForget, 0, request.data(), &reply, error))
+    return false;
+  ipc::Reader in(reply.data(), reply.size());
+  int32_t ok = 0;
+  uint8_t gone = 0;
+  uint64_t rev = 0;
+  std::string reason;
+  if (!in.I32(&ok) || !in.U8(&gone) || !in.U64(&rev) || !in.Str(&reason) ||
+      in.remaining() != 0)
+    return false;
+  if (removed) *removed = gone != 0;
+  if (revision) *revision = rev;
+  if (detail) *detail = reason;
+  return ok != 0;
+}
+
+bool EngineClient::VocabularyClear(uint64_t* revision, std::string* detail,
+                                   std::string* error) {
+  if (revision) *revision = 0;
+  if (!(capabilities_ & ipc::kCapabilityProgrammingVocabulary)) return false;
+  std::string reply;
+  if (!Transact(ipc::Op::kVocabularyClear, 0, {}, &reply, error)) return false;
+  ipc::Reader in(reply.data(), reply.size());
+  int32_t ok = 0;
+  uint64_t rev = 0;
+  std::string reason;
+  if (!in.I32(&ok) || !in.U64(&rev) || !in.Str(&reason) ||
+      in.remaining() != 0)
+    return false;
+  if (revision) *revision = rev;
+  if (detail) *detail = reason;
+  return ok != 0;
+}
+
+bool EngineClient::VocabularyList(std::vector<ProgrammingVocabularyWord>* out,
+                                  uint64_t* revision, std::string* detail,
+                                  std::string* error) {
+  if (out) out->clear();
+  if (revision) *revision = 0;
+  if (!(capabilities_ & ipc::kCapabilityProgrammingVocabulary)) return false;
+  std::string reply;
+  if (!Transact(ipc::Op::kVocabularyList, 0, {}, &reply, error)) return false;
+  ipc::Reader in(reply.data(), reply.size());
+  int32_t ok = 0;
+  uint64_t rev = 0;
+  uint32_t count = 0;
+  if (!in.I32(&ok) || !in.U64(&rev) || !in.U32(&count) ||
+      count > kProgrammingVocabularyMaxStored)
+    return false;
+  std::vector<ProgrammingVocabularyWord> rows;
+  for (uint32_t i = 0; i < count; ++i) {
+    ProgrammingVocabularyWord row;
+    if (!in.Str(&row.text) || !in.U32(&row.typed) || !in.U32(&row.selected))
+      return false;
+    rows.push_back(std::move(row));
+  }
+  if (in.remaining() != 0) return false;
+  if (revision) *revision = rev;
+  if (out) *out = std::move(rows);
+  if (!ok && detail) *detail = "无法读取个人编程词汇";
+  return ok != 0;
 }
 
 bool EngineClient::SetEmojiFavorite(const std::string& id, bool add, std::string* saved) {
@@ -903,7 +1110,10 @@ bool EngineClient::SettingsGet(SettingsSnapshot* out, std::string* error,
     out->effective_traditional = effective_traditional != 0;
     out->effective_full_width = effective_full_width != 0;
     out->effective_ascii_punct = effective_ascii_punct != 0;
-    out->applied_generation = applied_generation;
+  out->applied_generation = applied_generation;
+    out->programming_vocabulary_learning = false;
+    int32_t learning = 0;
+    if (in.I32(&learning)) out->programming_vocabulary_learning = learning != 0;
   }
   return ok != 0;
 }
@@ -916,6 +1126,8 @@ bool EngineClient::SettingsSet(const SettingsSnapshot& in, std::string* detail,
   out.I32(in.full_width ? 1 : 0);
   out.I32(in.ascii_punct ? 1 : 0);
   out.I32(in.programmer_mode ? 1 : 0);
+  if (capabilities_ & ipc::kCapabilityProgrammingVocabulary)
+    out.I32(in.programming_vocabulary_learning ? 1 : 0);
   std::string reply;
   if (!Transact(ipc::Op::kSettingsSet, 0, out.data(), &reply, error))
     return false;

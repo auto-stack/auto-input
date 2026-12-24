@@ -9,14 +9,15 @@
 # Usage:
 #   pwsh -NoProfile -File manager/tests/profile-backup.ps1 [-Keep]
 # Exit codes: 0 all checks pass, 2 preparation missing, 5 check failure.
-param([switch]$Keep)
+param([switch]$Keep, [string]$BuildDir)
 
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $manager = Split-Path -Parent $here
 $repo = Split-Path -Parent $manager
-$engine = Join-Path $repo 'windows/ime/build/autoime_engine.exe'
-$deploy = Join-Path $repo 'windows/ime/build/autoime_deploy.exe'
+if ([string]::IsNullOrWhiteSpace($BuildDir)) { $BuildDir = Join-Path $repo 'windows/ime/build' }
+$engine = Join-Path $BuildDir 'autoime_engine.exe'
+$deploy = Join-Path $BuildDir 'autoime_deploy.exe'
 $resources = Join-Path $repo 'shared/resources'
 $rimeDll = Join-Path $repo 'windows/installer/stage/rime/rime.dll'
 $rimeData = Join-Path $repo 'windows/installer/stage/rime/data'
@@ -151,7 +152,8 @@ function Get-StableHash([string]$User, [string]$Settings) {
   foreach ($file in @($Settings,
                       (Join-Path $User 'custom_phrase.txt'),
                       (Join-Path $User 'autoime_user_terms.dict.yaml'),
-                      (Join-Path $User 'autoime_personal.dict.yaml'))) {
+                      (Join-Path $User 'autoime_personal.dict.yaml'),
+                      (Join-Path $User 'autoime_programming_vocabulary.tsv'))) {
     if (Test-Path $file) { $parts += (Get-FileHash $file -Algorithm SHA256).Hash }
     else { $parts += 'absent' }
   }
@@ -187,12 +189,17 @@ try {
   }
   $learned = Invoke-Engine $source $sourceSettings @('--personal-recall', '妳好', '--code', 'ni hao')
   Check ($learned -and $learned.recall.full -eq 1) 'source learning rank is distinctive (1)'
+  $sourceVocabulary = Join-Path $source 'autoime_programming_vocabulary.tsv'
+  [IO.File]::WriteAllText($sourceVocabulary,
+    "version=1`nauto-lang`t2`t1`nparse_expr`t3`t0`n",
+    [Text.UTF8Encoding]::new($false))
 
   $backup = Join-Path $root 'source.aipb'
   $b = Invoke-Engine $source $sourceSettings @('--profile-backup', $backup)
   Check ($script:lastExit -eq 0 -and $b.ok) 'V-01 backup succeeds'
   $digest = $b.digest
   Check ($digest -match '^[0-9a-f]{64}$') 'V-01 archive carries a SHA-256 digest'
+  Check ($b.version -eq 3) 'V-01 an automatic vocabulary layer selects archive v3'
   $layers = @{}
   foreach ($layer in $b.layers) { $layers[$layer.name] = $layer }
   Check ($layers['settings'].records -ge 5) 'V-01 settings layer has the persisted keys'
@@ -200,6 +207,7 @@ try {
   Check ($layers['terms'].records -eq 1) 'V-01 term layer counts one entry'
   Check ($layers['personal'].records -eq 1) 'V-01 personal layer counts one entry'
   Check ($layers['learning'].files -gt 0) 'V-01 learning layer carries the userdb files'
+  Check ($layers['vocabulary'].present -eq $true -and $layers['vocabulary'].records -eq 2) 'V-01 vocabulary layer reports its two durable records'
 
   $preview = Invoke-Engine $source $sourceSettings @('--profile-preview', $backup)
   Check ($script:lastExit -eq 0 -and $preview.ok) 'V-01 preview succeeds'
@@ -207,7 +215,7 @@ try {
   $versionHeader = Get-Content (Join-Path $repo 'windows/engine/engine_version.h') -Raw
   $engineVersion = [regex]::Match($versionHeader, '(?m)^#define AUTOIME_PRODUCT_VERSION "([^"]+)"').Groups[1].Value
   Check ($engineVersion -and $preview.source_engine -eq $engineVersion) 'V-01 archive source version matches the build'
-  Check (($preview.layers | Measure-Object).Count -eq 5) 'V-01 preview lists all five layers'
+  Check (($preview.layers | Measure-Object).Count -eq 6) 'V-01 preview lists all six layers'
 
   # ---- V-01: fresh-profile restore ----------------------------------------
   $fresh = Join-Path $root 'fresh'
@@ -228,6 +236,9 @@ try {
   Check ($personal.recall.full -eq 1) 'V-01 personal Chinese entry restored'
   $freshLearned = Invoke-Engine $fresh $freshSettings @('--personal-recall', '妳好', '--code', 'ni hao')
   Check ($freshLearned.recall.full -eq 1) 'V-01 learning survives the restore and a new process'
+  $freshVocabulary = Get-Content -LiteralPath (Join-Path $fresh 'autoime_programming_vocabulary.tsv') -Raw
+  Check ($freshVocabulary -match '(?m)^auto-lang\t2\t1\r?$' -and
+         $freshVocabulary -match '(?m)^parse_expr\t3\t0\r?$') 'V-01 programming vocabulary survives restore'
 
   # ---- V-04: non-empty confirmation binding, snapshot, idempotence ---------
   $target = Join-Path $root 'target'
@@ -262,7 +273,7 @@ try {
   $sameALayers = (Invoke-Engine $sameA $sameASettings @('--profile-backup', $sameABackup)).layers
   $sameBLayers = (Invoke-Engine $sameB $sameBSettings @('--profile-backup', $sameBBackup)).layers
   $sameStable = $true
-  foreach ($name in @('settings', 'phrases', 'terms', 'personal')) {
+  foreach ($name in @('settings', 'phrases', 'terms', 'personal', 'vocabulary')) {
     $a = $sameALayers | Where-Object { $_.name -eq $name }
     $b = $sameBLayers | Where-Object { $_.name -eq $name }
     if ($a.sha256 -ne $b.sha256 -or $a.present -ne $b.present) { $sameStable = $false }
@@ -294,7 +305,7 @@ try {
   $beforeLayers = (Invoke-Engine $target $targetSettings @('--profile-preview', $beforeRepeat)).layers
   $afterLayers = $afterBackup.layers
   $sameCounts = $true
-  foreach ($name in @('settings', 'phrases', 'terms', 'personal')) {
+  foreach ($name in @('settings', 'phrases', 'terms', 'personal', 'vocabulary')) {
     $a = $beforeLayers | Where-Object { $_.name -eq $name }
     $b = $afterLayers | Where-Object { $_.name -eq $name }
     if ($a.files -ne $b.files -or $a.bytes -ne $b.bytes -or $a.records -ne $b.records) { $sameCounts = $false }
@@ -340,7 +351,7 @@ try {
   Reject $bad 'a truncated archive'
 
   $arc = Copy-Archive $backup (Join-Path $badDir 'version.aipb')
-  $arc.Manifest = @($arc.Manifest | ForEach-Object { if ($_ -like 'version=*') { 'version=2' } else { $_ } })
+  $arc.Manifest = @($arc.Manifest | ForEach-Object { if ($_ -like 'version=*') { 'version=99' } else { $_ } })
   Build-Archive $arc (Join-Path $badDir 'version.aipb')
   Reject (Join-Path $badDir 'version.aipb') 'an unsupported format version'
 

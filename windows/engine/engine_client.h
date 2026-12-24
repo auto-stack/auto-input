@@ -13,6 +13,7 @@
 
 #include "../../core/neural_rank.h"
 #include "protocol.h"
+#include "programming_vocabulary_store.h"
 
 namespace deployment {
 struct PhraseResult;
@@ -108,6 +109,9 @@ class EngineClient {
   const std::string& engine_version() const { return engine_version_; }
   const std::string& resources_version() const { return resources_version_; }
   const std::string& user_data_dir() const { return user_data_dir_; }
+  bool programming_vocabulary_supported() const {
+    return (capabilities_ & ipc::kCapabilityProgrammingVocabulary) != 0;
+  }
 
   bool Hello(std::string* error);
   bool ApplyPhrases(const std::string& request_path,
@@ -184,7 +188,27 @@ class EngineClient {
   bool NeuralRerankPoll(uint64_t session, uint64_t job_id, uint64_t expected_version,
                         NeuralJobResult* out, std::string* error);
   bool EnglishCandidates(const std::string& prefix, uint32_t page,
-                         std::vector<std::wstring>* words, bool* more, std::string* error);
+                         std::vector<std::wstring>* words, bool* more,
+                         std::string* error, uint64_t* revision = nullptr,
+                         std::vector<uint8_t>* sources = nullptr);
+  // PLAN-029 personal programming vocabulary (capability-gated). These methods
+  // never fall back to legacy English messages: an unsupported owner returns
+  // false and the host keeps original input/display.
+  bool VocabularyObserve(const std::string& word, uint64_t event_id,
+                         VocabularyObservation* out, std::string* error);
+  bool VocabularyQuery(const std::string& prefix, uint32_t page,
+                       VocabularyQueryResult* out, std::string* error);
+  bool VocabularyConfirm(const std::string& word, const std::string& query,
+                         uint64_t revision, uint64_t confirmation_id,
+                         VocabularyConfirmation* out, std::string* error);
+  bool VocabularyForget(const std::string& word, bool* removed,
+                        uint64_t* revision, std::string* detail,
+                        std::string* error);
+  bool VocabularyClear(uint64_t* revision, std::string* detail,
+                       std::string* error);
+  bool VocabularyList(std::vector<ProgrammingVocabularyWord>* out,
+                      uint64_t* revision, std::string* detail,
+                      std::string* error);
   bool ToggleProgrammerMode(std::string* error);
   bool PersonalAdd(const std::string& text, const std::string& reading,
                    bool* already_present, std::string* detail,
@@ -201,6 +225,7 @@ class EngineClient {
     bool full_width = false;
     bool ascii_punct = false;
     bool programmer_mode = false;
+    bool programming_vocabulary_learning = false;
     uint32_t generation = 0;
     // P004-F3/F7: sessions the owner knows that do not run the generation
     // above yet (busy with a composition that started under other values).

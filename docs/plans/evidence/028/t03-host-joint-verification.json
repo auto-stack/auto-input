@@ -3,6 +3,9 @@
   "plan_id": "PLAN-028",
   "plan_revision": 2,
   "task": "T-03",
+  "auto_input_reviewed_commit": "1ec46f6f62c66d80cab0539bd4e830939a590ee2",
+  "auto_input_production_source_last_changed": "3258df1",
+  "binding_note": "Cross-repo SHA-256 values corrected in review repair round 1 (2026-12-25): the original values hashed pre-commit scratch copies that no longer exist; the values now match the committed AutoOS files, whose case ids, timings and broker SHA are identical to this record.",
   "all_passed": true,
   "broker_bin_sha256": "63dff541c826d0099adbf324e01e9103eae5864428eb5c21c71170aceca1e5a1",
   "staged_ime_dll_sha256": "366166c56040c54dc01a6eeae76833c704730bf6e8f6ebfb7fe2e0a2625ee61f",
@@ -128,11 +131,11 @@
     "total": 8
   },
   "evidence_refs": {
-    "auto_os_t04_evidence_sha256": "5bd6d4c45f72b5f8cc72edc421d9fc460e4351989134df96c010fdacdfd05724",
-    "auto_os_joint_evidence_sha256": "11f95e95913bc9e88c3b9e6850f3bf873d13f3f0edd068d3bdaa334fc26b7ac9",
+    "auto_os_t04_evidence_sha256": "4e4062281339e79062c5d76053ec93afe61c7b056f274d4c278dbb3f87268518",
+    "auto_os_joint_evidence_sha256": "3ba437eed19a4c91e620e1ef2bf58ae8ba6369255f496a3c3438a47d9bb8d5c9",
     "auto_os_evidence_paths": [
-      "auto-os docs/plans/evidence/087/t04-host-verification.json",
-      "auto-os docs/plans/evidence/087/t06-joint-live-verification.json"
+      "auto-os cc4243c docs/plans/evidence/087/t04-host-verification.json",
+      "auto-os cc4243c docs/plans/evidence/087/t06-joint-live-verification.json"
     ]
   },
   "host_focus_and_offline_notes": [

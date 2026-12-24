@@ -1,15 +1,13 @@
 {
-  "schema": "plan-028-t01-evidence/v1",
+  "schema": "plan-028-evidence/v1",
   "plan_id": "PLAN-028",
   "plan_revision": 2,
   "overall_status": "executing",
-  "task_verified": "T-01",
+  "task_verified": "T-01 T-02 T-03",
   "tasks_not_delivered_blocked_upstream": [
-    "T-02",
-    "T-03",
     "T-04"
   ],
-  "code_commit": "105dfcc",
+  "code_commit": "1ec46f6f62c66d80cab0539bd4e830939a590ee2",
   "files": {
     "native-t01.log": {
       "bytes": 426,
@@ -46,11 +44,26 @@
     "review-round2-mutation.log": {
       "bytes": 763,
       "sha256": "f8769df4132d6a1bb44e1f450d1588bc04f05246fb79d07244d4573de8b7d73d"
+    },
+    "t03-host-joint-verification.json": {
+      "bytes": 6476,
+      "sha256": "001dec8cfbcf7525096781594520606cb2015a31aa7862586c662a61bd4df9ae"
+    },
+    "review-r3-native-replay.log": {
+      "bytes": 531,
+      "sha256": "6d1dab53e9ef0f396ceef092456d569bedb19f374bc219b55d89adc98c57b6a7"
+    },
+    "review-r3-mutation.log": {
+      "bytes": 1993,
+      "sha256": "98c1d4182f8b1fb891cbc6f09ead792b503dc389dd80dfcc50da185b779d25f8"
     }
   },
   "commits": {
     "t01_original": "e11cdb25a702786619f7bef7b22001a4e8c36962",
-    "t01_repair": "105dfcc"
+    "t01_repair": "105dfcc",
+    "t02_bridge": "928a32f",
+    "t03_host_joint": "7c4bfd2",
+    "t03_final": "1ec46f6"
   },
   "rounds": {
     "t01_original": [
@@ -65,6 +78,13 @@
       "review-probe-after-fix.log",
       "t01-fix-verification-summary.json",
       "review-round2-mutation.log"
+    ],
+    "t03_work": [
+      "t03-host-joint-verification.json"
+    ],
+    "review_r3_t02_t03": [
+      "review-r3-native-replay.log",
+      "review-r3-mutation.log"
     ]
   }
 }

@@ -1,0 +1,39 @@
+-- The CXX compiler identification is MSVC 19.43.34810.0
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: C:/Program Files/Microsoft Visual Studio/2022/Community/VC/Tools/MSVC/14.43.34808/bin/Hostx64/x64/cl.exe - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Configuring done (0.8s)
+-- Generating done (0.0s)
+-- Build files have been written to: D:/autostack/plan-artifacts/plan-028/review-t03/mutb
+=== CONTROL unmutated
+LOOKUP_BRIDGE_NATIVE checks_done
+CASE lookup_bridge ms=0.310 failures=0
+SUMMARY {"fixture": "key_router", "cases": 77, "checks": 12, "failures": 0, "total_ms": 0.310}
+=== M1-restricted-bypass
+LOOKUP_BRIDGE_NATIVE checks_done
+CASE lookup_bridge ms=0.295 failures=0
+SUMMARY {"fixture": "key_router", "cases": 77, "checks": 12, "failures": 0, "total_ms": 0.295}
+=== M2-env-ignored
+FAIL [lookup_bridge] env discovery overrides resolve broker and install paths
+LOOKUP_BRIDGE_NATIVE checks_done
+CASE lookup_bridge ms=0.437 failures=1
+SUMMARY {"fixture": "key_router", "cases": 77, "checks": 12, "failures": 1, "total_ms": 0.437}
+=== M3-utf8-not-strict
+LOOKUP_BRIDGE_NATIVE checks_done
+CASE lookup_bridge ms=0.302 failures=0
+SUMMARY {"fixture": "key_router", "cases": 77, "checks": 12, "failures": 0, "total_ms": 0.302}
+=== M4-restored-control
+LOOKUP_BRIDGE_NATIVE checks_done
+CASE lookup_bridge ms=0.307 failures=0
+SUMMARY {"fixture": "key_router", "cases": 77, "checks": 12, "failures": 0, "total_ms": 0.307}
+=== M1b-restricted-flag-dropped
+FAIL [lookup_bridge] restricted target rejects with zero selection payload
+LOOKUP_BRIDGE_NATIVE checks_done
+CASE lookup_bridge ms=0.428 failures=1
+SUMMARY {"fixture": "key_router", "cases": 77, "checks": 12, "failures": 1, "total_ms": 0.428}
+=== M5-restored-control
+LOOKUP_BRIDGE_NATIVE checks_done
+CASE lookup_bridge ms=0.314 failures=0
+SUMMARY {"fixture": "key_router", "cases": 77, "checks": 12, "failures": 0, "total_ms": 0.314}

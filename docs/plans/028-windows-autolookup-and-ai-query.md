@@ -123,6 +123,12 @@ stage: new | plan_id: PLAN-028 | plan_revision: r1 | outcome: pass | next: work�
 
 stage: work | plan_id: PLAN-028 | plan_revision: r2 | status: executing (partial T-01 done; T-02–T-04 blocked on upstream delivery) | outcome: T-01 pass / T-02–T-04 external-blocked | worktree_path: D:/autostack/auto-input | branch: main | code_commit: e11cdb25a702786619f7bef7b22001a4e8c36962 | task_ids: T-01 done (current_step=1/4); T-02 T-03 T-04 pending-blocked | acceptance_ids: T-01 contract/boundary scope verified; AC-01 AC-02 partial local consumer rules only, real-source/transport ACs NOT claimed; AC-03 NOT claimed | evidence: [manifest.json](evidence/028/manifest.json) | next: T-01 scoped phase review (review_scope: phase)，T-02–T-04 等待上游 auto-lookup/PLAN-001 与 auto-os/PLAN-087 独立交付 | next_responsible_role: review (T-01 phase review); external upstream owners for T-02–T-04
 
+### T-01 阶段复审第 1 轮（review，2026-12-24）
+
+独立 Debug 构建回放 7/7（`checks=57 failures=0`）与 work 记录一致，证据清单 4/4 哈希相符，上游 `dbae980`／`f57d9ea` 未变。检出外反例探针查出：空白选区与非 ASCII 空白正文被本地闸放行且 C++ 与 Python 两份模型结论相反（F-1）；原生用例未回放样例文件、Python 计数含 6 项恒真断言（F-2）；可复现的构建与运行命令未沉淀（F-3）。结论 needs_fix，T-01 勾选不回退，T-02–T-04 仍为外部阻塞。详见[阶段复审](../reviews/028-windows-autolookup-and-ai-query.md)。
+
+stage: review | plan_id: PLAN-028 | plan_revision: r2 | review_scope: phase | round: 1 | status: executing | outcome: needs_fix | reviewed_commit: e11cdb25a702786619f7bef7b22001a4e8c36962 | tree_head: ad51c80 | task_ids: T-01 (findings F-1 F-2 F-3); T-02 T-03 T-04 pending-blocked | acceptance_ids: AC-01 AC-02 partial, AC-03 not claimed | review: [docs/reviews/028-windows-autolookup-and-ai-query.md](../reviews/028-windows-autolookup-and-ai-query.md) | next: work（修复 F-1、F-2、F-3，修复轮次 1/3）后受影响复审 | next_responsible_role: work
+
 ## 10. 待澄清事项
 
 T-01 负责人同 087 对齐正式接口、快捷键与独立安装授权。T-02、T-04 各自等待相应上游能力，禁止以测试替身声明真实交付。跨仓服务改动由所属仓独立立项。

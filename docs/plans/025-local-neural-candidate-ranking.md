@@ -1,6 +1,6 @@
 ---
 plan_id: PLAN-025
-status: executing
+status: execution_done
 feature_name: 本地神经候选重排与上下文预测
 author: [Codex]
 created_at: 2026-12-13
@@ -102,7 +102,7 @@ C++17、Rime、ONNX Runtime／ORT，优先试水杉逐键 8M 和 25M。生成式
 - [x] T-01 复核 024 基线。扩展 `windows/ime/rime_engine.cpp`、`windows/probe/quality_cases.cpp`、`linux/engine/linux_rime_engine.cpp` 与 `linux_grammar_probe`，冻结候选身份、池宽、页限和保护项，先报告 A/B 中可重排的比例与缺词原因。AC-01。
 - [x] T-02 依赖 T-01。在 `core/` 增加可选本地打分适配及上下文缓存，比较两档模型，记录 CPU、内存和无模型结果。AC-01、AC-03。
 - [x] T-03 依赖 T-02。核对 `core/protocol.h`、Windows TSF 与 `linux/fcitx5/autoinput_fcitx5.cpp` 的映射、失效与学习，单独试验停顿预测。AC-02、AC-03。
-- [ ] T-04 依赖 T-03。跑四组对照和真实两端选择回归，分列 Windows 安装版记事本、WinForms 与探针证据，提交分平台启用结论和规范。AC-01 至 AC-03。
+- [x] T-04 依赖 T-03。跑四组对照和真实两端选择回归，分列 Windows 安装版记事本、WinForms 与探针证据，提交分平台启用结论和规范。AC-01 至 AC-03。
 
 ## 9. 复审记录
 
@@ -169,6 +169,23 @@ stage: review | plan_id: PLAN-025 | plan_revision: r2 | review_scope: internal |
 - 控制实验逐项排除其他因素：① `SetCursorPos` 设置光标坐标成功，非持续 `BlockInput` 光标 API 锁；② 修饰键 `GetAsyncKeyState`/`GetKeyState` 全为 0（无 LWin/Ctrl 卡键）；③ 直接 `PostMessage(WM_KEYDOWN)` 只产生纯 ASCII（绕过 TSF 投递路径），不用于冒充物理键；④ 关键判据：纯 C# 调用 `SendInput` 相对鼠标移动 `+3px` 返回 **`n=1, err=0`**（系统接受注入流），但 `GetCursorPos` 坐标纹丝不动，与字母键在 `QS_KEY` 之前消失一致——符合外部 `WH_KEYBOARD_LL`/`WH_MOUSE_LL` 钩子过滤 `LLKHF_INJECTED` 合成事件并返回非零丢弃的特征（LL 钩子下 `CallNextHookEx` 是空桩返回 0，不代表下游钩子未拦截）。真人硬件键无 `LLKHF_INJECTED` 标志，所以同机其他应用窗口有正常中文 IME 上屏。
 - 同时观察到外部桌面自动化并发活动：带 `UIAccess` 的系统搜索浮层 `SearchHost.exe`（`搜索`）曾持续占前台、对 `AttachThreadInput` 返回错误码 5（UIPI 拒绝），期间矩形还在外部操控下变化；当前进程列表仍有外部 `test_search_transfers.py`、`auto-explorer` `auto-ui-tool`、Codex CUA `codex-computer-use-swift.exe` 等运行。官方已验证脚本 `host-acceptance.ps1 -SkipNotepad -StagedInstallDir ...` 在同环境亦于 `self-host form is not the foreground window` 拒输失败，证明非本计划脚本独有问题。
 - 本计划不绕过外部输入过滤或锁屏安全边界。`run-plan025-host.ps1` 已进一步移除全部非字符键的系统注入（删除 `Toggle-Ime` 的 `Win+Space`，激活重试改用纯 COM `ActivateAutoInput()`；Notepad 清屏改用已实测可用的 UIA `ValuePattern.SetValue('')`），现在仅打字字符本身经 `Safe-Tap` 注入。待外部输入过滤解除、桌面无人并发操控后重跑四组通过再进入 `execution_done` 与 `final` 复审。
+
+2026-12-24 T-04 全量闭合与 `execution_done` 交接（`test_evidence_commit: cba4bff9915bb4a5091c14e6d1bc2eb3d407410f`，产品 C++/Lua 代码仍为 `ccb02a2f4295babf5d6dadb838a1e15c9b9194e1` 且正式二进制 SHA-256 实测未变）：
+
+- **外部输入阻塞解除与宿主修复收口**：上午 10:12 验证外部 `LLKHF_INJECTED` 输入过滤已松开（`SendInput` 相对移动 ±3px 光标实际移动并复原），即时重跑宿主。期间定位并修复两个纯测试脚本问题（不动任何产品代码）：① 神经重排请求由候选窗 caret-follow 定时器 `PollNeural()` 驱动（`kRepositionMs=250`），原脚本打完 `gongshi` 仅泵 50–60ms 就提交/取消，定时器从未触发，补上每次 `gongshi` 按键前 `Pump 750` 后神经链路真实执行；② Notepad 的 UIA `TextPattern.GetText(-1)` 在组合期间包含内联拼音串（实测 Esc 前为 `[gong shi]`、Esc 后为 `[]` 且候选窗消失），Esc 断言基准改为清空后/打字前文本（语义更强：要求恢复至组合前原文且零残留候选窗）。宿主脚本仅对打字字符本身用 `keybd_event`，激活重试走纯 COM `ActivateAutoInput()`，Notepad 清屏走 UIA `ValuePattern.SetValue('')`（零 `Win`/`Ctrl`/`SendKeys` 注入）。
+- **正式四组隔离宿主 smoke（2026-12-24 10:16–10:17 一次编排全过，退出码 0，`win-host-receipt.json` `ok=true`）**：每组前独立 `Prepare` 全新隔离冷档并部署（`deploy_ms` 分别 5557.3 / 6062.3 / 6413 / 5813.8 ms，纯准备不计测试用例时间），每组用对应神经环境重启本计划 staged 隔离 owner 并在 `finally` 停止，运行真实 `WinForms` 与 `notepad.exe --multiInst`（按启动 PID 与唯一文件名绑定）进程，加载同一 staged Debug `autoime_ime.dll`（SHA-256 `CD4393A68BBD85E2460BC6587DDF7A832D084B5364417033D13EB74F21B39DA3`；临时 HKCU CLSID 覆盖，测试后删除覆盖；Program Files 安装版 DLL 哈希 `085B69BA…EB9A9` 不变，安装版默认 owner 服务存活，当前 PID 17572；原 PID 16968 按 `--idle-exit-ms 600000` 正常空闲退出后于 09:47 重启）。结果：
+  - WinForms `neural=on`：11 checks，`failures=0`，`NATIVE_CASE` **5557.337ms**、`NATIVE_TOTAL` **6448.880ms**（均 ≤10s），staged owner 已加载 `onnxruntime.dll=True`；外层 wrapper 墙钟以 `host-winforms-on.log` 末行 `[wrapper]` 为准（另一次干净通过轮约 7.1s）。断言覆盖 `ros→ROS 2` 专属身份探针、`nihao` 空格→`你好` 一次、`zcbh` 数字 1→`长句保护短语` 保护短语不变、上文种子提交中文后 `gongshi` 数字 3 提交一次中文候选、`gongshi` 候选窗鼠标点击（`CandidateMouse`）提交一次干净中文、Esc 恢复原文且候选窗关闭。
+  - WinForms `neural=off`：11 checks，`failures=0`，`NATIVE_CASE` **5701.038ms**、`NATIVE_TOTAL` **6608.221ms**，owner `onnxruntime.dll` **未加载（loaded=False）**。
+  - Notepad `neural=on`：8 checks，`failures=0`，`NATIVE_CASE` **4238.689ms**、`NATIVE_TOTAL` **5273.300ms**，owner `onnxruntime.dll=True`；覆盖 `ros`/`nihao`/`zcbh`/上文种子+`gongshi` 数字 1/Esc 恢复原文零残留候选。
+  - Notepad `neural=off`：8 checks，`failures=0`，`NATIVE_CASE` **4220.078ms**、`NATIVE_TOTAL` **5270.659ms**，owner `onnxruntime.dll=False`。
+  - 宿主脚本 SHA-256：`DAD83804A11328628555557DD721C735467E36506E27E884E10BAA73F37E59A9`（记于 `manifest.identities.host_smoke_script_sha256`）。测试结束后 HKCU CLSID 覆盖不存在、`%TEMP%` 下本计划 `autoime-host-user-*` 档案目录已删净（`Cleanup` 与每组 `Prepare` 自动清理）、无 `plan-025` 路径下测试 owner 进程残留。
+- **前台既有用例补跑（21:53 解锁窗口）**：`CASE ai_actions ms=4406.859 failures=0`、`CASE ai_commit ms=4692.663 failures=0`、`SUMMARY checks=316 failures=0`（`total_ms=9099.522`），原始日志已逐字折叠为 `fixture-ai-foreground.log`。
+- **折叠证据**：`docs/plans/evidence/025/` 共 **45 个数据文件**（37 个逐字副本 + 派生摘要与 `manifest.json`）+ 根目录新增 `.gitattributes`（`docs/plans/evidence/025/** -text`），已程序核验全部 37 个逐字文件的 **git blob、工作副本与原始源文件 SHA-256 三者完全一致**（消除 Windows `core.autocrlf` 归一化导致的检出哈希漂移）。`identities` 记录 `final_code_commit=ccb02a2…`、`staged_host_ime_dll_sha256`、`fixture_exe_sha256`、`host_smoke_script_sha256` 与归约脚本自身 SHA-256。`reviewed_commit` 与 `review_landing_commit` 按 026 惯例在 final review 通过后的 merge/归档阶段回填（避免自引用哈希）。
+- **明确未验范围（4 项，与 `manifest.json.unverified_scope` 一致）**：① Linux Fcitx5 真实桌面手工逐键 UI 与 `is_pred` 预测采用分支未动态执行（未接生产预测供给）；② Linux Nix librime 1.16.1 全新档案 `autoime_personal`/`autoime_user_terms` 侧表模板编译/加载错误四组一致存在，侧表词条自身 Linux 召回未验（主学习库计数已精确验证）；③ 离线预测批量初筛用 `pypinyin` 近似（引擎内精确核对已由 Lua `pinyin_match` 正反例覆盖）；④ 神经重排两端均保持默认关闭且不建议启用，启用态日常推广体验未做验证。宿主「安装版」口径：真实系统记事本进程与真实 WinForms 加载 staged 同构建 Debug DLL（HKCU 覆盖），未改写 Program Files 安装目录 DLL。
+- **分平台启用结论（不变）**：Windows 与 Linux 均**不建议启用神经重排、保持出厂与用户配置默认关闭**（冻结主集首选净增 0；无上文 `gongshi` 存在把首选「公式」误改为「公室」的风险；延迟/内存预算虽达标但收益门未过）。模型与 ORT 不入 git 与安装包。生成式停顿预测不建议集成默认链路（同码去重后增量 0、存在同音错词风险、内存成本高）。
+- **scratch 保留持有**：`D:/autostack/plan-artifacts/.retention/policy.json` 中 `auto-input-plan-025-lockapp-hold` 仍登记本计划自有 scratch 持有至 merge 收尾（排除无关 `auto-forge/`），将在 final review 通过并 merge 归档后做受保护清理并释放该持有项。
+
+stage: work | plan_id: PLAN-025 | plan_revision: r2 | status: execution_done | outcome: pass | worktree_path: D:/autostack/auto-input | branch: main | base_commit: 324af9c8a9699768021e837b32a57079bb6e219d | code_commit: ccb02a2f4295babf5d6dadb838a1e15c9b9194e1（产品 C++/Lua；宿主与测试脚本至 test_evidence_commit cba4bff9915bb4a5091c14e6d1bc2eb3d407410f） | test_evidence_commit: cba4bff9915bb4a5091c14e6d1bc2eb3d407410f | task_ids: T-01–T-04 done (current_step=4/4) | acceptance_ids: AC-01 AC-02 AC-03 (work-owned evidenced; final review pending) | unverified_scope: 4 items in evidence/025/manifest.json (Linux Fcitx5 manual UI & is_pred, Linux personal side-table errors, offline pypinyin approximation, disabled-by-default no-promotion manual soak) | host_times: WinForms on 5557.337ms (TOTAL 6448.880ms, 11 checks) / off 5701.038ms (TOTAL 6608.221ms, 11 checks); Notepad on 4238.689ms (TOTAL 5273.300ms, 8 checks) / off 4220.078ms (TOTAL 5270.659ms, 8 checks), all 0 failures; ai_actions 4406.859ms & ai_commit 4692.663ms 0 failures | next: review (独立 review_scope: final 复审) | next_responsible_role: review
 
 ## 10. 待澄清事项
 

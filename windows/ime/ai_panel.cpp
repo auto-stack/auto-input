@@ -93,6 +93,8 @@ void AiPanel::Hide() {
   state_ = State::Hidden;
   input_.clear();
   result_.clear();
+  diff_display_.clear();
+  has_diff_display_ = false;
   status_.clear();
   ime_preedit_.clear();
   ime_candidates_.clear();
@@ -116,7 +118,9 @@ void AiPanel::Begin(AiSource source, const std::wstring& input,
                        : L"处理位置：远程（用户已许可，Ctrl+L 切换）";
   status_ = source == AiSource::kQuestion
                 ? L"选择动作或输入问题；打开不发送请求"
-                : L"选择下方动作后发送；打开与预览不上屏";
+                : (source == AiSource::kVoicePreview
+                       ? L"按 7 或「整理(7)」整理当前定稿；打开不发送，Esc 返回语音预览"
+                       : L"选择下方动作后发送；打开与预览不上屏");
   ClearImePreview();
 }
 
@@ -138,14 +142,23 @@ void AiPanel::SetReadyStatus(const std::wstring& status) {
   if (!visible()) return;
   state_ = State::Ready;
   result_.clear();
+  diff_display_.clear();
+  has_diff_display_ = false;
   pages_ = 1;
   page_ = 0;
   status_ = status;
 }
 
+void AiPanel::SetDiffDisplay(const std::wstring& text) {
+  diff_display_ = text;
+  has_diff_display_ = !text.empty();
+}
+
 void AiPanel::ShowRunning(const std::wstring& location_text) {
   state_ = State::Running;
   result_.clear();
+  diff_display_.clear();
+  has_diff_display_ = false;
   pages_ = 1;
   page_ = 0;
   if (!location_text.empty()) location_text_ = location_text;
@@ -155,10 +168,12 @@ void AiPanel::ShowRunning(const std::wstring& location_text) {
 void AiPanel::ShowResult(const std::wstring& text, const std::wstring& location_text) {
   state_ = State::Preview;
   result_ = text;
+  diff_display_.clear();
+  has_diff_display_ = false;
   page_ = 0;
   if (!location_text.empty()) location_text_ = location_text;
   status_ = source_ == AiSource::kVoicePreview
-                ? L"Enter 回填语音预览（不直接上屏）   Esc 取消"
+                ? L"Enter 回填语音预览（不直接上屏）   Esc 返回原预览"
                 : L"";
   if (source_ == AiSource::kQuestion) {
     status_ = L"回答默认只读：Enter/复制 仅复制，Ctrl+Enter 才插入，Esc 放弃";
@@ -170,6 +185,8 @@ void AiPanel::ShowResult(const std::wstring& text, const std::wstring& location_
 void AiPanel::ShowError(const std::wstring& message) {
   state_ = State::Error;
   result_.clear();
+  diff_display_.clear();
+  has_diff_display_ = false;
   status_ = message;
 }
 
@@ -229,6 +246,10 @@ void AiPanel::ActivateHit(int hit) {
     case HitCopy: if (copy_cb_) copy_cb_(); break;
     case HitCancel: if (cancel_cb_) cancel_cb_(); break;
     case HitLocation: if (location_cb_) location_cb_(); break;
+    case HitTidy:
+      if (source_ == AiSource::kVoicePreview && state_ != State::Running && action_cb_)
+        action_cb_(AiAction::kVoiceTidy);
+      break;
     case HitInput:
       focus_input_ = !focus_input_;
       if (focus_cb_) focus_cb_(focus_input_);
@@ -276,10 +297,15 @@ bool AiPanel::HandleKey(const KeyEvent& key, bool apply) {
     if (apply && !key.repeat) ActivateHit(HitAction0 + static_cast<int>(key.vk - '1'));
     return true;
   }
+  if (plain && !focus_input_ && key.vk == '7' && source_ == AiSource::kVoicePreview) {
+    if (apply && !key.repeat) ActivateHit(HitTidy);
+    return true;
+  }
   return false;
 }
 
 int AiPanel::HitTest(POINT pt) const {
+  if (!IsRectEmpty(&layout_.tidy) && PtInRect(&layout_.tidy, pt)) return HitTidy;
   if (PtInRect(&layout_.location_button, pt)) return HitLocation;
   for (int i = 0; i < 6; ++i)
     if (PtInRect(&layout_.action[i], pt)) return HitAction0 + i;
@@ -291,6 +317,19 @@ int AiPanel::HitTest(POINT pt) const {
   return HitNone;
 }
 
+void AiPanel::Layout(const RECT& body, UINT dpi) {
+  layout_ = ComputeAiPanelLayout(body, dpi);
+  if (source_ == AiSource::kVoicePreview) {
+    const int bw = Scale(78, dpi ? dpi : 96);
+    const int gap = Scale(5, dpi ? dpi : 96);
+    const int right = layout_.location_button.left - gap;
+    layout_.tidy = {right - bw, layout_.location_text.top, right, layout_.location_text.bottom};
+    layout_.location_text.right = layout_.tidy.left - gap;
+    if (layout_.location_text.right < layout_.location_text.left)
+      layout_.location_text.right = layout_.location_text.left;
+  }
+}
+
 bool AiPanel::OnPress(POINT pt) {
   pressed_hit_ = HitTest(pt);
   return pressed_hit_ != HitNone;
@@ -300,10 +339,6 @@ void AiPanel::OnRelease(POINT pt) {
   const int pressed = pressed_hit_;
   pressed_hit_ = HitNone;
   if (pressed != HitNone && HitTest(pt) == pressed) ActivateHit(pressed);
-}
-
-void AiPanel::Layout(const RECT& body, UINT dpi) {
-  layout_ = ComputeAiPanelLayout(body, dpi);
 }
 
 void AiPanel::Paint(HDC dc, const RECT& body, HFONT font, HFONT detail, UINT dpi) {
@@ -320,6 +355,8 @@ void AiPanel::Paint(HDC dc, const RECT& body, HFONT font, HFONT detail, UINT dpi
   for (int i = 0; i < 6; ++i) {
     DrawButton(dc, layout_.action[i], AiActionLabel(static_cast<AiAction>(i)), true, false, font, dpi);
   }
+  if (!IsRectEmpty(&layout_.tidy))
+    DrawButton(dc, layout_.tidy, L"整理(7)", state_ != State::Running, true, detail, dpi);
 
   {
     HBRUSH fill = CreateSolidBrush(ColorBg());
@@ -360,7 +397,8 @@ void AiPanel::Paint(HDC dc, const RECT& body, HFONT font, HFONT detail, UINT dpi
     DrawTextW(dc, L"独立拼音会话（不写入编辑器）", -1, &hint_rect, DT_LEFT | DT_SINGLELINE | DT_NOPREFIX);
   }
 
-  if (!result_.empty()) {
+  const std::wstring& shown_result = has_diff_display_ ? diff_display_ : result_;
+  if (!shown_result.empty()) {
     RECT result_r = layout_.result;
     TEXTMETRICW tm{};
     SelectObject(dc, font);
@@ -371,7 +409,7 @@ void AiPanel::Paint(HDC dc, const RECT& body, HFONT font, HFONT detail, UINT dpi
     RECT measure = result_r;
     measure.bottom = measure.top + 32768;
     constexpr UINT flags = DT_WORDBREAK | DT_NOPREFIX | DT_EDITCONTROL;
-    DrawTextW(dc, result_.c_str(), -1, &measure, flags | DT_CALCRECT);
+    DrawTextW(dc, shown_result.c_str(), -1, &measure, flags | DT_CALCRECT);
     pages_ = (std::max)(1, static_cast<int>((measure.bottom - measure.top + page_step - 1) / page_step));
     page_ = (std::min)(page_, pages_ - 1);
     SelectObject(dc, font);
@@ -379,7 +417,7 @@ void AiPanel::Paint(HDC dc, const RECT& body, HFONT font, HFONT detail, UINT dpi
     const int saved = SaveDC(dc);
     IntersectClipRect(dc, result_r.left, result_r.top, result_r.right, result_r.top + page_step);
     result_r.top -= page_ * page_step;
-    DrawTextW(dc, result_.c_str(), -1, &result_r, flags);
+    DrawTextW(dc, shown_result.c_str(), -1, &result_r, flags);
     RestoreDC(dc, saved);
   } else {
     SelectObject(dc, detail);

@@ -62,7 +62,11 @@ param(
   [string]$StagedInstallDir = '',
   [string]$LocalProviderStats = '',
   [string]$RemoteProviderStats = '',
-  [string]$PrebuiltHostHelperDll = ''
+  [string]$PrebuiltHostHelperDll = '',
+  [switch]$VoiceCleanup,
+  [string]$VoiceSampleWav = '',
+  [string]$VoiceExpectedText = '',
+  [string]$VoiceTidiedText = '明天上午九点在会议室准时讨论进度'
 )
 
 $suiteWatch = [Diagnostics.Stopwatch]::StartNew()
@@ -203,6 +207,23 @@ public static class HostAccept {
     if (h == IntPtr.Zero) return -1;
     return (int)GetProp(h, "AutoInputAiState").ToInt64();
   }
+  public static IntPtr FindVoicePanel(uint processId) {
+    IntPtr found = IntPtr.Zero;
+    EnumWindows((h, _) => {
+      uint pid; GetWindowThreadProcessId(h, out pid);
+      if (pid != processId || !IsWindowVisible(h)) return true;
+      var name = new StringBuilder(80);
+      GetClassName(h, name, name.Capacity);
+      if (name.ToString() != "AutoIMECandidateWindow" || GetProp(h, "AutoInputVoiceState") == IntPtr.Zero) return true;
+      found = h; return false;
+    }, IntPtr.Zero);
+    return found;
+  }
+  public static int VoiceState(uint processId) {
+    var h = FindVoicePanel(processId);
+    if (h == IntPtr.Zero) return -1;
+    return (int)GetProp(h, "AutoInputVoiceState").ToInt64();
+  }
   public static IntPtr VisibleCandidate(uint processId, bool expanded) {
     IntPtr found = IntPtr.Zero;
     EnumWindows((h, _) => {
@@ -286,7 +307,7 @@ public static class HostAccept {
 }
 
 
-if ($NativeIndicator -or $QuickAddRecovery -or $ProgrammerCase -or $AiAssistant) {
+if ($NativeIndicator -or $QuickAddRecovery -or $ProgrammerCase -or $AiAssistant -or $VoiceCleanup) {
   [void][HostAccept]::SetProcessDpiAwarenessContext([IntPtr](-4))
 }
 
@@ -807,6 +828,166 @@ function Get-LastProviderRequest([string]$url) {
   return ''
 }
 
+function Test-VoiceCleanupHost([IntPtr]$window, [uint32]$ownerPid, [scriptblock]$readText,
+                               [scriptblock]$clearText, [scriptblock]$inTarget) {
+  $clean = { ([string](& $readText)) -replace '\s+$', '' }
+  $hasAi = { [HostAccept]::FindAiPanel($ownerPid) -ne [IntPtr]::Zero }
+  $aiState = { [HostAccept]::AiState($ownerPid) }
+  $vState = { [HostAccept]::VoiceState($ownerPid) }
+  $waitVoice = {
+    param([int]$want, [int]$timeoutMs)
+    $deadline = [Environment]::TickCount64 + $timeoutMs
+    while ([Environment]::TickCount64 -lt $deadline) {
+      $cur = (& $vState)
+      if ($cur -eq $want) { return $true }
+      if ($cur -eq 5 -and $want -ne 5) { return $false }  # Error state
+      Pump 25
+    }
+    return ((& $vState) -eq $want)
+  }
+  $waitAi = {
+    param([int]$want, [int]$timeoutMs)
+    $deadline = [Environment]::TickCount64 + $timeoutMs
+    while ([Environment]::TickCount64 -lt $deadline) {
+      if ((& $aiState) -eq $want) { return $true }
+      Pump 25
+    }
+    return ((& $aiState) -eq $want)
+  }
+  $setIniFlag = {
+    param([string]$key, [string]$val)
+    $ini = Join-Path $SCRIPT:USER_DIR 'settings.ini'
+    $txt = [IO.File]::ReadAllText($ini)
+    if ($txt -match ('(?m)^' + [regex]::Escape($key) + '=')) {
+      $txt = $txt -replace ('(?m)^' + [regex]::Escape($key) + '=.*$'), ($key + '=' + $val)
+    } else {
+      $txt = $txt.TrimEnd("`r", "`n") + "`n" + $key + "=" + $val + "`n"
+    }
+    [IO.File]::WriteAllText($ini, $txt, [Text.UTF8Encoding]::new($false))
+  }
+
+  Check (Test-Path -LiteralPath $VoiceSampleWav) 'authorized voice host sample wav present'
+  if (-not (Test-Path -LiteralPath $VoiceSampleWav)) { return }
+  $env:AUTOIME_VOICE_SIM_WAV = $VoiceSampleWav
+  $env:AUTOIME_VOICE_SIM_STEP_MS = '8'
+  & $setIniFlag 'voice_stream_preview' '1'
+  & $setIniFlag 'voice_preheat' '1'
+  & $setIniFlag 'voice_enhanced_offline' '0'
+  & $setIniFlag 'voice_hotwords_enabled' '0'
+  & $setIniFlag 'emoji_shortcut' 'ctrl_shift_f3'
+  Pump 60
+
+  $hasAi = { [HostAccept]::FindAiPanel($ownerPid) -ne [IntPtr]::Zero }
+  $cBeforeAll = Get-ProviderChatCount $LocalProviderStats
+
+  # 1. Idle bare F1 belongs to host (never starts voice or writes text).
+  if (-not (Assert-Foreground $window 'voice bare F1')) { return }
+  & $clearText; Pump 15
+  Tap 0x70 -DelayMs 15
+  Pump 25
+  Check ((& $vState) -eq -1 -and ((& $clean) -ceq '')) 'idle bare F1 passes to host without opening voice'
+
+  # 2. Selection replacement dictation -> stream/final preview -> F4 -> 7 cleanup ->
+  #    Enter back to voice -> F2 original -> Enter commits once to selected range.
+  if (-not (Assert-Foreground $window 'voice seed input')) { return }
+  foreach ($ch in 'nihao'.ToCharArray()) { Tap (Get-TestVk $ch) -DelayMs 10 }
+  Pump 40
+  Tap 0x20 -DelayMs 12
+  Pump 40
+  $beforeSel = & $clean
+  Check ($beforeSel.Length -gt 0 -and [HostAccept]::GetForegroundWindow() -eq $window) 'seed selection text committed before voice'
+  if (-not (Assert-Foreground $window 'voice select all')) { return }
+  [System.Windows.Forms.SendKeys]::SendWait('^a')
+  Pump 30
+  if ([HostAccept]::GetForegroundWindow() -ne $window) { Check $false 'foreground retained before voice shortcut'; return }
+  Tap-CtrlShift 0x70 30
+  $rec1 = & $waitVoice 2 2500
+  if (-not $rec1) {
+    Write-Host ("[voice-host] diag after Ctrl+Shift+F1: vstate={0} aistate={1} fg={2} focus={3} expected_hwnd={4} text=[{5}]" -f `
+      (& $vState), (& $aiState), [HostAccept]::GetForegroundWindow(), [HostAccept]::GetFocus(), $window, (& $clean))
+  }
+  Check $rec1 'Ctrl+Shift+F1 opens voice recording on selection'
+  if (-not $rec1) { return }
+  Check ((& $clean) -ceq $beforeSel) 'selection text untouched during recording'
+  $prev1 = & $waitVoice 4 4500
+  Check ($prev1 -and ((& $clean) -ceq $beforeSel)) 'simulated audio finishes to full-sentence Preview without auto-typing'
+  if (-not $prev1) { Tap 0x1B -DelayMs 10; return }
+
+  $cBeforeF4 = Get-ProviderChatCount $LocalProviderStats
+  Tap 0x73 -DelayMs 15
+  $aiOpen = & $waitAi 1 1500
+  Check ($aiOpen -and ((& $vState) -eq -1) -and ((& $clean) -ceq $beforeSel) -and
+      (Get-ProviderChatCount $LocalProviderStats) -eq $cBeforeF4) 'voice preview F4 opens AI cleanup source with zero requests'
+  if (-not $aiOpen) { Tap 0x1B -DelayMs 10; return }
+
+  Set-ProviderBehavior $LocalProviderStats @{ status = 200; content = $VoiceTidiedText; delay_ms = 0 }
+  Tap 0x37 -DelayMs 15
+  $tidyPrev = & $waitAi 3 2500
+  $lastBody = Get-LastProviderRequest $LocalProviderStats
+  Check ($tidyPrev -and (Get-ProviderChatCount $LocalProviderStats) -eq ($cBeforeF4 + 1) -and
+      ((& $clean) -ceq $beforeSel) -and (-not $lastBody.Contains('audio'))) 'key 7 runs one cleanup request without audio payload or editor write'
+  Tap 0x0D -DelayMs 15
+  Pump 35
+  Check (((& $vState) -eq 4) -and (-not (& $hasAi)) -and ((& $clean) -ceq $beforeSel)) 'AI Enter returns tidied text to voice preview without editor write'
+  Tap 0x71 -DelayMs 15
+  Pump 25
+  Tap 0x0D -DelayMs 15
+  Pump 50
+  Check ((& $vState) -eq -1 -and ((& $clean) -ceq $VoiceExpectedText)) 'F2 recovers original transcript and Enter replaces selection once'
+  $afterOne = & $clean
+  Tap 0x0D -DelayMs 10
+  Pump 20
+  Check ((& $clean) -ceq $afterOne -and (& $inTarget)) 'extra Enter after commit does not duplicate or lose target focus'
+
+  # 3. Second dictation -> F4 -> 503 failure -> Enter back to offline preview -> Enter commits offline once.
+  if (-not (Assert-Foreground $window 'voice round 2')) { return }
+  & $clearText; Pump 20
+  Tap-CtrlShift 0x70 30
+  $prev2 = & $waitVoice 4 4500
+  Check $prev2 'second simulated dictation reaches Preview'
+  if (-not $prev2) { Tap 0x1B -DelayMs 10; return }
+  Tap 0x73 -DelayMs 15
+  $aiOpen2 = & $waitAi 1 1500
+  if (-not $aiOpen2) { Tap 0x1B -DelayMs 10; Check $false 'second voice F4 opens AI'; return }
+  Set-ProviderBehavior $LocalProviderStats @{ status = 503; content = 'cleanup-unavailable'; delay_ms = 0 }
+  Tap 0x37 -DelayMs 15
+  $aiErr = & $waitAi 4 2500
+  Check ($aiErr -and ((& $clean) -ceq '')) 'cleanup 503 failure shows AI error without writing editor'
+  Set-ProviderBehavior $LocalProviderStats @{ status = 200; content = '恢复本地结果'; delay_ms = 0 }
+  Tap 0x0D -DelayMs 15
+  Pump 35
+  Check ((& $vState) -eq 4 -and (-not (& $hasAi))) 'Enter after cleanup failure returns to offline voice preview'
+  Tap 0x0D -DelayMs 15
+  Pump 50
+  Check ((& $vState) -eq -1 -and ((& $clean) -ceq $VoiceExpectedText)) 'offline transcript commits once after cleanup failure'
+
+  # 4. Focus switch away during voice session closes panel and never writes text.
+  if (-not (Assert-Foreground $window 'voice round 4')) { return }
+  & $clearText; Pump 20
+  Tap-CtrlShift 0x70 30
+  $rec4 = & $waitVoice 2 2000
+  if ($rec4) {
+    $other = [System.Windows.Forms.Form]::new()
+    $other.Text = 'AutoInput voice focus-loss probe'
+    $other.Width = 240; $other.Height = 120
+    $other.TopMost = $false
+    $other.Show()
+    $switched = Force-Foreground $other.Handle
+    Pump 180
+    $closedByBlur = ((& $vState) -eq -1)
+    $other.Close()
+    $other.Dispose()
+    [void](Force-Foreground $window)
+    Pump 60
+    Check ($switched -and $closedByBlur -and ((& $clean) -ceq '')) 'switching foreground away closes voice session with zero editor writes'
+    Check (Assert-Foreground $window 'voice host end' ) 'voice host regains verified foreground after focus test'
+  } else {
+    Tap 0x1B -DelayMs 10
+    Check $false 'third voice session enters Recording before focus switch'
+  }
+  Check (((Get-ProviderChatCount $LocalProviderStats) -gt $cBeforeAll)) 'cleanup host exercised real local provider path'
+}
+
 function Test-AiAssistantHost([IntPtr]$window, [uint32]$ownerPid, [scriptblock]$readText,
                               [scriptblock]$clearText, [scriptblock]$inTarget) {
   $clean = { ([string](& $readText)) -replace '\s+$', '' }
@@ -991,10 +1172,11 @@ $ZH_SHI = [string][char]0x662F
 $SCRIPT:USER_DIR = Join-Path $env:TEMP ('autoime-host-user-' + [guid]::NewGuid().ToString('N'))
 if (($EmojiCase -and ($EnglishCase -or $NativeIndicator -or $ProgrammerCase)) -or ($EnglishCase -and ($NativeIndicator -or $ProgrammerCase)) -or
     ($PSBoundParameters.ContainsKey('EnglishCoverage') -and -not $EnglishCase) -or
-    ($AiAssistant -and ($EnglishCase -or $EmojiCase -or $NativeIndicator -or $ProgrammerCase -or $QuickAddRecovery -or $SavedTermProfile))) {
+    ($AiAssistant -and ($EnglishCase -or $EmojiCase -or $NativeIndicator -or $ProgrammerCase -or $QuickAddRecovery -or $SavedTermProfile)) -or
+    ($VoiceCleanup -and ($EnglishCase -or $EmojiCase -or $AiAssistant -or $NativeIndicator -or $ProgrammerCase -or $QuickAddRecovery -or $SavedTermProfile))) {
   throw 'Select an independent native host coverage mode'
 }
-if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant) {
+if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant -or $VoiceCleanup) {
   if (-not $NativeHost -or -not $NativeProfile -or $SavedTermProfile -or $QuickAddRecovery -or ($NativeIndicator -and $ProgrammerCase)) {
     throw 'Native checks require NativeHost and a prepared isolated NativeProfile'
   }
@@ -1106,7 +1288,7 @@ $termsSeed = @(
   "AutoScape`tAS`t1500",
   ''
 ) -join "`n"
-if (-not ($SavedTermProfile -or $QuickAddRecovery -or $NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant)) {
+if (-not ($SavedTermProfile -or $QuickAddRecovery -or $NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant -or $VoiceCleanup)) {
   Set-Content -Path (Join-Path $SCRIPT:USER_DIR 'autoime_user_terms.dict.yaml') -Value $termsSeed -Encoding UTF8 -NoNewline
 }
 $env:AUTOIME_RIME_USER_DATA_DIR = $SCRIPT:USER_DIR
@@ -1121,7 +1303,7 @@ if ($stagedMode) {
   }
 }
 Write-Host "[host] isolated user data dir: $SCRIPT:USER_DIR"
-if ($QuickAddRecovery -or $NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant) {
+if ($QuickAddRecovery -or $NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant -or $VoiceCleanup) {
   $ownerBin = if ($stagedMode) { Join-Path $StagedInstallDir 'autoime_engine.exe' } else { Join-Path $env:ProgramFiles 'AutoIME/autoime_engine.exe' }
   $owner = & $ownerBin --settings-get | ConvertFrom-Json
   if (-not $owner.ok -or $owner.via -ne 'owner') { throw 'Prepared owner is not serving the isolated profile' }
@@ -1536,18 +1718,18 @@ function Run-SelfHostedChecks {
   $form.TopMost = $true
   $box = New-Object System.Windows.Forms.TextBox
   $box.Multiline = $true
-  if ($EnglishCase -or $EmojiCase -or $AiAssistant) { $box.AcceptsTab = $true; $box.AcceptsReturn = $true }
+  if ($EnglishCase -or $EmojiCase -or $AiAssistant -or $VoiceCleanup) { $box.AcceptsTab = $true; $box.AcceptsReturn = $true }
   $box.Dock = 'Fill'
   $form.Controls.Add($box)
   $form.Add_Shown({ $form.Activate(); $box.Focus() })
   [void]$form.Show()
   $form.Activate(); $box.Focus()
-  if ($QuickAddRecovery -or $SavedTermProfile -or $NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant) {
+  if ($QuickAddRecovery -or $SavedTermProfile -or $NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant -or $VoiceCleanup) {
     Pump 160
   } else {
     for ($i = 0; $i -lt 10; $i++) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 80 }
   }
-  if ($NativeIndicator -or $SavedTermProfile -or $QuickAddRecovery -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant) {
+  if ($NativeIndicator -or $SavedTermProfile -or $QuickAddRecovery -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant -or $VoiceCleanup) {
     Write-Host ('[host] WinForms TSF profile activation=0x{0:X8}' -f [HostAccept]::ActivateAutoInput())
     Pump 200
   }
@@ -1579,10 +1761,10 @@ function Run-SelfHostedChecks {
       Tap (Get-TestVk $ch) -Shift:($casePreserving -and [char]::IsUpper($ch))
       [System.Windows.Forms.Application]::DoEvents()
     }
-    if ($QuickAddRecovery -or $SavedTermProfile -or $NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant) { Pump 90 } else { Start-Sleep -Milliseconds 420 }
+    if ($QuickAddRecovery -or $SavedTermProfile -or $NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant -or $VoiceCleanup) { Pump 90 } else { Start-Sleep -Milliseconds 420 }
     if (-not (Force-Foreground $formHwnd)) { return $null }
     if ($label -ne 0) { Tap $label }
-    if ($QuickAddRecovery -or $SavedTermProfile -or $NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant) {
+    if ($QuickAddRecovery -or $SavedTermProfile -or $NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant -or $VoiceCleanup) {
       Pump 120
     } else {
       for ($k = 0; $k -lt 14; $k++) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 50 }
@@ -1593,7 +1775,7 @@ function Run-SelfHostedChecks {
   # Readiness + identity probe: only AutoIME commits "ros" as "ROS 2".
   $active = $false
   $safe = $true
-  $attempts = if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant) { 3 } else { 30 }
+  $attempts = if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant -or $VoiceCleanup) { 3 } else { 30 }
   for ($t = 0; $t -lt $attempts -and -not $active -and $safe; $t++) {
     $got = Type-IntoForm 'ros' 0x31
     if ($null -eq $got) { $safe = $false; break }
@@ -1613,6 +1795,16 @@ function Run-SelfHostedChecks {
         $box.Clear(); $box.SelectionStart = 0; $box.SelectionLength = 0; Pump 30
       } {
         [HostAccept]::GetForegroundWindow() -eq $formHwnd -and [HostAccept]::GetFocus() -eq $boxHwnd
+      }
+    } finally { $form.Close(); $form.Dispose() }
+    return
+  }
+  if ($VoiceCleanup) {
+    try {
+      Test-VoiceCleanupHost $formHwnd $PID { [string]$box.Text } {
+        $box.Clear(); $box.SelectionStart = 0; $box.SelectionLength = 0; Pump 20
+      } {
+        [HostAccept]::GetForegroundWindow() -eq $formHwnd -and [HostAccept]::GetFocus() -eq $box.Handle
       }
     } finally { $form.Close(); $form.Dispose() }
     return
@@ -1849,7 +2041,7 @@ function Read-NotepadText {
   return $raw
 }
 function Clear-Notepad {
-  if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant) {
+  if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant -or $VoiceCleanup) {
     [System.Windows.Forms.SendKeys]::SendWait('^a{DEL}')
     Pump 50
     return
@@ -1864,14 +2056,14 @@ function Run-NotepadChecks {
   $file = Join-Path $env:TEMP ('autoime-host-' + [guid]::NewGuid().ToString('N') + '.txt')
   $existingNotepad = @(Get-Process -Name Notepad -ErrorAction SilentlyContinue |
                        Select-Object -ExpandProperty Id)
-  if ($existingNotepad.Count -gt 0 -and -not ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant)) {
+  if ($existingNotepad.Count -gt 0 -and -not ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant -or $VoiceCleanup)) {
     Check $false 'notepad preparation: save and close existing Notepad windows for isolated input'
     return
   }
   $sentinel = if ($EmojiCase) { 'autoime-test-' + [guid]::NewGuid().ToString('N') } else { '' }
-  Set-Content -Path $file -Value $sentinel -Encoding UTF8 -NoNewline
+  [IO.File]::WriteAllText($file, [string]$sentinel, [Text.UTF8Encoding]::new($false))
   $notepadArgs = '"' + $file + '"'
-  if ($EmojiCase -or $AiAssistant) { $notepadArgs = $notepadArgs + ' --multiInst' }
+  if ($EmojiCase -or $AiAssistant -or $VoiceCleanup) { $notepadArgs = $notepadArgs + ' --multiInst' }
   Start-Process notepad.exe -ArgumentList $notepadArgs
   $win = $null
   $leaf = Split-Path $file -Leaf
@@ -1897,7 +2089,7 @@ function Run-NotepadChecks {
     $freshImage = $freshImage -and $InstallVerifiedAt -ne [datetime]::MinValue -and
                   $processStart -ge $InstallVerifiedAt
   }
-  if (($ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant) -and [HostAccept]::GetForegroundWindow() -ne $hwnd) {
+  if (($ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant -or $VoiceCleanup) -and [HostAccept]::GetForegroundWindow() -ne $hwnd) {
     $shell = New-Object -ComObject WScript.Shell
     [void]$shell.AppActivate($winPid)
   }
@@ -1907,13 +2099,13 @@ function Run-NotepadChecks {
     return
   }
   try {
-    if ($ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant) {
+    if ($ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant -or $VoiceCleanup) {
       $rule = if ($EnglishCase) { 'verified package installation' } else { 'installed TSF DLL build' }
       Check $freshImage "notepad was launched after the $rule"
       if (-not $freshImage) { return }
     }
     $textPattern = Get-NotepadTextPattern $hwnd $sentinel
-    if ($AiAssistant) {
+    if ($AiAssistant -or $VoiceCleanup) {
       $npDeadline = [Environment]::TickCount64 + 3000
       while ($null -eq $textPattern -and [Environment]::TickCount64 -lt $npDeadline) {
         Pump 120
@@ -1942,11 +2134,11 @@ function Run-NotepadChecks {
   # Readiness + identity probe (fresh user dir: first activation deploys).
   $active = $false
   $safe = $true
-  $attempts = if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant) { 3 } else { 40 }
+  $attempts = if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant -or $VoiceCleanup) { 3 } else { 40 }
   for ($t = 0; $t -lt $attempts -and -not $active -and $safe; $t++) {
     if (-not (Test-NotepadTarget $hwnd $leaf)) { $safe = $false; break }
     Clear-Notepad
-    if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant) {
+    if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant -or $VoiceCleanup) {
       foreach ($ch in 'ros'.ToCharArray()) { Tap (Get-TestVk $ch) -DelayMs 24 }
       Pump 90
       Tap 0x31 -DelayMs 24
@@ -1970,6 +2162,13 @@ function Run-NotepadChecks {
   if ($AiAssistant) {
     $editorFocus = [HostAccept]::Gui($hwnd).focus
     Test-AiAssistantHost $hwnd $winPid { Read-NotepadText } { Clear-Notepad } {
+      (Test-NotepadTarget $hwnd $leaf -WithoutActivating) -and
+        [HostAccept]::GetForegroundWindow() -eq $hwnd
+    }
+    return
+  }
+  if ($VoiceCleanup) {
+    Test-VoiceCleanupHost $hwnd $winPid { Read-NotepadText } { Clear-Notepad } {
       (Test-NotepadTarget $hwnd $leaf -WithoutActivating) -and
         [HostAccept]::GetForegroundWindow() -eq $hwnd
     }
@@ -2092,7 +2291,7 @@ function Run-NotepadChecks {
         Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue
       }
     }
-    if ($AiAssistant) {
+    if ($AiAssistant -or $VoiceCleanup) {
       $np = Get-Process -Id $winPid -ErrorAction SilentlyContinue
       if ($np) { [void]$np.CloseMainWindow() }
       Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue
@@ -2105,7 +2304,7 @@ function Invoke-HostCase([string]$name, [scriptblock]$action) {
   try { & $action }
   finally {
     $watch.Stop()
-    if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant) {
+    if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant -or $VoiceCleanup) {
       Write-Host ('NATIVE_CASE {0} ms={1:F3}' -f $name, $watch.Elapsed.TotalMilliseconds)
       Check ($watch.ElapsedMilliseconds -le 10000) "$name native case within 10 seconds"
     }
@@ -2127,10 +2326,10 @@ try {
     $regQuery = (& reg.exe query "HKCU\Software\Classes\CLSID\{02E1E367-4389-429E-B13C-483EB5555D37}\InprocServer32" /ve) -join ' '
     Check ($regQuery -like "*$installed*") 'per-user HKCU COM override resolves staged DLL path'
   }
-  if (-not ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant) -or $NativeHost -eq 'WinForms') {
+  if (-not ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant -or $VoiceCleanup) -or $NativeHost -eq 'WinForms') {
     Invoke-HostCase 'WinForms' { Run-SelfHostedChecks }
   }
-  if ((($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant) -and $NativeHost -eq 'Notepad') -or (-not ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant) -and -not $SkipNotepad)) {
+  if ((($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant -or $VoiceCleanup) -and $NativeHost -eq 'Notepad') -or (-not ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant -or $VoiceCleanup) -and -not $SkipNotepad)) {
     Invoke-HostCase 'Notepad' { Run-NotepadChecks }
   }
 } finally {
@@ -2161,7 +2360,7 @@ if ($KeepUserDir) {
   Remove-Item Env:AUTOIME_SETTINGS_FILE -ErrorAction SilentlyContinue
   Remove-Item -Recurse -Force $SCRIPT:USER_DIR -ErrorAction SilentlyContinue
 }
-if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant) {
+if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant -or $VoiceCleanup) {
   Write-Host ('NATIVE_TOTAL ms={0:F3}' -f $suiteWatch.Elapsed.TotalMilliseconds)
   if ($suiteWatch.ElapsedMilliseconds -gt 10000) { exit 1 }
 }

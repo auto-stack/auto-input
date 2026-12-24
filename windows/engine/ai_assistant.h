@@ -16,8 +16,8 @@
 
 namespace autoime {
 
-enum class AiAction { kCorrect = 0, kConcise, kPolish, kTranslate, kContinue, kAsk };
-constexpr size_t kAiActionCount = 6;
+enum class AiAction { kCorrect = 0, kConcise, kPolish, kTranslate, kContinue, kAsk, kVoiceTidy };
+constexpr size_t kAiActionCount = 6;  // six-button grid 1..6; kVoiceTidy is voice-only
 const wchar_t* AiActionLabel(AiAction action);
 const char* AiActionInstruction(AiAction action);
 

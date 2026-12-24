@@ -6,7 +6,7 @@ author: [Codex]
 created_at: 2026-12-13
 updated_at: 2026-12-24
 plan_revision: 2
-current_step: 0
+current_step: 3
 total_steps: 4
 supersedes_spec_components: [docs/specs/autoime/voice-panel.md, docs/specs/autoime/ai-assistant.md]
 new_spec_components: []
@@ -91,10 +91,10 @@ Windows x64、WinMM、sherpa-onnx C API、SenseVoice INT8、FunASR Nano、流式
 
 按 AGENTS.md 在 `D:/autostack/auto-input` 主检出 `main` 执行。work 负责以下任务，review 逐项核实证据，merge 核对交付范围与归档链接。
 
-- [ ] T-01 冻结 `windows/voice/main.cpp` 现状和有授权的评测集，补齐 PLAN-023 真实设备基线，制定质量与延迟门槛。AC-01。
-- [ ] T-02 依赖 T-01。扩展 `windows/voice/prepare.ps1` 与识别适配，完成模型、热词、预热和释放对照。AC-01、AC-02。
-- [ ] T-03 依赖 T-02。扩展 `windows/voice/channel.h`、`windows/ime/voice_panel.cpp` 与试用窗口，验证流式顺序、超时及旧包回退。AC-02。
-- [ ] T-04 依赖 T-03 与 [PLAN-026](archived/026-windows-autoai-assistant.md) 的文本动作接口。接入定稿整理、恢复和确认，完成双宿主验收及规范。AC-03。
+- [x] T-01 冻结 `windows/voice/main.cpp` 现状和有授权的评测集，补齐 PLAN-023 真实设备基线，制定质量与延迟门槛。AC-01。
+- [x] T-02 依赖 T-01。扩展 `windows/voice/prepare.ps1` 与识别适配，完成模型、热词、预热和释放对照。AC-01、AC-02。
+- [x] T-03 依赖 T-02。扩展 `windows/voice/channel.h`、`windows/ime/voice_panel.cpp` 与试用窗口，验证流式顺序、超时及旧包回退。AC-02。
+- [ ] T-04 依赖 T-03 与 [PLAN-026](archived/026-windows-autoai-assistant.md) 的文本动作接口。接入定稿整理、恢复和确认，完成双宿主验收及规范。AC-03。（实现、原生与 WinForms 已通过；Notepad 宿主腿因工作站锁屏待解锁补跑，不提前勾选）
 
 ## 9. 复审记录
 
@@ -103,6 +103,44 @@ stage: new | plan_id: PLAN-027 | plan_revision: r1 | outcome: pass | next: work�
 2026-12-13 已登记 §1–8，尚未实施或完成产品验收。
 
 stage: work | plan_id: PLAN-027 | plan_revision: r2 | outcome: executing | tree: D:/autostack/auto-input (main，按 §8 主检出执行) | base_commit: 58cc8a25b691b02b7e559eba6c2203e07bc47867 | task_ids: T-01 in_progress | note: 已冻结现状 SHA-256、模型包/许可/体积、20 项评测集（shared/tests/voice-eval.json + gen-voice-eval.ps1）、热词白名单边界与增强推荐质量/延迟/内存门槛（见 §5 T-01 实施冻结），先于任何增强模型运行提交。本机录音设备仅 1 个 ToDesk 虚拟声卡，真人麦克风听写按 §10 单列未验。
+
+### T-01–T-02 模型对照与冻结门槛判定（work，2026-12-24）
+
+- **冻结提交与样本核验**：冻结提交 `7c7ab89`（先于任何 FunASR/Paraformer 运行）。`gen-voice-eval.ps1 -ManifestPath shared/tests/voice-eval.json` 独立重生成全部 16 个 SAPI/噪声样音并逐字节 SHA-256 核对通过；4 个上游样音复制入规范评测目录后全部 20 项 SHA-256 二次核验通过。硬件：Intel Core i5-13600KF、内存 31.82 GiB；三配置统一 `num_threads=2`、CPU provider、16 kHz 输入。基线未修改二进制（`main.cpp` sha256 `5d39916e…`，二进制 sha256 `27de7027…`）与扩展版 `--model sensevoice` 两轮结果一致。
+- **三离线配置对照（20 样音 × 冷进程 2 轮 + 单进程 4 次重复暖解码；每进程含独立子进程墙钟/峰值工作集）**：
+
+| 配置 | 术语召回（冷/暖） | 非术语热词误插入 | 非术语语音平均 CER | 冷加载 load_ms p50 | 识别器内 decode_ms p50 / p95（冷进程） | 暖重复 decode_ms p50 / p95（最大） | 峰值工作集最大 MB | 纯静音 / 纯噪声输出 |
+|---|---|---|---|---|---|---|---|---|
+| SenseVoice INT8（标准） | 14/18 = 77.78% | 0 | 3.53% | 945.5 ms | 94.0 / 174.2 ms | 94.0 / 172.0 ms（203） | 547.73 | 空（rc=2） / `그.` |
+| FunASR Nano INT8 无热词 | 16/18 = 88.89% | 0 | 1.94% | 3265.5 ms | 1507.5 / 3015.7 ms | 1438.0 / 3728.6 ms（5203） | 1617.11 | 空（rc=2） / `嗯。` |
+| FunASR Nano INT8 + 4 热词 | 16/18 = 88.89% | 0 | 3.34% | 2890.5 ms | 1492.0 / 2587.0 ms | 1719.0 / 3340.4 ms（5484） | 1616.82 | 空（rc=2） / `/sil` |
+
+- **冻结门槛逐项判定**：
+  - 术语收益：**不通过**。`funasr-hw` 绝对召回 88.89% ≥85% 且高于 SenseVoice 77.78%，但相对无热词 FunASR（88.89%）净增为 **0pp**（要求 ≥20pp）。热词把 `AutoLang` 精确大小写与部分 `AutoInput` 写法修好，但 `term_mixed_1` 在热词轮出现提前截断漏掉 `Cargo`，导致总命中实例数不变；另有噪声样音 FunASR 输出非正文标记 `/sil`。
+  - 误改/误插入：**通过**。非术语热词误插入 0；`funasr-hw` 非术语语音平均 CER 3.34%（相对 SenseVoice 3.53% 不恶化、相对无热词 1.94% 差 +1.40pp ≤3pp）；纯静音三配置均无文本返回。
+  - 延迟（离线）：**通过**。`funasr-hw` 解码 p50 1492/1719ms ≤3000ms，p95 2587/3340ms ≤4500ms；冷加载 p50 约 2.9s 单列。预热取消信号响应 ≤500ms 由 WorkerChecks 实测（见后）。
+  - 内存（离线）：**通过**。峰值工作集最大 1616.82 MB ≤2600MB。
+- **AC-01 结论**：因术语收益净增门槛未满足，**不推荐 FunASR 增强配置作为默认**，保留标准 SenseVoice 出厂默认（`voice_enhanced_offline` 默认 `0`）；增强与热词作为已实现的可选本地能力保留。原始 JSON 哈希：`matrix-summary.json=ea0b4cbd…`、`matrix-all.json` 及逐配置 cold/warm 文件 SHA-256 归档前折叠至 `docs/plans/evidence/027/`。
+- **Paraformer 流式对照（`--stream-wav` 模拟时钟 100ms 分片 + 600ms 模拟收尾静音，40 次子进程）**：有非空预览的样音占 36/40（纯静音与纯噪声样音均无预览、rc=2，无误出文字）。首条非空预览对应模拟音频位置 p50=**700ms**（≤800 通过）、p95=**1450ms**（超 1200ms 门槛，对应有较长前导停顿样音）；实际墙钟首预览耗时 p50=31ms、p95=62ms；峰值工作集最大 **382.40 MB**（≤1200 通过）；术语召回 14/18，误插入 0；语音平均 CER 7.74%（高于离线整句路径，含中英混排空格/字母拆分与噪声英文差异），进一步印证流式结果只宜作中间预览、必须经离线整句定稿。因首预览模拟位置 p95 未过 1200ms 门槛，`voice_stream_preview` 出厂默认设为 `0`（用户显式开启或试用窗口 `S` 打开流式预览能力；默认关闭也不影响可选 `paraformer` 包下的离线整句路径）。
+
+### T-03–T-04 实现与验证进展（work，2026-12-24；桌面锁屏外部阻塞未解锁）
+
+- **原生测试（Debug `autoime_fixture.exe`）**：解锁前一次完整 16 筛选例 678 checks 0 failures（选中 16 例全执行 0 跳过，无 PREPARE 跳过项），其中新用例 `voice_stream` 687.450ms（含片段/空闲 TTL/模拟时钟 30s 与心跳/热词消毒边界与设置持久化）、`voice_cleanup` 5095.415ms（含超时预算实测约 1.84s 内返回 `kTimeout` 空文本），单例含清理均 ≤10s；既有回归 `voice_panel`、`user_settings_store`、`stale_focus`、`sensitive_unready`、`tsf_segment_commit`（264.226ms）、`candidate_layout_wrap_narrow`、`candidate_window_render_click`、`candidate_click_version`、`shortcuts`、`ai_actions`（3175.613ms）、`ai_routing`（4709.295ms）、`ai_commit`（3434.251ms）全过，`PREPARE compiled_profile_base` 7919.485ms 单列。之后 `SymbolScopeAllowed` 对 `E_FAIL/VT_EMPTY` 无显式范围作用域回退的改动又单跑了 7 个相关例（含 `symbol_panel_*`、`sensitive_unready`、`voice_panel`、`voice_stream`、`voice_cleanup`），209 checks 0 failures。最终锁定桌面期间复跑中 `voice_stream`（685.478ms）与 `voice_cleanup`（5465.939ms）仍全过，但 `ai_actions`/`ai_commit` 的「foreground host ready」及依赖前台/剪贴板的 2 项各失败（桌面当时为 `LockApp`），故**不拿锁屏批次报整批通过**；解锁后需在最终代码/测试提交上重跑完整原生回归并折叠日志。
+- **WorkerChecks（真实 `autoime_voice.exe --capture` 走真实 Paraformer/SenseVoice/FunASR 模型，脚本逐个测墙钟，每子用例 ≤10s）**：8/8 通过且全部 ≤10s：
+  - `stream_preheat_full_pipeline` 1772.6ms：真实 Paraformer 在采集中产出中间稿（`partial_seq=104`，样本部分稿 `明`），离线整句定稿 `明天上午9点在会议室讨论项目进度。`，`device_held=0`、`recording=0`。
+  - `funasr_hotwords_live_worker` 7127.8ms：真实 FunASR+热词 `--capture` 产出 `脚本语言AutoLang负责自动化测试。`（预热加载 3188ms、解码约 1718ms）。
+  - `old_package_enhanced_fallback` 4842.4ms：无 `funasr-nano`/`paraformer` 旧包在请求增强时回退标准结果，与标准 `--wav` 输出完全一致。
+  - `corrupt_enhanced_model_fallback` 3929.4ms 与 `corrupt_standard_model_no_text` 156.4ms：增强损坏回退标准，标准损坏返回 `rc=3` 零正文（另加模型最小尺寸预检避免损坏小文件送入 onnxruntime 崩溃）。
+  - `sim_30s_limit_and_release` 2255.9ms：31.5s 输入模拟音频精确在 30.0s（`samples=480000`）截断定稿并释放。
+  - `preheat_cancel_release_500ms`：取消到录音/设备标志释放实测 **26.879ms**（≤500ms 门槛），进程 45.936ms 退出，零定稿文本。
+  - `real_winmm_probe_and_cancel_no_leak` 418.4ms：本机真实 `waveInOpen` 16k 单声道探测 `rc=0`（仅开闭不采集），真实 `--capture` 在虚拟声卡上开录后立即取消，`released_ms` 约 114ms、退出码 `kQuiet(2)`、`device_held_end=0`。
+- **双宿主物理键验收（staged DLL + 每用户 HKCU CLSID 临时覆盖，Program Files 未改且哈希复核未变）**：
+  - WinForms **已通过**：25 checks 0 failures，真实物理键完成选区听写替换（录音/预览期选区原文不动、定稿才上屏）、`F4` 零请求打开、`7` 单次整理请求且抓包请求体无 audio、`Enter` 回填语音预览不上屏、`F2` 恢复原稿再 Enter 选区一次替换、额外 Enter 不重复写、第二次听写 `503` 失败后 Enter 回原离线稿再 Enter 单次上屏、录音中切换前台关闭语音会话且零写入并恢复宿主前台；`NATIVE_CASE WinForms = 7087.904ms`、`NATIVE_TOTAL = 7573.743ms`（均 ≤10s），HKCU 覆盖清理为 True。日志见 `docs/plans/evidence/027/winforms-host-acceptance.log`。
+  - Notepad 腿曾因测试 scratch 文件 `Set-Content` 写入 UTF-8 BOM 触发原「starts empty」检查（已改为无 BOM `WriteAllText`），随后再跑遇到外部窗口抢前台，之后工作站进入 `LockApp` 锁屏界面（当前前台 `Windows 默认锁屏界面`）。**Plan 保持 `status: executing`，T-04 不勾选，不报 `execution_done`**。解锁后步骤：保留 prepared 环境时直接 `run-plan027.ps1 -Phase Notepad`（若环境已清理则 `Prepare` → `WinForms` → `Notepad` → `WorkerChecks` → `Cleanup`），重跑完整原生 16 例，折叠 Notepad 日志并更新 `evidence/027/manifest.json`，再进入 `review`。
+- **无语音基础包独立构建**：`build-novoice`（`-DAUTOIME_VOICE_ROOT=`）编译链接 `autoime_ime.dll` 通过（26 个步骤增量链接通过，未引入语音 SDK/模型依赖）。
+- **会话测试时间汇总**（模型对照基准属独立基准车道，不占日常原生用例 10s 名额）：原生 16 例 tests 17.642s、prelock 含 PREPARE 墙钟约 26.4s；WorkerChecks tests/children 合计约 30.4s（各子例 0.13–7.13s），整段编排脚本墙钟约 25.3–47.0s；无语音构建 5.283s；模型矩阵顺序运行总墙钟 918.277s（三配置 40 冷进程 + 20×4 暖重复 + 40 流式子进程，全部单列）。
+
+stage: work | plan_id: PLAN-027 | plan_revision: r2 | outcome: executing_blocked_external | task_ids: T-01 T-02 T-03 done; T-04 code/native/worker/WinForms passed, Notepad host leg pending unlock | acceptance_ids: AC-01 AC-02 work-evidenced; AC-03 partial (WinForms+native pass, Notepad pending) | blocker: workstation LockApp foreground (`Windows 默认锁屏界面`), physical-key host tests cannot run on secure lock desktop | resume: run Notepad host phase + unlocked full native regression on final commit, fold logs, then set execution_done and run final review.
 
 ## 10. 待澄清事项
 

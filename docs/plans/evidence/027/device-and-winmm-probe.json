@@ -1,0 +1,18 @@
+{
+  "num_devices": 1,
+  "devices": [
+    {
+      "id": 0,
+      "name": "麦克风 (ToDesk Virtual Audio)",
+      "channels": 2,
+      "query_16k_mono_16bit_rc": 11
+    }
+  ],
+  "winmm_probe_and_cancel_worker_case": {
+    "devices": 1,
+    "released_ms": 106.674,
+    "pass": true,
+    "capture_exit_code": 2,
+    "probe_rc": 0
+  }
+}

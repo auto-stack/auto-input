@@ -1,0 +1,92 @@
+{
+  "sv-standard": {
+    "term_hit_cold": "14/18",
+    "term_recall_cold": 0.7778,
+    "term_hit_warm": "7/9",
+    "term_recall_warm": 0.7778,
+    "finsert_nonterm_cold": 0,
+    "finsert_nonterm_warm": 0,
+    "nont_speech_cer_mean_cold": 0.0353,
+    "hom_gen_cer_mean": 0.0353,
+    "silence_texts": [
+      "",
+      ""
+    ],
+    "noise_texts": [
+      "그.",
+      "그."
+    ],
+    "cold_proc_decode_ms_p50_p95": [
+      94.0,
+      174.2
+    ],
+    "warm_repeat_decode_ms_p50_p95": [
+      94.0,
+      172.0
+    ],
+    "warm_repeat_decode_ms_max": 203,
+    "load_ms_p50": 945.5,
+    "max_peak_ws_mb": 547.73,
+    "max_warm_peak_ws_mb": 548.11
+  },
+  "funasr-nohw": {
+    "term_hit_cold": "16/18",
+    "term_recall_cold": 0.8889,
+    "term_hit_warm": "8/9",
+    "term_recall_warm": 0.8889,
+    "finsert_nonterm_cold": 0,
+    "finsert_nonterm_warm": 0,
+    "nont_speech_cer_mean_cold": 0.0194,
+    "hom_gen_cer_mean": 0.0194,
+    "silence_texts": [
+      "",
+      ""
+    ],
+    "noise_texts": [
+      "嗯。",
+      "嗯。"
+    ],
+    "cold_proc_decode_ms_p50_p95": [
+      1507.5,
+      3015.7
+    ],
+    "warm_repeat_decode_ms_p50_p95": [
+      1438.0,
+      3728.6
+    ],
+    "warm_repeat_decode_ms_max": 5203,
+    "load_ms_p50": 3265.5,
+    "max_peak_ws_mb": 1617.11,
+    "max_warm_peak_ws_mb": 1617.31
+  },
+  "funasr-hw": {
+    "term_hit_cold": "16/18",
+    "term_recall_cold": 0.8889,
+    "term_hit_warm": "8/9",
+    "term_recall_warm": 0.8889,
+    "finsert_nonterm_cold": 0,
+    "finsert_nonterm_warm": 0,
+    "nont_speech_cer_mean_cold": 0.0334,
+    "hom_gen_cer_mean": 0.0334,
+    "silence_texts": [
+      "",
+      ""
+    ],
+    "noise_texts": [
+      "/sil",
+      "/sil"
+    ],
+    "cold_proc_decode_ms_p50_p95": [
+      1492.0,
+      2587.0
+    ],
+    "warm_repeat_decode_ms_p50_p95": [
+      1719.0,
+      3340.4
+    ],
+    "warm_repeat_decode_ms_max": 5484,
+    "load_ms_p50": 2890.5,
+    "max_peak_ws_mb": 1616.82,
+    "max_warm_peak_ws_mb": 1617.46
+  }
+}

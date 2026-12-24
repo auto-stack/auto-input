@@ -22,7 +22,9 @@ pwsh -NoProfile -File windows/voice/prepare.ps1 -Directory $assets
 .\windows\ime\build\autoime_voice_trial.exe
 ```
 
-试用窗口不注册输入法，按 F1 后才录音。要验证样音，在 `windows/ime/build/voice` 下运行 `./autoime_voice.exe --wav <文件路径>`，接受最长 30 秒的单声道 PCM16 WAV，输出 UTF-8 文本。无声返回 2。试用程序与夹具不进入安装包。
+试用窗口不注册输入法，按 F1 后才录音。要验证样音，在 `windows/ime/build/voice` 下运行 `./autoime_voice.exe --wav <文件路径>`，接受最长 30 秒的单声道 PCM16 WAV，输出 UTF-8 文本。无声返回 2。试用程序与夹具不进入安装包。试用窗口空闲时可用 `M` 切换增强离线模型、`H` 切换热词、`S` 切换流式预览、`P` 切换预热（PLAN-027）。
+
+可选增强与流式模型准备：`pwsh -NoProfile -File windows/voice/prepare.ps1 -Directory $assets -Enhanced -VoiceStage <voice目录>` 额外下载并逐文件 SHA-256 校验 FunASR Nano INT8 `2025-12-30`（`funasr-nano/`，约 994 MB 推理模型）与流式 Paraformer bilingual INT8（`paraformer/`，约 237 MB），并生成含许可与最小硬件说明的 `voice-model-manifest.json`；基础准备（不带 `-Enhanced`）与安装包保持 SenseVoice 标准轻量包不变。增强离线模型（默认关）、本地白名单热词（默认关）、流式预览（默认关，能力交付且预览仅参考）与预热（默认开）也可通过设置键 `voice_enhanced_offline`、`voice_hotwords_enabled`、`voice_stream_preview`、`voice_preheat`、`voice_hotword_terms` 配置。增强/热词/流式行为与推荐结论见[语音规范](../docs/specs/autoime/voice-panel.md)和 PLAN-027 交付报告。
 
 基础构建无需语音依赖，已配置的构建目录可用 `-DAUTOIME_VOICE_ROOT=` 关闭。需要带语音的离线安装包时，沿用[发布流程](installer/README.md)，在 IME 构建时传入同一语音资源目录，打包前在当前终端设置 `$env:AUTOIME_WITH_VOICE='1'`。安装到主 DLL 旁的 `voice` 子目录。发布前核对[模型与运行库的许可和声明](installer/THIRD-PARTY-NOTICES.md)。
 

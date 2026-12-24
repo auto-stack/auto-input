@@ -1,0 +1,61 @@
+{
+  "schema": "plan-027-evidence/v1",
+  "plan_id": "PLAN-027",
+  "plan_revision": 2,
+  "base_commit": "58cc8a25b691b02b7e559eba6c2203e07bc47867",
+  "identities": {
+    "staged_ime_dll_sha256": "154adea1fb87c97558b5638a66e4cb7fd3f95554c87f44bb40defa60ba6761d3",
+    "fixture_exe_sha256": "004c306f42b78ca7fb2bb0b551e025fa83a7b082465cb7de5bcf23f34a27e0e8",
+    "voice_worker_exe_sha256": "7490855ac4e08ac467c4271ac3f0675fa679ab013f0578c0fe559f67316a81de",
+    "baseline_voice_exe_sha256": "27de70276aafe3bbb888848d3587f9b8e6acfa0e2a1787e41b5c304d150bc508",
+    "sherpa_sdk_version": "1.12.29",
+    "hardware": "Intel Core i5-13600KF, 31.82 GiB RAM, threads=2 CPU provider",
+    "reviewed_commit": null,
+    "review_landing_commit": null
+  },
+  "host_winforms": {
+    "checks": 25,
+    "failures": 0,
+    "native_case_ms": 7087.904,
+    "native_total_ms": 7573.743,
+    "source_sim_wav": "host-sample.wav (gen_1.wav SAPI deterministic sample, sha256 in shared/tests/voice-eval.json)",
+    "hkcu_override_removed": true,
+    "program_files_untouched": true,
+    "note": "Physical key events against staged DLL via temporary per-user HKCU CLSID override; worker received simulated WAV through real voice pipeline (no real mic capture)."
+  },
+  "unverified_scope": [
+    "Real human microphone speech dictation (machine only exposes ToDesk Virtual Audio; no user speech recorded per V-02/plan boundary)",
+    "Notepad physical-key voice cleanup host leg pending unlock of workstation lock screen (WinForms leg passed)",
+    "Linux Fcitx5 (Windows-only plan scope)"
+  ],
+  "files": {
+    "baseline-cold-results.json": {
+      "bytes": 14790,
+      "sha256": "5f0f79c21ff3de381a5221750a68b70e337f081acfe3cdd2d10992c70ebb01e3"
+    },
+    "device-and-winmm-probe.json": {
+      "bytes": 333,
+      "sha256": "1b29b21da00d71dbb0c3a1e2885b7fdad71973bc2d372dc3bd8a2d70360e63f1"
+    },
+    "model-file-hashes.json": {
+      "bytes": 2605,
+      "sha256": "f583e00beb549b326457e00bd57d176dcaea97986622f21aaf70a70e302a38af"
+    },
+    "model-matrix-per-sample.json": {
+      "bytes": 101438,
+      "sha256": "ff60f7ce9f4b8139b7b277b80895177004cfe79043e092adf155bd4c1b614c74"
+    },
+    "model-matrix-summary.json": {
+      "bytes": 2068,
+      "sha256": "ea0b4cbd40e3cf6dd0e9f1322cc77033c2381088632b02983f2ee83769cd4e85"
+    },
+    "winforms-host-acceptance.log": {
+      "bytes": 2401,
+      "sha256": "eda2df6001ac732b5f542f73cd4d2168d319ae0b483ad2404c9773721e731814"
+    },
+    "worker-checks.log": {
+      "bytes": 3540,
+      "sha256": "5ede786cc87f300d1adfa50a6f0e41eeab000c1d5c1dc555926ee30e7995b6e1"
+    }
+  }
+}

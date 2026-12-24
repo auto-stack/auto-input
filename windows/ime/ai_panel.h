@@ -26,6 +26,7 @@ enum AiHit {
   HitCancel = 13,
   HitLocation = 14,
   HitInput = 15,
+  HitTidy = 16,
 };
 
 struct AiPanelLayout {
@@ -39,6 +40,7 @@ struct AiPanelLayout {
   RECT insert{};
   RECT copy{};
   RECT cancel{};
+  RECT tidy{};  // voice preview source only; empty otherwise
 };
 
 // Window-local geometry inside `body`. Pure and DPI-scaled.
@@ -76,6 +78,7 @@ class AiPanel {
   void SetReadyStatus(const std::wstring& status);
   void ShowRunning(const std::wstring& location_text);
   void ShowResult(const std::wstring& text, const std::wstring& location_text);
+  void SetDiffDisplay(const std::wstring& text);
   void ShowError(const std::wstring& message);
   void SetImePreview(const std::wstring& preedit, int preedit_cursor,
                      const std::vector<std::wstring>& candidates, int highlighted);
@@ -110,6 +113,8 @@ class AiPanel {
   std::wstring input_;
   std::wstring result_;
   std::wstring status_;
+  std::wstring diff_display_;
+  bool has_diff_display_ = false;
   std::wstring source_label_;
   std::wstring location_text_;
   std::wstring ime_preedit_;

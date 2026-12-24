@@ -285,6 +285,18 @@ bool LoadUserSettings(const std::string& path, UserSettings* out,
         s.emoji_favorites = value;
     } else if (key == "ai_remote_enabled") {
       ParseSwitch(value, &s.ai_remote_enabled);
+    } else if (key == "voice_enhanced_offline") {
+      ParseSwitch(value, &s.voice_enhanced_offline);
+    } else if (key == "voice_hotwords_enabled") {
+      ParseSwitch(value, &s.voice_hotwords_enabled);
+    } else if (key == "voice_stream_preview") {
+      ParseSwitch(value, &s.voice_stream_preview);
+    } else if (key == "voice_preheat") {
+      ParseSwitch(value, &s.voice_preheat);
+    } else if (key == "voice_hotword_terms") {
+      if (value.size() <= 512 && value.find_first_of("\r\n\"\\") == std::string::npos &&
+          value.find('\0') == std::string::npos)
+        s.voice_hotword_terms = value;
     } else if (key == "ai_daemon_url") {
       if (value.size() <= 256 &&
           value.find_first_not_of(
@@ -363,6 +375,12 @@ bool SaveUserSettings(const std::string& path, UserSettings* in,
   body += "ai_remote_model=" + next.ai_remote_model + "\n";
   if (!next.ai_daemon_url.empty())
     body += "ai_daemon_url=" + next.ai_daemon_url + "\n";
+  body += std::string("voice_enhanced_offline=") + (next.voice_enhanced_offline ? "1\n" : "0\n");
+  body += std::string("voice_hotwords_enabled=") + (next.voice_hotwords_enabled ? "1\n" : "0\n");
+  body += std::string("voice_stream_preview=") + (next.voice_stream_preview ? "1\n" : "0\n");
+  body += std::string("voice_preheat=") + (next.voice_preheat ? "1\n" : "0\n");
+  if (!next.voice_hotword_terms.empty())
+    body += "voice_hotword_terms=" + next.voice_hotword_terms + "\n";
   if (!WriteAllAtomic(path, body)) {
     if (error) *error = "cannot write settings file";
     return false;

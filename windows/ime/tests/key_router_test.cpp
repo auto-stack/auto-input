@@ -60,6 +60,8 @@ void ImeLog(const char* fmt, ...) {
 // module handle itself.
 HINSTANCE g_hInst = nullptr;
 bool TestSegmentTsfCommit(const std::string& resources, const std::string& profile);
+int RunSimulatedVoiceChild(HANDLE mapping, voice::Channel* channel, bool stream_mode,
+                          const wchar_t* fail_mode);
 
 namespace {
 
@@ -4851,6 +4853,10 @@ int SimulateVoice(HANDLE mapping) {
   auto* channel = static_cast<voice::Channel*>(
       MapViewOfFile(mapping, FILE_MAP_WRITE, 0, 0, sizeof(voice::Channel)));
   if (!channel) return voice::kInvalid;
+  wchar_t fail_mode[32]{};
+  const DWORD fn = GetEnvironmentVariableW(L"AUTOIME_VOICE_SIM_FAIL", fail_mode, ARRAYSIZE(fail_mode));
+  if (channel->enable_stream || (fn > 0 && fn < ARRAYSIZE(fail_mode)))
+    return RunSimulatedVoiceChild(mapping, channel, channel->enable_stream != 0, fail_mode);
   InterlockedExchange(&channel->recording, 1);
   const DWORD start = GetTickCount();
   while (!channel->stop && GetTickCount() - start < 3000) Sleep(5);
@@ -5089,6 +5095,8 @@ void CaseGrammarPackDeploymentFallback() {
 int TestAiActionsFixture(int* checks);
 int TestAiRoutingFixture(int* checks);
 int TestAiCommitFixture(int* checks);
+int TestVoiceStreamFixture(int* checks);
+int TestVoiceCleanupFixture(int* checks);
 int TestNeuralRankIdentityFixture(int* checks);
 int TestNeuralRankStaleFixture(int* checks);
 int RunNeuralOwnerFaultForScript(const std::string& kind);
@@ -5126,6 +5134,14 @@ void CaseAiRouting() {
 }
 void CaseAiCommit() {
   const int fails = TestAiCommitFixture(&g_checks);
+  g_failures += fails;
+}
+void CaseVoiceStream() {
+  const int fails = TestVoiceStreamFixture(&g_checks);
+  g_failures += fails;
+}
+void CaseVoiceCleanup() {
+  const int fails = TestVoiceCleanupFixture(&g_checks);
   g_failures += fails;
 }
 
@@ -5229,6 +5245,8 @@ int main() {
       {"ai_actions", CaseAiActions},
       {"ai_routing", CaseAiRouting},
       {"ai_commit", CaseAiCommit},
+      {"voice_stream", CaseVoiceStream},
+      {"voice_cleanup", CaseVoiceCleanup},
       {"neural_rank_identity", CaseNeuralRankIdentityWrap},
       {"neural_rank_stale", CaseNeuralRankStaleWrap},
   };

@@ -41,6 +41,13 @@ struct UserSettings {
   std::string ai_remote_provider; // required when ai_remote_enabled
   std::string ai_remote_model;
   std::string ai_daemon_url;      // empty = http://127.0.0.1:17654 (loopback only)
+  // PLAN-027: optional voice enhancements. Standard SenseVoice stays default;
+  // hotwords require explicit opt-in and use only local sanitized whitelist terms.
+  bool voice_enhanced_offline = false;
+  bool voice_hotwords_enabled = false;
+  bool voice_stream_preview = false;  // opt-in: stream p95 1450ms > frozen 1200ms gate
+  bool voice_preheat = true;
+  std::string voice_hotword_terms;  // comma-separated local terms (UTF-8), <=512 B
   // Bumped on every successful save; 0 means "never saved".
   uint32_t generation = 0;
 };
@@ -57,7 +64,12 @@ inline bool SameSettingsValues(const UserSettings& a, const UserSettings& b) {
          a.ai_local_model == b.ai_local_model &&
          a.ai_remote_provider == b.ai_remote_provider &&
          a.ai_remote_model == b.ai_remote_model &&
-         a.ai_daemon_url == b.ai_daemon_url;
+         a.ai_daemon_url == b.ai_daemon_url &&
+         a.voice_enhanced_offline == b.voice_enhanced_offline &&
+         a.voice_hotwords_enabled == b.voice_hotwords_enabled &&
+         a.voice_stream_preview == b.voice_stream_preview &&
+         a.voice_preheat == b.voice_preheat &&
+         a.voice_hotword_terms == b.voice_hotword_terms;
 }
 
 std::string DefaultSettingsPath();

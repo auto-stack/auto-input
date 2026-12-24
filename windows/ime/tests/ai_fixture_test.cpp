@@ -3748,3 +3748,345 @@ int RunNeuralShutdownOwnerForScript(const std::string& instance) {
   engine.Shutdown();
   return ok && WaitTestOwnerExit(instance) ? 0 : 1;
 }
+
+// PLAN-027 native fixture case `voice_cleanup` (AC-03 / V-03).
+// Uses in-process fake aaid + loopback .at config (no aaid.exe spawn, no Rime
+// engine needed for voice-preview cleanup) and keeps total case under 10s.
+int TestVoiceCleanupFixture(int* checks) {
+  Checker c{checks, 0};
+  using namespace autoime;
+  using namespace autoime::test;
+
+  // A. Pure layout and HitTidy routing for kVoicePreview vs other sources.
+  {
+    AiPanel vp;
+    int tidy_calls = 0;
+    vp.SetActionHandler([&](AiAction a) { if (a == AiAction::kVoiceTidy) ++tidy_calls; });
+    vp.Begin(AiSource::kVoicePreview, L"原稿", AiLocation::kLocal, L"src");
+    const RECT body{0, 60, 340, 310};
+    for (UINT dpi : {96u, 192u}) {
+      vp.Layout(body, dpi);
+      const AiPanelLayout& l = vp.layout();
+      c.Check(!IsRectEmpty(&l.tidy), "voice source tidy button rect non-empty");
+      const RECT others[11] = {l.action[0], l.action[1], l.action[2], l.action[3], l.action[4],
+                               l.action[5], l.location_button, l.accept, l.copy, l.cancel,
+                               l.input};
+      bool disjoint = true;
+      for (const auto& r : others) {
+        if (!(l.tidy.right <= r.left || l.tidy.left >= r.right ||
+              l.tidy.bottom <= r.top || l.tidy.top >= r.bottom)) {
+          disjoint = false;
+          break;
+        }
+      }
+      c.Check(disjoint, "voice tidy button disjoint from existing controls");
+      const POINT center{(l.tidy.left + l.tidy.right) / 2, (l.tidy.top + l.tidy.bottom) / 2};
+      c.Check(vp.HitTest(center) == HitTidy, "tidy rect hit-tests to HitTidy");
+    }
+    vp.ActivateHit(HitTidy);
+    KeyEvent k7{};
+    k7.vk = '7';
+    c.Check(vp.HandleKey(k7, true) && tidy_calls == 2,
+            "keyboard 7 and HitTidy both dispatch kVoiceTidy action");
+
+    AiPanel cp;
+    cp.SetActionHandler([&](AiAction a) { if (a == AiAction::kVoiceTidy) ++tidy_calls; });
+    cp.Begin(AiSource::kCandidate, L"候选", AiLocation::kLocal, L"src");
+    cp.Layout(body, 96);
+    c.Check(IsRectEmpty(&cp.layout().tidy), "non-voice source has no tidy button rect");
+    cp.ActivateHit(HitTidy);
+    c.Check(tidy_calls == 2, "HitTidy on non-voice source does not invoke cleanup");
+  }
+
+  const std::string scratch = ScratchDir("vclean");
+  ScopeExit cleanup_scratch{[&] { RemoveDirRecursive(scratch); }};
+  const std::string ini_path = scratch + "\\settings.ini";
+  const std::string cfg_path = scratch + "\\ai-daemon.at";
+
+  ControlledProvider fake_aaid;
+  c.Check(fake_aaid.Start(), "cleanup fake aaid started");
+  ScopeExit stop_aaid{[&] { fake_aaid.Stop(); }};
+  fake_aaid.SetFakeAaid(true, "{\"models\":[{\"provider\":\"loc\",\"model\":\"m-local\"}]}");
+  MakeAaidConfigFile(cfg_path, "127.0.0.1:1", fake_aaid.base_url(), fake_aaid.base_url());
+  EnvVarGuard aaid_cfg_env(L"AUTOIME_AAID_CONFIG");
+  aaid_cfg_env.Set(Utf8Local(cfg_path).c_str());
+
+  UserSettings us;
+  us.ai_local_provider = "loc";
+  us.ai_local_model = "m-local";
+  us.ai_daemon_url = fake_aaid.url();
+  us.voice_stream_preview = true;
+  us.voice_hotwords_enabled = true;
+  us.voice_hotword_terms = "ZXHWKEY99";
+  std::string serr;
+  c.Check(SaveUserSettings(ini_path, &us, &serr), "cleanup settings saved");
+  SettingsFileGuard settings_guard(ini_path);
+
+  HWND host = CreateForegroundHostWindow();
+  c.Check(host != nullptr, "cleanup foreground host created");
+  ScopeExit close_host{[&] { if (host) DestroyWindow(host); PumpMessages(); }};
+  SetFocus(host);
+  SetForegroundWindow(host);
+  PumpMessages();
+
+  FakeDoc doc(L"正文保持");
+  doc.sel_start = doc.sel_end = 4;
+  ThreadMgrObj tm(&doc);
+  CTextService* raw = AiTestAccess::New(&tm, true);
+  ScopeExit cleanup_service{[&] { AiTestAccess::Destroy(raw); }};
+  auto& win = AiTestAccess::Win(raw);
+  auto& panel = AiTestAccess::Panel(raw);
+  ITfContext* ctx = static_cast<ITfContext*>(&doc);
+
+  auto press_keep = [&](WPARAM vk, LPARAM lp = 0) {
+    BOOL te = FALSE, de = FALSE;
+    raw->OnTestKeyDown(ctx, vk, lp, &te);
+    raw->OnKeyDown(ctx, vk, lp, &de);
+    return te == TRUE && de == TRUE;
+  };
+  auto press_fresh = [&](WPARAM vk) {
+    AiTestAccess::ClearKeyGuard(raw);
+    return press_keep(vk);
+  };
+  auto poll_ai_preview = [&](int timeout_ms) {
+    const uint64_t end = NowMs() + timeout_ms;
+    while (NowMs() < end) {
+      AiTestAccess::Poll(raw);
+      if (panel.state() == AiPanel::State::Preview || panel.state() == AiPanel::State::Error)
+        return panel.state() == AiPanel::State::Preview;
+      PumpMessages();
+      Sleep(10);
+    }
+    return false;
+  };
+  auto poll_voice_state = [&](VoicePanel::State st, int timeout_ms) {
+    const uint64_t end = NowMs() + timeout_ms;
+    while (NowMs() < end) {
+      win.voice().Poll();
+      if (win.voice().state() == st) return true;
+      if (win.voice().state() == VoicePanel::State::Error && st != VoicePanel::State::Error) return false;
+      PumpMessages();
+      Sleep(10);
+    }
+    return win.voice().state() == st;
+  };
+  auto last_chat_body = [&]() -> std::string {
+    std::string out;
+    for (const auto& r : fake_aaid.requests()) {
+      if (r.path.find("chat/completions") != std::string::npos) out = r.body;
+    }
+    return out;
+  };
+
+  // B. Real VoicePanel streaming partials -> offline final -> F4 -> 7 cleanup ->
+  //    body audit -> diff view -> Enter returns to voice -> F2 recovers original.
+  doc.text = L"正文保持";
+  doc.sel_start = doc.sel_end = 4;
+  c.Check(AiTestAccess::OpenTsfPanel(raw, ctx, PanelKind::Voice),
+          "voice panel opened for end-to-end cleanup");
+  c.Check(poll_voice_state(VoicePanel::State::Recording, 3000),
+          "simulated voice session reaches Recording via TSF panel");
+  const uint64_t pt0 = NowMs();
+  while (win.voice().partial_preview().empty() && NowMs() - pt0 < 2500) {
+    win.voice().Poll();
+    Sleep(10);
+  }
+  c.Check(win.voice().partial_preview().find(L"PARTIAL_ONLY_SENTINEL") != std::wstring::npos &&
+              win.voice().text().empty(),
+          "interim partial visible only in preview, commit text still empty");
+  win.voice().Stop();
+  c.Check(poll_voice_state(VoicePanel::State::Preview, 4000) &&
+              win.voice().text() == L"最终整句定稿文字",
+          "offline full-sentence final ready in voice preview");
+
+  const int chat_before_open = fake_aaid.CountForPath("chat/completions");
+  c.Check(press_fresh(VK_F4) && panel.visible() &&
+              panel.source() == AiSource::kVoicePreview &&
+              panel.input() == L"最终整句定稿文字" && !win.voice().visible() &&
+              fake_aaid.CountForPath("chat/completions") == chat_before_open,
+          "F4 from voice preview opens cleanup source with zero requests");
+
+  fake_aaid.SetResponse(200, "最终整理后的定稿文字 987654");
+  const int writes_before_ai = doc.writes;
+  c.Check(press_keep('7'), "key 7 in voice AI panel accepted by TSF key route");
+  const bool p1 = poll_ai_preview(3000);
+  c.Check(p1 && panel.result() == L"最终整理后的定稿文字 987654",
+          "voice tidy preview holds clean model result text");
+  const std::string body1 = last_chat_body();
+  c.Check(!body1.empty() &&
+              body1.find(WideToUtf8Local(L"最终整句定稿文字")) != std::string::npos &&
+              body1.find("ZXHWKEY99") == std::string::npos &&
+              body1.find("PARTIAL_ONLY_SENTINEL") == std::string::npos &&
+              body1.find("\"audio\"") == std::string::npos &&
+              body1.find("base64") == std::string::npos &&
+              body1.find("pcm") == std::string::npos,
+          "captured provider request carries only final transcript (no audio/partial/hotwords)");
+
+  // Offscreen paint of diff display block must render non-empty content.
+  {
+    RECT r{};
+    GetClientRect(win.hwnd(), &r);
+    if (r.right - r.left < 300) r = {0, 0, 420, 320};
+    HDC sdc = GetDC(win.hwnd());
+    HDC mdc = CreateCompatibleDC(sdc);
+    HBITMAP bmp = CreateCompatibleBitmap(sdc, r.right - r.left, r.bottom - r.top);
+    HGDIOBJ old = SelectObject(mdc, bmp);
+    RECT fill = {0, 0, r.right - r.left, r.bottom - r.top};
+    SetDCBrushColor(mdc, RGB(255, 255, 255));
+    FillRect(mdc, &fill, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+    panel.Paint(mdc, r, static_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT)),
+                static_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT)), 96);
+    int nonwhite = 0;
+    const RECT& rr = panel.layout().result;
+    for (int y = rr.top + 2; y < rr.bottom - 2 && y < fill.bottom; y += 2) {
+      for (int x = rr.left + 2; x < rr.right - 2 && x < fill.right; x += 2) {
+        const COLORREF px = GetPixel(mdc, x, y);
+        if (px != CLR_INVALID && (GetRValue(px) < 220 || GetGValue(px) < 220 || GetBValue(px) < 220))
+          ++nonwhite;
+      }
+    }
+    SelectObject(mdc, old);
+    DeleteObject(bmp);
+    DeleteDC(mdc);
+    ReleaseDC(win.hwnd(), sdc);
+    c.Check(nonwhite > 10, "voice tidy diff summary rendered in result rect");
+  }
+
+  // Enter on AI returns to voice preview without writing editor.
+  c.Check(press_keep(VK_RETURN), "Enter on voice cleanup preview handled");
+  PumpMessages();
+  c.Check(!panel.visible() && win.voice().visible() &&
+              win.voice().text() == L"最终整理后的定稿文字 987654" &&
+              doc.text == L"正文保持" && doc.writes == writes_before_ai,
+          "AI accept returns cleaned text to voice preview with zero editor writes");
+  c.Check(press_keep(VK_F2) && win.voice().text() == L"最终整句定稿文字",
+          "F2 in returned voice preview restores original transcript");
+
+  // C. Esc from voice AI panel returns to original preview without any request.
+  const int chat_before_esc = fake_aaid.CountForPath("chat/completions");
+  c.Check(press_fresh(VK_F4) && panel.visible(), "reopen AI from voice preview");
+  c.Check(press_keep(VK_ESCAPE) && !panel.visible() && win.voice().visible() &&
+              win.voice().text() == L"最终整句定稿文字" &&
+              fake_aaid.CountForPath("chat/completions") == chat_before_esc,
+          "Esc from voice AI panel returns to voice preview with zero requests");
+
+  // D. User confirms tidied version once; source text not also written and
+  //    auto-repeat Enter does not duplicate.
+  c.Check(press_fresh(VK_F4) && panel.visible(), "open AI for commit-once flow");
+  fake_aaid.SetResponse(200, "最终整理后的定稿文字 987654");
+  AiTestAccess::RunAction(raw, AiAction::kVoiceTidy);
+  c.Check(poll_ai_preview(3000), "second tidy preview ready");
+  const int writes_before_commit = doc.writes;
+  c.Check(press_keep(VK_RETURN) && win.voice().visible(), "accept second tidy to voice preview");
+  c.Check(press_keep(VK_RETURN) && !win.voice().visible(), "voice preview Enter commits once to editor");
+  PumpMessages();
+  c.Check(doc.text.find(L"最终整理后的定稿文字 987654") != std::wstring::npos &&
+              doc.text.find(L"正文保持最终整句定稿文字") == std::wstring::npos,
+          "editor received tidied text only, not source+tidied together");
+  const std::wstring text_after_one = doc.text;
+  press_keep(VK_RETURN, 1L << 30);  // auto-repeat Enter (bit 30 set)
+  BOOL te_r = FALSE, de_r = FALSE;
+  raw->OnTestKeyDown(ctx, VK_RETURN, 1L << 30, &te_r);
+  raw->OnKeyDown(ctx, VK_RETURN, 1L << 30, &de_r);
+  press_keep(VK_RETURN);
+  Sleep(30);
+  c.Check(doc.text == text_after_one,
+          "repeat/extra Enter after single commit never writes source or final twice");
+
+  // E. Failure 503 -> Error -> Enter returns to voice preview -> commit offline original once.
+  doc.text = L"保留正文";
+  doc.sel_start = doc.sel_end = 4;
+  AiTestAccess::ClearKeyGuard(raw);
+  c.Check(AiTestAccess::OpenTsfPanel(raw, ctx, PanelKind::Voice), "voice reopened for failure flow");
+  win.voice().ShowPreview(L"离线原稿可恢复", L"离线原稿可恢复");
+  c.Check(press_fresh(VK_F4) && panel.visible(), "F4 opens AI on offline voice preview");
+  fake_aaid.SetResponse(503, "upstream failed");
+  press_keep('7');
+  c.Check(!poll_ai_preview(3000) && panel.state() == AiPanel::State::Error &&
+              doc.text == L"保留正文",
+          "HTTP 503 cleanup failure shows error without touching editor");
+  c.Check(press_keep(VK_RETURN) && win.voice().visible() &&
+              win.voice().text() == L"离线原稿可恢复",
+          "Enter on failed cleanup returns to offline voice transcript");
+  c.Check(press_keep(VK_RETURN) &&
+              doc.text.find(L"离线原稿可恢复") != std::wstring::npos,
+          "failed cleanup still allows offline transcript to commit once");
+  fake_aaid.SetResponse(200, "正常整理结果");
+
+  // F. No assistant listening (closed loopback port) -> quick Error -> voice preview.
+  doc.text = L"无助手原稿保护";
+  doc.sel_start = doc.sel_end = 4;
+  AiTestAccess::ClearKeyGuard(raw);
+  c.Check(AiTestAccess::OpenTsfPanel(raw, ctx, PanelKind::Voice), "voice reopened for no-assistant flow");
+  win.voice().ShowPreview(L"无助手离线转写", L"无助手离线转写");
+  UserSettings no_ai;
+  no_ai.ai_local_provider = "loc";
+  no_ai.ai_local_model = "m-local";
+  no_ai.ai_daemon_url = "http://127.0.0.1:1";
+  SaveUserSettings(ini_path, &no_ai, &serr);
+  AiTestAccess::SetSettings(raw, ini_path);
+  c.Check(press_fresh(VK_F4) && panel.visible(), "F4 opens AI with unavailable assistant");
+  press_keep('7');
+  c.Check(!poll_ai_preview(3000) && panel.state() == AiPanel::State::Error &&
+              doc.text == L"无助手原稿保护",
+          "unavailable assistant reports error without writing editor");
+  c.Check(press_keep(VK_RETURN) && win.voice().visible() &&
+              win.voice().text() == L"无助手离线转写",
+          "no-assistant failure still returns original offline transcript");
+  // Restore local settings for timeout & focus tests.
+  SaveUserSettings(ini_path, &us, &serr);
+  AiTestAccess::SetSettings(raw, ini_path);
+
+  // G. Focus switch after request/return drops stale result and writes nothing.
+  doc.text = L"切焦正文保护";
+  doc.sel_start = doc.sel_end = 4;
+  AiTestAccess::ClearKeyGuard(raw);
+  c.Check(AiTestAccess::OpenTsfPanel(raw, ctx, PanelKind::Voice), "voice reopened for focus loss flow");
+  win.voice().ShowPreview(L"切焦前语音定稿", L"切焦前语音定稿");
+  c.Check(AiTestAccess::OpenAi(raw, ctx), "open AI before focus loss");
+  fake_aaid.SetDelayMs(800);
+  fake_aaid.SetResponse(200, "切焦后迟到整理稿");
+  const int chat_before_g = fake_aaid.CountForPath("chat/completions");
+  AiTestAccess::RunAction(raw, AiAction::kVoiceTidy);
+  const uint64_t sent0 = NowMs();
+  while (fake_aaid.CountForPath("chat/completions") <= chat_before_g && NowMs() - sent0 < 500) {
+    PumpMessages();
+    Sleep(10);
+  }
+  raw->OnSetFocus(FALSE);
+  c.Check(!panel.visible() && !win.voice().visible(),
+          "focus loss closes AI panel and voice preview");
+  Sleep(850);
+  AiTestAccess::Poll(raw);
+  c.Check(!panel.visible() && !win.voice().visible() && doc.text == L"切焦正文保护",
+          "late cleanup result after focus switch never reaches editor");
+  fake_aaid.SetDelayMs(0);
+  raw->OnSetFocus(TRUE);
+  SetFocus(host);
+  SetForegroundWindow(host);
+  PumpMessages();
+
+  // H. Direct budget timeout returns kTimeout with empty text and quick return.
+  {
+    AiRequest treq;
+    treq.action = AiAction::kVoiceTidy;
+    treq.location = AiLocation::kLocal;
+    treq.input_utf8 = WideToUtf8Local(L"预算超时核对定稿");
+    treq.settings = us;
+    treq.daemon_url_override = fake_aaid.url();
+    treq.config_path_override = cfg_path;
+    treq.budget_ms = 450;
+    treq.health_timeout_ms = 300;
+    fake_aaid.SetDelayMs(1800);
+    const uint64_t t0 = NowMs();
+    AiResponse tr = ExecuteAiRequest(treq, nullptr);
+    const uint64_t elapsed = NowMs() - t0;
+    fake_aaid.SetDelayMs(0);
+    std::printf("VOICE_CLEANUP_TIMEOUT budget_ms=450 elapsed_ms=%llu status=%d\n",
+                static_cast<unsigned long long>(elapsed), static_cast<int>(tr.status));
+    c.Check(tr.status == AiResultStatus::kTimeout && tr.text_utf8.empty() && elapsed < 3000,
+            "cleanup timeout returns kTimeout with empty text within budget");
+  }
+
+  return c.failures;
+}

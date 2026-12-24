@@ -312,6 +312,10 @@ class CTextService : public ITfTextInputProcessor,
   int ai_candidate_highlight_ = -1;
   std::wstring ai_original_input_;
   std::wstring ai_result_input_;
+  // PLAN-027: explicit voice cleanup can always return to the saved preview.
+  bool voice_preview_backup_valid_ = false;
+  std::wstring voice_preview_backup_text_;
+  std::wstring voice_preview_backup_original_;
   bool english_selecting_ = false;
   bool english_applying_ = false;
   bool programmer_flag_ = false;

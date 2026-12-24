@@ -274,6 +274,8 @@ bool CandidateWindow::OpenPanel(PanelKind kind, HWND owner, const RECT& caret,
     }
     if (!SetTimer(wnd_, kVoiceTimer, 80, nullptr)) return false;
     voice_.Show(directory);
+    SetPropW(wnd_, L"AutoInputVoiceState",
+             reinterpret_cast<HANDLE>(static_cast<INT_PTR>(static_cast<int>(voice_.state()))));
   } else if (emoji) {
     emoji_.Show(wnd_, body, layout_.preedit, font_dpi_, std::move(favorites));
     SetPropW(wnd_, kEmojiExpanded, reinterpret_cast<HANDLE>(1));
@@ -310,6 +312,8 @@ void CandidateWindow::ReturnToVoicePreview(const std::wstring& text,
   CancelPress();
   ResetPanels();
   voice_.ShowPreview(text, original);
+  SetPropW(wnd_, L"AutoInputVoiceState",
+           reinterpret_cast<HANDLE>(static_cast<INT_PTR>(static_cast<int>(voice_.state()))));
   HMONITOR mon = MonitorFromWindow(wnd_, MONITOR_DEFAULTTONEAREST);
   MONITORINFO info{sizeof(info)};
   if (!GetMonitorInfoW(mon, &info)) return;
@@ -325,6 +329,7 @@ void CandidateWindow::ReturnToVoicePreview(const std::wstring& text,
 }
 
 void CandidateWindow::ResetPanels() {
+  if (wnd_) RemovePropW(wnd_, L"AutoInputVoiceState");
   if (voice_.visible()) {
     KillTimer(wnd_, kVoiceTimer);
     voice_.Hide();
@@ -771,6 +776,13 @@ LRESULT CALLBACK CandidateWindow::WndProc(HWND wnd, UINT msg, WPARAM wparam,
         if (self->voice_check_) self->voice_check_();
         if (!self->voice_.visible()) return 0;
         self->voice_.Poll();
+        if (self->voice_.visible()) {
+          SetPropW(wnd, L"AutoInputVoiceState",
+                   reinterpret_cast<HANDLE>(static_cast<INT_PTR>(
+                       static_cast<int>(self->voice_.state()))));
+        } else {
+          RemovePropW(wnd, L"AutoInputVoiceState");
+        }
         InvalidateRect(wnd, nullptr, FALSE);
         return 0;
       }

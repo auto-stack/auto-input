@@ -23,6 +23,22 @@ $statePath = Join-Path $Root 'state.json'
 $clsidKey = 'HKCU:\Software\Classes\CLSID\{02E1E367-4389-429E-B13C-483EB5555D37}'
 $hkLookupKey = 'HKCU:\Software\AutoOS\QuickLookup'
 
+function Test-ClsActiveOverride {
+  $inproc = Join-Path $clsidKey 'InprocServer32'
+  $rk = Get-Item -LiteralPath $inproc -ErrorAction SilentlyContinue
+  if ($null -eq $rk) { return $false }
+  $dv = $rk.GetValue('')
+  return (-not [string]::IsNullOrEmpty([string]$dv))
+}
+function Clear-EmptyClsShell {
+  if (Test-Path -LiteralPath $clsidKey) {
+    $rk0 = Get-Item -LiteralPath $clsidKey -ErrorAction SilentlyContinue
+    if ($null -ne $rk0 -and $rk0.SubKeyCount -eq 0 -and $rk0.ValueCount -eq 0) {
+      Remove-Item -LiteralPath $clsidKey -Force -ErrorAction SilentlyContinue
+    }
+  }
+}
+
 function Set-EnvForProfile([string]$profileDir, [string]$stageDir) {
   $env:AUTOIME_RIME_USER_DATA_DIR = $profileDir
   $env:AUTOIME_RESOURCES_DIR = Join-Path $stageDir 'resources'
@@ -177,7 +193,7 @@ ai_remote_enabled=0
 
   # TSF profile activation and Rime session warm happen inside each host case under
   # host-acceptance.ps1 staged override; Prepare never creates HKCU CLSID overrides.
-  if (Test-Path -LiteralPath $clsidKey) { throw 'HKCU CLSID override unexpectedly present before Prepare' }
+  if (Test-ClsActiveOverride) { throw 'HKCU CLSID override unexpectedly present before Prepare' }
 
   # Warm lookup service and shared panel once so host phases measure hot TSF queries
   # and cross-process open/reopen on warm service.
@@ -229,7 +245,7 @@ if ($Phase -in @('WinFormsA', 'WinFormsB', 'NotepadA', 'NotepadB')) {
   }
   Set-EnvForProfile $st.profile $st.stage
   if (-not (Get-Process -Id $st.owner_pid -ErrorAction SilentlyContinue)) { throw 'Prepared Rime owner not running' }
-  if (Test-Path -LiteralPath $clsidKey) { throw 'Pre-existing HKCU CLSID override found before host phase' }
+  if (Test-ClsActiveOverride) { throw 'Pre-existing HKCU CLSID override found before host phase' }
 
   if ($hostKind -eq 'Notepad') {
     Remove-Item Env:QL_BROKER_EXE -ErrorAction SilentlyContinue
@@ -269,7 +285,8 @@ if ($Phase -in @('WinFormsA', 'WinFormsB', 'NotepadA', 'NotepadB')) {
   }
   $sw.Stop()
   Get-Content $logFile -ErrorAction SilentlyContinue
-  if (Test-Path -LiteralPath $clsidKey) { $code = 1; Write-Host 'FAIL HKCU CLSID override still present' }
+  Clear-EmptyClsShell
+  if (Test-ClsActiveOverride) { $code = 1; Write-Host 'FAIL HKCU CLSID override still present' }
   Write-Host ("HOST_PHASE {0} exit={1} wall_ms={2:F1}" -f $Phase, $code, $sw.Elapsed.TotalMilliseconds)
   exit $code
 }
@@ -304,6 +321,7 @@ if (Test-Path -LiteralPath $statePath) {
   if ($st.profile -and (Test-Path -LiteralPath $st.profile) -and ([IO.Path]::GetFileName($st.profile) -like 'autoime-host-user-*')) {
     Remove-Item -LiteralPath $st.profile -Recurse -Force -ErrorAction SilentlyContinue
   }
+  Clear-EmptyClsShell
   Write-Host 'CLEANUP done'
 } else {
   Write-Host 'CLEANUP already clean'

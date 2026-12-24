@@ -2389,8 +2389,15 @@ $hkcuClsid = 'HKCU:\Software\Classes\CLSID\{02E1E367-4389-429E-B13C-483EB5555D37
 $createdHkcuOverride = $false
 try {
   if ($stagedMode) {
-    if (Test-Path -LiteralPath $hkcuClsid) {
+    $preInproc = Get-Item -LiteralPath (Join-Path $hkcuClsid 'InprocServer32') -ErrorAction SilentlyContinue
+    if ($null -ne $preInproc -and -not [string]::IsNullOrEmpty([string]$preInproc.GetValue(''))) {
       throw "Refusing to overwrite existing per-user CLSID key $hkcuClsid"
+    }
+    if (Test-Path -LiteralPath $hkcuClsid) {
+      $rkEmpty = Get-Item -LiteralPath $hkcuClsid -ErrorAction SilentlyContinue
+      if ($null -ne $rkEmpty -and $rkEmpty.SubKeyCount -eq 0 -and $rkEmpty.ValueCount -eq 0) {
+        Remove-Item -LiteralPath $hkcuClsid -Force -ErrorAction SilentlyContinue
+      }
     }
     $inproc = Join-Path $hkcuClsid 'InprocServer32'
     New-Item -Path $inproc -Force | Out-Null

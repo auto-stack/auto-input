@@ -1,0 +1,914 @@
+{
+  "schema": "quick-lookup-consumer-contract-fixtures/v1",
+  "profile_note": "Consumer-side draft contract profile derived from AutoLookup design / PLAN-001 and AutoOS PLAN-087 prose. Exact JSON field names, category enum tokens and JSON Schema are NOT yet frozen by upstream 001 T-01/T-03; real service delivery must NOT be claimed from these fixtures.",
+  "interface_version": "quick-lookup.fpack/1",
+  "max_utf8_bytes": 512,
+  "max_results": 10,
+  "initial_sources": [
+    "en-zh",
+    "zh-reference"
+  ],
+  "proposed_shortcut": {
+    "label": "Ctrl+Shift+L",
+    "vk": 76,
+    "mods": "ctrl+shift",
+    "avoids": [
+      "F1 voice",
+      "F2 segment",
+      "F3 emoji",
+      "F4 AI",
+      "F5 symbol",
+      "F6 neural suggestion",
+      "Ctrl+Shift+F1..F5",
+      "AltGr Ctrl+Alt",
+      "Ctrl+L in AI panel"
+    ],
+    "freeze_status": "AutoInput candidate only; formal cross-app freeze owned by AutoOS PLAN-087 T-01 (drafting)"
+  },
+  "responsibility_split": {
+    "auto_input": "Entry shortcut ownership, non-activating trigger, read-only minimal selection capture via TSF edit session, sensitive/password/PIN/readonly/disabled target refusal, <=512 UTF-8 byte local gate, zero implicit write/learning, focus return without stealing later focus, stale/correlation discard.",
+    "auto_lookup_001": "Versioned offline en-zh and zh-reference indexes, dataset versions & citations, capabilities/lookup service semantics, Lookup Brick shared panel UI, offline release artifact & hashes.",
+    "auto_os_087": "Discovery, managed launch and per-app authorization, peer identity verification, shared panel launch transport and formal shortcut freeze, joint cross-host acceptance."
+  },
+  "request_cases": [
+    {
+      "id": "valid_enzh",
+      "request": {
+        "version": "quick-lookup.fpack/1",
+        "request_id": "r-en-1",
+        "source": "en-zh",
+        "text": "record"
+      },
+      "allowed_local": true,
+      "reason": "ok"
+    },
+    {
+      "id": "valid_classical",
+      "request": {
+        "version": "quick-lookup.fpack/1",
+        "request_id": "r-cl-1",
+        "source": "zh-reference",
+        "text": "学而时习之"
+      },
+      "allowed_local": true,
+      "reason": "ok"
+    },
+    {
+      "id": "valid_nonbmp_vs",
+      "request": {
+        "version": "quick-lookup.fpack/1",
+        "request_id": "r-nb-1",
+        "source": "zh-reference",
+        "text": "𠮷︎"
+      },
+      "allowed_local": true,
+      "reason": "ok"
+    },
+    {
+      "id": "boundary_512",
+      "request": {
+        "version": "quick-lookup.fpack/1",
+        "request_id": "r-512",
+        "source": "en-zh",
+        "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "allowed_local": true,
+      "reason": "ok"
+    },
+    {
+      "id": "over_513",
+      "request": {
+        "version": "quick-lookup.fpack/1",
+        "request_id": "r-513",
+        "source": "en-zh",
+        "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "allowed_local": false,
+      "reason": "too_large"
+    },
+    {
+      "id": "empty_text",
+      "request": {
+        "version": "quick-lookup.fpack/1",
+        "request_id": "r-empty",
+        "source": "en-zh",
+        "text": ""
+      },
+      "allowed_local": false,
+      "reason": "empty_input"
+    },
+    {
+      "id": "whitespace_only",
+      "request": {
+        "version": "quick-lookup.fpack/1",
+        "request_id": "r-ws",
+        "source": "en-zh",
+        "text": "   "
+      },
+      "allowed_local": false,
+      "reason": "empty_input"
+    },
+    {
+      "id": "unknown_source",
+      "request": {
+        "version": "quick-lookup.fpack/1",
+        "request_id": "r-src",
+        "source": "web-search",
+        "text": "record"
+      },
+      "allowed_local": false,
+      "reason": "unknown_source"
+    },
+    {
+      "id": "wrong_version_request",
+      "request": {
+        "version": "quick-lookup.fpack/2",
+        "request_id": "r-ver",
+        "source": "en-zh",
+        "text": "record"
+      },
+      "allowed_local": false,
+      "reason": "version_mismatch"
+    },
+    {
+      "id": "empty_request_id",
+      "request": {
+        "version": "quick-lookup.fpack/1",
+        "request_id": "",
+        "source": "en-zh",
+        "text": "record"
+      },
+      "allowed_local": false,
+      "reason": "invalid_request_id"
+    }
+  ],
+  "response_cases": [
+    {
+      "id": "hit_enzh",
+      "request_id": "r-en-1",
+      "body": {
+        "version": "quick-lookup.fpack/1",
+        "request_id": "r-en-1",
+        "status": "ok",
+        "items": [
+          {
+            "entry_id": "en:record:1",
+            "category": "en-zh-entry",
+            "headword": "record",
+            "gloss": "记录；录音",
+            "source": {
+              "source_id": "en-zh",
+              "resource_id": "ecdict-draft",
+              "resource_version": "2026.01-draft",
+              "locator": "ecdict:record"
+            }
+          }
+        ]
+      },
+      "expect_status": "hit",
+      "expect_items": 1
+    },
+    {
+      "id": "hit_nonbmp",
+      "request_id": "r-nb-1",
+      "body": {
+        "version": "quick-lookup.fpack/1",
+        "request_id": "r-nb-1",
+        "status": "ok",
+        "items": [
+          {
+            "entry_id": "zh:20bb7:1",
+            "category": "hanzi",
+            "headword": "𠮷︎",
+            "gloss": "生僻字释义样例",
+            "source": {
+              "source_id": "en-zh",
+              "resource_id": "unihan-draft",
+              "resource_version": "2026.01-draft",
+              "locator": "U+20BB7"
+            }
+          }
+        ]
+      },
+      "expect_status": "hit",
+      "expect_items": 1
+    },
+    {
+      "id": "hit_exact_10",
+      "request_id": "r-en-1",
+      "body": {
+        "version": "quick-lookup.fpack/1",
+        "request_id": "r-en-1",
+        "status": "ok",
+        "items": [
+          {
+            "entry_id": "en:e0",
+            "category": "en-zh-entry",
+            "headword": "w0",
+            "gloss": "释义0",
+            "source": {
+              "source_id": "en-zh",
+              "resource_id": "ecdict-draft",
+              "resource_version": "2026.01-draft",
+              "locator": "lemma:w0"
+            }
+          },
+          {
+            "entry_id": "en:e1",
+            "category": "en-zh-entry",
+            "headword": "w1",
+            "gloss": "释义1",
+            "source": {
+              "source_id": "en-zh",
+              "resource_id": "ecdict-draft",
+              "resource_version": "2026.01-draft",
+              "locator": "lemma:w1"
+            }
+          },
+          {
+            "entry_id": "en:e2",
+            "category": "en-zh-entry",
+            "headword": "w2",
+            "gloss": "释义2",
+            "source": {
+              "source_id": "en-zh",
+              "resource_id": "ecdict-draft",
+              "resource_version": "2026.01-draft",
+              "locator": "lemma:w2"
+            }
+          },
+          {
+            "entry_id": "en:e3",
+            "category": "en-zh-entry",
+            "headword": "w3",
+            "gloss": "释义3",
+            "source": {
+              "source_id": "en-zh",
+              "resource_id": "ecdict-draft",
+              "resource_version": "2026.01-draft",
+              "locator": "lemma:w3"
+            }
+          },
+          {
+            "entry_id": "en:e4",
+            "category": "en-zh-entry",
+            "headword": "w4",
+            "gloss": "释义4",
+            "source": {
+              "source_id": "en-zh",
+              "resource_id": "ecdict-draft",
+              "resource_version": "2026.01-draft",
+              "locator": "lemma:w4"
+            }
+          },
+          {
+            "entry_id": "en:e5",
+            "category": "en-zh-entry",
+            "headword": "w5",
+            "gloss": "释义5",
+            "source": {
+              "source_id": "en-zh",
+              "resource_id": "ecdict-draft",
+              "resource_version": "2026.01-draft",
+              "locator": "lemma:w5"
+            }
+          },
+          {
+            "entry_id": "en:e6",
+            "category": "en-zh-entry",
+            "headword": "w6",
+            "gloss": "释义6",
+            "source": {
+              "source_id": "en-zh",
+              "resource_id": "ecdict-draft",
+              "resource_version": "2026.01-draft",
+              "locator": "lemma:w6"
+            }
+          },
+          {
+            "entry_id": "en:e7",
+            "category": "en-zh-entry",
+            "headword": "w7",
+            "gloss": "释义7",
+            "source": {
+              "source_id": "en-zh",
+              "resource_id": "ecdict-draft",
+              "resource_version": "2026.01-draft",
+              "locator": "lemma:w7"
+            }
+          },
+          {
+            "entry_id": "en:e8",
+            "category": "en-zh-entry",
+            "headword": "w8",
+            "gloss": "释义8",
+            "source": {
+              "source_id": "en-zh",
+              "resource_id": "ecdict-draft",
+              "resource_version": "2026.01-draft",
+              "locator": "lemma:w8"
+            }
+          },
+          {
+            "entry_id": "en:e9",
+            "category": "en-zh-entry",
+            "headword": "w9",
+            "gloss": "释义9",
+            "source": {
+              "source_id": "en-zh",
+              "resource_id": "ecdict-draft",
+              "resource_version": "2026.01-draft",
+              "locator": "lemma:w9"
+            }
+          }
+        ]
+      },
+      "expect_status": "hit",
+      "expect_items": 10
+    },
+    {
+      "id": "over_10_rejected",
+      "request_id": "r-en-1",
+      "body": {
+        "version": "quick-lookup.fpack/1",
+        "request_id": "r-en-1",
+        "status": "ok",
+        "items": [
+          {
+            "entry_id": "en:e0",
+            "category": "en-zh-entry",
+            "headword": "w0",
+            "gloss": "释义0",
+            "source": {
+              "source_id": "en-zh",
+              "resource_id": "ecdict-draft",
+              "resource_version": "2026.01-draft",
+              "locator": "lemma:w0"
+            }
+          },
+          {
+            "entry_id": "en:e1",
+            "category": "en-zh-entry",
+            "headword": "w1",
+            "gloss": "释义1",
+            "source": {
+              "source_id": "en-zh",
+              "resource_id": "ecdict-draft",
+              "resource_version": "2026.01-draft",
+              "locator": "lemma:w1"
+            }
+          },
+          {
+            "entry_id": "en:e2",
+            "category": "en-zh-entry",
+            "headword": "w2",
+            "gloss": "释义2",
+            "source": {
+              "source_id": "en-zh",
+              "resource_id": "ecdict-draft",
+              "resource_version": "2026.01-draft",
+              "locator": "lemma:w2"
+            }
+          },
+          {
+            "entry_id": "en:e3",
+            "category": "en-zh-entry",
+            "headword": "w3",
+            "gloss": "释义3",
+            "source": {
+              "source_id": "en-zh",
+              "resource_id": "ecdict-draft",
+              "resource_version": "2026.01-draft",
+              "locator": "lemma:w3"
+            }
+          },
+          {
+            "entry_id": "en:e4",
+            "category": "en-zh-entry",
+            "headword": "w4",
+            "gloss": "释义4",
+            "source": {
+              "source_id": "en-zh",
+              "resource_id": "ecdict-draft",
+              "resource_version": "2026.01-draft",
+              "locator": "lemma:w4"
+            }
+          },
+          {
+            "entry_id": "en:e5",
+            "category": "en-zh-entry",
+            "headword": "w5",
+            "gloss": "释义5",
+            "source": {
+              "source_id": "en-zh",
+              "resource_id": "ecdict-draft",
+              "resource_version": "2026.01-draft",
+              "locator": "lemma:w5"
+            }
+          },
+          {
+            "entry_id": "en:e6",
+            "category": "en-zh-entry",
+            "headword": "w6",
+            "gloss": "释义6",
+            "source": {
+              "source_id": "en-zh",
+              "resource_id": "ecdict-draft",
+              "resource_version": "2026.01-draft",
+              "locator": "lemma:w6"
+            }
+          },
+          {
+            "entry_id": "en:e7",
+            "category": "en-zh-entry",
+            "headword": "w7",
+            "gloss": "释义7",
+            "source": {
+              "source_id": "en-zh",
+              "resource_id": "ecdict-draft",
+              "resource_version": "2026.01-draft",
+              "locator": "lemma:w7"
+            }
+          },
+          {
+            "entry_id": "en:e8",
+            "category": "en-zh-entry",
+            "headword": "w8",
+            "gloss": "释义8",
+            "source": {
+              "source_id": "en-zh",
+              "resource_id": "ecdict-draft",
+              "resource_version": "2026.01-draft",
+              "locator": "lemma:w8"
+            }
+          },
+          {
+            "entry_id": "en:e9",
+            "category": "en-zh-entry",
+            "headword": "w9",
+            "gloss": "释义9",
+            "source": {
+              "source_id": "en-zh",
+              "resource_id": "ecdict-draft",
+              "resource_version": "2026.01-draft",
+              "locator": "lemma:w9"
+            }
+          },
+          {
+            "entry_id": "en:e10",
+            "category": "en-zh-entry",
+            "headword": "w10",
+            "gloss": "释义10",
+            "source": {
+              "source_id": "en-zh",
+              "resource_id": "ecdict-draft",
+              "resource_version": "2026.01-draft",
+              "locator": "lemma:w10"
+            }
+          }
+        ]
+      },
+      "expect_status": "invalid_response",
+      "expect_items": 0
+    },
+    {
+      "id": "not_found_explicit",
+      "request_id": "r-en-1",
+      "body": {
+        "version": "quick-lookup.fpack/1",
+        "request_id": "r-en-1",
+        "status": "not_found",
+        "items": []
+      },
+      "expect_status": "not_found",
+      "expect_items": 0
+    },
+    {
+      "id": "not_found_empty_ok_variant",
+      "request_id": "r-en-1",
+      "body": {
+        "version": "quick-lookup.fpack/1",
+        "request_id": "r-en-1",
+        "status": "ok",
+        "items": []
+      },
+      "expect_status": "not_found",
+      "expect_items": 0
+    },
+    {
+      "id": "wrong_request_id",
+      "request_id": "r-en-1",
+      "body": {
+        "version": "quick-lookup.fpack/1",
+        "request_id": "r-other",
+        "status": "ok",
+        "items": [
+          {
+            "entry_id": "en:x",
+            "category": "en-zh-entry",
+            "headword": "record",
+            "gloss": "旧请求词条",
+            "source": {
+              "source_id": "en-zh",
+              "resource_id": "ecdict-draft",
+              "resource_version": "2026.01-draft",
+              "locator": "x"
+            }
+          }
+        ]
+      },
+      "expect_status": "invalid_response",
+      "expect_items": 0
+    },
+    {
+      "id": "wrong_version_response",
+      "request_id": "r-en-1",
+      "body": {
+        "version": "quick-lookup.fpack/9",
+        "request_id": "r-en-1",
+        "status": "ok",
+        "items": [
+          {
+            "entry_id": "en:x",
+            "category": "en-zh-entry",
+            "headword": "record",
+            "gloss": "释义",
+            "source": {
+              "source_id": "en-zh",
+              "resource_id": "ecdict-draft",
+              "resource_version": "2026.01-draft",
+              "locator": "x"
+            }
+          }
+        ]
+      },
+      "expect_status": "version_mismatch",
+      "expect_items": 0
+    },
+    {
+      "id": "unauthorized",
+      "request_id": "r-en-1",
+      "body": {
+        "version": "quick-lookup.fpack/1",
+        "request_id": "r-en-1",
+        "status": "unauthorized",
+        "items": []
+      },
+      "expect_status": "unauthorized",
+      "expect_items": 0
+    },
+    {
+      "id": "source_unavailable",
+      "request_id": "r-en-1",
+      "body": {
+        "version": "quick-lookup.fpack/1",
+        "request_id": "r-en-1",
+        "status": "source_unavailable",
+        "items": []
+      },
+      "expect_status": "source_unavailable",
+      "expect_items": 0
+    },
+    {
+      "id": "timeout_status",
+      "request_id": "r-en-1",
+      "body": {
+        "version": "quick-lookup.fpack/1",
+        "request_id": "r-en-1",
+        "status": "timeout",
+        "items": []
+      },
+      "expect_status": "timeout",
+      "expect_items": 0
+    },
+    {
+      "id": "invalid_input_status",
+      "request_id": "r-en-1",
+      "body": {
+        "version": "quick-lookup.fpack/1",
+        "request_id": "r-en-1",
+        "status": "invalid_input",
+        "items": []
+      },
+      "expect_status": "invalid_request",
+      "expect_items": 0
+    },
+    {
+      "id": "missing_citation_version",
+      "request_id": "r-en-1",
+      "body": {
+        "version": "quick-lookup.fpack/1",
+        "request_id": "r-en-1",
+        "status": "ok",
+        "items": [
+          {
+            "entry_id": "en:x",
+            "category": "en-zh-entry",
+            "headword": "record",
+            "gloss": "释义",
+            "source": {
+              "source_id": "en-zh",
+              "resource_id": "ecdict-draft",
+              "locator": "lemma:record"
+            }
+          }
+        ]
+      },
+      "expect_status": "invalid_response",
+      "expect_items": 0
+    },
+    {
+      "id": "missing_locator",
+      "request_id": "r-en-1",
+      "body": {
+        "version": "quick-lookup.fpack/1",
+        "request_id": "r-en-1",
+        "status": "ok",
+        "items": [
+          {
+            "entry_id": "en:x",
+            "category": "en-zh-entry",
+            "headword": "record",
+            "gloss": "释义",
+            "source": {
+              "source_id": "en-zh",
+              "resource_id": "ecdict-draft",
+              "resource_version": "v1"
+            }
+          }
+        ]
+      },
+      "expect_status": "invalid_response",
+      "expect_items": 0
+    },
+    {
+      "id": "malformed_json_body",
+      "request_id": "r-en-1",
+      "raw_body": "{\"version\":\"quick-lookup.fpack/1\", broken",
+      "expect_status": "invalid_response",
+      "expect_items": 0
+    }
+  ],
+  "selection_cases": [
+    {
+      "id": "empty_selection_direct",
+      "selected": "",
+      "restricted_kind": "",
+      "action": "direct_shortcut",
+      "allowed": false,
+      "reason": "empty_selection"
+    },
+    {
+      "id": "exact_512_selection",
+      "selected": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "restricted_kind": "",
+      "action": "direct_shortcut",
+      "allowed": true,
+      "reason": "ok"
+    },
+    {
+      "id": "over_513_selection",
+      "selected": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "restricted_kind": "",
+      "action": "direct_shortcut",
+      "allowed": false,
+      "reason": "too_large"
+    },
+    {
+      "id": "nonbmp_selection_exact",
+      "selected": "𠮷︎",
+      "restricted_kind": "",
+      "action": "direct_shortcut",
+      "allowed": true,
+      "reason": "ok"
+    },
+    {
+      "id": "password_field",
+      "selected": "secret",
+      "restricted_kind": "password",
+      "action": "direct_shortcut",
+      "allowed": false,
+      "reason": "restricted_target"
+    },
+    {
+      "id": "pin_field",
+      "selected": "123456",
+      "restricted_kind": "pin",
+      "action": "direct_shortcut",
+      "allowed": false,
+      "reason": "restricted_target"
+    },
+    {
+      "id": "readonly_field",
+      "selected": "readonly text",
+      "restricted_kind": "readonly",
+      "action": "direct_shortcut",
+      "allowed": false,
+      "reason": "restricted_target"
+    },
+    {
+      "id": "disabled_field",
+      "selected": "disabled text",
+      "restricted_kind": "disabled",
+      "action": "direct_shortcut",
+      "allowed": false,
+      "reason": "restricted_target"
+    }
+  ],
+  "stale_gate_cases": [
+    {
+      "id": "matching_response_accepted",
+      "events": [
+        {
+          "op": "begin",
+          "session": 7,
+          "request_id": "q1",
+          "source": "en-zh",
+          "generation": 3
+        },
+        {
+          "op": "response",
+          "session": 7,
+          "request_id": "q1",
+          "source": "en-zh",
+          "generation": 3
+        }
+      ],
+      "expect_apply": [
+        false,
+        true
+      ]
+    },
+    {
+      "id": "late_old_after_new_query",
+      "events": [
+        {
+          "op": "begin",
+          "session": 7,
+          "request_id": "q1",
+          "source": "en-zh",
+          "generation": 3
+        },
+        {
+          "op": "begin",
+          "session": 7,
+          "request_id": "q2",
+          "source": "en-zh",
+          "generation": 3
+        },
+        {
+          "op": "response",
+          "session": 7,
+          "request_id": "q1",
+          "source": "en-zh",
+          "generation": 3
+        }
+      ],
+      "expect_apply": [
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "id": "after_close_dropped",
+      "events": [
+        {
+          "op": "begin",
+          "session": 7,
+          "request_id": "q1",
+          "source": "en-zh",
+          "generation": 3
+        },
+        {
+          "op": "close"
+        },
+        {
+          "op": "response",
+          "session": 7,
+          "request_id": "q1",
+          "source": "en-zh",
+          "generation": 3
+        }
+      ],
+      "expect_apply": [
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "id": "source_switched_dropped",
+      "events": [
+        {
+          "op": "begin",
+          "session": 7,
+          "request_id": "q1",
+          "source": "en-zh",
+          "generation": 3
+        },
+        {
+          "op": "begin",
+          "session": 7,
+          "request_id": "q3",
+          "source": "zh-reference",
+          "generation": 3
+        },
+        {
+          "op": "response",
+          "session": 7,
+          "request_id": "q1",
+          "source": "en-zh",
+          "generation": 3
+        }
+      ],
+      "expect_apply": [
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "id": "focus_generation_changed_dropped",
+      "events": [
+        {
+          "op": "begin",
+          "session": 7,
+          "request_id": "q1",
+          "source": "en-zh",
+          "generation": 3
+        },
+        {
+          "op": "generation",
+          "generation": 4
+        },
+        {
+          "op": "response",
+          "session": 7,
+          "request_id": "q1",
+          "source": "en-zh",
+          "generation": 4
+        }
+      ],
+      "expect_apply": [
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "id": "duplicate_response_dropped",
+      "events": [
+        {
+          "op": "begin",
+          "session": 7,
+          "request_id": "q1",
+          "source": "en-zh",
+          "generation": 3
+        },
+        {
+          "op": "response",
+          "session": 7,
+          "request_id": "q1",
+          "source": "en-zh",
+          "generation": 3
+        },
+        {
+          "op": "response",
+          "session": 7,
+          "request_id": "q1",
+          "source": "en-zh",
+          "generation": 3
+        }
+      ],
+      "expect_apply": [
+        false,
+        true,
+        false
+      ]
+    }
+  ],
+  "focus_return_cases": [
+    {
+      "id": "close_while_lookup_owns_foreground_returns_original",
+      "original_focus_valid": true,
+      "foreground_is_lookup_on_close": true,
+      "user_switched_elsewhere": false,
+      "expect_return_focus": true
+    },
+    {
+      "id": "user_switched_to_other_app_does_not_steal_focus",
+      "original_focus_valid": true,
+      "foreground_is_lookup_on_close": false,
+      "user_switched_elsewhere": true,
+      "expect_return_focus": false
+    },
+    {
+      "id": "original_focus_invalidated_does_not_return",
+      "original_focus_valid": false,
+      "foreground_is_lookup_on_close": true,
+      "user_switched_elsewhere": false,
+      "expect_return_focus": false
+    }
+  ]
+}

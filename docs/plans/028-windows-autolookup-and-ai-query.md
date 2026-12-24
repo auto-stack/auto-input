@@ -1,11 +1,11 @@
 ---
 plan_id: PLAN-028
-status: drafting
+status: executing
 feature_name: Windows AutoLookup 快查与有来源的 AI 查询
 author: [Codex]
 created_at: 2026-12-13
-updated_at: 2026-12-13
-plan_revision: 1
+updated_at: 2026-12-24
+plan_revision: 2
 current_step: 0
 total_steps: 4
 supersedes_spec_components: [docs/specs/autoime/windows-daily-use.md, docs/specs/autoime/ai-assistant.md]
@@ -44,6 +44,28 @@ Windows TSF 只读编辑会话、现有宿主进程、AutoLookup quick-lookup Fe
 1. 选区直达快捷键与 087 T-01 共同冻结，避免与 F1–F5 冲突。显式动作只读当前获准选区。F4 查询动作也可传入用户确认的完整候选或手输问题。空选区直达不发送正文。禁止扫描整页、文件路径或跨应用历史。
 2. 先协商接口和来源权限。草案 `quick-lookup.fpack/1` 包含 `capabilities` 和 `lookup`，单次单来源、请求 ID、最多 512 UTF-8 字节、结果最多 10 项。`en-zh` 和 `zh-reference` 先行，错误与未命中分开。真实来源未发布时仅做契约测试。关闭快查返回原有效焦点，用户另行切窗时不抢焦点。
 3. 知识库需复核访问范围和文档定位。网页仅显式联网后查询。AI 解释只处理用户准许的文本和所选证据，显示引用与可访问原文，缺证据时明确提示。普通问答由 [PLAN-026](archived/026-windows-autoai-assistant.md) 负责。快查只读，可复制，若用户另选插入则走助手的独立确认事务。
+
+### T-01 契约核对与消费端边界冻结（work，2026-12-24）
+
+T-01 独立完成后即可开始，但上游交付依赖尚未就绪：本计划只交付 T-01 的消费端契约、候选快捷键谓词与可控响应/边界样例测试，**不以测试替身声明 T-02–T-04 真实交付**，不在兄弟仓越权实施 `001`/`087`。
+
+- **上游身份与就绪事实**（只读核对）：
+  - AutoLookup `D:/autostack/auto-lookup` main HEAD `dbae980c5ce3e2751425590c09c69eff60885626`：仓内仅有 `AGENTS.md`、`README.md`、`docs/`，尚无 `src/`、服务实现、发布索引或安装包；`docs/plans/001-offline-english-chinese-and-classical-lookup.md` 为 `plan_revision: 1`、`status: drafting`、`current_step: 0/7`，§9 `outcome: pass | next: work T-01`（尚未实施）。001 §10 明确「真实 AutoInput 快捷键、Reader 选区消费及系统托管由 AutoOS PLAN-087 冻结」。
+  - AutoOS `D:/autostack/auto-os` main HEAD `f57d9eaae57432653bc051ab8672f5f7ff7b0dea`：`docs/plans/087-system-quick-lookup-featurepack.md` 为 `plan_revision: 2`、`status: drafting`、`current_step: 0/8`、`depends_on: ["auto-lookup/PLAN-001"]`，§9 最新回执为 `outcome: blocked · next: 消费 AutoLookup PLAN-001 的稳定发布件后进入 T-01`；主仓 grep 无已落地的 `quick-lookup` 服务或托管代码（`os-077`、`ui-278` worktree 与 087 无关）。
+  - 结论：PLAN-028 §8 T-02 前置「已交付的 001、087 所需发现授权接口」、T-03 前置「配合 087 T-04 联合回放」、T-04 前置「各来源实际交付」均不满足。按 §10 跨仓服务改动由所属仓独立立项，本计划不为 028 越权在兄弟仓实施 001/087；T-02、T-03、T-04 保持未勾选并记录外部依赖阻塞条件。
+- **责任分工核对**（对照 001 §2/§8、087 §2/§8 与[智能输入设计](../design/09-intelligent-input.md) §1/§6）：
+  - AutoInput（本计划）：显式入口与触发键提案、TSF 只读编辑会话最小选区取值（产品接线归 T-02）、受限目标零调用、≤512 UTF-8 字节本地闸、单次单来源请求、关闭焦点返还（用户另行切窗不抢）、乱序/过期回包丢弃、不隐式写入或学习。本计划承接 087 T-04 的 AutoInput 侧改动并与其共享宿主证据（087 T-04 亦依赖 087 T-03）。
+  - AutoLookup 001：两套离线数据源（`en-zh`、`zh-reference`）与只读索引、词条/码位/篇章定位、出处与资源版本、`capabilities`/`lookup` 服务、共享 `quick-lookup` 面板组件与离线发行包/署名。
+  - AutoOS 087：系统发现、按需启动、按应用授权与对端身份核验（错误实例占端点时零文本递送，087 V-02）、共用面板打开/焦点通道、正式快捷键与独立安装启动通道冻结（087 T-01）、跨宿主联合验收（087 T-06，028 T-03 复用同一份宿主证据）。
+  - AutoAI：仅在用户显式「问 AI」且来源授权就绪后解释用户准许文本，凭据/路由/用量归 AutoAI；本计划普通问答仍由 PLAN-026 F4 助手负责，快查不混同无来源回答（AC-03 后续阶段核验）。
+- **草案契约尚未冻结的精确项（不得把本测试配置冒充正式上游 Schema）**：上游文档以散文描述字段，未发布正式 JSON Schema 或精确字段名/类别机器枚举 token（类别仅以「英汉词条、汉字或古文」中文类别描述）；未命中在 001 设计中要求与错误可区分的独立状态，而 087 §5 写「未命中以空结果返回」；跨进程传输通道、发现端点、受管凭据与对端身份协议均留待 087 T-01 冻结。因此 `shared/tests/quick-lookup-contract.json`（`schema: quick-lookup-consumer-contract-fixtures/v1`）显式声明为 **AutoInput 消费端草案测试配置**：请求字段取 `version`、`request_id`、`source`、`text`；响应字段取 `version`、`request_id`、`status`、`items`；结果项出处嵌套在 `source.{source_id,resource_id,resource_version,locator}`。上游 001 T-01/T-03 与 087 T-01 发布正式 Schema 后，T-02 实施前必须重新核对并映射字段名/枚举，不得直接假定一致。
+- **消费端规范化规则（已由 `windows/engine/lookup_contract.h/.cpp` 实现并被原生用例绑定）**：
+  - 请求本地校验：`version != "quick-lookup.fpack/1"` → `kVersionMismatch`；空 `request_id` → `kInvalidRequestId`；空或全 ASCII 空白 `text` → `kEmptyInput`；来源不在协商允许来源列表（离线首版为 `en-zh`、`zh-reference`）→ `kUnknownSource`；`text_utf8` UTF-8 字节数 >512 → `kTooLarge`；其余 `kOk`。单次单来源由 `source` 单字符串且必须在允许集合保证；超限/空输入/未授权来源等拒绝在本地完成、零传输调用。
+  - 选区直达门 `EvaluateDirectSelection`：`restricted_target`（密码、PIN、只读、禁用等受限目标标志）优先于尺寸判断返回 `kRestrictedTarget`；非受限但空选区返回 `kEmptySelection`（选区直达零正文请求，区别于 F4 手动提问）；UTF-8 字节数按 UTF-16 码元含代理对精确折算，>512 → `kTooLarge`；其余 `kOk`。
+  - 响应校验 `ParseLookupResponse`：JSON 解析失败/非对象 → `kInvalidResponse`；`version` 不符 → `kVersionMismatch`；`request_id` 空或与当前期望不符 → `kInvalidResponse`；`unauthorized`/`timeout` 映射同名枚举，`invalid_input` → `kInvalidRequest`，`source_unavailable` → `kSourceUnavailable`（错误结果一律清空 `items`）；`status == "not_found"`（要求 `items` 为空数组）或 `status == "ok"` 且 `items` 为空数组统一归一为 `kNotFound`，与所有错误区分；`status == "ok"` 非空结果要求条数 `1..10`（>10 判 `kInvalidResponse`，不静默截断冒充原数据），且每项非空 `entry_id`、`category`、`headword` 与完整出处 `source_id`、`resource_id`、`resource_version`、`locator`，任一项缺出处/版本/定位即整包 `kInvalidResponse` 且空 items，绝不把无出处文本当检索证据显示。
+  - 关联与过期门禁 `LookupRequestGate`：`Begin` 记录 `session`、`request_id`、`source` 并同时绑定 `query_generation` 与当前 `focus_generation`；`ShouldApply` 要求活动未消费且五元组全部匹配，成功应用即置 `consumed_`（重复回包拒绝）；新 `Begin` 替换旧关联；`Close` 关闭后全部拒绝；`SetFocusGeneration` 只更新当前焦点代次，使旧查询代次或旧焦点代次回包都不能通过。焦点返还 `ShouldReturnLookupFocus` 仅在原编辑目标仍有效、关闭时前台仍属快查面板且用户未另行切窗时为真。
+- **候选快捷键与非冲突核对**：候选为 `Ctrl+Shift+L`（`VK_L = 0x4C`，`ctrl+shift` 且无 `alt`/`win`）。本仓现有键位核对：F1 语音（含 `Ctrl+Shift+F1` 保留键 `kEmojiKeyIds[1]` 语音分发）、F2 分词（`Ctrl+Shift+F2` 表情候选键位）、F3 表情（默认 `Ctrl+Shift+F3`）、F4 AI（裸候选/语音预览 `F4` 与 `Ctrl+Shift+F4`）、F5 符号（含 `Ctrl+Shift+F5`）、F6 神经建议（`NeuralSuggestionKey`，默认关闭态保留键义）、`Ctrl+Shift+Insert` 选词浏览、AI 面板内 `Ctrl+L`（无 Shift 切换位置）。`Ctrl+Shift+L` 不在上述键位中；不用 `Ctrl+Alt+...` 是因 Windows AltGr 等价 `Ctrl+Alt` 会误伤国际键盘排版输入。谓词 `IsLookupShortcutChord` 额外要求非 `alt`、非 `win` 且 `!repeat`；`OnTestKeyDown` 零动作/零请求语义留待 T-02 按 PLAN-026 同一 Test/Down 规则接入。本 T-01 **不在 `PreserveKey` 或 `textservice.cpp` 绑定生产快捷键**，避免把尚未与 087 T-01 联合冻结的候选键写成已交付行为；正式快捷键、宿主冲突（如编辑器多光标键冲突）与系统级占用由 087 T-01 与宿主联合测试确认。
+- **规范增量处理（本 T-01 部分交付边界）**：按 §5「草案阶段不修改已交付的行为规范」，本阶段**不改动** `docs/specs/autoime/windows-daily-use.md` 与 `docs/specs/autoime/ai-assistant.md`（SD-01、SD-03 及新规范 `docs/specs/autoime/quick-lookup.md` 的正式行为契约均随 T-02–T-04 实际消费者链路实现与验收后由 merge 核验发布）。`supersedes_spec_components` 与 `new_spec_components` 暂保持登记值，完整交付 merge 时复核实际发布范围。
 
 ### 规范增量
 

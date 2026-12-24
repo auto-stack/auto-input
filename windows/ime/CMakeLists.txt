@@ -66,10 +66,11 @@ add_executable(autoime_fixture
   ../engine/engine_dialogs.cpp
   ../engine/engine_ui.cpp
 )
-target_sources(autoime_fixture PRIVATE english_candidates.cpp emoji_panel.cpp symbol_panel.cpp voice_panel.cpp ai_panel.cpp ../engine/ai_assistant.cpp ../engine/profile_backup.cpp tests/ai_fixture_test.cpp tests/ai_provider_fixture.cpp tests/voice_stream_test.cpp)
+target_sources(autoime_fixture PRIVATE english_candidates.cpp emoji_panel.cpp symbol_panel.cpp voice_panel.cpp ai_panel.cpp ../engine/ai_assistant.cpp ../engine/profile_backup.cpp tests/ai_fixture_test.cpp tests/ai_provider_fixture.cpp tests/voice_stream_test.cpp tests/lookup_fixture_test.cpp)
 target_compile_features(autoime_fixture PRIVATE cxx_std_17)
 target_compile_definitions(autoime_fixture PRIVATE _CRT_SECURE_NO_WARNINGS AUTOIME_VOICE_FIXTURE
                                                 UNICODE _UNICODE)
+target_compile_definitions(autoime_fixture PRIVATE AUTOIME_LOOKUP_FIXTURE_PATH="${CMAKE_CURRENT_SOURCE_DIR}/../../shared/tests/quick-lookup-contract.json")
 target_link_libraries(autoime_fixture PRIVATE advapi32 user32 shell32 comdlg32 uuid ole32 bcrypt comctl32 d2d1 dwrite)
 
 # PLAN-070 T-04 deployment CLI: synchronous deploy + schema validation with

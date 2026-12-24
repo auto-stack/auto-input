@@ -5097,6 +5097,9 @@ int TestAiRoutingFixture(int* checks);
 int TestAiCommitFixture(int* checks);
 int TestVoiceStreamFixture(int* checks);
 int TestVoiceCleanupFixture(int* checks);
+int TestLookupSelectionFixture(int* checks);
+int TestLookupContractFixture(int* checks);
+int TestLookupStaleFixture(int* checks);
 int TestNeuralRankIdentityFixture(int* checks);
 int TestNeuralRankStaleFixture(int* checks);
 int RunNeuralOwnerFaultForScript(const std::string& kind);
@@ -5142,6 +5145,18 @@ void CaseVoiceStream() {
 }
 void CaseVoiceCleanup() {
   const int fails = TestVoiceCleanupFixture(&g_checks);
+  g_failures += fails;
+}
+void CaseLookupSelection() {
+  const int fails = TestLookupSelectionFixture(&g_checks);
+  g_failures += fails;
+}
+void CaseLookupContract() {
+  const int fails = TestLookupContractFixture(&g_checks);
+  g_failures += fails;
+}
+void CaseLookupStale() {
+  const int fails = TestLookupStaleFixture(&g_checks);
   g_failures += fails;
 }
 
@@ -5247,6 +5262,9 @@ int main() {
       {"ai_commit", CaseAiCommit},
       {"voice_stream", CaseVoiceStream},
       {"voice_cleanup", CaseVoiceCleanup},
+      {"lookup_selection", CaseLookupSelection},
+      {"lookup_contract", CaseLookupContract},
+      {"lookup_stale", CaseLookupStale},
       {"neural_rank_identity", CaseNeuralRankIdentityWrap},
       {"neural_rank_stale", CaseNeuralRankStaleWrap},
   };

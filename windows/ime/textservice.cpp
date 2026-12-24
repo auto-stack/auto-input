@@ -473,6 +473,7 @@ bool CTextService::AdviseKeyEventSink() {
     lookup_key_preserved_ = SUCCEEDED(keystroke_mgr->PreserveKey(
         client_id_, kLookupKeyId, &kLookupKey,
         lookup_description, ARRAYSIZE(lookup_description) - 1));
+    ImeLog("lookup_preserve ok=%d", lookup_key_preserved_ ? 1 : 0);
   }
   keystroke_mgr->Release();
   ImeLog("AdviseKeyEventSink hr=0x%08lx foreground=1",

@@ -41,6 +41,7 @@ public static class QuickLookupHostProbe {
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
     [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
+    static void DoMouse(uint flags) { MouseSent++; mouse_event(flags, 0, 0, 0, UIntPtr.Zero); }
     [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc cb, IntPtr lp);
     delegate bool EnumProc(IntPtr h, IntPtr lp);
     [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
@@ -96,7 +97,7 @@ public static class QuickLookupHostProbe {
 
     static void Key(byte vk, bool up) {
         GuardKeyTarget();
-        keybd_event(vk, 0, up ? 2u : 0u, UIntPtr.Zero);
+        RawKey(vk, up);
     }
 
     static void Tap(byte vk, int delayMs = 30) {
@@ -113,7 +114,11 @@ public static class QuickLookupHostProbe {
     [StructLayout(LayoutKind.Explicit)] struct INPUTUNION { [FieldOffset(0)] public MOUSEINPUT mi; [FieldOffset(0)] public KEYBDINPUT ki; }
     [StructLayout(LayoutKind.Sequential)] struct INPUT { public uint type; public INPUTUNION U; }
 
+    static long NonF24Sent = 0;
+    static long MouseSent = 0;
+
     static void RawKey(byte vk, bool up) {
+        if (vk != 0x87) NonF24Sent++;
         INPUT[] arr = new INPUT[1];
         arr[0].type = 1;
         arr[0].U.ki.wVk = vk;
@@ -396,8 +401,8 @@ public static class QuickLookupHostProbe {
             AutomationElement d = FindTextElement(hwnd);
             RECT wr; GetWindowRect(hwnd, out wr);
             SetCursorPos(wr.Left + 160, wr.Top + 180);
-            mouse_event(0x02, 0, 0, 0, UIntPtr.Zero);
-            mouse_event(0x04, 0, 0, 0, UIntPtr.Zero);
+            DoMouse(0x02);
+            DoMouse(0x04);
             Pump(50);
             FocusNotepadDoc(hwnd);
             ChordCtrl(0x41);
@@ -693,8 +698,8 @@ public static class QuickLookupHostProbe {
         // Click inside Notepad text area to focus document control (real pointer click)
         RECT wr; GetWindowRect(hwnd, out wr);
         SetCursorPos(wr.Left + 120, wr.Top + 140);
-        mouse_event(0x02, 0, 0, 0, UIntPtr.Zero);
-        mouse_event(0x04, 0, 0, 0, UIntPtr.Zero);
+        DoMouse(0x02);
+        DoMouse(0x04);
         Pump(250);
 
         // Probe TIP load in Notepad with one letter key then replace document via paste
@@ -765,8 +770,8 @@ public static class QuickLookupHostProbe {
         FocusTarget(hwnd);
         RECT wr; GetWindowRect(hwnd, out wr);
         SetCursorPos(wr.Left + 120, wr.Top + 140);
-        mouse_event(0x02, 0, 0, 0, UIntPtr.Zero);
-        mouse_event(0x04, 0, 0, 0, UIntPtr.Zero);
+        DoMouse(0x02);
+        DoMouse(0x04);
         Pump(200);
         var mgr = (ProfileManager)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("33C53A50-F456-4884-B049-85FD643ECFED")));
         var cls = new Guid("02E1E367-4389-429E-B13C-483EB5555D37");
@@ -975,7 +980,8 @@ public static class QuickLookupHostProbe {
         var result = new Dictionary<string, object> {
             { "ok", failures == 0 && modeCode == 0 }, { "mode", mode }, { "failures", failures },
             { "mode_code", modeCode }, { "elapsed_ms", elapsed }, { "checks", Checks },
-            { "snapshots", JointSnaps }, { "escape_ok", JointEscapeOk }, { "escape_closed", JointEscapeClosed }
+            { "snapshots", JointSnaps }, { "escape_ok", JointEscapeOk }, { "escape_closed", JointEscapeClosed },
+            { "keys_sent_non_f24", NonF24Sent }, { "mouse_sent", MouseSent }
         };
         try { File.WriteAllText(outJson, Json.Serialize(result), new UTF8Encoding(false)); } catch { }
         Console.WriteLine("PROBE_RESULT ok=" + result["ok"] + " failures=" + failures + " mode_code=" + modeCode + " ms=" + elapsed);

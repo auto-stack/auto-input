@@ -181,30 +181,10 @@ ai_remote_enabled=0
   New-Item -Path $inproc -Force | Out-Null
   Set-Item -LiteralPath $inproc -Value (Join-Path $stage 'autoime_ime.dll')
   New-ItemProperty -LiteralPath $inproc -Name 'ThreadingModel' -Value 'Apartment' -PropertyType String -Force | Out-Null
-  try {
-    $swTsfWarm = [Diagnostics.Stopwatch]::StartNew()
-    $warmJson = Join-Path $Root 'warm-result.json'
-    $wres = $null
-    for ($wa = 0; $wa -lt 2; $wa++) {
-      if (Test-Path -LiteralPath $warmJson) { Remove-Item -LiteralPath $warmJson -Force -ErrorAction SilentlyContinue }
-      $warmP = Start-Process -FilePath $probeExe -ArgumentList @('warm', $brokerExe, $installJson, $stage, $warmJson) `
-        -WorkingDirectory $Root -PassThru -WindowStyle Hidden `
-        -RedirectStandardOutput (Join-Path $Root 'warm.out.log') -RedirectStandardError (Join-Path $Root 'warm.err.log')
-      $warmP.WaitForExit(32000) | Out-Null
-      if (-not $warmP.HasExited) { & taskkill.exe /PID $warmP.Id /T /F 2>&1 | Out-Null }
-      if (Test-Path -LiteralPath $warmJson) {
-        try { $wres = Get-Content -LiteralPath $warmJson -Raw | ConvertFrom-Json } catch { $wres = $null }
-      }
-      if ($null -ne $wres -and $null -ne $wres.PSObject.Properties['ok'] -and $wres.ok -eq $true) { break }
-      Start-Sleep -Milliseconds 300
-    }
-    if ($null -eq $wres -or $wres.ok -ne $true) { throw "TSF warm session failed to reach rime session ready after retries: $(Get-Content (Join-Path $Root 'warm.out.log') -Raw)" }
-    Write-Host ("PREPARE_TSFWARM warm_ms=" + $wres.warm_ms)
-  } finally {
-    $swTsfWarm.Stop()
-    Remove-Item -LiteralPath $clsidKey -Recurse -Force -ErrorAction SilentlyContinue
-  }
-  $swPanelWarm = [Diagnostics.Stopwatch]::StartNew()
+  # TSF session warm runs inside each host case under host-acceptance.ps1 staged override
+  # (Prepare intentionally does NOT hold a process-wide HKCU CLSID override).
+  $swTsfWarm = [Diagnostics.Stopwatch]::StartNew()
+  $swTsfWarm.Stop()
 
   # Warm lookup service and shared panel once so host phases measure hot TSF queries
   # and cross-process open/reopen on warm service.
@@ -236,7 +216,6 @@ ai_remote_enabled=0
       owner_ready_ms = [math]::Round($swOwner.Elapsed.TotalMilliseconds, 1)
       addtype_dll_ms = [math]::Round($swAddType.Elapsed.TotalMilliseconds, 1)
       csc_probe_ms = [math]::Round($swCsc.Elapsed.TotalMilliseconds, 1)
-      tsf_warm_ms = [math]::Round($swTsfWarm.Elapsed.TotalMilliseconds, 1)
       panel_warm_ms = [math]::Round($swPanelWarm.Elapsed.TotalMilliseconds, 1)
     }
   }

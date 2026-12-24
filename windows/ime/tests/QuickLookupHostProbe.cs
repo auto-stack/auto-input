@@ -598,6 +598,11 @@ public static class QuickLookupHostProbe {
         Pump(250);
 
         // Probe TIP load in Notepad with one letter key then replace document via paste
+        var mgrNp = (ProfileManager)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("33C53A50-F456-4884-B049-85FD643ECFED")));
+        var clsNp = new Guid("02E1E367-4389-429E-B13C-483EB5555D37");
+        var profNp = new Guid("E8713320-7AE4-40D8-9850-AF2EA17AFD00");
+        int hrActNp = mgrNp.ActivateProfile(1, 0x0804, ref clsNp, ref profNp, IntPtr.Zero, 0);
+        Pump(120);
         Tap((byte)'B', 30);
         Pump(300);
         bool dllLoaded = StagedDllLoaded(winPid, stageDir);
@@ -634,7 +639,7 @@ public static class QuickLookupHostProbe {
                 RunCommonA(hwnd, winPid, stageDir, broker, install, putN,
                     delegate() { return reader(); },
                     delegate() { FocusTarget(hwnd); Tap(0x27, 20); },
-                    focusN, dllLoaded);
+                    focusN, dllLoaded && hrActNp == 0);
             }
         } catch (Exception ex) {
             Check(false, "Notepad probe unhandled exception", ex.GetType().Name + " " + ex.StackTrace);

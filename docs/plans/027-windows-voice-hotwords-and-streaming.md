@@ -1,6 +1,6 @@
 ---
 plan_id: PLAN-027
-status: execution_done
+status: reviewed
 feature_name: Windows 语音热词、流式预览与听写整理
 author: [Codex]
 created_at: 2026-12-13
@@ -188,6 +188,8 @@ stage: work | plan_id: PLAN-027 | plan_revision: r2 | outcome: executing_blocked
 复跑命令（前置显式准备与 Debug 构建）：`prepare.ps1 -Directory <assets> -Enhanced` → `cmake -S windows/ime -B <build> -DAUTOIME_VOICE_ROOT=<assets>` → `autoime_fixture.exe <14 个筛选名>`（`windows/ime/tests/run-plan027.ps1` 分 `Prepare`/`WinForms`/`Notepad`/`WorkerChecks`/`Cleanup` 阶段，调用时用直达文件重定向而不要用 PowerShell `*>` 管道包裹）。折叠证据见 [`docs/plans/evidence/027/manifest.json`](evidence/027/manifest.json)（`files` 内各文件 SHA-256 已核对；`reviewed_commit` 与 `review_landing_commit` 按惯例在 final review/merge 阶段最小 JSON 回填，不重跑归约器）。
 
 stage: work | plan_id: PLAN-027 | plan_revision: r2 | status: execution_done | outcome: pass | worktree_path: D:/autostack/auto-input | branch: main | base_commit: 58cc8a25b691b02b7e559eba6c2203e07bc47867 | code_commit: f68695dfdba787a282a97a65759fc47e83d71111 | test_evidence_commit: d93798162ed5024cbe45c01733da1bac4bb9736d | task_ids: T-01–T-04 done (current_step=4/4) | acceptance_ids: AC-01 AC-02 AC-03 (work-owned evidenced; final review pending) | unverified_scope: 1 item in evidence/027/manifest.json (user real-mic speech not recorded; ToDesk virtual audio) | code_identity: all product/test/script files unchanged since code_commit (diff verified) | next: review (独立 review_scope: final 最终复审) | next_responsible_role: review
+
+stage: review | plan_id: PLAN-027 | plan_revision: r2 | review_scope: final | outcome: pass | reviewed_commit: a5b4e54f5b1fc73d857d8e2f7a3833943a607ee4 | code_commit: f68695dfdba787a282a97a65759fc47e83d71111 | test_evidence_commit: d93798162ed5024cbe45c01733da1bac4bb9736d | base_commit: 58cc8a25b691b02b7e559eba6c2203e07bc47867 | reviewer: 独立只读 explore 子代理 agent-2（全新独立上下文，未参与实现或 agent-1 内部审查）+ 主会话只读身份核对；严格只读复审，代码/测试自实测起未变，动态证据为冻结提交实测日志 | task_ids: T-01–T-04 verified | acceptance_ids: AC-01 AC-02 AC-03 pass | sd_ids: SD-01 SD-02 verified (voice-panel.md sha256 a375d28a…、ai-assistant.md sha256 b9c5554c…) | findings: 0 blocking（非阻断观察 N-1–N-5 已在 Review 与后续 Report 记录处置；reviewed code 与 canonical spec 在复审后不改动） | unverified_scope: 1 item in evidence/027/manifest.json (user real-mic speech not recorded; ToDesk virtual audio; allowed by V-02/§10) | review: [../reviews/027-windows-voice-hotwords-and-streaming.md](../reviews/027-windows-voice-hotwords-and-streaming.md) | folded_evidence: [manifest.json](evidence/027/manifest.json) | next: merge | next_responsible_role: merge
 
 ## 10. 待澄清事项
 

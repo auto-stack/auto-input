@@ -175,16 +175,9 @@ ai_remote_enabled=0
 
   Backup-HkLookup (Join-Path $Root 'hkcu-lookup-backup.json')
 
-  # Non-timed TSF/Rime session warm on the isolated profile (explicit PREPARE stage).
-  if (Test-Path -LiteralPath $clsidKey) { throw 'HKCU CLSID key unexpectedly present before Prepare warm' }
-  $inproc = Join-Path $clsidKey 'InprocServer32'
-  New-Item -Path $inproc -Force | Out-Null
-  Set-Item -LiteralPath $inproc -Value (Join-Path $stage 'autoime_ime.dll')
-  New-ItemProperty -LiteralPath $inproc -Name 'ThreadingModel' -Value 'Apartment' -PropertyType String -Force | Out-Null
-  # TSF session warm runs inside each host case under host-acceptance.ps1 staged override
-  # (Prepare intentionally does NOT hold a process-wide HKCU CLSID override).
-  $swTsfWarm = [Diagnostics.Stopwatch]::StartNew()
-  $swTsfWarm.Stop()
+  # TSF profile activation and Rime session warm happen inside each host case under
+  # host-acceptance.ps1 staged override; Prepare never creates HKCU CLSID overrides.
+  if (Test-Path -LiteralPath $clsidKey) { throw 'HKCU CLSID override unexpectedly present before Prepare' }
 
   # Warm lookup service and shared panel once so host phases measure hot TSF queries
   # and cross-process open/reopen on warm service.

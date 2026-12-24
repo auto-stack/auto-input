@@ -66,11 +66,32 @@ public static class QuickLookupHostProbe {
     }
 
     static IntPtr KeyTargetHwnd = IntPtr.Zero;
+    static IntPtr KeyTargetFocusHwnd = IntPtr.Zero;
 
     static void GuardKeyTarget() {
         if (KeyTargetHwnd == IntPtr.Zero || GetForegroundWindow() != KeyTargetHwnd) {
             throw new InvalidOperationException("foreground target not held; refusing to send keys");
         }
+        if (KeyTargetFocusHwnd != IntPtr.Zero && GetFocus() != KeyTargetFocusHwnd) {
+            throw new InvalidOperationException("keyboard focus not on expected edit control; refusing to send keys");
+        }
+    }
+
+    static bool FocusEdit(IntPtr formHwnd, IntPtr editHwnd) {
+        for (int i = 0; i < 10; i++) {
+            FocusWin(formHwnd);
+            Thread.Sleep(20);
+            Application.DoEvents();
+            SetFocus(editHwnd);
+            Thread.Sleep(25);
+            Application.DoEvents();
+            if (GetForegroundWindow() == formHwnd && GetFocus() == editHwnd) {
+                KeyTargetHwnd = formHwnd;
+                KeyTargetFocusHwnd = editHwnd;
+                return true;
+            }
+        }
+        return false;
     }
 
     static void Key(byte vk, bool up) {
@@ -85,7 +106,23 @@ public static class QuickLookupHostProbe {
         Thread.Sleep(delayMs);
     }
 
-    static void RawKey(byte vk, bool up) { keybd_event(vk, 0, up ? 2u : 0u, UIntPtr.Zero); }
+    [DllImport("user32.dll", SetLastError=true)] static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
+    [DllImport("user32.dll")] static extern uint MapVirtualKey(uint uCode, uint uMapType);
+    [StructLayout(LayoutKind.Sequential)] struct MOUSEINPUT { public int dx, dy; public uint mouseData, dwFlags, time; public UIntPtr dwExtraInfo; }
+    [StructLayout(LayoutKind.Sequential)] struct KEYBDINPUT { public ushort wVk, wScan; public uint dwFlags, time; public UIntPtr dwExtraInfo; }
+    [StructLayout(LayoutKind.Explicit)] struct INPUTUNION { [FieldOffset(0)] public MOUSEINPUT mi; [FieldOffset(0)] public KEYBDINPUT ki; }
+    [StructLayout(LayoutKind.Sequential)] struct INPUT { public uint type; public INPUTUNION U; }
+
+    static void RawKey(byte vk, bool up) {
+        INPUT[] arr = new INPUT[1];
+        arr[0].type = 1;
+        arr[0].U.ki.wVk = vk;
+        arr[0].U.ki.wScan = (ushort)MapVirtualKey(vk, 0);
+        arr[0].U.ki.dwFlags = up ? 2u : 0u;
+        arr[0].U.ki.time = 0;
+        arr[0].U.ki.dwExtraInfo = UIntPtr.Zero;
+        SendInput(1, arr, Marshal.SizeOf(typeof(INPUT)));
+    }
 
     static void ChordCtrl(byte vk) {
         GuardKeyTarget();
@@ -127,6 +164,7 @@ public static class QuickLookupHostProbe {
     static bool FocusTarget(IntPtr h) {
         bool ok = FocusWin(h);
         KeyTargetHwnd = ok ? h : IntPtr.Zero;
+        KeyTargetFocusHwnd = IntPtr.Zero;
         return ok;
     }
 
@@ -334,6 +372,47 @@ public static class QuickLookupHostProbe {
     delegate void ActionDel();
     delegate bool BoolDel();
 
+    static Func<string> MakeNotepadReader(IntPtr hwnd) {
+        return delegate() {
+            AutomationElement d = FindTextElement(hwnd);
+            if (d == null) return "";
+            object patObj;
+            if (!d.TryGetCurrentPattern(TextPattern.Pattern, out patObj)) return "";
+            return ((TextPattern)patObj).DocumentRange.GetText(-1);
+        };
+    }
+
+    static void FocusNotepadDoc(IntPtr hwnd) {
+        FocusTarget(hwnd);
+        Pump(20);
+        AutomationElement d = FindTextElement(hwnd);
+        if (d != null) { try { d.SetFocus(); } catch { } }
+        Pump(20);
+    }
+
+    static void PutNotepadText(IntPtr hwnd, string t, Func<string> reader) {
+        for (int attempt = 0; attempt < 3; attempt++) {
+            FocusNotepadDoc(hwnd);
+            AutomationElement d = FindTextElement(hwnd);
+            RECT wr; GetWindowRect(hwnd, out wr);
+            SetCursorPos(wr.Left + 160, wr.Top + 180);
+            mouse_event(0x02, 0, 0, 0, UIntPtr.Zero);
+            mouse_event(0x04, 0, 0, 0, UIntPtr.Zero);
+            Pump(50);
+            FocusNotepadDoc(hwnd);
+            ChordCtrl(0x41);
+            try { Clipboard.SetText(t); } catch { Pump(80); Clipboard.SetText(t); }
+            Thread.Sleep(20);
+            ChordCtrl(0x56);
+            Pump(140);
+            ChordCtrl(0x41);
+            Pump(60);
+            string got = (reader() ?? "").TrimEnd('\r', '\n');
+            if (got == t && GetForegroundWindow() == hwnd) return;
+            Pump(80);
+        }
+    }
+
     static void RunCommonA(IntPtr originHwnd, uint hostPid, string stageDir, string broker, string install,
                            PutSelectDel putSelect, ReadBodyDel readBody, ActionDel collapseCaret,
                            ActionDel focusHost, bool loadedBeforeKey) {
@@ -467,7 +546,8 @@ public static class QuickLookupHostProbe {
 
 // 7. Hardware Escape on focused panel closes it and returns focus to origin host
         IntPtr panelHwndPre = stb != null ? new IntPtr(SafeLong(stb, "hwnd")) : IntPtr.Zero;
-        focusHost();
+        focusHost();        Check(IsWindow(panelHwndPre), "panel window valid before Escape close in B", panelHwndPre.ToInt64());
+
         Pump(40);
         // Panel must be foreground to send Escape to panel window
         // Re-focus panel for real key delivery to panel widget window:
@@ -507,13 +587,14 @@ public static class QuickLookupHostProbe {
     }
 
     static int MainWinForms(string mode, string broker, string install, string stageDir) {
-        Form form = new Form { Width = 760, Height = 360, Text = "QLProbeWinFormsHost", StartPosition = FormStartPosition.CenterScreen };
+        Form form = new Form { Width = 760, Height = 360, Text = "QLProbeWinFormsHost", StartPosition = FormStartPosition.CenterScreen, TopMost = true };
         TextBox box = new TextBox { Multiline = true, AcceptsReturn = true, AcceptsTab = true, Dock = DockStyle.Fill };
         form.Controls.Add(box);
         form.Show();
-        Pump(150);
-        FocusTarget(form.Handle);
-        SetFocus(box.Handle);
+        form.Activate();
+        box.Focus();
+        Pump(250);
+        FocusEdit(form.Handle, box.Handle);
         var mgr = (ProfileManager)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("33C53A50-F456-4884-B049-85FD643ECFED")));
         var cls = new Guid("02E1E367-4389-429E-B13C-483EB5555D37");
         var prof = new Guid("E8713320-7AE4-40D8-9850-AF2EA17AFD00");
@@ -521,17 +602,24 @@ public static class QuickLookupHostProbe {
         Pump(200);
         Mark("after_session_wait");
         bool active = false;
-        for (int a = 0; a < 8 && !active; a++) {
-            FocusTarget(form.Handle); SetFocus(box.Handle);
+        string lastProbeText = "";
+        for (int a = 0; a < 5 && !active; a++) {
+            if (!FocusEdit(form.Handle, box.Handle)) { Mark("focus_edit_failed iter=" + a); Pump(150); continue; }
             box.Clear();
-            Tap((byte)'R', 20); Tap((byte)'O', 20); Tap((byte)'S', 20);
-            Pump(180);
-            Tap(0x31, 30);
+            Pump(20);
+            Tap((byte)'R', 25);
+            if (GetFocus() == box.Handle) Tap((byte)'O', 25); else FocusEdit(form.Handle, box.Handle);
+            Tap((byte)'S', 25);
             Pump(200);
+            if (!FocusEdit(form.Handle, box.Handle)) continue;
+            Tap(0x31, 30);
+            Pump(220);
+            lastProbeText = (box.Text ?? "").Replace("\r", " ").Replace("\n", " ");
+            if (lastProbeText.Length > 30) lastProbeText = lastProbeText.Substring(0, 30);
             active = box.Text.Contains("ROS 2");
-            if (!active) { box.Clear(); Pump(80); }
+            if (!active) { box.Clear(); Pump(100); }
         }
-        Mark("after_active_probe active=" + active);
+        Mark("after_active_probe active=" + active + " last_text=[" + lastProbeText + "]");
         box.Clear(); box.SelectionStart = 0; box.SelectionLength = 0;
         IntPtr formHwnd = form.Handle;
         IntPtr boxHwnd = box.Handle;
@@ -542,8 +630,10 @@ public static class QuickLookupHostProbe {
                 try {
                     string pwSecret = "QLPW" + Guid.NewGuid().ToString("N");
                     SetWindowText(pwHwnd, pwSecret);
-                    FocusTarget(formHwnd);
-                    SetFocus(pwHwnd);
+                    FocusWin(formHwnd);
+                    for (int i = 0; i < 8 && GetFocus() != pwHwnd; i++) { SetFocus(pwHwnd); Pump(30); }
+                    Check(GetFocus() == pwHwnd, "password edit owns keyboard focus", "focus=" + GetFocus().ToInt64());
+                    KeyTargetHwnd = formHwnd; KeyTargetFocusHwnd = pwHwnd;
                     SendMessage(pwHwnd, 0xB1, IntPtr.Zero, new IntPtr(-1));
                     Pump(100);
                     int lp0 = LogCountForPid((uint)GetCurrentProcessId(), "lookup_handoff status=launched");
@@ -564,8 +654,8 @@ public static class QuickLookupHostProbe {
                     if (pwHwnd != IntPtr.Zero) DestroyWindow(pwHwnd);
                 }
             };
-            ActionDel focusW = delegate() { FocusTarget(formHwnd); SetFocus(boxHwnd); };
-            PutSelectDel putW = delegate(string t) { FocusTarget(formHwnd); box.Text = t; box.SelectionStart = 0; box.SelectionLength = t.Length; SetFocus(boxHwnd); };
+            ActionDel focusW = delegate() { FocusEdit(formHwnd, boxHwnd); };
+            PutSelectDel putW = delegate(string t) { FocusEdit(formHwnd, boxHwnd); box.Text = t; box.SelectionStart = 0; box.SelectionLength = t.Length; FocusEdit(formHwnd, boxHwnd); };
             if (mode == "winforms-b") {
                 RunCommonB(formHwnd, GetCurrentProcessId(), stageDir, broker, install, putW,
                     delegate() { return box.Text; }, focusW, extraPw, true);
@@ -620,28 +710,9 @@ public static class QuickLookupHostProbe {
         AutomationElement docEl = FindTextElement(hwnd);
 
         try {
-            Func<string> reader = delegate() {
-                AutomationElement d = FindTextElement(hwnd);
-                if (d == null) return "";
-                object patObj;
-                if (!d.TryGetCurrentPattern(TextPattern.Pattern, out patObj)) return "";
-                return ((TextPattern)patObj).DocumentRange.GetText(-1);
-            };
-            ActionDel focusN = delegate() {
-                FocusTarget(hwnd);
-                AutomationElement d = FindTextElement(hwnd);
-                if (d != null) { try { d.SetFocus(); } catch { } }
-            };
-            PutSelectDel putN = delegate(string t) {
-                FocusTarget(hwnd);
-                ChordCtrl(0x41);
-                try { Clipboard.SetText(t); } catch { Pump(80); Clipboard.SetText(t); }
-                Thread.Sleep(20);
-                ChordCtrl(0x56);
-                Pump(120);
-                ChordCtrl(0x41);
-                Pump(50);
-            };
+            Func<string> reader = MakeNotepadReader(hwnd);
+            ActionDel focusN = delegate() { FocusNotepadDoc(hwnd); };
+            PutSelectDel putN = delegate(string t) { PutNotepadText(hwnd, t, reader); };
             if (mode == "notepad-b") {
                 RunCommonB(hwnd, winPid, stageDir, broker, install, putN,
                     delegate() { return reader(); }, focusN, null, false);
@@ -706,29 +777,9 @@ public static class QuickLookupHostProbe {
         bool dllLoaded = StagedDllLoaded(winPid, stageDir);
         Check(dllLoaded, "joint Notepad loaded staged autoime_ime.dll", "hrAct=" + hrAct);
 
-        Func<AutomationElement> findDoc = delegate() { return FindTextElement(hwnd); };
-        Func<string> reader = delegate() {
-            AutomationElement d = findDoc();
-            if (d == null) return "";
-            object patObj;
-            if (!d.TryGetCurrentPattern(TextPattern.Pattern, out patObj)) return "";
-            return ((TextPattern)patObj).DocumentRange.GetText(-1);
-        };
-        ActionDel focusN = delegate() {
-            FocusTarget(hwnd);
-            AutomationElement d = findDoc();
-            if (d != null) { try { d.SetFocus(); } catch { } }
-        };
-        PutSelectDel putN = delegate(string t) {
-            FocusTarget(hwnd);
-            ChordCtrl(0x41);
-            try { Clipboard.SetText(t); } catch { Pump(80); Clipboard.SetText(t); }
-            Thread.Sleep(20);
-            ChordCtrl(0x56);
-            Pump(120);
-            ChordCtrl(0x41);
-            Pump(50);
-        };
+        Func<string> reader = MakeNotepadReader(hwnd);
+        ActionDel focusN = delegate() { FocusNotepadDoc(hwnd); };
+        PutSelectDel putN = delegate(string t) { PutNotepadText(hwnd, t, reader); };
         Func<string, Dictionary<string, object>> snapOne = delegate(string q) {
             putN(q);
             focusN();
@@ -838,6 +889,7 @@ public static class QuickLookupHostProbe {
             var cond = new OrCondition(c1, c2);
             var all = root.FindAll(TreeScope.Descendants, cond);
             foreach (AutomationElement el in all) {
+                if (el.Current.IsOffscreen) continue;
                 object patObj;
                 if (el.TryGetCurrentPattern(TextPattern.Pattern, out patObj) && patObj != null) return el;
             }

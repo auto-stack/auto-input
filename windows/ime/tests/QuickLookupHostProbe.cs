@@ -204,6 +204,16 @@ public static class QuickLookupHostProbe {
         return Convert.ToInt64(v);
     }
 
+    static string SafeStr(Dictionary<string, object> d, string key) {
+        if (d == null || !d.ContainsKey(key) || d[key] == null) return "";
+        return Convert.ToString(d[key]);
+    }
+
+    static bool SafeBool(Dictionary<string, object> d, string key) {
+        if (d == null || !d.ContainsKey(key) || !(d[key] is bool)) return false;
+        return (bool)d[key];
+    }
+
     static long SafeLong(Dictionary<string, object> d, string key) {
         if (d == null || !d.ContainsKey(key)) return 0;
         return ToLong(d[key]);
@@ -344,15 +354,15 @@ public static class QuickLookupHostProbe {
         int deadline = Environment.TickCount + 3500;
         while (Environment.TickCount < deadline) {
             st1 = PanelState(broker, install);
-            if (st1 != null && (string)st1["lookup_state"] == "ok" && (string)st1["shown_query"] == "bank" && SafeLong(st1, "intent_seq") > baseI && st1["item_count"] != null && SafeLong(st1, "item_count") > 0) break;
+            if (st1 != null && SafeStr(st1, "lookup_state") == "ok" && SafeStr(st1, "shown_query") == "bank" && SafeLong(st1, "intent_seq") > baseI && st1["item_count"] != null && SafeLong(st1, "item_count") > 0) break;
             Pump(40);
         }
         var items1 = ItemsOf(st1);
         string head = items1.Count > 0 ? (string)items1[0]["head"] : "";
         string gloss = items1.Count > 0 ? (string)items1[0]["gloss"] : "";
         string cite = items1.Count > 0 ? (string)items1[0]["cite"] : "";
-        Check(st1 != null && (string)st1["lookup_state"] == "ok" && head == "bank" && !string.IsNullOrWhiteSpace(gloss) && cite.Contains("2026.11.02-39cfb96"),
-              "TSF Ctrl+Shift+L renders bank gloss, citation and resource version", "state=" + (st1 != null ? st1["lookup_state"] : "null") + " head=" + head);
+        Check(st1 != null && SafeStr(st1, "lookup_state") == "ok" && head == "bank" && !string.IsNullOrWhiteSpace(gloss) && cite.Contains("2026.11.02-39cfb96"),
+              "TSF Ctrl+Shift+L renders bank gloss, citation and resource version", "state=" + (st1 != null ? SafeStr(st1, "lookup_state") : "null") + " head=" + head);
         int l1 = LogCountForPid(hostPid, "lookup_handoff status=launched");
         Check(l1 > l0, "TSF logged launched handoff from this host PID", l0 + " -> " + l1);
         IntPtr panelHwnd1 = st1 != null ? new IntPtr(SafeLong(st1, "hwnd")) : IntPtr.Zero;
@@ -373,14 +383,14 @@ public static class QuickLookupHostProbe {
         int d2 = Environment.TickCount + 3500;
         while (Environment.TickCount < d2) {
             st2 = PanelState(broker, install);
-            if (st2 != null && st2.ContainsKey("lookup_state") && st2.ContainsKey("shown_query") && (string)st2["lookup_state"] == "ok" && (string)st2["shown_query"] == "学而时习之" && (string)st2["source"] == "zh-reference" && SafeLong(st2, "intent_seq") > iBefore2) break;
+            if (st2 != null && st2.ContainsKey("lookup_state") && st2.ContainsKey("shown_query") && SafeStr(st2, "lookup_state") == "ok" && SafeStr(st2, "shown_query") == "学而时习之" && SafeStr(st2, "source") == "zh-reference" && SafeLong(st2, "intent_seq") > iBefore2) break;
             Pump(40);
         }
         var items2 = ItemsOf(st2);
         string head2 = items2.Count > 0 ? (string)items2[0]["head"] : "";
         string cite2 = items2.Count > 0 ? (string)items2[0]["cite"] : "";
-        Check(st2 != null && (string)st2["lookup_state"] == "ok" && head2 == "学而时习之" && cite2.Contains("18.0.0+"),
-              "TSF Chinese selection queries zh-reference with versioned gloss", "state=" + (st2 != null ? Convert.ToString(st2["lookup_state"]) : "null") + " head=" + head2 + " intent=" + SafeLong(st2, "intent_seq") + " preIntent=" + iBefore2 + " shown=" + (st2 != null ? Convert.ToString(st2["shown_query"]) : "null"));
+        Check(st2 != null && SafeStr(st2, "lookup_state") == "ok" && head2 == "学而时习之" && cite2.Contains("18.0.0+"),
+              "TSF Chinese selection queries zh-reference with versioned gloss", "state=" + (st2 != null ? Convert.ToString(SafeStr(st2, "lookup_state")) : "null") + " head=" + head2 + " intent=" + SafeLong(st2, "intent_seq") + " preIntent=" + iBefore2 + " shown=" + (st2 != null ? Convert.ToString(SafeStr(st2, "shown_query")) : "null"));
         Check(st2 != null && SafeLong(st2, "last_service_pid") == svcPid1 && svcPid1 != 0 && svcPid1 == svcPid0, "TSF lookups share one warm service process PID", svcPid1);
         Check(readBody().TrimEnd('\r', '\n') == "学而时习之", "Chinese body text unchanged by lookup", readBody());
 
@@ -437,11 +447,11 @@ public static class QuickLookupHostProbe {
         int db = Environment.TickCount + 5000;
         while (Environment.TickCount < db) {
             stb = PanelState(broker, install);
-            if (stb != null && (bool)stb["running"] && (string)stb["lookup_state"] == "ok" && (string)stb["shown_query"] == "bank" && SafeLong(stb, "intent_seq") > ib) break;
+            if (stb != null && SafeBool(stb, "running") && SafeStr(stb, "lookup_state") == "ok" && SafeStr(stb, "shown_query") == "bank" && SafeLong(stb, "intent_seq") > ib) break;
             Pump(50);
         }
-        Check(stb != null && (string)stb["lookup_state"] == "ok" && (string)stb["shown_query"] == "bank",
-              "B initial TSF lookup shows bank on shared panel", stb != null ? stb["lookup_state"] : "null");
+        Check(stb != null && SafeStr(stb, "lookup_state") == "ok" && SafeStr(stb, "shown_query") == "bank",
+              "B initial TSF lookup shows bank on shared panel", stb != null ? SafeStr(stb, "lookup_state") : "null");
 
 // 5. Password field rule
         if (extraPasswordTest != null) extraPasswordTest();
@@ -468,7 +478,7 @@ public static class QuickLookupHostProbe {
         while (Environment.TickCount < closeDeadline) {
             bool running = false;
             var stc = PanelState(broker, install);
-            if (stc != null && stc.ContainsKey("running") && stc["running"] is bool) running = (bool)stc["running"];
+            if (stc != null && stc.ContainsKey("running") && SafeBool(stc, "running")) running = SafeBool(stc, "running");
             if (!running && !IsWindow(panelHwndPre)) break;
             Pump(40);
         }
@@ -488,11 +498,11 @@ public static class QuickLookupHostProbe {
         int d3 = Environment.TickCount + 5000;
         while (Environment.TickCount < d3) {
             st3 = PanelState(broker, install);
-            if (st3 != null && (bool)st3["running"] && (string)st3["lookup_state"] == "ok" && (string)st3["shown_query"] == "bank" && st3["item_count"] != null && SafeLong(st3, "item_count") > 0) break;
+            if (st3 != null && SafeBool(st3, "running") && SafeStr(st3, "lookup_state") == "ok" && SafeStr(st3, "shown_query") == "bank" && st3["item_count"] != null && SafeLong(st3, "item_count") > 0) break;
             Pump(50);
         }
-        Check(st3 != null && (string)st3["lookup_state"] == "ok" && (string)st3["shown_query"] == "bank" && SafeLong(st3, "last_service_pid") == svcPidB0 && svcPidB0 != 0,
-              "TSF lookup reopens shared panel on same service after close", st3 != null ? st3["lookup_state"] : "null");
+        Check(st3 != null && SafeStr(st3, "lookup_state") == "ok" && SafeStr(st3, "shown_query") == "bank" && SafeLong(st3, "last_service_pid") == svcPidB0 && svcPidB0 != 0,
+              "TSF lookup reopens shared panel on same service after close", st3 != null ? SafeStr(st3, "lookup_state") : "null");
         RunBrokerClose(broker, install);
     }
 
@@ -507,7 +517,7 @@ public static class QuickLookupHostProbe {
         var mgr = (ProfileManager)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("33C53A50-F456-4884-B049-85FD643ECFED")));
         var cls = new Guid("02E1E367-4389-429E-B13C-483EB5555D37");
         var prof = new Guid("E8713320-7AE4-40D8-9850-AF2EA17AFD00");
-        int hr = mgr.ActivateProfile(1, 0x0804, ref cls, ref prof, IntPtr.Zero, 0);
+        int hr = mgr.ActivateProfile(1, 0x0804, ref cls, ref prof, IntPtr.Zero, 0x10000004);
         Pump(200);
         Mark("after_session_wait");
         bool active = false;
@@ -601,7 +611,7 @@ public static class QuickLookupHostProbe {
         var mgrNp = (ProfileManager)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("33C53A50-F456-4884-B049-85FD643ECFED")));
         var clsNp = new Guid("02E1E367-4389-429E-B13C-483EB5555D37");
         var profNp = new Guid("E8713320-7AE4-40D8-9850-AF2EA17AFD00");
-        int hrActNp = mgrNp.ActivateProfile(1, 0x0804, ref clsNp, ref profNp, IntPtr.Zero, 0);
+        int hrActNp = mgrNp.ActivateProfile(1, 0x0804, ref clsNp, ref profNp, IntPtr.Zero, 0x10000004);
         Pump(120);
         Tap((byte)'B', 30);
         Pump(300);
@@ -690,7 +700,7 @@ public static class QuickLookupHostProbe {
         var mgr = (ProfileManager)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("33C53A50-F456-4884-B049-85FD643ECFED")));
         var cls = new Guid("02E1E367-4389-429E-B13C-483EB5555D37");
         var prof = new Guid("E8713320-7AE4-40D8-9850-AF2EA17AFD00");
-        int hrAct = mgr.ActivateProfile(1, 0x0804, ref cls, ref prof, IntPtr.Zero, 0);
+        int hrAct = mgr.ActivateProfile(1, 0x0804, ref cls, ref prof, IntPtr.Zero, 0x10000004);
         Tap((byte)'B', 30);
         Pump(200);
         bool dllLoaded = StagedDllLoaded(winPid, stageDir);
@@ -729,23 +739,23 @@ public static class QuickLookupHostProbe {
             int dl = Environment.TickCount + 4000;
             while (Environment.TickCount < dl) {
                 st = PanelState(broker, install);
-                if (st != null && (string)st["lookup_state"] == "ok" && (string)st["shown_query"] == q
+                if (st != null && SafeStr(st, "lookup_state") == "ok" && SafeStr(st, "shown_query") == q
                     && SafeLong(st, "item_count") > 0 && SafeLong(st, "intent_seq") > i0) break;
                 Pump(40);
             }
             IntPtr ph = st != null ? new IntPtr(SafeLong(st, "hwnd")) : IntPtr.Zero;
             string body = reader().TrimEnd('\r', '\n');
             var snap = new Dictionary<string, object> {
-                { "query", q }, { "hwnd", ph.ToInt64() }, { "lookup_state", st != null ? st["lookup_state"] : "null" },
-                { "source", st != null ? st["source"] : null }, { "resource_version", st != null ? st["resource_version"] : null },
+                { "query", q }, { "hwnd", ph.ToInt64() }, { "lookup_state", st != null ? SafeStr(st, "lookup_state") : "null" },
+                { "source", st != null ? SafeStr(st, "source") : null }, { "resource_version", st != null ? st["resource_version"] : null },
                 { "last_service_pid", st != null ? SafeLong(st, "last_service_pid") : 0 },
                 { "intent_seq", st != null ? SafeLong(st, "intent_seq") : 0 },
                 { "item_count", st != null ? SafeLong(st, "item_count") : 0 },
                 { "items", st != null && st.ContainsKey("items") ? st["items"] : null },
                 { "body_unchanged", body == q }, { "panel_hwnd_valid", ph != IntPtr.Zero && IsWindow(ph) }
             };
-            Check((string)snap["lookup_state"] == "ok" && (bool)snap["body_unchanged"] && (bool)snap["panel_hwnd_valid"],
-                  "joint Notepad lookup ok and body unchanged: " + (q.Length <= 4 ? q : "zh/rare"), "state=" + snap["lookup_state"]);
+            Check(SafeStr(snap, "lookup_state") == "ok" && (bool)snap["body_unchanged"] && (bool)snap["panel_hwnd_valid"],
+                  "joint Notepad lookup ok and body unchanged: " + (q.Length <= 4 ? q : "zh/rare"), "state=" + SafeStr(snap, "lookup_state"));
             return snap;
         };
 
@@ -763,7 +773,7 @@ public static class QuickLookupHostProbe {
                 int dlC = Environment.TickCount + 3000;
                 while (Environment.TickCount < dlC) {
                     var stc = PanelState(broker, install);
-                    bool running = stc != null && stc.ContainsKey("running") && stc["running"] is bool && (bool)stc["running"];
+                    bool running = stc != null && stc.ContainsKey("running") && SafeBool(stc, "running") && SafeBool(stc, "running");
                     if (!running && !IsWindow(phLast)) break;
                     Pump(40);
                 }
@@ -846,7 +856,7 @@ public static class QuickLookupHostProbe {
         var mgr = (ProfileManager)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("33C53A50-F456-4884-B049-85FD643ECFED")));
         var cls = new Guid("02E1E367-4389-429E-B13C-483EB5555D37");
         var prof = new Guid("E8713320-7AE4-40D8-9850-AF2EA17AFD00");
-        mgr.ActivateProfile(1, 0x0804, ref cls, ref prof, IntPtr.Zero, 0);
+        mgr.ActivateProfile(1, 0x0804, ref cls, ref prof, IntPtr.Zero, 0x10000004);
         int t0 = Environment.TickCount;
         int deadline = t0 + 28000;
         bool ready = false;

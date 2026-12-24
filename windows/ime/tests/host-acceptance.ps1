@@ -2402,6 +2402,8 @@ try {
   }
   if ($QuickLookup) {
     if (-not $LookupInstallJson -or -not $LookupBroker -or -not $LookupProbeExe) { throw 'QuickLookup requires LookupInstallJson, LookupBroker and LookupProbeExe' }
+    $actHr = [HostAccept]::ActivateAutoInput()
+    Write-Host ('[host] QuickLookup TSF ActivateAutoInput=0x{0:X8}' -f $actHr)
     $qlCase = $QuickLookupCase.ToUpperInvariant()
     if ($qlCase -notin @('A', 'B')) { throw "Invalid QuickLookupCase: $QuickLookupCase" }
     $qlMode = $NativeHost.ToLowerInvariant() + '-' + $qlCase.ToLowerInvariant()

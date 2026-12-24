@@ -3544,17 +3544,20 @@ bool CTextService::OpenQuickLookupFromContext(ITfContext* context) {
   // Classic Win32/WinForms Edit controls expose selection reliably via EM_GETSEL;
   // TSF GetSelection on their composition buffer may report an empty range.
   HWND classic_sel_hwnd = ClassicEditWindowForTarget();
+  bool have_classic_text = false;
   if (classic_sel_hwnd) {
     DWORD sel_start = 0, sel_end = 0;
     SendMessageW(classic_sel_hwnd, EM_GETSEL, reinterpret_cast<WPARAM>(&sel_start),
                  reinterpret_cast<LPARAM>(&sel_end));
-    if (sel_end >= sel_start && sel_end - sel_start <= 2048) {
+    if (sel_end > sel_start && sel_end - sel_start <= 2048) {
       std::wstring classic_text;
       if (ReadClassicTextSlice(classic_sel_hwnd, sel_start, sel_end, &classic_text)) {
         selection = classic_text;
+        have_classic_text = true;
       }
     }
   }
+  const bool read_ok = (hr == S_OK) || have_classic_text;
 
   HWND origin_hwnd = nullptr;
   ComPtr<ITfContextView> view;
@@ -3569,7 +3572,7 @@ bool CTextService::OpenQuickLookupFromContext(ITfContext* context) {
 
   const autoime::LookupBridgeConfig cfg = autoime::ResolveLookupBridgeConfig();
   const autoime::LookupBridgeDecision decision = autoime::PrepareLookupBridge(
-      hr == S_OK ? selection : std::wstring(), hr != S_OK, cfg);
+      read_ok ? selection : std::wstring(), !read_ok, cfg);
   if (decision.status != autoime::LookupStatus::kOk) {
     ImeLog("lookup_handoff status=local_reject gate=%d tick=%llu",
            static_cast<int>(decision.status), (unsigned long long)GetTickCount64());

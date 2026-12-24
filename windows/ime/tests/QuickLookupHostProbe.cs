@@ -96,6 +96,23 @@ public static class QuickLookupHostProbe {
         Thread.Sleep(30);
     }
 
+    static void BurstLookupChord() {
+        GuardKeyTarget();
+        try {
+            RawKey(0x11, false); Thread.Sleep(15);
+            RawKey(0x10, false); Thread.Sleep(15);
+            for (int i = 0; i < 4; i++) {
+                GuardKeyTarget();
+                RawKey(0x4C, false); Thread.Sleep(12);
+                RawKey(0x4C, true); Thread.Sleep(10);
+            }
+        } finally {
+            RawKey(0x10, true);
+            RawKey(0x11, true);
+        }
+        Thread.Sleep(30);
+    }
+
     static void ChordCtrlShift(byte vk) {
         GuardKeyTarget();
         RawKey(0x11, false); Thread.Sleep(25);
@@ -359,9 +376,8 @@ public static class QuickLookupHostProbe {
         Pump(60);
         int lBeforeBurst = LogCountForPid(hostPid, "lookup_handoff status=launched");
         long iBeforeBurst = ToLong(PanelStateSafeLong(broker, install, "intent_seq"));
-        ChordCtrlShift(0x4C);
-        ChordCtrlShift(0x4C);
-        Pump(600);
+        BurstLookupChord();
+        Pump(1200);
         int lAfterBurst = LogCountForPid(hostPid, "lookup_handoff status=launched");
         long iAfterBurst = ToLong(PanelStateSafeLong(broker, install, "intent_seq"));
         Check((lAfterBurst - lBeforeBurst) <= 1 && (iAfterBurst - iBeforeBurst) <= 1,

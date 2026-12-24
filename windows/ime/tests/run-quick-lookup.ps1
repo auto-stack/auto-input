@@ -80,6 +80,16 @@ if ($Phase -eq 'Prepare') {
   $serviceExe = [string]$installDoc.service_exe
   if (-not (Test-Path -LiteralPath $serviceExe)) { throw "Installed lookup service exe missing: $serviceExe" }
 
+  foreach ($binName in @('autoime_ime.dll', 'autoime_engine.exe', 'autoime_deploy.exe')) {
+    $bt = (Get-Item -LiteralPath (Join-Path $BuildDir $binName)).LastWriteTimeUtc
+    foreach ($srcRel in @('windows/ime/textservice.cpp', 'windows/engine/lookup_bridge.cpp', 'windows/ime/tests/lookup_bridge_test.cpp')) {
+      $stPath = Join-Path $repo $srcRel
+      if ((Test-Path -LiteralPath $stPath) -and (Get-Item -LiteralPath $stPath).LastWriteTimeUtc -gt $bt) {
+        throw "STALE_PREBUILD: $binName older than $srcRel (run explicit build stage before Prepare)"
+      }
+    }
+  }
+
   $stage = Join-Path $Root 'stage'
   New-Item -ItemType Directory -Force $stage | Out-Null
   foreach ($f in @('autoime_ime.dll', 'autoime_engine.exe', 'autoime_deploy.exe')) {

@@ -101,6 +101,7 @@ if ($Phase -eq 'Prepare') {
 
   $profileDir = Join-Path $env:TEMP ('autoime-host-user-' + [guid]::NewGuid().ToString('N'))
   New-Item -ItemType Directory -Force $profileDir | Out-Null
+  $swDeploy = [Diagnostics.Stopwatch]::StartNew()
   $ini = Join-Path $profileDir 'settings.ini'
   $iniText = @"
 version=1
@@ -119,6 +120,8 @@ ai_remote_enabled=0
     throw "Isolated profile deploy failed; see $Root\deploy.log"
   }
 
+  $swDeploy.Stop()
+  $swOwner = [Diagnostics.Stopwatch]::StartNew()
   $ownerProc = Start-Process -FilePath (Join-Path $stage 'autoime_engine.exe') `
     -ArgumentList @('--serve', '--user-data-dir', $profileDir, '--resources-dir', (Join-Path $stage 'resources'), '--idle-exit-ms', '600000') `
     -WorkingDirectory $stage -PassThru -WindowStyle Hidden `
@@ -130,7 +133,9 @@ ai_remote_enabled=0
     if ($out -and $out.ok -and $out.via -eq 'owner') { $ownerReady = $true; break }
     Start-Sleep -Milliseconds 100
   }
+  $swOwner.Stop()
   if (-not $ownerReady) { throw 'Isolated Rime owner failed to serve prepared profile' }
+  $swAddType = [Diagnostics.Stopwatch]::StartNew()
 
   $helperDll = Join-Path $Root 'HostAccept.dll'
   $hostScriptPath = Join-Path $PSScriptRoot 'host-acceptance.ps1'
@@ -145,6 +150,8 @@ ai_remote_enabled=0
   Add-Type -TypeDefinition $typeCode -OutputAssembly $helperDll
   if (-not (Test-Path -LiteralPath $helperDll)) { throw 'HostAccept helper prebuild failed' }
   $helperHash = (Get-FileHash -LiteralPath $helperDll -Algorithm SHA256).Hash
+  $swAddType.Stop()
+  $swCsc = [Diagnostics.Stopwatch]::StartNew()
 
   # Explicit pre-test compilation of static C# STA probe exe (never in host case).
   $probeExe = Join-Path $Root 'QuickLookupHostProbe.exe'
@@ -159,6 +166,8 @@ ai_remote_enabled=0
     $probeSrc
   )
   $cscOut = & $csc @cscArgs 2>&1
+  $swCsc.Stop()
+  $probeHash = (Get-FileHash -LiteralPath $probeExe -Algorithm SHA256).Hash
   if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $probeExe)) {
     throw ('QuickLookupHostProbe csc build failed: ' + ($cscOut -join "`n"))
   }
@@ -172,6 +181,7 @@ ai_remote_enabled=0
   Set-Item -LiteralPath $inproc -Value (Join-Path $stage 'autoime_ime.dll')
   New-ItemProperty -LiteralPath $inproc -Name 'ThreadingModel' -Value 'Apartment' -PropertyType String -Force | Out-Null
   try {
+    $swTsfWarm = [Diagnostics.Stopwatch]::StartNew()
     $warmJson = Join-Path $Root 'warm-result.json'
     $wres = $null
     for ($wa = 0; $wa -lt 2; $wa++) {
@@ -190,8 +200,10 @@ ai_remote_enabled=0
     if ($null -eq $wres -or $wres.ok -ne $true) { throw "TSF warm session failed to reach rime session ready after retries: $(Get-Content (Join-Path $Root 'warm.out.log') -Raw)" }
     Write-Host ("PREPARE_TSFWARM warm_ms=" + $wres.warm_ms)
   } finally {
+    $swTsfWarm.Stop()
     Remove-Item -LiteralPath $clsidKey -Recurse -Force -ErrorAction SilentlyContinue
   }
+  $swPanelWarm = [Diagnostics.Stopwatch]::StartNew()
 
   # Warm lookup service and shared panel once so host phases measure hot TSF queries
   # and cross-process open/reopen on warm service.
@@ -208,6 +220,7 @@ ai_remote_enabled=0
     if ($ps -and $ps.running -eq $true -and $ps.lookup_state -eq 'ok' -and $ps.shown_query -eq 'water' -and [long]$ps.item_count -gt 0 -and [string]$ps.hwnd -ne '0') { $panelReady = $true }
     Start-Sleep -Milliseconds 100
   }
+  $swPanelWarm.Stop()
   if (-not $panelReady) { throw "Shared lookup panel failed to warm in Prepare: $openJson" }
   $svcPid = $ps.last_service_pid
 
@@ -216,10 +229,19 @@ ai_remote_enabled=0
     stage = $stage; profile = $profileDir; owner_pid = $ownerProc.Id
     broker_exe = $brokerExe; install_json = $installJson; service_exe = $serviceExe
     service_port = [int]$installDoc.port; warmed_service_pid = [long]$svcPid
+    probe_sha256 = $probeHash
+    prep_breakdown_ms = [ordered]@{
+      deploy_ms = [math]::Round($swDeploy.Elapsed.TotalMilliseconds, 1)
+      owner_ready_ms = [math]::Round($swOwner.Elapsed.TotalMilliseconds, 1)
+      addtype_dll_ms = [math]::Round($swAddType.Elapsed.TotalMilliseconds, 1)
+      csc_probe_ms = [math]::Round($swCsc.Elapsed.TotalMilliseconds, 1)
+      tsf_warm_ms = [math]::Round($swTsfWarm.Elapsed.TotalMilliseconds, 1)
+      panel_warm_ms = [math]::Round($swPanelWarm.Elapsed.TotalMilliseconds, 1)
+    }
   }
   $state | ConvertTo-Json | Set-Content -LiteralPath $statePath -Encoding utf8
   $prepWatch.Stop()
-  Write-Host ('PREPARE_SUMMARY ' + ([ordered]@{ ok = $true; wall_ms = [math]::Round($prepWatch.Elapsed.TotalMilliseconds, 1); service_pid = $svcPid; panel_hwnd = [string]$ps.hwnd } | ConvertTo-Json -Compress))
+  Write-Host ('PREPARE_SUMMARY ' + ([ordered]@{ ok = $true; wall_ms = [math]::Round($prepWatch.Elapsed.TotalMilliseconds, 1); service_pid = $svcPid; panel_hwnd = [string]$ps.hwnd; breakdown_ms = $state.prep_breakdown_ms } | ConvertTo-Json -Compress))
   exit 0
 }
 
@@ -227,6 +249,10 @@ if ($Phase -in @('WinFormsA', 'WinFormsB', 'NotepadA', 'NotepadB')) {
   $hostKind = $Phase.Substring(0, $Phase.Length - 1)
   $qlCase = $Phase.Substring($Phase.Length - 1, 1)
   $st = Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json
+  if ($st.PSObject.Properties['probe_sha256']) {
+    $curProbeHash = (Get-FileHash -LiteralPath $st.probe_exe -Algorithm SHA256).Hash
+    if ($curProbeHash -ne $st.probe_sha256) { throw "Prebuilt probe hash changed between PREPARE and $Phase (rebuild in PREPARE stage)" }
+  }
   Set-EnvForProfile $st.profile $st.stage
   if (-not (Get-Process -Id $st.owner_pid -ErrorAction SilentlyContinue)) { throw 'Prepared Rime owner not running' }
   if (Test-Path -LiteralPath $clsidKey) { throw 'Pre-existing HKCU CLSID override found before host phase' }

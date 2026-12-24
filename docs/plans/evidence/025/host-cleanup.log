@@ -1,0 +1,3 @@
+CLEANUP removed_hkcu=True removed_profile=True pf_hash=085B69BABC2088835B7A0447B5CDC2AFDC09D79E272BFFE44DEE6D78A84EB9A9
+
+[wrapper] exit=0 wall_ms=1013.8

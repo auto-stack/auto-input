@@ -1,0 +1,14 @@
+{
+  "ok": true,
+  "timestamp": "2026-12-24T10:17:35.8285722+08:00",
+  "summaries": [
+    "SUMMARY {\"host\":\"WinForms\",\"neural\":\"on\",\"checks\":11,\"failures\":0,\"unsafe_abort\":false}",
+    "SUMMARY {\"host\":\"WinForms\",\"neural\":\"off\",\"checks\":11,\"failures\":0,\"unsafe_abort\":false}",
+    "SUMMARY {\"host\":\"Notepad\",\"neural\":\"on\",\"checks\":8,\"failures\":0,\"unsafe_abort\":false}",
+    "SUMMARY {\"host\":\"Notepad\",\"neural\":\"off\",\"checks\":8,\"failures\":0,\"unsafe_abort\":false}"
+  ],
+  "script_sha256": "DAD83804A11328628555557DD721C735467E36506E27E884E10BAA73F37E59A9",
+  "pf_hash": "085B69BABC2088835B7A0447B5CDC2AFDC09D79E272BFFE44DEE6D78A84EB9A9",
+  "hkcu_removed": true,
+  "default_owner_16968_alive": false
+}

@@ -7,7 +7,8 @@
     "latency_runner_commit": "d0d55e307198902b024477e8e3bdfa634abfbb8c",
     "product_cpp_lua_unchanged_since_ccb02a2": true,
     "reviewed_commit": "",
-    "reducer_script_sha256": "D1188DFF7A03571A8F8AFA9778DEE0EEAA4A2E99B003BEEF8748F015CFC7A828",
+    "review_landing_commit": "",
+    "reducer_script_sha256": "F8C1E6F79B275D1BF5A44E1A37DD45E01BE9B9866EAD36A44B699BAC301621B2",
     "selected_model": "25m",
     "neural_model_sha256": "827D9ECAE4FDFB8AC06D15FBCEF827705A55F72EA5E39C96F805F2F1350EE58F",
     "grammar_model_sha256": "00F747B9B0DF1867E638244B599C2DD2FAF394C2986B07748440A4A5D9C10175",
@@ -33,10 +34,12 @@
       "rime_probe.exe": "3C3BB9D69BB36BF2004BC5D76FBB260E8A28B2A2D9A9D6CBF7095317C2D709B8",
       "rime_shared_probe.exe": "57120D92D0C7358A5506853D13D1D0F47EB14922D223D683C1C2104958829C81",
       "lua/autoime_segment.lua": "6C54D231E9987B2BBEF3AD6241E1149A4FA5A596576C5F4A89F294834C271996"
-    }
+    },
+    "staged_host_ime_dll_sha256": "CD4393A68BBD85E2460BC6587DDF7A832D084B5364417033D13EB74F21B39DA3",
+    "fixture_exe_sha256": "1FD2B6AAAE863835B6EED42ED7D09A380604C1229033EFFF0605FCCB474185CA",
+    "host_smoke_script_sha256": "DAD83804A11328628555557DD721C735467E36506E27E884E10BAA73F37E59A9"
   },
   "unverified_scope": [
-    "Windows 物理键记事本与 WinForms 宿主 smoke（run-plan025-host.ps1）以及既有 ai_actions/ai_commit 前台窗口用例：在交付快照时工作站仍处 Windows LockApp 锁屏（前台窗口 PID 7796 LockApp），系统安全桌面截获物理键，按安全边界不绕过锁屏。run-plan025-host.ps1 内置 LockApp 拒绝输入保护已就绪，需桌面解锁后运行。非 UI 指定回归 tsf_segment_commit、candidate_click_version、stale_focus 与 segment_pipe_binding、grammar_pack_deployment_fallback、ai_routing 均已通过。",
     "Linux Fcitx5 真实桌面会话手工逐键 UI 与 Fcitx5 侧 is_pred 预测采用分支未动态执行（Fcitx5 与 Windows 一样未接生产预测供给入口）。自动化覆盖共享 NeuralViewModel 状态机、Linux 本地/UDS 身份池枚举与身份选词、跨会话 Poll 拒绝、Fcitx5 路由与 UDS 集成测试及 libautoinput.so 编译链接。",
     "Linux Nix librime 1.16.1 全新干净档案部署时 autoime_personal 与 autoime_user_terms 侧表模板占位行在 A/B/C/D 四组一致报 table.cc invalid metadata / failed to compile 与 Error loading table；这两个侧表词条自身的 Linux 召回未验证，主用户学习库 autoime_user.userdb 学习计数 1/3/2 与冷 -1 已精确验证。",
     "离线停顿预测批量拼音初筛使用 pypinyin 正字法近似；引擎内精确音节核对由 Lua pinyin_match（script_translator 真实只读 segment + pm_compact 一致性 + 紧凑长度 _end）在 TSF 与 Linux 引擎测试中验证。",
@@ -901,6 +904,16 @@
       ],
       "byte_identical_to_source": true
     },
+    "fixture-ai-foreground.log": {
+      "bytes": 695,
+      "sources": [
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\work\\final-ai-foreground.log",
+          "sha256": "00C6EC1BEC6161CD3408767833664139C391CBDF199A816293244BFB096BD619"
+        }
+      ],
+      "byte_identical_to_source": true
+    },
     "fixture-regressions.log": {
       "bytes": 619,
       "sources": [
@@ -1050,6 +1063,106 @@
         }
       ],
       "byte_identical_to_source": true
+    },
+    "host-cleanup.log": {
+      "bytes": 154,
+      "sources": [
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\work\\host-cleanup.log",
+          "sha256": "7D48248FB66395A08B2BF27BD884DA373983C1D12B91F229E4757A6041527B40"
+        }
+      ],
+      "byte_identical_to_source": true
+    },
+    "host-notepad-off.log": {
+      "bytes": 781,
+      "sources": [
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\work\\host-notepad-off.log",
+          "sha256": "C0788CADAE84AB85789255796F3ABF1EBB755214805820088D555A7A0EA814FA"
+        }
+      ],
+      "byte_identical_to_source": true
+    },
+    "host-notepad-on.log": {
+      "bytes": 770,
+      "sources": [
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\work\\host-notepad-on.log",
+          "sha256": "717A2A5BD7D9542F6BBB969E170415535FCAA2317792D7DF7DBE794712B34746"
+        }
+      ],
+      "byte_identical_to_source": true
+    },
+    "host-prepare-notepad-off.log": {
+      "bytes": 160,
+      "sources": [
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\work\\host-prepare-notepad-off.log",
+          "sha256": "6A359893AC881775195875AFD8EBB443322A963DEEBA309B2A8B54215E736C53"
+        }
+      ],
+      "byte_identical_to_source": true
+    },
+    "host-prepare-notepad-on.log": {
+      "bytes": 158,
+      "sources": [
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\work\\host-prepare-notepad-on.log",
+          "sha256": "55E1FF92843A5064D5506AF4DB3A8E0ECB6283DC9FACCF541169314693349E6A"
+        }
+      ],
+      "byte_identical_to_source": true
+    },
+    "host-prepare-winforms-off.log": {
+      "bytes": 160,
+      "sources": [
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\work\\host-prepare-winforms-off.log",
+          "sha256": "BCB7B3E4F6583E159CAC5FC0A2DEEC8671B0F51E4B8F081A5E5D39B1B4167CD7"
+        }
+      ],
+      "byte_identical_to_source": true
+    },
+    "host-prepare-winforms-on.log": {
+      "bytes": 160,
+      "sources": [
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\work\\host-prepare-winforms-on.log",
+          "sha256": "F6C13841003AE08473B8B6D996863B1E5B74BAB3E5E56922E6C06B3F887EBF8F"
+        }
+      ],
+      "byte_identical_to_source": true
+    },
+    "host-winforms-off.log": {
+      "bytes": 954,
+      "sources": [
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\work\\host-winforms-off.log",
+          "sha256": "5D13C35957E52A2AC6BF16546E12AA732C5AC64D4884A34E727ED1A8B1A04343"
+        }
+      ],
+      "byte_identical_to_source": true
+    },
+    "host-winforms-on.log": {
+      "bytes": 939,
+      "sources": [
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\work\\host-winforms-on.log",
+          "sha256": "6939EEA37787DA6639CB1F1CC00A63BCD8748B9DC38433F33D9497792996A483"
+        }
+      ],
+      "byte_identical_to_source": true
+    },
+    "win-host-receipt.json": {
+      "bytes": 754,
+      "sources": [
+        {
+          "path": "D:\\autostack\\plan-artifacts\\plan-025\\work\\win-host-receipt.json",
+          "sha256": "538B2A3145CCC39D17E05AD12131B2A16082981FC71D51E504EA64340EAB19DE"
+        }
+      ],
+      "note": "Deterministic compact summary derived by reduce-plan025-evidence.py from listed sources; original SHA-256s index scratch files before cleanup."
     }
   }
 }

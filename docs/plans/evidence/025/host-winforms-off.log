@@ -1,0 +1,18 @@
+True
+PASS WinForms AutoInput TSF profile activated
+PASS WinForms foreground and textbox keyboard focus acquired
+PASS [off] WinForms AutoInput identity probe ros->ROS 2
+PASS [off] WinForms nihao space commits 你好 once
+PASS [off] WinForms protected zcbh digit 1 commits custom phrase unchanged
+PASS [off] WinForms context seed commits Chinese (len=2)
+PASS [off] WinForms gongshi digit 3 commits one Chinese candidate once
+PASS [off] WinForms gongshi mouse click commits cleanly once
+PASS [off] WinForms Esc cancels without residual commit
+PASS [off] staged owner onnxruntime.dll loaded state matches neural=off (loaded=False)
+PASS WinForms-off native case within 10 seconds
+NATIVE_CASE WinForms-off ms=5701.038
+HOST_STATE {"hkcu_removed":true,"pf_hash_unchanged":true,"owner_stopped":true}
+NATIVE_TOTAL ms=6608.221
+SUMMARY {"host":"WinForms","neural":"off","checks":11,"failures":0,"unsafe_abort":false}
+
+[wrapper] exit=0 wall_ms=7204.5

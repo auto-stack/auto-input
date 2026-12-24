@@ -1,0 +1,11 @@
+PREPARE compiled_profile_base ms=0.051 ok=1
+AI_ACTIONS_AAID ready_ms=47
+AI_HOST hwnd=000000000068443E fg=000000000068443E focus=000000000068443E last_err=0
+AI_LS_DISABLE default_off_candidate=用户可以在设置礼冠比这个选项 covers_complete=1
+AI_GRAMMAR_ENABLED status=NOT_RUN reason=grammar_model_not_present_on_machine
+AI_PARTIAL_COVERAGE page=2 idx=1 status=2
+AI_ACTIONS six_action_matrix done chat_requests=12
+CASE ai_actions ms=4406.859 failures=0
+AI_HOST hwnd=000000000069443E fg=000000000069443E focus=000000000069443E last_err=0
+CASE ai_commit ms=4692.663 failures=0
+SUMMARY {"fixture": "key_router", "cases": 71, "checks": 316, "failures": 0, "total_ms": 9099.522}

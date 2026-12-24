@@ -397,7 +397,7 @@ try {
       if ($seedOk -and -not $script:unsafeAbort -and (Ensure-Target $hwnd $boxHwnd)) {
         if (Type-SafeL 'gongshi' $hwnd $boxHwnd) {
           $candVis = Wait-Candidate $hostPid 600
-          Pump 60
+          Pump 750
           $beforeLen = $box.Text.Length
           if (Safe-Tap 0x33 $hwnd $boxHwnd 25) {
             Pump 40
@@ -412,6 +412,7 @@ try {
       if (-not $script:unsafeAbort -and (& $clearBox)) {
         if (Type-SafeL 'gongshi' $hwnd $boxHwnd) {
           [void](Wait-Candidate $hostPid 500)
+          Pump 750
           $candHwnd = [HostAccept]::VisibleCandidate($hostPid)
           $preMouse = $box.Text
           $mSent = $false
@@ -429,9 +430,10 @@ try {
 
       $gEscOk = $false
       if (-not $script:unsafeAbort -and (& $clearBox)) {
+        $preEsc = $box.Text
         if (Type-SafeL 'gongshi' $hwnd $boxHwnd) {
           [void](Wait-Candidate $hostPid 500)
-          $preEsc = $box.Text
+          Pump 750
           if (Safe-Tap 0x1B $hwnd $boxHwnd 20) {
             Pump 40
             $gEscOk = ($box.Text -ceq $preEsc -and -not [HostAccept]::HasVisibleCandidate($hostPid))
@@ -565,7 +567,7 @@ try {
         if ($seedLen -gt 0 -and -not $script:unsafeAbort) {
           if (Type-SafeL 'gongshi' $hwnd ([IntPtr]::Zero)) {
             $candVis = Wait-Candidate ([uint32]$winPid) 600
-            Pump 50
+            Pump 750
             if (Safe-Tap 0x31 $hwnd ([IntPtr]::Zero) 20) {
               Pump 40
               $after1 = & $readClean
@@ -578,9 +580,10 @@ try {
 
         $escOk = $false
         if (-not $script:unsafeAbort -and (& $clearNp)) {
+          $preEsc = & $readClean
           if (Type-SafeL 'gongshi' $hwnd ([IntPtr]::Zero)) {
             [void](Wait-Candidate ([uint32]$winPid) 500)
-            $preEsc = & $readClean
+            Pump 750
             if (Safe-Tap 0x1B $hwnd ([IntPtr]::Zero) 15) {
               Pump 40
               $escOk = ((& $readClean) -ceq $preEsc -and -not [HostAccept]::HasVisibleCandidate([uint32]$winPid))

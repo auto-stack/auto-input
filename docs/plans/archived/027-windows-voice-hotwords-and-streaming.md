@@ -1,6 +1,7 @@
 ---
 plan_id: PLAN-027
-status: reviewed
+status: archived
+completion_kind: delivered
 feature_name: Windows 语音热词、流式预览与听写整理
 author: [Codex]
 created_at: 2026-12-13
@@ -33,9 +34,9 @@ Windows x64、WinMM、sherpa-onnx C API、SenseVoice INT8、FunASR Nano、流式
 
 ## 4. 需求分析与背景调查
 
-[路线与依赖](../ROADMAP.md#智能输入与快查) · [智能输入设计 §4–§7](../design/09-intelligent-input.md) · 优先级 P1。立项依据为设计提交 `2df080b` 和产品基线 `5fc3370`。
+[路线与依赖](../../ROADMAP.md#智能输入与快查) · [智能输入设计 §4–§7](../../design/09-intelligent-input.md) · 优先级 P1。立项依据为设计提交 `2df080b` 和产品基线 `5fc3370`。
 
-[PLAN-023](archived/023-windows-offline-voice.md) 与[语音规范](../specs/autoime/voice-panel.md)已实现 30 秒分段录音与预览，`windows/voice/main.cpp` 每次停录后建识别器。现有两次中文样音回放约 2.31 和 2.68 秒，含加载时间，真实麦克风体验待验。`windows/voice/prepare.ps1` 锁定 SDK 1.12.29，可见 FunASR Nano 的热词字段，效果与模型兼容待测。参考 [CyIME](https://github.com/Cyletix/CyIME) 和 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx/blob/master/sherpa-onnx/c-api/docs/offline-asr.dox)。
+[PLAN-023](023-windows-offline-voice.md) 与[语音规范](../../specs/autoime/voice-panel.md)已实现 30 秒分段录音与预览，`windows/voice/main.cpp` 每次停录后建识别器。现有两次中文样音回放约 2.31 和 2.68 秒，含加载时间，真实麦克风体验待验。`windows/voice/prepare.ps1` 锁定 SDK 1.12.29，可见 FunASR Nano 的热词字段，效果与模型兼容待测。参考 [CyIME](https://github.com/Cyletix/CyIME) 和 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx/blob/master/sherpa-onnx/c-api/docs/offline-asr.dox)。
 
 本轮授权限 AutoInput 文档与立项。实施时复核 main 基线和上游版本，跨仓接口只读对照。保留原注册、方案、安装标识与用户数据兼容。
 
@@ -43,7 +44,7 @@ Windows x64、WinMM、sherpa-onnx C API、SenseVoice INT8、FunASR Nano、流式
 
 1. 标准包保留 SenseVoice。增强包优先比较 FunASR Nano 启用和关闭热词的差异。流式试验采用 Paraformer。若仍有质量缺口，再评估 Qwen3-ASR 0.6B / 1.7B。逐包记录版本、大小、许可、摘要和最低硬件。只从本机允许的术语中选取有限热词，验证同音误替换。
 2. 测冷启、可取消预热和受限空闲复用。只有显式录音时才持有麦克风。保留时限、心跳和退出清理。流式片段带序号与最终标志，乱序、关窗与过期会话不能覆盖定稿。中间结果永不直接上屏。
-3. 文本整理依赖 [PLAN-026](archived/026-windows-autoai-assistant.md)。用户主动选择后仅发送已展示的最终转写。展示原稿、整理稿和差异，可恢复原稿，返回语音预览再由用户确认一次。无助手时保留原听写。
+3. 文本整理依赖 [PLAN-026](026-windows-autoai-assistant.md)。用户主动选择后仅发送已展示的最终转写。展示原稿、整理稿和差异，可恢复原稿，返回语音预览再由用户确认一次。无助手时保留原听写。
 
 ### T-01 实施冻结（work，2026-12-24）
 
@@ -67,7 +68,7 @@ Windows x64、WinMM、sherpa-onnx C API、SenseVoice INT8、FunASR Nano、流式
 ### 规范增量
 
 - SD-01 `docs/specs/autoime/voice-panel.md` 从按次整句扩展为可选热词、流式预览和空闲释放。保留标准包、30 秒、确认及取消语义。对应 AC-01、AC-02。
-- SD-02 `docs/specs/autoime/ai-assistant.md` 在 [PLAN-026](archived/026-windows-autoai-assistant.md) 的动作接口上增加定稿整理回填。音频、流式中间稿、热词与个人词库不得外发。对应 AC-03。
+- SD-02 `docs/specs/autoime/ai-assistant.md` 在 [PLAN-026](026-windows-autoai-assistant.md) 的动作接口上增加定稿整理回填。音频、流式中间稿、热词与个人词库不得外发。对应 AC-03。
 
 交付时更新路线状态和设计中的已验证范围。草案阶段不修改已交付的行为规范。
 
@@ -94,7 +95,7 @@ Windows x64、WinMM、sherpa-onnx C API、SenseVoice INT8、FunASR Nano、流式
 - [x] T-01 冻结 `windows/voice/main.cpp` 现状和有授权的评测集，补齐 PLAN-023 真实设备基线，制定质量与延迟门槛。AC-01。
 - [x] T-02 依赖 T-01。扩展 `windows/voice/prepare.ps1` 与识别适配，完成模型、热词、预热和释放对照。AC-01、AC-02。
 - [x] T-03 依赖 T-02。扩展 `windows/voice/channel.h`、`windows/ime/voice_panel.cpp` 与试用窗口，验证流式顺序、超时及旧包回退。AC-02。
-- [x] T-04 依赖 T-03 与 [PLAN-026](archived/026-windows-autoai-assistant.md) 的文本动作接口。接入定稿整理、恢复和确认，完成双宿主验收及规范。AC-03。
+- [x] T-04 依赖 T-03 与 [PLAN-026](026-windows-autoai-assistant.md) 的文本动作接口。接入定稿整理、恢复和确认，完成双宿主验收及规范。AC-03。
 
 ## 9. 复审记录
 
@@ -185,11 +186,13 @@ stage: work | plan_id: PLAN-027 | plan_revision: r2 | outcome: executing_blocked
 - AC-02（V-02 本机流式预览与可恢复整句）：流式片段带会话/序号且经 seqlock 与 `FragmentGate` 去重防乱序/跨会话/关窗覆盖；流式预览只进 `partial_preview()`，定稿后才入 `text()`；停录先释放 `waveIn` 再离线整句解码，结束后无设备占用、无常驻 worker 进程、无原始音频落盘或外发；30s 上限、取消、模型损坏、进程退出与切焦释放均实测通过；旧包与损坏增强自动回退标准。
 - AC-03（V-03 可选整理、恢复原稿与确认）：整理完全由用户选择（`F4` 打开零请求、`7` 或「整理(7)」显式触发），只发已展示定稿快照（非空剪贴板 Ctrl+V/Tab/点击/输入均不可改快照）；展示整理稿+差异，`F2` 恢复原转写（组合态亦验证），Enter 回填语音预览不直写编辑器，用户再次确认才单次上屏（不重复写入）；无助手/503/超时可继续离线确认上屏；有拼音组合时仍取 `kVoicePreview` 并可在回填后保持组合不预写。原生与记事本、WinForms 双宿主物理键证据全部实测通过（28 checks、25 checks 全 0 失败）。真实人声麦克风主观听写按 §10 单列未验（本机采集设备为 ToDesk 虚拟声卡，未录制用户环境音）。
 
-复跑命令（前置显式准备与 Debug 构建）：`prepare.ps1 -Directory <assets> -Enhanced` → `cmake -S windows/ime -B <build> -DAUTOIME_VOICE_ROOT=<assets>` → `autoime_fixture.exe <14 个筛选名>`（`windows/ime/tests/run-plan027.ps1` 分 `Prepare`/`WinForms`/`Notepad`/`WorkerChecks`/`Cleanup` 阶段，调用时用直达文件重定向而不要用 PowerShell `*>` 管道包裹）。折叠证据见 [`docs/plans/evidence/027/manifest.json`](evidence/027/manifest.json)（`files` 内各文件 SHA-256 已核对；`reviewed_commit` 与 `review_landing_commit` 按惯例在 final review/merge 阶段最小 JSON 回填，不重跑归约器）。
+复跑命令（前置显式准备与 Debug 构建）：`prepare.ps1 -Directory <assets> -Enhanced` → `cmake -S windows/ime -B <build> -DAUTOIME_VOICE_ROOT=<assets>` → `autoime_fixture.exe <14 个筛选名>`（`windows/ime/tests/run-plan027.ps1` 分 `Prepare`/`WinForms`/`Notepad`/`WorkerChecks`/`Cleanup` 阶段，调用时用直达文件重定向而不要用 PowerShell `*>` 管道包裹）。折叠证据见 [`docs/plans/evidence/027/manifest.json`](../evidence/027/manifest.json)（`files` 内各文件 SHA-256 已核对；`reviewed_commit` 与 `review_landing_commit` 按惯例在 final review/merge 阶段最小 JSON 回填，不重跑归约器）。
 
 stage: work | plan_id: PLAN-027 | plan_revision: r2 | status: execution_done | outcome: pass | worktree_path: D:/autostack/auto-input | branch: main | base_commit: 58cc8a25b691b02b7e559eba6c2203e07bc47867 | code_commit: f68695dfdba787a282a97a65759fc47e83d71111 | test_evidence_commit: d93798162ed5024cbe45c01733da1bac4bb9736d | task_ids: T-01–T-04 done (current_step=4/4) | acceptance_ids: AC-01 AC-02 AC-03 (work-owned evidenced; final review pending) | unverified_scope: 1 item in evidence/027/manifest.json (user real-mic speech not recorded; ToDesk virtual audio) | code_identity: all product/test/script files unchanged since code_commit (diff verified) | next: review (独立 review_scope: final 最终复审) | next_responsible_role: review
 
-stage: review | plan_id: PLAN-027 | plan_revision: r2 | review_scope: final | outcome: pass | reviewed_commit: a5b4e54f5b1fc73d857d8e2f7a3833943a607ee4 | code_commit: f68695dfdba787a282a97a65759fc47e83d71111 | test_evidence_commit: d93798162ed5024cbe45c01733da1bac4bb9736d | base_commit: 58cc8a25b691b02b7e559eba6c2203e07bc47867 | reviewer: 独立只读 explore 子代理 agent-2（全新独立上下文，未参与实现或 agent-1 内部审查）+ 主会话只读身份核对；严格只读复审，代码/测试自实测起未变，动态证据为冻结提交实测日志 | task_ids: T-01–T-04 verified | acceptance_ids: AC-01 AC-02 AC-03 pass | sd_ids: SD-01 SD-02 verified (voice-panel.md sha256 a375d28a…、ai-assistant.md sha256 b9c5554c…) | findings: 0 blocking（非阻断观察 N-1–N-5 已在 Review 与后续 Report 记录处置；reviewed code 与 canonical spec 在复审后不改动） | unverified_scope: 1 item in evidence/027/manifest.json (user real-mic speech not recorded; ToDesk virtual audio; allowed by V-02/§10) | review: [../reviews/027-windows-voice-hotwords-and-streaming.md](../reviews/027-windows-voice-hotwords-and-streaming.md) | folded_evidence: [manifest.json](evidence/027/manifest.json) | next: merge | next_responsible_role: merge
+stage: review | plan_id: PLAN-027 | plan_revision: r2 | review_scope: final | outcome: pass | reviewed_commit: a5b4e54f5b1fc73d857d8e2f7a3833943a607ee4 | code_commit: f68695dfdba787a282a97a65759fc47e83d71111 | test_evidence_commit: d93798162ed5024cbe45c01733da1bac4bb9736d | base_commit: 58cc8a25b691b02b7e559eba6c2203e07bc47867 | reviewer: 独立只读 explore 子代理 agent-2（全新独立上下文，未参与实现或 agent-1 内部审查）+ 主会话只读身份核对；严格只读复审，代码/测试自实测起未变，动态证据为冻结提交实测日志 | task_ids: T-01–T-04 verified | acceptance_ids: AC-01 AC-02 AC-03 pass | sd_ids: SD-01 SD-02 verified (voice-panel.md sha256 a375d28a…、ai-assistant.md sha256 b9c5554c…) | findings: 0 blocking（非阻断观察 N-1–N-5 已在 Review 与后续 Report 记录处置；reviewed code 与 canonical spec 在复审后不改动） | unverified_scope: 1 item in evidence/027/manifest.json (user real-mic speech not recorded; ToDesk virtual audio; allowed by V-02/§10) | review: [../reviews/027-windows-voice-hotwords-and-streaming.md](../../reviews/027-windows-voice-hotwords-and-streaming.md) | folded_evidence: [manifest.json](../evidence/027/manifest.json) | next: merge | next_responsible_role: merge
+
+stage: merge | plan_id: PLAN-027 | plan_revision: r2 | checkpoint: prepared, landed, canonical_verified | outcome: pass | reviewed_commit: a5b4e54f5b1fc73d857d8e2f7a3833943a607ee4 | review_landing_commit: 97aa02fe9a3359890eb4871a294334aea5c1ced2 | code_commit: f68695dfdba787a282a97a65759fc47e83d71111 | test_evidence_commit: d93798162ed5024cbe45c01733da1bac4bb9736d | tree: main 主检出直接交付（无独立 worktree 分支合并/rebase；review_landing 为 reviewed_commit 的 documentation-only 后代） | canonical_targets: docs/specs/autoime/voice-panel.md sha256=a375d28a847633a1e3555ecd49022e21834e0ac125fea324f6c110980eacd67f, docs/specs/autoime/ai-assistant.md sha256=b9c5554c14e223a2690093226df1c5c539fe734380d7e1b0f8f98588bc4186be 均与复审冻结一致 | manifest_backfill: identities.reviewed_commit 与 review_landing_commit 最小 JSON 回填（其余证据文件 blob 不变） | next: archive commit & guarded cleanup
 
 ## 10. 待澄清事项
 

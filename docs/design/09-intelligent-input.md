@@ -1,6 +1,6 @@
 # AutoInput 智能输入与快查设计
 
-2026-12-23 · [PLAN-024](../reports/024-rime-grammar-and-long-sentences.md) 已交付可选语法模型与长句评测，PLAN-026 已交付 [F4 助手](../reports/026-windows-autoai-assistant.md)（Windows 开发版）。神经重排已由 PLAN-025 评测交付基础设施（默认关闭，两端均不建议启用），语音增强和快查仍为草案，进度见[产品路线](../ROADMAP.md#智能输入与快查)。现有行为见[日用规范](../specs/autoime/windows-daily-use.md)、[离线语音规范](../specs/autoime/voice-panel.md)和[长句规范](../specs/autoime/sentence-models.md)。
+2026-12-24 · [PLAN-024](../reports/024-rime-grammar-and-long-sentences.md) 已交付可选语法模型与长句评测，PLAN-026 已交付 [F4 助手](../reports/026-windows-autoai-assistant.md)（Windows 开发版）。神经重排已由 PLAN-025 评测交付基础设施（默认关闭，两端均不建议启用），语音增强与定稿整理由 PLAN-027 评测交付可选能力并保持标准 SenseVoice 默认与流式预览默认关闭（见[语音交付报告](../reports/027-windows-voice-hotwords-and-streaming.md)）；AutoLookup 快查仍未完成交付，进度见[产品路线](../ROADMAP.md#智能输入与快查)。现有行为见[日用规范](../specs/autoime/windows-daily-use.md)、[离线语音规范](../specs/autoime/voice-panel.md)和[长句规范](../specs/autoime/sentence-models.md)。
 
 ## 1. 产品分工
 
@@ -80,6 +80,8 @@ PLAN-024 执行补充两条方法纪律并已在仓内固化：其一，因为 O
 
 
 **PLAN-025 已验证范围（2026-12-24，已交付）**：在 `ccb02a2` 交付默认关闭的神经重排基础设施（`pool_width=20`、`max_scan=200` 跨页只读池，锚定/保护分类与按身份选择，模型锁定 `25m`，`margin=0.0`），Windows 与 Linux 均通过身份选词、学习/忘记/磁盘补偿、预测零学习、五模式回退与延迟/内存预算核验（Windows 正式批 P95 全 ≤8.937ms，池均值 WS 增量约 +80MB；Linux UDS P95 ≤0.668ms、`VmRSS` +77.65MB）。但冻结 `long-sentences` 主集首选/前五相对 A/B 净增均为 0，无上文 `gongshi` 还存在「公式→公室」误改首选风险，故**两端均保持出厂默认关闭且不建议启用**。停顿生成预测（CT2 INT8）离线同码去重后增量 0 且有同音错词样例，未集成默认链路、未链接 CT2。详见[交付报告](../reports/025-local-neural-candidate-ranking.md)、[SD-01 规范增量](../specs/autoime/sentence-models.md)、[SD-02 规范增量](../specs/autoime/segment-selection-learning.md)与[最终复审](../reviews/025-local-neural-candidate-ranking.md)。
+
+**PLAN-027 已验证范围（2026-12-24，已交付）**：在 Windows 开发版交付可选语音热词/增强离线适配、Paraformer 流式中间预览与基于 PLAN-026 回填接口的语音定稿整理。同源 20 样音对照按事先冻结门槛判定：FunASR Nano 启用热词相对关闭热词术语召回净增 **0pp**（88.89% 对 88.89%，标准 SenseVoice 为 77.78%），未达 ≥20pp 门，故 **标准 SenseVoice 保持出厂默认**（`voice_enhanced_offline=0`、`voice_hotwords_enabled=0`）；热词作为本地白名单（≤8 词、单词 ≤64 UTF-8 字节、CSV ≤511B、拒引号控制符）可选开启且读取即擦除。Paraformer 流式首预览模拟音频位置 p50=700ms、p95=1450ms（超 1200ms 门），峰值 WS 约 382MB，预览只进 `partial_preview` 不进 `text()`，**`voice_stream_preview` 默认 0**；停录先关闭 `waveIn` 再离线整句定稿，预热取消到设备释放实测 **27.5ms**，每次听写进程退出即释放全部模型内存、无音频落盘或外发。语音 Preview `F4` 零请求打开（含拼音组合存在时优先语音来源），`7`/「整理(7)」仅发送不可改写的定稿快照，展示整理稿与差异，`F2` 恢复原稿，回填后用户确认一次才上屏；无助手/503/超时/Esc 可回原语音预览继续离线确认上屏。原生选 14 执 14（689 checks 0 失败）及物理键 WinForms/记事本双宿主（25/28 checks）全过且单例 ≤10s。真人麦克风主观听写因本机仅 ToDesk 虚拟声卡且边界不擅自采集用户环境音，按 V-02/§10 单列未验；可选模型与 tokenizer 不入基础包。详见[交付报告](../reports/027-windows-voice-hotwords-and-streaming.md)、[SD-01 语音规范](../specs/autoime/voice-panel.md)、[SD-02 助手规范](../specs/autoime/ai-assistant.md)与[最终复审](../reviews/027-windows-voice-hotwords-and-streaming.md)。
 
 ## 8. 开源参考与选择理由
 

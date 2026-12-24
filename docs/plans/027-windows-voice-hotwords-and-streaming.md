@@ -1,12 +1,12 @@
 ---
 plan_id: PLAN-027
-status: executing
+status: execution_done
 feature_name: Windows 语音热词、流式预览与听写整理
 author: [Codex]
 created_at: 2026-12-13
 updated_at: 2026-12-24
 plan_revision: 2
-current_step: 3
+current_step: 4
 total_steps: 4
 supersedes_spec_components: [docs/specs/autoime/voice-panel.md, docs/specs/autoime/ai-assistant.md]
 new_spec_components: []
@@ -94,7 +94,7 @@ Windows x64、WinMM、sherpa-onnx C API、SenseVoice INT8、FunASR Nano、流式
 - [x] T-01 冻结 `windows/voice/main.cpp` 现状和有授权的评测集，补齐 PLAN-023 真实设备基线，制定质量与延迟门槛。AC-01。
 - [x] T-02 依赖 T-01。扩展 `windows/voice/prepare.ps1` 与识别适配，完成模型、热词、预热和释放对照。AC-01、AC-02。
 - [x] T-03 依赖 T-02。扩展 `windows/voice/channel.h`、`windows/ime/voice_panel.cpp` 与试用窗口，验证流式顺序、超时及旧包回退。AC-02。
-- [ ] T-04 依赖 T-03 与 [PLAN-026](archived/026-windows-autoai-assistant.md) 的文本动作接口。接入定稿整理、恢复和确认，完成双宿主验收及规范。AC-03。（实现、原生与 WinForms 已通过；Notepad 宿主腿因工作站锁屏待解锁补跑，不提前勾选）
+- [x] T-04 依赖 T-03 与 [PLAN-026](archived/026-windows-autoai-assistant.md) 的文本动作接口。接入定稿整理、恢复和确认，完成双宿主验收及规范。AC-03。
 
 ## 9. 复审记录
 
@@ -155,6 +155,39 @@ stage: work | plan_id: PLAN-027 | plan_revision: r2 | outcome: executing_blocked
 - **修复后实测（锁屏下无前台测试 + WorkerChecks）**：Debug 全目标重编通过；`voice_stream`（677.562ms）、`voice_cleanup`（4491.342ms）与 `voice_panel`、`user_settings_store`、`stale_focus`、`sensitive_unready`、`shortcuts` 共 7 例 204 checks 0 failures（7 例 selected/executed 7、0 skipped）；`WorkerChecks` 扩至 **10 例全部通过且单例均 ≤10s**：`stream_preheat_full_pipeline` 1563.6ms、`funasr_hotwords_live_worker` 5715.7ms、`old_package_enhanced_fallback` 2837.9ms、`corrupt_enhanced_model_fallback` 1764.1ms、`corrupt_standard_model_no_text` 134.5ms、`sim_30s_limit_and_release` 2049.1ms、`preheat_cancel_release_500ms` 134.7ms、`sim_overlong_path_never_opens_mic` 113.5ms、`corrupt_paraformer_skipped_offline_ok` 1288.3ms、`real_winmm_probe_and_cancel_no_leak` 402.4ms（真实 WinMM 严格断言下取消释放仍通过）。`Program Files` DLL 哈希复核未变、HKCU CLSID 覆盖已清理。
 - **剩余门禁**：WinForms 与 Notepad 双宿主物理键腿都必须在最终修复二进制上、桌面解锁后重跑（旧 WinForms 通过日志属于修复前代码，仅作历史参考不作最终验收），以及解锁后的完整 16 例原生回归（含 `ai_actions` F-03 新块）。桌面当前仍为 `LockApp`。
 - **断点恢复契约（已就绪的后台解锁执行器）**：后台运行中的 `D:/autostack/plan-artifacts/plan-027/auto-input/after-unlock-run.ps1`（v2）每 20s 只读检查前台进程非 `LockApp` 且标题非「锁屏界面」，稳定解锁后自动串行执行：`Cleanup` → 编译占用门控 `Prepare`（使用本提交对应的 `build-debug` 二进制）→ `WinForms` → `Notepad`（各失败一次非锁屏瞬态重试，第 1/2 次日志分别保留为 `v2-host-*-1.log`/`-2.log`）→ `WorkerChecks` → 编译占用门控后完整 16 例原生回归（`v2-native-regression.log`）→ `Cleanup`（核对 Program Files 未变与 HKCU CLSID 清理），并写 `after-unlock-result.json`（含各阶段退出码与通过日志路径）。若会话恢复时该文件已生成且 `winforms_exit`/`notepad_exit`/`worker_checks_exit`/`native_exit`/`cleanup_exit` 全为 0：只需将对应通过日志折叠进 `docs/plans/evidence/027/` 并更新 `manifest.json`（回填各二进制/脚本/数据文件 SHA-256 与原生逐例实测 `CASE ... ms=...`），勾选 T-04、`current_step: 4/4`、记录 `stage: work` `status: execution_done` 回执（`code_commit` 指产品/测试代码提交，`test_evidence_commit` 指含本折叠证据提交），即可启动 `review_scope: final` 独立最终复审（不复跑已冻结且代码未变的用例，按 review 技能抽查即可）；若其中任一项非 0 或仍为锁屏，按 Plan 保持 `executing` 处理失败项或继续等待真实解锁，禁止伪报通过。
+
+### 解锁后最终实测与 `execution_done` 交付（work，2026-12-24）
+
+桌面于 12:30 解锁；前一次 v2 包装脚本因 PowerShell `*>` 捕获管道被常驻孙进程句柄持有而卡在 Prepare 之后（已终止包装器、保留后台状态，并在 `run-plan027.ps1` 头部注释说明改用直达文件重定向调用）。随后改用 Python 顺序编排器 `run-post-fix-suite.py` 以 OS 文件句柄直接重定向各子进程，在编译占用门控后串行重编、重备并跑完全部测试；测试期间无本计划代码修改，最终产品/测试/脚本提交即 `code_commit`（`f68695d` 之后仅有文档/证据提交，代码文件逐字节未变，已由 `git diff` 校验）。
+
+**计数更正**：前文中间笔记 informal 写作「16 例」的同一原生筛选列表，实际含 **14 个唯一用例名**（`SUMMARY cases: 73` 是静态注册表大小）。本次结果为 **选中 14 / 执行 14 / 选中内跳过 0 / 未选 59**；总断言 `checks: 689`、`failures: 0`；逐例 `CASE` 耗时合计 17181.476ms，`PREPARE compiled_profile_base` 7798.836ms 作为显式前置准备单列、不计入任何用例 10s 上限。所有 14 个选中用例（含既有回归）例内耗时均 ≤10s。
+
+| 测试模块 / 实际范围 | 结果与执行/排除数 | 准备/构建 | 发现/占用等待 | 测试执行 | 清理 | 总墙钟与身份 |
+|---|---|---|---|---|---|---|
+| Debug 增量构建（`autoime_ime`、`autoime_fixture`、`autoime_engine`、`autoime_deploy`、`autoime_voice`、`autoime_voice_trial`） | 构建成功 rc=0（全目标，无链接失败） | 2665.4ms（构建本体） | 编译占用等待 5098.3ms | — | 随套件清理 | 同上（Debug Ninja/MSVC 19.43） |
+| 显式 `Prepare`（模型逐文件 SHA-256 核验、语音增强子目录组装、隔离 profile 部署、owner/aaid/受控提供方启动、HostAccept.dll 预编） | PASS rc=0 | 19019.5ms | 占用等待 5157.9ms（两轮零编译后启动） | 未在产品测试体内编译（`HostAccept.dll` 在 Prepare 一次性预编并锁 SHA-256） | 由 cleanup_post 收尾 | 19019.5ms |
+| `autoime_fixture.exe` 14 个选中例（新增 `voice_stream`、`voice_cleanup` + 12 个回归例，含 `ai_actions` F-03 组合态整理） | 14/14 执行、0 跳过选中项、689 checks、0 failures；全部单例 ≤10s | `PREPARE compiled_profile_base` 7798.836ms（单列） | 发现/前置筛选用例检查含于 runner（未单独拆分计时，如实标记未单列）；占用等待 5036.2ms | 17181.476ms 例内合计（进程总墙钟 25021.0ms） | 进程内 RAII/`ScopeExit` 清理（进程 wall 差值含启动退出） | 25021.0ms；`fixture_exe_sha256=8a4aab8199101720a979a4c0864f3f995852a2e0f791319a875b99b4d830fe7b` |
+| 真实 worker `WorkerChecks`（10 个注入 WAV/边界子用例，逐个测墙钟） | 10/10 pass、0 skip、全部 `within_10s=true` | 复用已构建 `autoime_voice.exe`（未在测试体内构建） | 每子用例进程启动含在子用例墙钟内；前置编排占用等待 5273.9ms | 各子例墙钟见下表（合计约 18427.6ms） | 驱动 finally 解除映射关句柄；owner 由 cleanup_post 清理 | 编排阶段墙钟 18818.9ms；`voice_worker_sha256=9dd0d1adef9a1e73ecffe09ea4e9103d8d42bc0a31086b6f68a11567472fbb12` |
+| WinForms 真实物理键宿主（staged HKCU 覆盖） | 25 checks 0 failures；`NATIVE_CASE` 与 `NATIVE_TOTAL` 均 ≤10s | 复用预编二进制与预编 `HostAccept.dll` | 占用等待 4885.7ms；`HOST_PHASE` 外层墙钟含子 `pwsh` 冷启动 | `NATIVE_CASE` 7010.785ms、`NATIVE_TOTAL` 7564.039ms | 脚本内 `finally` 移除 HKCU 覆盖=True，日志确认 removed=True | 外层阶段墙钟 8487.4ms；DLL `53cd14f379964698…` 与构建产物一致 |
+| Notepad 真实物理键宿主（staged HKCU 覆盖、`--multiInst` 独立 scratch） | 28 checks 0 failures；`NATIVE_CASE` 与 `NATIVE_TOTAL` 均 ≤10s | 同上（复用预编） | 占用等待 24294.5ms（本轮含一次约 24s 占用门控等待） | `NATIVE_CASE` 7870.088ms、`NATIVE_TOTAL` 8363.789ms | `finally` 移除 HKCU 覆盖=True，未触碰用户既有 Notepad 文件 | 外层阶段墙钟 9372.3ms |
+| 最终 `Cleanup` | `program_files_unchanged:true`、`hkcu_clsid_absent:true` | — | 无编译等待 | — | 670.0ms | 最终 cleanup_post rc=0 |
+
+**新增用例逐例时间与门槛（含 setup 与清理）**：
+
+| 新用例 | 行为与预言机摘要 | Profile | 实测耗时（原生例内 / Worker 子例墙钟） | 结果与 ≤10s 门 |
+|---|---|---|---|---|
+| `voice_stream` | 片段序号/会话/定稿门禁、空闲缓存 TTL≤30s 与单实例策略、模拟时钟 30s/心跳边界、热词消毒上限与单双引号拒绝、设置默认与持久化、语音面板模拟子进程流式预览不入 `text()`、取消/重开/三类子进程失败回退 | Debug native | 696.616ms（原生例内） | Pass，≤10s |
+| `voice_cleanup` | 六动作网格不变与整理按钮几何不重叠、`Tab`/`HitInput`/`Ctrl+V` 非空剪贴板哨兵均不能改定稿快照、请求体仅定稿正文（无热词/部分稿/音频）、差异 getter 与绘制、回填与 F2、单次写入防重复、Esc/503/无助手回语音预览、切焦丢弃迟到结果、预算超时 `kTimeout` | Debug native | 4296.767ms（原生例内） | Pass，≤10s |
+| Worker 10 子用例（脚本车道逐个测墙钟） | 真实 Paraformer 流式+离线定稿、FunASR 热词与热词即时擦除、旧包/损坏增强/损坏 Paraformer 回退、损坏标准模型零正文、30s 精确截断、预热取消 ≤500ms、超长 sim 路径绝不开真麦、真实 WinMM 开闭与立即取消释放 | Debug `autoime_voice.exe` | stream_preheat_full_pipeline 1595.1ms, funasr_hotwords_live_worker 7636.1ms, old_package_enhanced_fallback 3155.3ms, corrupt_enhanced_model_fallback 1996.1ms, corrupt_standard_model_no_text 139.1ms, sim_30s_limit_and_release 1825.8ms, preheat_cancel_release_500ms 143.9ms, sim_overlong_path_never_opens_mic 133.9ms, corrupt_paraformer_skipped_offline_ok 1413.6ms, real_winmm_probe_and_cancel_no_leak 388.7ms | 10/10 Pass，全部 ≤10s |
+
+**AC-01–AC-03 work 自有验收结论**：
+- AC-01（V-01 同源模型比较与冻结门槛）：三配置可复跑对照与冷热启动/预热/暖解码已按冻结门槛判定；增强 FunASR 术语收益净增 0pp 未过 ≥20pp 门槛，不推荐增强默认，保留 SenseVoice 标准默认（默认 0）。
+- AC-02（V-02 本机流式预览与可恢复整句）：流式片段带会话/序号且经 seqlock 与 `FragmentGate` 去重防乱序/跨会话/关窗覆盖；流式预览只进 `partial_preview()`，定稿后才入 `text()`；停录先释放 `waveIn` 再离线整句解码，结束后无设备占用、无常驻 worker 进程、无原始音频落盘或外发；30s 上限、取消、模型损坏、进程退出与切焦释放均实测通过；旧包与损坏增强自动回退标准。
+- AC-03（V-03 可选整理、恢复原稿与确认）：整理完全由用户选择（`F4` 打开零请求、`7` 或「整理(7)」显式触发），只发已展示定稿快照（非空剪贴板 Ctrl+V/Tab/点击/输入均不可改快照）；展示整理稿+差异，`F2` 恢复原转写（组合态亦验证），Enter 回填语音预览不直写编辑器，用户再次确认才单次上屏（不重复写入）；无助手/503/超时可继续离线确认上屏；有拼音组合时仍取 `kVoicePreview` 并可在回填后保持组合不预写。原生与记事本、WinForms 双宿主物理键证据全部实测通过（28 checks、25 checks 全 0 失败）。真实人声麦克风主观听写按 §10 单列未验（本机采集设备为 ToDesk 虚拟声卡，未录制用户环境音）。
+
+复跑命令（前置显式准备与 Debug 构建）：`prepare.ps1 -Directory <assets> -Enhanced` → `cmake -S windows/ime -B <build> -DAUTOIME_VOICE_ROOT=<assets>` → `autoime_fixture.exe <14 个筛选名>`（`windows/ime/tests/run-plan027.ps1` 分 `Prepare`/`WinForms`/`Notepad`/`WorkerChecks`/`Cleanup` 阶段，调用时用直达文件重定向而不要用 PowerShell `*>` 管道包裹）。折叠证据见 [`docs/plans/evidence/027/manifest.json`](evidence/027/manifest.json)（`files` 内各文件 SHA-256 已核对；`reviewed_commit` 与 `review_landing_commit` 按惯例在 final review/merge 阶段最小 JSON 回填，不重跑归约器）。
+
+stage: work | plan_id: PLAN-027 | plan_revision: r2 | status: execution_done | outcome: pass | worktree_path: D:/autostack/auto-input | branch: main | base_commit: 58cc8a25b691b02b7e559eba6c2203e07bc47867 | code_commit: f68695dfdba787a282a97a65759fc47e83d71111 | test_evidence_commit: d93798162ed5024cbe45c01733da1bac4bb9736d | task_ids: T-01–T-04 done (current_step=4/4) | acceptance_ids: AC-01 AC-02 AC-03 (work-owned evidenced; final review pending) | unverified_scope: 1 item in evidence/027/manifest.json (user real-mic speech not recorded; ToDesk virtual audio) | code_identity: all product/test/script files unchanged since code_commit (diff verified) | next: review (独立 review_scope: final 最终复审) | next_responsible_role: review
 
 ## 10. 待澄清事项
 

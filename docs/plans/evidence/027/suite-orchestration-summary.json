@@ -1,0 +1,55 @@
+{
+  "phases": {
+    "build": {
+      "exit_code": 0,
+      "wall_ms": 2665.4,
+      "log": "D:/autostack/plan-artifacts/plan-027/auto-input\\pf-build.log"
+    },
+    "cleanup_pre": {
+      "exit_code": 0,
+      "wall_ms": 782.5,
+      "log": "D:/autostack/plan-artifacts/plan-027/auto-input\\pf-cleanup_pre.log"
+    },
+    "prepare": {
+      "exit_code": 0,
+      "wall_ms": 19019.5,
+      "log": "D:/autostack/plan-artifacts/plan-027/auto-input\\pf-prepare.log"
+    },
+    "workerchecks": {
+      "exit_code": 0,
+      "wall_ms": 18818.9,
+      "log": "D:/autostack/plan-artifacts/plan-027/auto-input\\pf-workerchecks.log"
+    },
+    "winforms_1": {
+      "exit_code": 0,
+      "wall_ms": 8487.4,
+      "log": "D:/autostack/plan-artifacts/plan-027/auto-input\\pf-winforms_1.log"
+    },
+    "winforms_final_exit": 0,
+    "notepad_1": {
+      "exit_code": 0,
+      "wall_ms": 9372.3,
+      "log": "D:/autostack/plan-artifacts/plan-027/auto-input\\pf-notepad_1.log"
+    },
+    "notepad_final_exit": 0,
+    "native16": {
+      "exit_code": 0,
+      "wall_ms": 25021.0,
+      "log": "D:/autostack/plan-artifacts/plan-027/auto-input\\pf-native16.log"
+    },
+    "cleanup_post": {
+      "exit_code": 0,
+      "wall_ms": 670.0,
+      "log": "D:/autostack/plan-artifacts/plan-027/auto-input\\pf-cleanup_post.log"
+    }
+  },
+  "occupancy_waits_ms": {
+    "build": 5098.3,
+    "prepare": 5157.9,
+    "workerchecks": 5273.9,
+    "winforms_1": 4885.7,
+    "notepad_1": 24294.5,
+    "native16": 5036.2
+  },
+  "finished_at": "2026-12-24T12:39:12"
+}

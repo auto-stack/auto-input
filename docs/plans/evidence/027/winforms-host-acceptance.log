@@ -1,10 +1,10 @@
-[host] installed=154ADEA1FB87C97558B5638A66E4CB7FD3F95554C87F44BB40DEFA60BA6761D3
-[host] build    =154ADEA1FB87C97558B5638A66E4CB7FD3F95554C87F44BB40DEFA60BA6761D3
+[host] installed=53CD14F3799646985F67AB2475B779845C565F4B2F9A9766AC8699F34D2A563F
+[host] build    =53CD14F3799646985F67AB2475B779845C565F4B2F9A9766AC8699F34D2A563F
 PASS prep installed resources contain autoime_words.dict.yaml
 PASS prep installed schema equals the repository schema
 PASS prep installed resources contain the personal-term template
 PASS prep installed resources contain the personal-term dependency schema
-[host] isolated user data dir: D:\autostack\plan-artifacts\plan-027\auto-input\tmp-native\autoime-host-user-d1df076809654913845a2998a6eb18c5
+[host] isolated user data dir: C:\Users\zhaop\AppData\Local\Temp\autoime-host-user-5fba383d7a1147d58af0898ff331c600
 PASS per-user HKCU COM override resolves staged DLL path
 True
 [host] WinForms TSF profile activation=0x00000000
@@ -16,21 +16,21 @@ PASS Ctrl+Shift+F1 opens voice recording on selection
 PASS selection text untouched during recording
 PASS simulated audio finishes to full-sentence Preview without auto-typing
 PASS voice preview F4 opens AI cleanup source with zero requests
-PASS key 7 runs one cleanup request without audio payload or editor write
+PASS key 7 sends only final transcript (no audio/hotwords) once without editor write
 PASS AI Enter returns tidied text to voice preview without editor write
-PASS F2 recovers original transcript and Enter replaces selection once
+PASS returned tidied text commits once on voice Enter to replace selection
 PASS extra Enter after commit does not duplicate or lose target focus
 PASS second simulated dictation reaches Preview
 PASS cleanup 503 failure shows AI error without writing editor
 PASS Enter after cleanup failure returns to offline voice preview
-PASS offline transcript commits once after cleanup failure
+PASS F2 recovers original and offline transcript commits once after cleanup failure
 PASS switching foreground away closes voice session with zero editor writes
 PASS voice host regains verified foreground after focus test
 PASS cleanup host exercised real local provider path
-NATIVE_CASE WinForms ms=7087.904
+NATIVE_CASE WinForms ms=7010.785
 PASS WinForms native case within 10 seconds
 [host] staged HKCU override removed: True
-SUMMARY {"suite": "host-acceptance", "checks": 25, "failures": 0, "user_data_dir": "D:\\\\autostack\\\\plan-artifacts\\\\plan-027\\\\auto-input\\\\tmp-native\\\\autoime-host-user-d1df076809654913845a2998a6eb18c5"}
-[host] kept user data dir: D:\autostack\plan-artifacts\plan-027\auto-input\tmp-native\autoime-host-user-d1df076809654913845a2998a6eb18c5
-NATIVE_TOTAL ms=7573.743
-HOST_PHASE WinForms exit=0 wall_ms=8007.2
+SUMMARY {"suite": "host-acceptance", "checks": 25, "failures": 0, "user_data_dir": "C:\\\\Users\\\\zhaop\\\\AppData\\\\Local\\\\Temp\\\\autoime-host-user-5fba383d7a1147d58af0898ff331c600"}
+[host] kept user data dir: C:\Users\zhaop\AppData\Local\Temp\autoime-host-user-5fba383d7a1147d58af0898ff331c600
+NATIVE_TOTAL ms=7564.039
+HOST_PHASE WinForms exit=0 wall_ms=8018.9

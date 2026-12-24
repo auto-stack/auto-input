@@ -4,9 +4,9 @@
   "plan_revision": 2,
   "base_commit": "58cc8a25b691b02b7e559eba6c2203e07bc47867",
   "identities": {
-    "staged_ime_dll_sha256": "154adea1fb87c97558b5638a66e4cb7fd3f95554c87f44bb40defa60ba6761d3",
-    "fixture_exe_sha256": "004c306f42b78ca7fb2bb0b551e025fa83a7b082465cb7de5bcf23f34a27e0e8",
-    "voice_worker_exe_sha256": "7490855ac4e08ac467c4271ac3f0675fa679ab013f0578c0fe559f67316a81de",
+    "staged_ime_dll_sha256": "53cd14f3799646985f67ab2475b779845c565f4b2f9a9766ac8699f34d2a563f",
+    "fixture_exe_sha256": "8a4aab8199101720a979a4c0864f3f995852a2e0f791319a875b99b4d830fe7b",
+    "voice_worker_exe_sha256": "9dd0d1adef9a1e73ecffe09ea4e9103d8d42bc0a31086b6f68a11567472fbb12",
     "baseline_voice_exe_sha256": "27de70276aafe3bbb888848d3587f9b8e6acfa0e2a1787e41b5c304d150bc508",
     "sherpa_sdk_version": "1.12.29",
     "hardware": "Intel Core i5-13600KF, 31.82 GiB RAM, threads=2 CPU provider",
@@ -14,12 +14,11 @@
     "review_landing_commit": null,
     "staged_ime_dll_sha256_post_repair": "cc4c8ad8287e91095b3682166057c40af1fb1ec347552296bed2083a8eeb359e",
     "fixture_exe_sha256_post_repair": "bc53c956b631c701de6c1bb24800f60500ff654ca7fa9491557c31d206cbf020",
-    "voice_worker_exe_sha256_post_repair": "9dd0d1adef9a1e73ecffe09ea4e9103d8d42bc0a31086b6f68a11567472fbb12"
+    "voice_worker_exe_sha256_post_repair": "9dd0d1adef9a1e73ecffe09ea4e9103d8d42bc0a31086b6f68a11567472fbb12",
+    "final_code_commit": "f68695dfdba787a282a97a65759fc47e83d71111"
   },
   "unverified_scope": [
-    "Real human microphone speech dictation (machine only exposes ToDesk Virtual Audio; no user speech recorded)",
-    "Post-repair dual-host physical-key legs (WinForms and Notepad) and full unlocked native regression pending desktop unlock from LockApp",
-    "Linux Fcitx5 (Windows-only plan scope)"
+    "Real human microphone speech dictation by user voice: machine only exposes ToDesk Virtual Audio (16k query on NULL handle returned MMSYSERR_INVALPARAM earlier while real open/close probe worked); per V-02/plan boundary user speech was not recorded. Host and worker evidence inject authorized WAV into the real worker pipeline without opening the mic (sim_active=1)."
   ],
   "files": {
     "baseline-cold-results.json": {
@@ -42,48 +41,106 @@
       "bytes": 2068,
       "sha256": "ea0b4cbd40e3cf6dd0e9f1322cc77033c2381088632b02983f2ee83769cd4e85"
     },
-    "native-postfix-headless.log": {
-      "bytes": 535,
-      "sha256": "97e6250fafceb82485f9f92b16e1c7e4be2cb1ca2e573374192fe60a560187e8"
+    "native-regression.log": {
+      "bytes": 1570,
+      "sha256": "f9a8d8df8d807bc4f5d8c23b897d4ce0f8452457f4edc8def6c2590eaa00c96f"
+    },
+    "notepad-host-acceptance.log": {
+      "bytes": 2568,
+      "sha256": "a50382a5c63458c909f17f5c28df7f1a8c47ec53254ccc356c4840dd6079e59b"
+    },
+    "suite-orchestration-summary.json": {
+      "bytes": 1588,
+      "sha256": "ef7fec43839add52038e723f08ef8d41b8d27d52786b63c465b3bc88a93e1b0c"
     },
     "winforms-host-acceptance.log": {
-      "bytes": 2401,
-      "sha256": "eda2df6001ac732b5f542f73cd4d2168d319ae0b483ad2404c9773721e731814"
+      "bytes": 2366,
+      "sha256": "d04c511e503a01e110b4002a75cbef0331ed728c24bab146c6283a31a392c4db"
     },
     "worker-checks.log": {
-      "bytes": 4427,
-      "sha256": "2e082f9bbb93259fcde3ea11754633fe46e926430a4686fae5ce07f3ff37af9a"
+      "bytes": 4429,
+      "sha256": "ca8662b989d10534d0338d39b7ca35fcc49109aad52c8c63712654d8af1ed980"
     }
-  },
-  "host_winforms_pre_repair_historical_only": {
-    "checks": 25,
-    "failures": 0,
-    "native_case_ms": 7087.904,
-    "native_total_ms": 7573.743,
-    "source_sim_wav": "host-sample.wav (gen_1.wav SAPI deterministic sample, sha256 in shared/tests/voice-eval.json)",
-    "hkcu_override_removed": true,
-    "program_files_untouched": true,
-    "note": "Physical key events against staged DLL via temporary per-user HKCU CLSID override; worker received simulated WAV through real voice pipeline (no real mic capture).",
-    "superseded_by": "Pending post-repair dual-host run on unlocked desktop"
   },
   "worker_checks_latest": {
     "passed": 10,
     "failed": 0,
     "all_cases_le_10s": true,
-    "source_commit_for_driver_and_voice_exe": "8d7ed924fc9a3b50fe39d339f2200376615c46a3",
-    "voice_exe_sha256": "9dd0d1adef9a1e73ecffe09ea4e9103d8d42bc0a31086b6f68a11567472fbb12",
-    "hotwords_wiped_in_channel_verified": true,
     "wall_times_ms": {
-      "stream_preheat_full_pipeline": 1419.3,
-      "funasr_hotwords_live_worker": 5384.2,
-      "old_package_enhanced_fallback": 2753.0,
-      "corrupt_enhanced_model_fallback": 1743.7,
-      "corrupt_standard_model_no_text": 131.3,
-      "sim_30s_limit_and_release": 1575.9,
-      "preheat_cancel_release_500ms": 122.5,
-      "sim_overlong_path_never_opens_mic": 92.1,
-      "corrupt_paraformer_skipped_offline_ok": 1169.2,
-      "real_winmm_probe_and_cancel_no_leak": 382.1
+      "stream_preheat_full_pipeline": 1595.1,
+      "funasr_hotwords_live_worker": 7636.1,
+      "old_package_enhanced_fallback": 3155.3,
+      "corrupt_enhanced_model_fallback": 1996.1,
+      "corrupt_standard_model_no_text": 139.1,
+      "sim_30s_limit_and_release": 1825.8,
+      "preheat_cancel_release_500ms": 143.9,
+      "sim_overlong_path_never_opens_mic": 133.9,
+      "corrupt_paraformer_skipped_offline_ok": 1413.6,
+      "real_winmm_probe_and_cancel_no_leak": 388.7
     }
+  },
+  "host_winforms": {
+    "host": "WinForms",
+    "checks": 25,
+    "failures": 0,
+    "native_case_ms": 7010.785,
+    "native_total_ms": 7564.039,
+    "phase_outer_wall_ms": 8487.4
+  },
+  "host_notepad": {
+    "host": "Notepad",
+    "checks": 28,
+    "failures": 0,
+    "native_case_ms": 7870.088,
+    "native_total_ms": 8363.789,
+    "phase_outer_wall_ms": 9372.3
+  },
+  "native_regression": {
+    "selected_names": [
+      "ai_actions",
+      "ai_commit",
+      "ai_routing",
+      "candidate_click_version",
+      "candidate_layout_wrap_narrow",
+      "candidate_window_render_click",
+      "sensitive_unready",
+      "shortcuts",
+      "stale_focus",
+      "tsf_segment_commit",
+      "user_settings_store",
+      "voice_cleanup",
+      "voice_panel",
+      "voice_stream"
+    ],
+    "selected_count": 14,
+    "executed_count": 14,
+    "skipped_selected": 0,
+    "unselected_of_73_registered": 59,
+    "checks": 689,
+    "failures": 0,
+    "case_sum_ms": 17181.476,
+    "prepare_profile_base_ms": 7798.836,
+    "cases_ms": {
+      "stale_focus": 0.518,
+      "shortcuts": 0.002,
+      "sensitive_unready": 0.128,
+      "voice_panel": 226.864,
+      "candidate_layout_wrap_narrow": 0.15,
+      "candidate_click_version": 0.002,
+      "candidate_window_render_click": 20.647,
+      "user_settings_store": 73.884,
+      "tsf_segment_commit": 749.764,
+      "ai_actions": 3149.115,
+      "ai_routing": 4798.314,
+      "ai_commit": 3168.705,
+      "voice_stream": 696.616,
+      "voice_cleanup": 4296.767
+    }
+  },
+  "cleanup_receipts": {
+    "program_files_unchanged": true,
+    "hkcu_clsid_absent_after_final_cleanup": true,
+    "winforms_hkcu_removed": true,
+    "notepad_hkcu_removed": true
   }
 }

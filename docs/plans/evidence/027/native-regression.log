@@ -1,0 +1,28 @@
+CASE stale_focus ms=0.518 failures=0
+CASE shortcuts ms=0.002 failures=0
+CASE sensitive_unready ms=0.128 failures=0
+CASE voice_panel ms=226.864 failures=0
+CASE candidate_layout_wrap_narrow ms=0.150 failures=0
+CASE candidate_click_version ms=0.002 failures=0
+CASE candidate_window_render_click ms=20.647 failures=0
+CASE user_settings_store ms=73.884 failures=0
+PREPARE compiled_profile_base ms=7798.836 ok=1
+CASE tsf_segment_commit ms=749.764 failures=0
+AI_ACTIONS_AAID ready_ms=531
+AI_HOST hwnd=0000000000321106 fg=0000000000321106 focus=0000000000321106 last_err=0
+AI_LS_DISABLE default_off_candidate=用户可以在设置礼冠比这个选项 covers_complete=1
+AI_GRAMMAR_ENABLED status=NOT_RUN reason=grammar_model_not_present_on_machine
+AI_PARTIAL_COVERAGE page=2 idx=1 status=2
+AI_ACTIONS six_action_matrix done chat_requests=12
+CASE ai_actions ms=3149.115 failures=0
+AI_AAID ready_ms=531 base=http://127.0.0.1:6618
+AI_UNAVAILABLE submit_ms=0 result_code=no_service
+AI_HOST hwnd=0000000000361764 fg=0000000000361764 focus=0000000000361764 last_err=0
+CASE ai_routing ms=4798.314 failures=0
+AI_HOST hwnd=0000000000371764 fg=0000000000371764 focus=0000000000371764 last_err=0
+CASE ai_commit ms=3168.705 failures=0
+CASE voice_stream ms=696.616 failures=0
+AI_HOST hwnd=0000000000381764 fg=0000000000381764 focus=0000000000381764 last_err=0
+VOICE_CLEANUP_TIMEOUT budget_ms=450 elapsed_ms=1015 status=3
+CASE voice_cleanup ms=4296.767 failures=0
+SUMMARY {"fixture": "key_router", "cases": 73, "checks": 689, "failures": 0, "total_ms": 17181.476}

@@ -1,0 +1,38 @@
+[host] installed=53CD14F3799646985F67AB2475B779845C565F4B2F9A9766AC8699F34D2A563F
+[host] build    =53CD14F3799646985F67AB2475B779845C565F4B2F9A9766AC8699F34D2A563F
+PASS prep installed resources contain autoime_words.dict.yaml
+PASS prep installed schema equals the repository schema
+PASS prep installed resources contain the personal-term template
+PASS prep installed resources contain the personal-term dependency schema
+[host] isolated user data dir: C:\Users\zhaop\AppData\Local\Temp\autoime-host-user-5fba383d7a1147d58af0898ff331c600
+PASS per-user HKCU COM override resolves staged DLL path
+[host] notepad window pid=30348 title=autoime-host-1b2f1f3954e341639449162db7a3cc2a.txt - Notepad
+PASS notepad is the foreground window
+PASS notepad was launched after the installed TSF DLL build
+PASS notepad editing surface exposes the owned scratch document
+PASS notepad AutoIME active (probe ros -> ROS 2)
+PASS authorized voice host sample wav present
+PASS idle bare F1 passes to host without opening voice
+PASS seed selection text committed before voice
+PASS Ctrl+Shift+F1 opens voice recording on selection
+PASS selection text untouched during recording
+PASS simulated audio finishes to full-sentence Preview without auto-typing
+PASS voice preview F4 opens AI cleanup source with zero requests
+PASS key 7 sends only final transcript (no audio/hotwords) once without editor write
+PASS AI Enter returns tidied text to voice preview without editor write
+PASS returned tidied text commits once on voice Enter to replace selection
+PASS extra Enter after commit does not duplicate or lose target focus
+PASS second simulated dictation reaches Preview
+PASS cleanup 503 failure shows AI error without writing editor
+PASS Enter after cleanup failure returns to offline voice preview
+PASS F2 recovers original and offline transcript commits once after cleanup failure
+PASS switching foreground away closes voice session with zero editor writes
+PASS voice host regains verified foreground after focus test
+PASS cleanup host exercised real local provider path
+NATIVE_CASE Notepad ms=7870.088
+PASS Notepad native case within 10 seconds
+[host] staged HKCU override removed: True
+SUMMARY {"suite": "host-acceptance", "checks": 28, "failures": 0, "user_data_dir": "C:\\\\Users\\\\zhaop\\\\AppData\\\\Local\\\\Temp\\\\autoime-host-user-5fba383d7a1147d58af0898ff331c600"}
+[host] kept user data dir: C:\Users\zhaop\AppData\Local\Temp\autoime-host-user-5fba383d7a1147d58af0898ff331c600
+NATIVE_TOTAL ms=8363.789
+HOST_PHASE Notepad exit=0 wall_ms=8822.0

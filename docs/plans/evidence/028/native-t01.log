@@ -1,0 +1,9 @@
+CASE stale_focus ms=0.024 failures=0
+CASE shortcuts ms=0.001 failures=0
+CASE sensitive_unready ms=0.003 failures=0
+PREPARE compiled_profile_base ms=6429.300 ok=1
+CASE tsf_segment_commit ms=236.008 failures=0
+CASE lookup_selection ms=0.221 failures=0
+CASE lookup_contract ms=4.380 failures=0
+CASE lookup_stale ms=0.029 failures=0
+SUMMARY {"fixture": "key_router", "cases": 76, "checks": 57, "failures": 0, "total_ms": 240.666}

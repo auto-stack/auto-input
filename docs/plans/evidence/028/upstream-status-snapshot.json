@@ -1,0 +1,24 @@
+{
+  "auto_lookup_repo": "D:/autostack/auto-lookup",
+  "auto_lookup_head": "dbae980c5ce3e2751425590c09c69eff60885626",
+  "auto_lookup_plan001": {
+    "plan_id": "PLAN-001",
+    "status": "drafting",
+    "plan_revision": "1",
+    "current_step": "0",
+    "total_steps": "7",
+    "depends_on": null
+  },
+  "auto_lookup_has_src_dir": false,
+  "auto_os_repo": "D:/autostack/auto-os",
+  "auto_os_head": "f57d9eaae57432653bc051ab8672f5f7ff7b0dea",
+  "auto_os_plan087": {
+    "plan_id": "PLAN-087",
+    "status": "drafting",
+    "plan_revision": "2",
+    "current_step": "0",
+    "total_steps": "8",
+    "depends_on": "[\"auto-lookup/PLAN-001\"]"
+  },
+  "captured_at_note": "Re-verified during T-01 closeout on 2026-12-24"
+}

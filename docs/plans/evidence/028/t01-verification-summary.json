@@ -1,0 +1,66 @@
+{
+  "plan_id": "PLAN-028",
+  "plan_revision": 2,
+  "task": "T-01",
+  "plan_status": "executing",
+  "code_commit": "e11cdb25a702786619f7bef7b22001a4e8c36962",
+  "native": {
+    "selected_names": [
+      "lookup_contract",
+      "lookup_selection",
+      "lookup_stale",
+      "sensitive_unready",
+      "shortcuts",
+      "stale_focus",
+      "tsf_segment_commit"
+    ],
+    "selected_count": 7,
+    "executed_count": 7,
+    "skipped_selected": 0,
+    "static_registry_cases": 76,
+    "unselected_count": 69,
+    "checks": 57,
+    "failures": 0,
+    "case_sum_ms": 240.666,
+    "process_wall_ms": 6753.18,
+    "prepare_ms": 6429.3,
+    "process_wall_breakdown": "process_wall_ms = prepare_ms (non-compile profile prep) + case_sum_ms + process startup/teardown (~83ms)",
+    "cases_ms": {
+      "stale_focus": 0.024,
+      "shortcuts": 0.001,
+      "sensitive_unready": 0.003,
+      "tsf_segment_commit": 236.008,
+      "lookup_selection": 0.221,
+      "lookup_contract": 4.38,
+      "lookup_stale": 0.029
+    },
+    "all_cases_le_10s": true,
+    "build_exit_code": 0,
+    "build_wall_ms": 2299.88,
+    "occupancy_wait_sample_span_ms": {
+      "build": 3869,
+      "native": 3847
+    },
+    "notes": "build/native ran via run-plan028-t01.py after CMake source-list fix commit f675992; native CASE lines unchanged on T1_CODE (only Python validator script changed in T1_CODE). Native runner crashed only at post-run assertion on Python validator default path (3 vs 2 parent dirs); Python validator fixed in T1_CODE and rerun alone passed with measured wall 35.58ms."
+  },
+  "python_fixture_validator": {
+    "command": "python windows/ime/tests/validate_lookup_contract.py",
+    "exit_code": 0,
+    "process_wall_ms": 35.58,
+    "internal_wall_ms": 0.101,
+    "checks": 48,
+    "failures": 0,
+    "prior_attempt_note": "First invocation failed FileNotFoundError due to two-parent default path (windows/shared instead of shared); fixed to three-parent path and rerun passed. Retained prior failure in summary disclosure."
+  },
+  "new_case_timing_table": {
+    "lookup_selection": 0.221,
+    "lookup_contract": 4.38,
+    "lookup_stale": 0.029
+  },
+  "explicitly_not_delivered": [
+    "Production shortcut binding or PreserveKey registration in textservice",
+    "TSF read-only selection capture wiring in textservice.cpp / launch bridge (T-02)",
+    "Shared panel transport, discovery, peer verification and per-app authorization from AutoOS 087 (T-02/T-03)",
+    "Real offline entries cross-consumer parity (AC-01 real-source clause), knowledge/web/AI sources and citations (T-04 / AC-03)"
+  ]
+}

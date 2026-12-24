@@ -16,9 +16,9 @@
 | [PLAN-025 本地神经候选重排与上下文预测](plans/archived/025-local-neural-candidate-ranking.md)（已交付归档） | P0 | 已交付默认关闭的本地神经重排基础设施（锁定 25m，池宽 20/扫描 200，身份/保护/学习绑定视图）。冻结主集首选/前五净增为 0，Windows 与 Linux 均不建议启用、保持默认关闭；模型/ORT 不入包。停顿预测离线结论不集成默认链路。见[交付报告](reports/025-local-neural-candidate-ranking.md)。 |
 | [PLAN-026 Windows F4 助手与 AutoAI 文本处理](plans/archived/026-windows-autoai-assistant.md)（已交付归档） | P0 | 已交付 Windows 开发版 F4 助手：共享 owner 只读核实完整候选（协议保持 3 + 能力位），候选/选区/提问/语音预览四来源六动作非激活预览；默认本地单候选 `model_chain` + loopback 端点核验，远程须设置许可再显式切换；确认写入不学习、语音 Preview 回填可恢复；见[交付报告](reports/026-windows-autoai-assistant.md)。 |
 | [PLAN-027 Windows 语音热词、流式预览与听写整理](plans/archived/027-windows-voice-hotwords-and-streaming.md)（已交付归档） | P1 | 已交付语音热词/增强离线可选适配、流式预览与 F4 定稿整理（Windows 开发版）。冻结门槛下热词相对无热词召回净增 0pp（均 88.89%，未达 ≥20pp 门），标准 SenseVoice 保持默认；流式首预览模拟位置 p95 1450ms 超 1200ms 门，流式预览能力交付但默认关闭、只作参考预览，定稿走离线整句。热词白名单消毒与热词/中间稿不外发、停录先释放设备再定稿、取消释放实测约 27.5ms、旧包与损坏模型回退；F4 整理仅发定稿快照、差异展示与 `F2` 恢复原稿、回填后用户确认一次且可失败离线回退。原生 14 选中例与物理键 WinForms/记事本双宿主全过且单例 ≤10s；真人麦克风主观听写按边界单列未验，模型不入基础包。见[交付报告](reports/027-windows-voice-hotwords-and-streaming.md)。 |
-| [PLAN-028 Windows AutoLookup 快查与有来源的 AI 查询](plans/028-windows-autolookup-and-ai-query.md) | P1 | 衔接 AutoLookup 001 与 AutoOS 087。先验证离线选区快查，再按 PLAN-026 与各来源交付情况接通知识库、网页及 AI 解释。 |
+| [PLAN-028 Windows AutoLookup 快查与有来源的 AI 查询](plans/028-windows-autolookup-and-ai-query.md)（进行中部分交付：T-01 已完成） | P1 | T-01 契约/快捷键与责任分工核对及可控响应/边界样例（原生 `lookup_selection`/`lookup_contract`/`lookup_stale` 与 Python 契约样例全过，单例 ≤10s）已实测完成，Plan 保持 `executing`。T-02–T-04 仍阻塞于未交付的上游 AutoLookup 001 与 AutoOS 087 及未冻结的正式 Schema/快捷键/发现授权通道，禁止以测试替身声明真实交付。 |
 
-以上 PLAN-024 与 PLAN-026 已交付归档（2026-12-23），PLAN-025 与 PLAN-027 已交付归档（2026-12-24），PLAN-028 仍未完成交付（T-01 消费端契约核对与测试可先行，T-02–T-04 依赖尚未交付的 AutoLookup 001 与 AutoOS 087 及尚未冻结的快捷键/传输契约）。长句基线与候选池观测已由 PLAN-024 冻结（供 PLAN-025 复用）；F4 文本动作、只读完整候选取值与语音定稿回填接口已由 PLAN-026 就绪，PLAN-027 已定稿整理落地于语音 Preview 回填接口（供 PLAN-028 显式动作继续复用）。涉及同一候选窗、协议或设置文件的改动按 main 顺序交付。
+以上 PLAN-024 与 PLAN-026 已交付归档（2026-12-23），PLAN-025 与 PLAN-027 已交付归档（2026-12-24），PLAN-028 未完成交付（T-01 消费端契约核对与可控/边界测试已于 2026-12-24 实测完成、Plan 保持 `executing`；T-02–T-04 依赖尚未交付的 AutoLookup 001 与 AutoOS 087 及尚未冻结的正式 Schema、快捷键与发现授权/传输契约）。长句基线与候选池观测已由 PLAN-024 冻结（供 PLAN-025 复用）；F4 文本动作、只读完整候选取值与语音定稿回填接口已由 PLAN-026 就绪，PLAN-027 已定稿整理落地于语音 Preview 回填接口（供 PLAN-028 显式动作继续复用）。涉及同一候选窗、协议或设置文件的改动按 main 顺序交付。
 
 ## 已交付计划与验收记录
 

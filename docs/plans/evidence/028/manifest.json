@@ -1,0 +1,31 @@
+{
+  "schema": "plan-028-t01-evidence/v1",
+  "plan_id": "PLAN-028",
+  "plan_revision": 2,
+  "overall_status": "executing",
+  "task_verified": "T-01",
+  "tasks_not_delivered_blocked_upstream": [
+    "T-02",
+    "T-03",
+    "T-04"
+  ],
+  "code_commit": "e11cdb25a702786619f7bef7b22001a4e8c36962",
+  "files": {
+    "native-t01.log": {
+      "bytes": 435,
+      "sha256": "e811332592a40b1cc459fea00b9c2ca105e158425369cb839166e10d980c8a71"
+    },
+    "py-validate.log": {
+      "bytes": 62,
+      "sha256": "3975ffcd88da9b3e596d93fbe5e09ac8bbe8215069b18a1f9d5ae613449082ad"
+    },
+    "t01-verification-summary.json": {
+      "bytes": 2590,
+      "sha256": "82629c96c4214f673eab474f7596489ac9078b5a9f7fef54d9e06c1d6b34238e"
+    },
+    "upstream-status-snapshot.json": {
+      "bytes": 716,
+      "sha256": "51b6e6af764afaecbd7e0684712d100e25e9326fb525f20e1977c2bc0dc0ecdd"
+    }
+  }
+}

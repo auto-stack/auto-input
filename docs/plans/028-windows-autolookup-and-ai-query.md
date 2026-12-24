@@ -6,7 +6,7 @@ author: [Codex]
 created_at: 2026-12-13
 updated_at: 2026-12-24
 plan_revision: 2
-current_step: 0
+current_step: 1
 total_steps: 4
 supersedes_spec_components: [docs/specs/autoime/windows-daily-use.md, docs/specs/autoime/ai-assistant.md]
 new_spec_components: [docs/specs/autoime/quick-lookup.md]
@@ -95,7 +95,7 @@ T-01 独立完成后即可开始，但上游交付依赖尚未就绪：本计划
 
 按 AGENTS.md 在 `D:/autostack/auto-input` 主检出 `main` 执行。work 负责以下任务，review 逐项核实证据，merge 核对交付范围与归档链接。
 
-- [ ] T-01 核对 AutoLookup 001 及 AutoOS 087 契约、快捷键与责任分工，在 `windows/ime/tests/` 建立可控响应与边界样例。AC-01、AC-02。
+- [x] T-01 核对 AutoLookup 001 及 AutoOS 087 契约、快捷键与责任分工，在 `windows/ime/tests/` 建立可控响应与边界样例。AC-01、AC-02。
 - [ ] T-02 依赖 T-01 与已交付的 001、087 所需发现授权接口。实现 `windows/ime/textservice.cpp` 只读取值与 `windows/engine/` 启动桥，接通共享面板。AC-01、AC-02。
 - [ ] T-03 依赖 T-02。配合 087 T-04 在独立 Windows 和系统环境联合回放，记录离线验收及宿主焦点，更新日用与快查规范。AC-01、AC-02。
 - [ ] T-04 依赖 T-03、[PLAN-026](archived/026-windows-autoai-assistant.md) 和各来源实际交付。按来源接通 F4 查询、知识库、网页与 AI 解释，核对引用、撤权和复制／插入边界。AC-03。
@@ -105,6 +105,23 @@ T-01 独立完成后即可开始，但上游交付依赖尚未就绪：本计划
 stage: new | plan_id: PLAN-028 | plan_revision: r1 | outcome: pass | next: work（待单独启动，按 §8 依赖执行） | task_ids: T-01–T-04 | acceptance_ids: AC-01–AC-03
 
 2026-12-13 已登记 §1–8，尚未实施或完成产品验收。
+
+### T-01 完成与 T-02–T-04 上游阻塞交接（work，2026-12-24；Plan 保持 `status: executing`，不进入最终交付/归档）
+
+- **T-01 完成证据**：按主检出 `main` 执行。T-01 代码与样例提交 `e11cdb25a702786619f7bef7b22001a4e8c36962`（含 CMake `lookup_contract.cpp` 源项修正与 Python 校验默认路径修正；原生 C++ 源与测试二进制自编译通过提交 `f675992` 起零改动，`f675992..e11cdb2` 仅 `validate_lookup_contract.py` 路径修正 1 行与 CMake 源项已编译验证）。原生 C++ 实现在 `windows/engine/lookup_contract.h/.cpp`（纯消费端契约校验、选区门、关联/焦点代次门禁与候选键谓词，无网络、无传输、不触碰 TSF 生产状态），原生用例 `windows/ime/tests/lookup_fixture_test.cpp` 与 `shared/tests/quick-lookup-contract.json`、`windows/ime/tests/validate_lookup_contract.py` 已登记进 `autoime_fixture`（仅测试目标链接 `lookup_contract.cpp`，生产 `autoime_ime.dll` 不链入）。详细契约核对与责任分工见 §5「T-01 契约核对与消费端边界冻结」。
+- **T-01 实测结果（Debug，独立无语音构建目录，占用门控后构建）**：
+  - 新增原生 `lookup_selection` **0.221ms**、`lookup_contract` **4.380ms**、`lookup_stale` **0.029ms**，均 `failures=0`（含 setup 与清理，远低于 10s）。
+  - Plan §6 指定复跑与快捷键邻近回归：`sensitive_unready` 0.003ms、`stale_focus` 0.024ms、`tsf_segment_commit` 236.008ms、`shortcuts` 0.001ms，全部 0 失败。合计 **选中 7 / 执行 7 / 选中跳过 0 / 未选 69**（静态注册表 `cases=76` 含本计划新增 3 例），`checks=57`、`failures=0`、例内耗时求和 **240.666ms**；`PREPARE compiled_profile_base` **6429.300ms**（显式词典 profile 准备、非编译）单列，进程总墙钟 **6753.18ms**（= 准备 6429.300 + 例内 240.666 + 启动/收尾约 83ms）。编译 `build` 阶段墙钟 2299.88ms（rc=0）。
+  - Python 契约样例交叉校验 `python windows/ime/tests/validate_lookup_contract.py`：`checks=48 failures=0`，进程墙钟 **35.58ms**（内部计时 0.101ms，含 Python 启动的进程墙钟亦远低于 10s）。首次运行因默认路径写成两级 `..` 报 `FileNotFoundError`（exit 1），已如实保留说明并在 `T1_CODE` 修正为三级 `..` 后复跑通过；原生二进制不受该脚本改动影响。
+  - 编译与原生回归前均做机器级编译进程占用检查（2 轮零占用确认，样本间隔见 `t01-verification-summary.json`）；测试体内无编译器/CMake/Cargo 调用，无 `specs.json` 写入，用户 `DEBTS.md` 未提交改动未触碰。
+- **AC 归属边界（T-01 部分完成，不虚报全计划 AC）**：T-01 仅交付「核对契约/快捷键与责任分工 + 在 `windows/ime/tests/` 建立可控响应与边界样例」及消费端纯校验/门禁边界。AC-01 中「断网离线词条、出处与数据版本与同源消费方一致」和 AC-02 中「正常关闭返还真实编辑器焦点/真实受限目标零调用」的真链路部分、以及 AC-03 各真实来源与引用核验，**均不计通过**。SD-01/SD-03 对已交付日用/助手规范的正文修改按 §5「草案阶段不修改已交付的行为规范」与 §10 推迟到真实消费者链路实现与验收后由 merge 发布；本 T-01 未改动 `docs/specs/` 下任何文件。
+- **T-02、T-03、T-04 外部依赖阻塞（精确条件与恢复步骤）**：
+  - **T-02 阻塞条件**：AutoLookup `PLAN-001`（当前 HEAD `dbae980`、r1、`drafting`、0/7、仓内无 `src/`）尚未交付离线词典/汉字古文发布件与服务接口；AutoOS `PLAN-087`（当前 HEAD `f57d9ea`、r2、`drafting`、0/8，§9 `outcome: blocked`）尚未交付发现、按需启动、按应用授权、对端身份核验与 087 T-01 传输/凭据/独立安装启动通道冻结；`quick-lookup.fpack/1` 正式 JSON Schema、精确字段名与类别机器枚举尚未发布。恢复条件：001 与 087 T-01–T-03 发布稳定接口/发现授权产物并给出精确 Schema，先重核 §5 测试配置字段映射与正式快捷键，再实施 `textservice.cpp` TSF 只读取值与 `windows/engine/` 启动桥。
+  - **T-03 阻塞条件**：依赖 T-02 完成与 AutoOS 087 系统托管环境（087 T-03/T-04 就绪）做独立 Windows 与系统环境联合回放（复用同一宿主证据），当前无真实服务可联合，且按 §10 禁止以测试替身声明真实交付。SD-01/SD-02 规范正文在真实链路验收后发布。
+  - **T-04 阻塞条件**：依赖 T-03、PLAN-026 及各真实来源（知识库、网页搜索、带引用 AI 解释）实际交付与授权能力；上游路线当前只有离线首版草案，知识库/网页/AI 快查来源未就绪。按 AC-03「未就绪来源不计通过」，不得把无来源模型回答或测试替身当作快查交付。
+  - 若未来 001/087 在其所属仓独立交付，恢复时在同一 `main` 重核上游发布哈希与 Schema、重对齐正式快捷键与字段映射，勾选/继续 T-02→T-03→T-04 并补齐 SD-01/SD-02/SD-03 与最终验收后走完整 final review 与 merge 归档。当前 T-01 交付保留于 `main`，**本计划不归档、不报全量 `execution_done`、不报全量 final pass**。
+
+stage: work | plan_id: PLAN-028 | plan_revision: r2 | status: executing (partial T-01 done; T-02–T-04 blocked on upstream delivery) | outcome: T-01 pass / T-02–T-04 external-blocked | worktree_path: D:/autostack/auto-input | branch: main | code_commit: e11cdb25a702786619f7bef7b22001a4e8c36962 | task_ids: T-01 done (current_step=1/4); T-02 T-03 T-04 pending-blocked | acceptance_ids: T-01 contract/boundary scope verified; AC-01 AC-02 partial local consumer rules only, real-source/transport ACs NOT claimed; AC-03 NOT claimed | evidence: [manifest.json](evidence/028/manifest.json) | next: T-01 scoped phase review (review_scope: phase)，T-02–T-04 等待上游 auto-lookup/PLAN-001 与 auto-os/PLAN-087 独立交付 | next_responsible_role: review (T-01 phase review); external upstream owners for T-02–T-04
 
 ## 10. 待澄清事项
 

@@ -175,3 +175,4 @@ AutoOS 桌面）；拆分边界、历史/许可、AutoOS 集成方式与 009/010
 - 显式 `Ctrl+Shift+L`（TSF preserved key）只读当前选区并打开共享 AutoLookup 快查面板；与 F1–F5 及既有候选键位无冲突。
 - 密码、受限编辑、组合预编辑、空/全空白选区与 >512 UTF-8 字节输入本地拒绝，零网络/零 broker 交接；正文不写入命令行、环境变量或日志。
 - 快查不改动正文、预编辑、候选与学习数据；关闭面板返回原有效顶层窗口，不抢用户已切换的新前台。完整消费契约见 [quick-lookup.md](quick-lookup.md)。
+- T-03 实测（2026-12-24）：WinForms（含 `ES_PASSWORD`）与 Notepad 四宿主阶段 4/4 在 ≤10s 内通过（每例含宿主启停与清理），验证正文/预编辑/学习数据不变、突发 200ms 去重、空选区本地拒绝、Escape 焦点返还及关窗后同服务重开；与 Reader 跨宿主同源回放 5/5 通过。证据见 [T-03 记录](../../plans/evidence/028/t03-host-joint-verification.json)。

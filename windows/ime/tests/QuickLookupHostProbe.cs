@@ -469,7 +469,7 @@ public static class QuickLookupHostProbe {
 
         public bool Connect(out string err) {
             err = "";
-            int findDeadline = Environment.TickCount + 7000;
+            int findDeadline = Environment.TickCount + (ownNp ? 7000 : 12000);
             while (Environment.TickCount < findDeadline && Hwnd == IntPtr.Zero) {
                 EnumWindows(delegate(IntPtr h, IntPtr l) {
                     if (!IsWindowVisible(h) || Hwnd != IntPtr.Zero) return true;
@@ -492,6 +492,8 @@ public static class QuickLookupHostProbe {
             Mark("np window found hwnd=" + Hwnd);
             if (Hwnd == IntPtr.Zero) { err = "notepad window not found for pid=" + Pid; return false; }
             MainTid = GetWindowThreadProcessId(Hwnd, out Pid);
+            ShowWindow(Hwnd, 9);
+            FocusWin(Hwnd);
             if (hookLib == IntPtr.Zero) {
                 string hookDll = Environment.GetEnvironmentVariable("QL_TSFT_HOOK_DLL");
                 if (string.IsNullOrEmpty(hookDll) || !File.Exists(hookDll)) { err = "QL_TSFT_HOOK_DLL missing: " + hookDll; return false; }
@@ -503,7 +505,7 @@ public static class QuickLookupHostProbe {
             }
 
             ActivateTipIfNeeded();
-            if (!BindUiA()) { err = "UIA TextPattern not found"; return false; }
+            if (!BindUiA()) { err = "UIA TextPattern not found hwnd=" + Hwnd + " cls=" + (Hwnd != IntPtr.Zero ? WClass(Hwnd) : "") + " title=" + (Hwnd != IntPtr.Zero ? WTitle(Hwnd) : "") + " pid=" + Pid; return false; }
             FocusHost();
             if (!EnsureTipThread()) { err = "TIP thread with AutoInput not found"; return false; }
             return true;
@@ -520,24 +522,38 @@ public static class QuickLookupHostProbe {
         }
 
         bool BindUiA() {
-            for (int i = 0; i < 12; i++) {
-                try {
-                    var root = AutomationElement.FromHandle(Hwnd);
-                    var cond = new OrCondition(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Document),
-                                               new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit));
-                    foreach (AutomationElement el in root.FindAll(TreeScope.Descendants, cond)) {
-                        object p;
-                        if (!el.Current.IsOffscreen && el.TryGetCurrentPattern(TextPattern.Pattern, out p)) {
-                            docEl = el;
-                            tp = (TextPattern)p;
-                            object v;
-                            el.TryGetCurrentPattern(ValuePattern.Pattern, out v);
-                            vp = v as ValuePattern;
-                            return true;
-                        }
+            for (int i = 0; i < 15; i++) {
+                List<IntPtr> cands = new List<IntPtr>();
+                EnumWindows(delegate(IntPtr h, IntPtr l) {
+                    uint wp; GetWindowThreadProcessId(h, out wp);
+                    if (IsWindowVisible(h) && WClass(h) == "Notepad") {
+                        if (wp == Pid || ownTmpFile != null && WTitle(h).Contains(Path.GetFileName(ownTmpFile))) cands.Add(h);
                     }
-                } catch { }
-                Pump(80);
+                    return true;
+                }, IntPtr.Zero);
+                if (Hwnd != IntPtr.Zero && IsWindow(Hwnd) && !cands.Contains(Hwnd)) cands.Insert(0, Hwnd);
+                foreach (var cand in cands) {
+                    try {
+                        var root = AutomationElement.FromHandle(cand);
+                        var cond = new OrCondition(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Document),
+                                                   new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit));
+                        foreach (AutomationElement el in root.FindAll(TreeScope.Descendants, cond)) {
+                            object p;
+                            if (el.TryGetCurrentPattern(TextPattern.Pattern, out p) && p != null) {
+                                Hwnd = cand;
+                                MainTid = GetWindowThreadProcessId(Hwnd, out Pid);
+                                docEl = el;
+                                tp = (TextPattern)p;
+                                object v;
+                                el.TryGetCurrentPattern(ValuePattern.Pattern, out v);
+                                vp = v as ValuePattern;
+                                return true;
+                            }
+                        }
+                    } catch { }
+                }
+                if (cands.Count > 0) { Hwnd = cands[0]; ShowWindow(Hwnd, 9); FocusWin(Hwnd); }
+                Pump(120);
             }
             return false;
         }
@@ -758,7 +774,8 @@ public static class QuickLookupHostProbe {
         }
 
         public void Dispose() {
-            if (ownNp && Pid != 0) {
+            bool leaveOpen = Environment.GetEnvironmentVariable("QL_LEAVE_NP_OPEN") == "1";
+            if (ownNp && Pid != 0 && !leaveOpen) {
                 try { PostMessage(Hwnd, 0x0010, IntPtr.Zero, IntPtr.Zero); Thread.Sleep(200); } catch { }
                 try { var p = Process.GetProcessById((int)Pid); if (p != null && !p.HasExited) p.Kill(); } catch { }
                 try { if (ownTmpFile != null) File.Delete(ownTmpFile); } catch { }
@@ -1127,6 +1144,27 @@ public static class QuickLookupHostProbe {
                 if (!np.Connect(out err)) { Check(false, "joint Notepad connect", err); return 1; }
                 bool dllLoaded = StagedDllLoaded(np.Pid, stageDir);
                 Check(dllLoaded, "joint Notepad loaded staged autoime_ime.dll", np.Pid);
+
+                if (mode == "joint-concurrent-fire") {
+                    string syncDir = Environment.GetEnvironmentVariable("QL_JOINT_SYNC_DIR") ?? Path.GetTempPath();
+                    Directory.CreateDirectory(syncDir);
+                    string readyF = Path.Combine(syncDir, "np-ready.flag");
+                    string goF = Path.Combine(syncDir, "np-fire.go");
+                    try { if (File.Exists(readyF)) File.Delete(readyF); } catch { }
+                    try { if (File.Exists(goF)) File.Delete(goF); } catch { }
+                    string pr = np.PutBody("bank");
+                    np.SelectText("bank");
+                    np.FocusHost();
+                    File.WriteAllText(readyF, "ready " + np.Pid.ToString(), new UTF8Encoding(false));
+                    int goDeadline = Environment.TickCount + 5000;
+                    while (!File.Exists(goF) && Environment.TickCount < goDeadline) { Application.DoEvents(); Thread.Sleep(3); }
+                    string fireDetail = "";
+                    bool fired = np.TriggerLookup(out fireDetail);
+                    Environment.SetEnvironmentVariable("QL_LEAVE_NP_OPEN", "1");
+                    File.WriteAllText(Path.Combine(syncDir, "np-fired.flag"), "pid=" + np.Pid.ToString() + " " + fireDetail, new UTF8Encoding(false));
+                    Check(pr == "OK" && fired, "joint concurrent Notepad TSF trigger fired on barrier release", "bodySet=" + pr + " trig=" + fireDetail);
+                    return Failures == 0 ? 0 : 1;
+                }
 
                 if (mode == "joint-preselect") {
                     string r = np.PutBody("bank");

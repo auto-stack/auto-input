@@ -6,7 +6,7 @@ author: [Codex]
 created_at: 2026-12-13
 updated_at: 2026-12-24
 plan_revision: 2
-current_step: 2
+current_step: 3
 total_steps: 4
 supersedes_spec_components: [docs/specs/autoime/windows-daily-use.md, docs/specs/autoime/ai-assistant.md]
 new_spec_components: [docs/specs/autoime/quick-lookup.md]
@@ -98,7 +98,7 @@ T-01 独立完成后即可开始，但上游交付依赖尚未就绪：本计划
 
 - [x] T-01 核对 AutoLookup 001 及 AutoOS 087 契约、快捷键与责任分工，在 `windows/ime/tests/` 建立可控响应与边界样例。AC-01、AC-02。
 - [x] T-02 依赖 T-01 与已交付的 001、087 所需发现授权接口。实现 `windows/ime/textservice.cpp` 只读取值与 `windows/engine/` 启动桥，接通共享面板。AC-01、AC-02。
-- [ ] T-03 依赖 T-02。配合 087 T-04 在独立 Windows 和系统环境联合回放，记录离线验收及宿主焦点，更新日用与快查规范。AC-01、AC-02。
+- [x] T-03 依赖 T-02。配合 087 T-04 在独立 Windows 和系统环境联合回放，记录离线验收及宿主焦点，更新日用与快查规范。AC-01、AC-02。
 - [ ] T-04 依赖 T-03、[PLAN-026](archived/026-windows-autoai-assistant.md) 和各来源实际交付。按来源接通 F4 查询、知识库、网页与 AI 解释，核对引用、撤权和复制／插入边界。AC-03。
 
 ## 9. 复审记录
@@ -175,3 +175,5 @@ stage: work | plan_id: PLAN-028 | plan_revision: r2 | status: executing (T-02 lo
 ## 10. 待澄清事项
 
 T-01 负责人同 087 对齐正式接口、快捷键与独立安装授权。T-02、T-04 各自等待相应上游能力，禁止以测试替身声明真实交付。跨仓服务改动由所属仓独立立项。
+
+- stage: work (PLAN-028 T-03 scope) · plan_id: PLAN-028 | plan_revision: r2 | status: executing (T-03 host joint pass; T-04 F4/AI sources remain future scope) | task_ids: T-01 done, T-02 done, T-03 done (current_step=3/4); T-04 pending | outcome: T-03 pass · next: overall Plan remains executing for T-04 (out of PLAN-087 scope) | evidence: [t03-host-joint-verification.json](evidence/028/t03-host-joint-verification.json) · AutoOS `docs/plans/evidence/087/t04-host-verification.json` 与 `t06-joint-live-verification.json` (broker SHA `63dff541c826…`) | T-04 宿主 4/4 全过且每例 ≤10s（WinFormsA 3.391s、WinFormsB 7.391s、NotepadA 4.5s、NotepadB 4.906s；Notepad 走 HKCU 发现无 `QL_*` env，用例内含启停与清理）；T-06 联合 5/5 全过（Notepad 与 Reader 真实书页在 `bank`、古文、`𠮷` 上同一面板 hwnd、同一服务 PID、同释义/出处/版本；Escape 关闭并焦点返还 `focus_returned=true`；双宿主并发冷启单服务 PID）。原生 8 组 `failures=0`、非 TSF 8/8 同 broker 通过。规范已更新 `quick-lookup.md` 与 `windows-daily-use.md` §7。T-04（F4/AI 来源）未在本次范围交付保持未勾选。

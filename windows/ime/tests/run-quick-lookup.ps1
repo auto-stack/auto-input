@@ -401,6 +401,7 @@ if ($Phase -in @('WinFormsA', 'WinFormsB', 'NotepadA', 'NotepadB')) {
   $wallMs = [math]::Round($phaseWatch.Elapsed.TotalMilliseconds, 3)
   $ok = ($probeRc -eq 0 -and $res.ok -eq $true -and [int]$res.failures -eq 0 -and $probeMs -le 10000 -and $wallMs -le 10000)
   Write-Host ('NATIVE_CASE {0} ms={1:F3}' -f $caseName, $probeMs)
+  Write-Host ('NATIVE_TOTAL ms={0:F3}' -f $wallMs)
   Write-Host ('PROBE_PHASE_WALL {0} ms={1:F3} probe_rc={2}' -f $caseName, $wallMs, $probeRc)
   $summary = [ordered]@{
     phase = $Phase; mode = $mode; ok = $ok; probe_rc = $probeRc

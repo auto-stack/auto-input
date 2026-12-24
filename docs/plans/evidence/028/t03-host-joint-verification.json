@@ -1,0 +1,147 @@
+{
+  "schema": "plan-028-t03-host-joint-evidence/v1",
+  "plan_id": "PLAN-028",
+  "plan_revision": 2,
+  "task": "T-03",
+  "all_passed": true,
+  "broker_bin_sha256": "63dff541c826d0099adbf324e01e9103eae5864428eb5c21c71170aceca1e5a1",
+  "staged_ime_dll_sha256": "366166c56040c54dc01a6eeae76833c704730bf6e8f6ebfb7fe2e0a2625ee61f",
+  "host_cases": [
+    {
+      "phase": "WinFormsA",
+      "id": "t04_winforms_a_selection_bilingual_debounce_empty",
+      "ok": true,
+      "seconds": 3.391,
+      "phase_wall_seconds": 3.4347,
+      "checks_passed": 13,
+      "checks_total": 13,
+      "probe_sha256": "38733F732E820B867101252AB8B50C0874DD7F023F642640BFA50E4CFA1A43D2",
+      "hook_sha256": "9BDE4BDC16E40B974B0177D46DF217198772FC4F98D3B8E9472EEC4B89AD5F99"
+    },
+    {
+      "phase": "WinFormsB",
+      "id": "t04_winforms_b_password_invariants_escape_focus_reopen",
+      "ok": true,
+      "seconds": 7.391,
+      "phase_wall_seconds": 7.4302,
+      "checks_passed": 10,
+      "checks_total": 10,
+      "probe_sha256": "38733F732E820B867101252AB8B50C0874DD7F023F642640BFA50E4CFA1A43D2",
+      "hook_sha256": "9BDE4BDC16E40B974B0177D46DF217198772FC4F98D3B8E9472EEC4B89AD5F99"
+    },
+    {
+      "phase": "NotepadA",
+      "id": "t04_notepad_a_selection_bilingual_debounce_empty",
+      "ok": true,
+      "seconds": 4.5,
+      "phase_wall_seconds": 4.6178,
+      "checks_passed": 14,
+      "checks_total": 14,
+      "probe_sha256": "38733F732E820B867101252AB8B50C0874DD7F023F642640BFA50E4CFA1A43D2",
+      "hook_sha256": "9BDE4BDC16E40B974B0177D46DF217198772FC4F98D3B8E9472EEC4B89AD5F99"
+    },
+    {
+      "phase": "NotepadB",
+      "id": "t04_notepad_b_invariants_escape_focus_reopen",
+      "ok": true,
+      "seconds": 4.906,
+      "phase_wall_seconds": 4.953,
+      "checks_passed": 9,
+      "checks_total": 9,
+      "probe_sha256": "38733F732E820B867101252AB8B50C0874DD7F023F642640BFA50E4CFA1A43D2",
+      "hook_sha256": "9BDE4BDC16E40B974B0177D46DF217198772FC4F98D3B8E9472EEC4B89AD5F99"
+    }
+  ],
+  "cross_host_joint_cases": [
+    {
+      "id": "t06_v01_bank_cross_host_same_window_items",
+      "ok": true,
+      "seconds": 1.629,
+      "detail": {
+        "same_hwnd": true,
+        "same_service_pid": true,
+        "same_items": true,
+        "resource_version": "2026.11.02-39cfb96",
+        "item_count": 1,
+        "notepad_panel_hwnd": 2950012,
+        "reader_panel_hwnd": 2950012
+      }
+    },
+    {
+      "id": "t06_v01_classical_cross_host_same_window_items",
+      "ok": true,
+      "seconds": 1.6402,
+      "detail": {
+        "same_hwnd": true,
+        "same_service_pid": true,
+        "same_items": true,
+        "resource_version": "18.0.0+2026.12.24+0.1.0+2026.12.24",
+        "item_count": 1,
+        "notepad_panel_hwnd": 2950012,
+        "reader_panel_hwnd": 2950012
+      }
+    },
+    {
+      "id": "t06_v01_rare_char_and_escape_focus_return",
+      "ok": true,
+      "seconds": 2.4597,
+      "detail": {
+        "notepad_escape_focus_returned": true,
+        "escape_panel_closed": true,
+        "same_items": true,
+        "same_service_pid_across_close_reopen": true,
+        "resource_version": "18.0.0+2026.12.24+0.1.0+2026.12.24"
+      }
+    },
+    {
+      "id": "t06_v05_dual_host_cold_concurrent_single_service",
+      "ok": true,
+      "seconds": 1.4567,
+      "detail": {
+        "service_processes": [
+          7592
+        ],
+        "listener_pid": 7592,
+        "panel_service_pid": 7592,
+        "shown_head_count": 1,
+        "reader_spawn_ok": true,
+        "notepad_fire_info": "pid=30608 method=tsf_keydown hook=mode=1 hr=0x00000000 hrFocus=0x00000000 eaten=1 ctx=1 picFromFocus=1 isTfFocus=1 docs=2 clsid1=02e1e367 tid=25316",
+        "resource_version_match": true,
+        "single_service_instance": true
+      }
+    },
+    {
+      "id": "t06_v05_30hot_visible_serve_ms_percentiles",
+      "ok": true,
+      "seconds": 5.3102,
+      "detail": {
+        "serve_p50_ms": 78.0,
+        "serve_p95_ms": 137.1,
+        "serve_max_ms": 199.0,
+        "sample_count": 30,
+        "widget_rendered_snapshot_ok": true
+      }
+    }
+  ],
+  "non_tsf_verified": {
+    "passed": 8,
+    "total": 8
+  },
+  "evidence_refs": {
+    "auto_os_t04_evidence_sha256": "5bd6d4c45f72b5f8cc72edc421d9fc460e4351989134df96c010fdacdfd05724",
+    "auto_os_joint_evidence_sha256": "11f95e95913bc9e88c3b9e6850f3bf873d13f3f0edd068d3bdaa334fc26b7ac9",
+    "auto_os_evidence_paths": [
+      "auto-os docs/plans/evidence/087/t04-host-verification.json",
+      "auto-os docs/plans/evidence/087/t06-joint-live-verification.json"
+    ]
+  },
+  "host_focus_and_offline_notes": [
+    "All 4 staged TSF host cases (WinFormsA/B, NotepadA/B) passed within <=10s including Notepad spawn, text/selection setup, assertions and cleanup.",
+    "Password ES_PASSWORD field with random canary: zero launched handoff, zero view_seq change, password intact, canary absent from IME host and service logs.",
+    "Empty selection: local_reject logged, zero launched handoff and zero view_seq change; burst: all preserved/key chord events delivered and debounced with <=1 launch and <=1 intent.",
+    "Body text unchanged across lookups; preedit StartComposition count unchanged; Rime dictionary/learning data files unchanged (excluding LevelDB CURRENT/MANIFEST/LOG session operational files).",
+    "Escape closes panel and returns focus to origin host (last-focus.json fresh close_seq and focus_returned=true); reopen uses same service PID after close.",
+    "Cross-host V-01: Notepad TSF and Reader real book page shortcut open the SAME panel window hwnd, SAME service PID and matching head/gloss/cite/resource_version as headless API for bank, 学而时习之 and rare char 𠮷.",
+    "OS hardware key injection filter limitation documented in AutoOS DEBTS OS-087-PHYSICAL-KEY-INJECTION-FILTER; host chords triggered via official ITfKeystrokeMgr simulation on real focused ITfContext."
+  ]
+}

@@ -1,5 +1,8 @@
 #Requires -Version 7.0
 # PLAN-027 staged dual-host and real worker orchestrator.
+# Invoke phases with direct shell file redirection (e.g. `> log.txt 2>&1` from a
+# shell or pwsh -File log) rather than PowerShell `*>` stream capture, because
+# long-lived background owner/aaid/provider children can hold captured pipes open.
 # Never compiles C/C++ in test phases: `Prepare` stages prebuilt Debug binaries
 # from -BuildDir (autoime_ime.dll, autoime_engine.exe, autoime_deploy.exe and
 # voice\autoime_voice.exe), verifies model file hashes via prepare.ps1, deploys an

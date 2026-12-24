@@ -1,5 +1,7 @@
 #include "voice_panel.h"
 
+#include "diag.h"
+
 #include <algorithm>
 #include <atomic>
 #include <vector>
@@ -204,6 +206,7 @@ void VoicePanel::Poll() {
   InterlockedExchange(&channel_->heartbeat, now);
   if (WaitForSingleObject(process_, 0) == WAIT_TIMEOUT) {
     if (state_ == State::Starting && channel_->recording) {
+    diag::Count("voice", "rec_sim", channel_->sim_active);
       state_ = State::Recording;
       start_ = now;
     } else if (state_ == State::Recording && (!channel_->recording ||
@@ -236,6 +239,10 @@ void VoicePanel::Poll() {
   }
   DWORD result = voice::kInvalid;
   GetExitCodeProcess(process_, &result);
+  diag::Count("voice", "exit_code", static_cast<long long>(result));
+  diag::Count("voice", "dec_ms", channel_->decode_ms);
+  diag::Count("voice", "ph_ms", channel_->preheat_ms);
+  diag::Count("voice", "end_sim", channel_->sim_active);
   if (result == voice::kDevice) return Error(L"无法录音，请检查麦克风和系统权限");
   if (result == voice::kQuiet) return Error(L"没有听清，请重试");
   if (result != voice::kOk) return Error(L"离线识别失败，请检查语音包");

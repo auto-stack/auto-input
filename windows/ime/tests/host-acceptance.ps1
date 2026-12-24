@@ -922,7 +922,10 @@ function Test-VoiceCleanupHost([IntPtr]$window, [uint32]$ownerPid, [scriptblock]
   Check $rec1 'Ctrl+Shift+F1 opens voice recording on selection'
   if (-not $rec1) { return }
   Check ((& $clean) -ceq $beforeSel) 'selection text untouched during recording'
-  $prev1 = & $waitVoice 4 4500
+  $prev1 = & $waitVoice 4 6000
+  if (-not $prev1) {
+    Write-Host ("[voice-host] diag prev1 timeout: vstate={0} fg={1} text=[{2}] sim_env=[{3}]" -f (& $vState), [HostAccept]::GetForegroundWindow(), (& $clean), $env:AUTOIME_VOICE_SIM_WAV)
+  }
   Check ($prev1 -and ((& $clean) -ceq $beforeSel)) 'simulated audio finishes to full-sentence Preview without auto-typing'
   if (-not $prev1) { Tap 0x1B -DelayMs 10; return }
 

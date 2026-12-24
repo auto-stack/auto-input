@@ -1,0 +1,74 @@
+{
+  "schema": "plan-028-t01-fix-evidence/v1",
+  "plan_id": "PLAN-028",
+  "plan_revision": 2,
+  "task": "T-01 repair after phase review round 1",
+  "overall_status": "executing",
+  "code_commit": "105dfcceabc651256561696fe1a80be76c38bb06",
+  "review_commit": "c149abd",
+  "repairs": {
+    "F-1": "Blank selection and blank request text are no longer sent; C++ and Python share one whitespace set",
+    "F-2": "lookup_contract replays all 57 fixture cases natively; Python model has no always-true checks",
+    "F-3": "Full build and run commands recorded below and in Plan section 9"
+  },
+  "reproduce": {
+    "shell": "cmd.exe (x64 Native Tools prompt, or call vcvars64.bat first)",
+    "precondition": "no other cl.exe/cmake/cargo/rustc/link.exe/msbuild/ninja job on the machine",
+    "build": [
+      "cmake -S windows\\ime -B <build> -G Ninja -DCMAKE_BUILD_TYPE=Debug",
+      "cmake --build <build> --target autoime_fixture autoime_engine"
+    ],
+    "build_note": "<build> must be outside windows\\ime\\build if that cache is Release; no AUTOIME_VOICE_ROOT is needed. The in-repo windows\\ime\\build directory is a stale 2026-12-01 Release build and must not be used as evidence.",
+    "run_environment": {
+      "AUTOIME_RIME_DLL": "<repo>\\windows\\installer\\stage\\rime\\rime.dll",
+      "AUTOIME_RIME_SHARED_DATA_DIR": "<repo>\\windows\\installer\\stage\\rime\\data",
+      "AUTOIME_RESOURCES_DIR": "<repo>\\shared\\resources",
+      "AUTOIME_ENGINE_EXE": "<build>\\autoime_engine.exe"
+    },
+    "run_note": "Without these four variables the runner stops at PREPARE compiled_profile_base with rc=5 and the three lookup cases never execute. The fixture isolates its user directory under %TEMP%.",
+    "native": "<build>\\autoime_fixture.exe lookup_contract lookup_selection lookup_stale sensitive_unready stale_focus shortcuts tsf_segment_commit",
+    "python": "python windows/ime/tests/validate_lookup_contract.py",
+    "privacy_audit": "findstr /R /C:\"ImeLog(.*preedit\" /C:\"ImeLog(.*commit\" /C:\"ImeLog(.*vk=\" /C:\"ImeLog(.*selection\" windows\\ime\\*.cpp"
+  },
+  "final_run_on_105dfcc": {
+    "profile": "Debug, scratch build dir outside the checkout, no speech SDK",
+    "occupancy_check": "tasklist showed no build/test process immediately before build and before run; zero wait",
+    "build": "incremental relink of lookup_contract.cpp and lookup_fixture_test.cpp, rc=0, no warning in lookup files; build wall time not measured",
+    "native": {
+      "selected_names": ["lookup_contract", "lookup_selection", "lookup_stale", "sensitive_unready", "stale_focus", "shortcuts", "tsf_segment_commit"],
+      "selected_count": 7, "executed_count": 7, "skipped_selected": 0, "unselected_count": 69,
+      "checks": 124, "failures": 0,
+      "fixture_cases_replayed_natively": 57,
+      "case_sum_ms": 510.053,
+      "prepare_compiled_profile_base_ms": 10127.798,
+      "cases_ms": {
+        "stale_focus": 0.033, "shortcuts": 0.001, "sensitive_unready": 0.005,
+        "tsf_segment_commit": 479.380, "lookup_selection": 0.397,
+        "lookup_contract": 30.201, "lookup_stale": 0.036
+      },
+      "all_cases_le_10s": true,
+      "unmeasured": ["discovery", "cleanup", "process startup/teardown", "total process wall"]
+    },
+    "python": {"checks": 57, "failures": 0, "internal_wall_ms": 0.227, "exit_code": 0},
+    "discarded_run": "One earlier run on the same working tree used a stale fixture binary because the scratch script built only autoime_engine; it reported checks=57 without the replay line and was discarded, not recorded as evidence."
+  },
+  "finding_replay_after_fix": {
+    "source": "review-probe-after-fix.log (same probe source as review round 1)",
+    "F-1_inputs": {
+      "selection '   '": "empty_selection",
+      "selection U+3000 x2": "empty_selection",
+      "request U+3000": "empty_input",
+      "request NBSP": "empty_input",
+      "python request U+3000": "empty_input"
+    },
+    "controls_unchanged": ["170/171 CJK ok/too_large", "128/129 surrogate pairs ok/too_large", "response refusals", "gate drops", "ok 10 items"],
+    "closes_observations": ["N-1 invalid UTF-8 now invalid_request", "N-2 lone surrogate now invalid_request", "N-5 label corrected to F1-F6"],
+    "still_open": ["N-3 duplicate JSON keys accepted, last wins", "N-4 not_found without items key is invalid_response"]
+  },
+  "explicitly_not_delivered": [
+    "Production shortcut binding or PreserveKey registration in textservice",
+    "TSF read-only selection capture wiring in textservice.cpp / launch bridge (T-02)",
+    "Shared panel transport, discovery, peer verification and per-app authorization from AutoOS 087 (T-02/T-03)",
+    "Real offline entries cross-consumer parity (AC-01 real-source clause), knowledge/web/AI sources and citations (T-04 / AC-03)"
+  ]
+}

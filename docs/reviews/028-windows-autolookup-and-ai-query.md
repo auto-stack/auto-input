@@ -1,4 +1,8 @@
-# PLAN-028 T-01 阶段复审（review_scope: phase，第 1 轮）
+# PLAN-028 T-01 阶段复审（review_scope: phase）
+
+第 1 轮 needs_fix → 修复 `105dfcc` → 第 2 轮受影响复审 **phase pass**（见 §9）。当前结论以 §9 为准。
+
+## 第 1 轮
 
 - **Plan / 修订**：PLAN-028 r2（`docs/plans/028-windows-autolookup-and-ai-query.md`），范围仅 T-01「契约核对与消费端边界冻结」；T-02–T-04 不在本轮范围。
 - **结论（outcome）**：**needs_fix**（阻断 2 项 P2：F-1、F-2；1 项 P3：F-3；另 5 项非阻断观察 N-1–N-5）。Plan 保持 `status: executing`，T-01 勾选保持，不进入阶段落地门。
@@ -117,3 +121,61 @@ AC-01/AC-02 的真链路部分（真实离线词条一致性、真实编辑器�
 2. **review**：对修复做受影响复审，复现 F-1 的 6 个输入并确认对照不变。
 3. **阶段落地门**：T-01 阶段复审通过后由用户确认是否将 T-01 作为独立增量落地（当前已在 `main`）。
 4. **T-02–T-04**：仍被上游 `auto-lookup/PLAN-001` 与 `auto-os/PLAN-087` 阻塞，阻塞条件见 Plan §9。恢复时先重核 N-4 与正式 Schema。
+
+---
+
+## 9. 第 2 轮：受影响复审（review_scope: phase）
+
+- **结论（outcome）**：**phase pass**。F-1、F-2、F-3 关闭；N-1、N-2、N-5 随修复关闭；N-3、N-4 仍为观察项。
+- **复审对象**：`reviewed_commit` `105dfcceabc651256561696fe1a80be76c38bb06`（修复提交，父 `c149abd` 为纯文档）。`git diff --name-only c149abd..105dfcc` 仅 5 个文件：`windows/engine/lookup_contract.{h,cpp}`、`windows/ime/tests/lookup_fixture_test.cpp`、`windows/ime/tests/validate_lookup_contract.py`、`shared/tests/quick-lookup-contract.json`。`textservice.cpp`、`PreserveKey`、`docs/specs/`、CMake 仍未改动。
+- **Reviewer 身份与限制**：与修复同一 ZCode 会话，非独立上下文——本轮只验证第 1 轮已书面记录的可复现 findings 是否关闭，不作新的全面审查。新增回放代码本身（约 150 行）由变异对照佐证其鉴别力，但未经第二人审读。
+- **语义基线**：Plan §5 仅改写「请求本地校验」「选区直达门」两条并新增「空白集」一条，均为收紧而非放宽；§1–§4、§6–§8 未变。
+
+### 9.1 Findings 关闭情况
+
+| Finding | 复现输入 | 修复前 | 修复后 | 结论 |
+|---|---|---|---|---|
+| F-1 | 选区 `L"   "` | `kOk` | `kEmptySelection` | 关闭 |
+| F-1 | 选区 `L"\u3000\u3000"` | `kOk` | `kEmptySelection` | 关闭 |
+| F-1 | 请求 `"\u3000"` | `kOk`（Python 为 `empty_input`） | `kEmptyInput` | 关闭，两模型一致 |
+| F-1 | 请求 `"\u00A0"` | `kOk` | `kEmptyInput` | 关闭 |
+| F-2 | 样例的原生执行数 | 0 / 42 | 57 / 57（样例扩至 57 例） | 关闭 |
+| F-2 | Python 恒真断言 | 6 | 0（57 断言 / 57 样例） | 关闭 |
+| F-3 | 按记录命令复现 | 缺 4 个环境变量，rc=5 | Plan §9 与证据摘要记录完整命令 | 关闭 |
+
+修复后输入—输出取自同一探针源在 `105dfcc` 上的重跑（`evidence/028/review-probe-after-fix.log`）。
+
+### 9.2 受影响运行（Debug，`105dfcc`，检出外独立无语音构建，占用门控零等待）
+
+| 用例 | ms | 失败 |
+|---|---|---|
+| stale_focus | 0.033 | 0 |
+| shortcuts | 0.001 | 0 |
+| sensitive_unready | 0.005 | 0 |
+| tsf_segment_commit | 479.380 | 0 |
+| lookup_selection | 0.397 | 0 |
+| lookup_contract | 30.201 | 0 |
+| lookup_stale | 0.036 | 0 |
+
+选中 7 / 执行 7 / 跳过 0；`checks=124`、`failures=0`；单例均 ≤10s。`PREPARE compiled_profile_base` 10127.798ms 单列；发现、清理、进程起止未分项计时。Python `checks=57 failures=0`。证据：`native-t01-fix.log`、`py-validate-fix.log`。本轮复审自身未重跑全套，复用的是 work 在同一提交上的这次运行；work 记录了一次因旧二进制而作废的运行，已如实排除。
+
+### 9.3 变异对照（验证新断言不是恒过）
+
+在检出外复制 `105dfcc` 的测试源，把实现中的 U+3000 从空白集移除后重编：
+
+- **变异体**：`checks=99 failures=4`——2 处手写断言、2 处样例回放（`ws-u3000`、`ideographic_space_selection`）报错。
+- **对照（未变异）**：`checks=99 failures=0`。
+
+日志：`evidence/028/review-round2-mutation.log`。
+
+### 9.4 证据完整性
+
+`manifest.json` 9 个文件逐一重算 SHA-256 与字节数，全部相符且均为 LF。
+
+### 9.5 仍开放
+
+- **N-3** 重复 JSON 键后者覆盖；**N-4** `not_found` 无 `items` 键按 `kInvalidResponse`。两者留待 T-02 对照 087 T-01 正式 Schema 时处理。
+- **AC 范围不变**：AC-01/AC-02 仍只有消费端本地规则部分成立；真链路部分与 AC-03 不计通过。
+- **T-02–T-04** 上游阻塞未变（2026-12-24 复核：`001` 仍 `drafting` 0/7，`087` 仍 `drafting` 0/8）。
+
+Plan 保持 `status: executing`。T-01 阶段复审通过；T-01 代码已在 `main`，是否作为独立增量落地由用户确认。整体计划不进入最终复审、合并或归档。

@@ -1,0 +1,12 @@
+[1/2] Building CXX object CMakeFiles\autoime_fixture.dir\D_\autostack\auto-input\windows\engine\lookup_contract.cpp.obj
+CASE stale_focus ms=0.033 failures=0
+CASE shortcuts ms=0.001 failures=0
+CASE sensitive_unready ms=0.005 failures=0
+PREPARE compiled_profile_base ms=10127.798 ok=1
+CASE tsf_segment_commit ms=479.380 failures=0
+CASE lookup_selection ms=0.397 failures=0
+LOOKUP_FIXTURE_REPLAY cases=57
+CASE lookup_contract ms=30.201 failures=0
+CASE lookup_stale ms=0.036 failures=0
+SUMMARY {"fixture": "key_router", "cases": 76, "checks": 124, "failures": 0, "total_ms": 510.053}
+RC=0

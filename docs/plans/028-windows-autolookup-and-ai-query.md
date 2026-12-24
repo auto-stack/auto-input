@@ -59,9 +59,10 @@ T-01 独立完成后即可开始，但上游交付依赖尚未就绪：本计划
   - AutoOS 087：系统发现、按需启动、按应用授权与对端身份核验（错误实例占端点时零文本递送，087 V-02）、共用面板打开/焦点通道、正式快捷键与独立安装启动通道冻结（087 T-01）、跨宿主联合验收（087 T-06，028 T-03 复用同一份宿主证据）。
   - AutoAI：仅在用户显式「问 AI」且来源授权就绪后解释用户准许文本，凭据/路由/用量归 AutoAI；本计划普通问答仍由 PLAN-026 F4 助手负责，快查不混同无来源回答（AC-03 后续阶段核验）。
 - **草案契约尚未冻结的精确项（不得把本测试配置冒充正式上游 Schema）**：上游文档以散文描述字段，未发布正式 JSON Schema 或精确字段名/类别机器枚举 token（类别仅以「英汉词条、汉字或古文」中文类别描述）；未命中在 001 设计中要求与错误可区分的独立状态，而 087 §5 写「未命中以空结果返回」；跨进程传输通道、发现端点、受管凭据与对端身份协议均留待 087 T-01 冻结。因此 `shared/tests/quick-lookup-contract.json`（`schema: quick-lookup-consumer-contract-fixtures/v1`）显式声明为 **AutoInput 消费端草案测试配置**：请求字段取 `version`、`request_id`、`source`、`text`；响应字段取 `version`、`request_id`、`status`、`items`；结果项出处嵌套在 `source.{source_id,resource_id,resource_version,locator}`。上游 001 T-01/T-03 与 087 T-01 发布正式 Schema 后，T-02 实施前必须重新核对并映射字段名/枚举，不得直接假定一致。
-- **消费端规范化规则（已由 `windows/engine/lookup_contract.h/.cpp` 实现并被原生用例绑定）**：
-  - 请求本地校验：`version != "quick-lookup.fpack/1"` → `kVersionMismatch`；空 `request_id` → `kInvalidRequestId`；空或全 ASCII 空白 `text` → `kEmptyInput`；来源不在协商允许来源列表（离线首版为 `en-zh`、`zh-reference`）→ `kUnknownSource`；`text_utf8` UTF-8 字节数 >512 → `kTooLarge`；其余 `kOk`。单次单来源由 `source` 单字符串且必须在允许集合保证；超限/空输入/未授权来源等拒绝在本地完成、零传输调用。
-  - 选区直达门 `EvaluateDirectSelection`：`restricted_target`（密码、PIN、只读、禁用等受限目标标志）优先于尺寸判断返回 `kRestrictedTarget`；非受限但空选区返回 `kEmptySelection`（选区直达零正文请求，区别于 F4 手动提问）；UTF-8 字节数按 UTF-16 码元含代理对精确折算，>512 → `kTooLarge`；其余 `kOk`。
+- **消费端规范化规则（已由 `windows/engine/lookup_contract.h/.cpp` 实现并被原生用例绑定；`lookup_contract` 用例另逐例回放 `shared/tests/quick-lookup-contract.json` 的全部样例）**：
+  - 请求本地校验：`version != "quick-lookup.fpack/1"` → `kVersionMismatch`；空 `request_id` → `kInvalidRequestId`；`text_utf8` 不是合法 UTF-8（截断、坏续字节、过长编码、代理项、超出 U+10FFFF）→ `kInvalidRequest`；空或全空白（空白集见下）→ `kEmptyInput`；来源不在协商允许来源列表（离线首版为 `en-zh`、`zh-reference`）→ `kUnknownSource`；`text_utf8` UTF-8 字节数 >512 → `kTooLarge`；其余 `kOk`。单次单来源由 `source` 单字符串且必须在允许集合保证；超限/空输入/未授权来源等拒绝在本地完成、零传输调用。
+  - 空白集：`IsLookupWhitespace` 与 `validate_lookup_contract.py` 的 `WHITESPACE` 必须保持同一显式码位表——U+0009–U+000D、U+0020、U+0085、U+00A0、U+1680、U+2000–U+200A、U+2028、U+2029、U+202F、U+205F、U+3000（复审 F-1 后引入，不再用 ASCII 空白与 `str.strip()` 两套定义）。
+  - 选区直达门 `EvaluateDirectSelection`：`restricted_target`（密码、PIN、只读、禁用等受限目标标志）优先于尺寸判断返回 `kRestrictedTarget`；空或全空白选区返回 `kEmptySelection`（选区直达零正文请求，区别于 F4 手动提问）；含未配对代理项返回 `kInvalidRequest`；UTF-8 字节数按 UTF-16 码元含代理对精确折算，>512 → `kTooLarge`；其余 `kOk`。
   - 响应校验 `ParseLookupResponse`：JSON 解析失败/非对象 → `kInvalidResponse`；`version` 不符 → `kVersionMismatch`；`request_id` 空或与当前期望不符 → `kInvalidResponse`；`unauthorized`/`timeout` 映射同名枚举，`invalid_input` → `kInvalidRequest`，`source_unavailable` → `kSourceUnavailable`（错误结果一律清空 `items`）；`status == "not_found"`（要求 `items` 为空数组）或 `status == "ok"` 且 `items` 为空数组统一归一为 `kNotFound`，与所有错误区分；`status == "ok"` 非空结果要求条数 `1..10`（>10 判 `kInvalidResponse`，不静默截断冒充原数据），且每项非空 `entry_id`、`category`、`headword` 与完整出处 `source_id`、`resource_id`、`resource_version`、`locator`，任一项缺出处/版本/定位即整包 `kInvalidResponse` 且空 items，绝不把无出处文本当检索证据显示。
   - 关联与过期门禁 `LookupRequestGate`：`Begin` 记录 `session`、`request_id`、`source` 并同时绑定 `query_generation` 与当前 `focus_generation`；`ShouldApply` 要求活动未消费且五元组全部匹配，成功应用即置 `consumed_`（重复回包拒绝）；新 `Begin` 替换旧关联；`Close` 关闭后全部拒绝；`SetFocusGeneration` 只更新当前焦点代次，使旧查询代次或旧焦点代次回包都不能通过。焦点返还 `ShouldReturnLookupFocus` 仅在原编辑目标仍有效、关闭时前台仍属快查面板且用户未另行切窗时为真。
 - **候选快捷键与非冲突核对**：候选为 `Ctrl+Shift+L`（`VK_L = 0x4C`，`ctrl+shift` 且无 `alt`/`win`）。本仓现有键位核对：F1 语音（含 `Ctrl+Shift+F1` 保留键 `kEmojiKeyIds[1]` 语音分发）、F2 分词（`Ctrl+Shift+F2` 表情候选键位）、F3 表情（默认 `Ctrl+Shift+F3`）、F4 AI（裸候选/语音预览 `F4` 与 `Ctrl+Shift+F4`）、F5 符号（含 `Ctrl+Shift+F5`）、F6 神经建议（`NeuralSuggestionKey`，默认关闭态保留键义）、`Ctrl+Shift+Insert` 选词浏览、AI 面板内 `Ctrl+L`（无 Shift 切换位置）。`Ctrl+Shift+L` 不在上述键位中；不用 `Ctrl+Alt+...` 是因 Windows AltGr 等价 `Ctrl+Alt` 会误伤国际键盘排版输入。谓词 `IsLookupShortcutChord` 额外要求非 `alt`、非 `win` 且 `!repeat`；`OnTestKeyDown` 零动作/零请求语义留待 T-02 按 PLAN-026 同一 Test/Down 规则接入。本 T-01 **不在 `PreserveKey` 或 `textservice.cpp` 绑定生产快捷键**，避免把尚未与 087 T-01 联合冻结的候选键写成已交付行为；正式快捷键、宿主冲突（如编辑器多光标键冲突）与系统级占用由 087 T-01 与宿主联合测试确认。
@@ -128,6 +129,45 @@ stage: work | plan_id: PLAN-028 | plan_revision: r2 | status: executing (partial
 独立 Debug 构建回放 7/7（`checks=57 failures=0`）与 work 记录一致，证据清单 4/4 哈希相符，上游 `dbae980`／`f57d9ea` 未变。检出外反例探针查出：空白选区与非 ASCII 空白正文被本地闸放行且 C++ 与 Python 两份模型结论相反（F-1）；原生用例未回放样例文件、Python 计数含 6 项恒真断言（F-2）；可复现的构建与运行命令未沉淀（F-3）。结论 needs_fix，T-01 勾选不回退，T-02–T-04 仍为外部阻塞。详见[阶段复审](../reviews/028-windows-autolookup-and-ai-query.md)。
 
 stage: review | plan_id: PLAN-028 | plan_revision: r2 | review_scope: phase | round: 1 | status: executing | outcome: needs_fix | reviewed_commit: e11cdb25a702786619f7bef7b22001a4e8c36962 | tree_head: ad51c80 | task_ids: T-01 (findings F-1 F-2 F-3); T-02 T-03 T-04 pending-blocked | acceptance_ids: AC-01 AC-02 partial, AC-03 not claimed | review: [docs/reviews/028-windows-autolookup-and-ai-query.md](../reviews/028-windows-autolookup-and-ai-query.md) | next: work（修复 F-1、F-2、F-3，修复轮次 1/3）后受影响复审 | next_responsible_role: work
+
+### T-01 修复轮 1（work，2026-12-24；修复复审第 1 轮 F-1、F-2、F-3）
+
+代码提交 `105dfcceabc651256561696fe1a80be76c38bb06`。Plan 保持 `status: executing`，T-01 勾选不变，T-02–T-04 仍为外部阻塞。
+
+- **修复内容**：
+  - F-1：新增 `IsLookupWhitespace` 显式空白码位表，`EvaluateDirectSelection` 对空或全空白选区返回 `kEmptySelection`，`ValidateLookupRequest` 对全空白正文返回 `kEmptyInput`；Python 模型改用同一集合，两份模型对同一输入结论一致。
+  - 随 F-1 同源关闭：请求正文先严格解码 UTF-8，非法则 `kInvalidRequest`（关闭 N-1）；选区含未配对代理项返回 `kInvalidRequest`（关闭 N-2）。
+  - F-2：JSON 树提为公开的 `ParseLookupJson`，`lookup_contract` 用例原生回放样例文件全部 57 例（请求 14、响应 21、选区 12、门禁 7、焦点 3），每例一项断言并打印 `LOOKUP_FIXTURE_REPLAY cases=57`。样例文件新增 15 例（空白请求与选区、复审探针确认的响应拒绝项、焦点代次门禁）。Python 删除 6 项恒真断言，现为 57 个断言对应 57 个样例。标签「F1-F5」更正为「F1-F6」（N-5）。
+  - F-3：完整复现命令见下。
+- **可复现命令**（`<repo>` = `D:/autostack/auto-input`，`<build>` = 检出外任意空目录；须在 x64 Native Tools 命令行或先调用 `vcvars64.bat`；构建与运行前确认机器上无其他 `cl.exe`/`cmake`/`cargo`/`rustc`/`link.exe`/`msbuild`/`ninja` 作业）：
+  1. `cmake -S windows\ime -B <build> -G Ninja -DCMAKE_BUILD_TYPE=Debug`
+  2. `cmake --build <build> --target autoime_fixture autoime_engine`（不需要 `AUTOIME_VOICE_ROOT`；仓内 `windows/ime/build` 是 2026-12-01 的旧 Release 缓存，不可作证据）
+  3. 设置四个环境变量，缺任一项运行器会在 `PREPARE compiled_profile_base` 以 rc=5 中止，`lookup_*` 三例不执行：`AUTOIME_RIME_DLL=<repo>\windows\installer\stage\rime\rime.dll`、`AUTOIME_RIME_SHARED_DATA_DIR=<repo>\windows\installer\stage\rime\data`、`AUTOIME_RESOURCES_DIR=<repo>\shared\resources`、`AUTOIME_ENGINE_EXE=<build>\autoime_engine.exe`
+  4. `<build>\autoime_fixture.exe lookup_contract lookup_selection lookup_stale sensitive_unready stale_focus shortcuts tsf_segment_commit`
+  5. `python windows/ime/tests/validate_lookup_contract.py`
+- **最终受影响运行（Debug，`105dfcc`，独立无语音构建目录，占用门控零等待）**：
+
+| 用例 | ms | 结果 |
+|---|---|---|
+| stale_focus | 0.033 | 0 失败 |
+| shortcuts | 0.001 | 0 失败 |
+| sensitive_unready | 0.005 | 0 失败 |
+| tsf_segment_commit | 479.380 | 0 失败 |
+| lookup_selection | 0.397 | 0 失败 |
+| lookup_contract | 30.201 | 0 失败（含 57 例回放） |
+| lookup_stale | 0.036 | 0 失败 |
+
+  选中 7 / 执行 7 / 选中跳过 0 / 未选 69（静态注册表 `cases=76`），`checks=124`、`failures=0`，例内求和 **510.053ms**，单例均 ≤10s；`PREPARE compiled_profile_base` **10127.798ms**（非编译的词典 profile 准备，单列）；发现、清理、进程起止未分项计时，增量构建墙钟未单独计量。Python `checks=57 failures=0`，内部计时 0.227ms。作废一次运行：同一工作树上的一次运行因临时脚本只构建了 `autoime_engine` 而跑的是旧夹具二进制（`checks=57`、无回放行），未计入证据。
+- **复审反例复现**：同一探针源在修复后重跑，F-1 的输入 `L"   "`、`L"\u3000\u3000"` → `kEmptySelection`，`"\u3000"`、`"\u00A0"` → `kEmptyInput`；对照项（170/171 CJK、128/129 代理对、响应拒绝各例、门禁丢弃、10 项命中）行为不变。日志见 `evidence/028/review-probe-after-fix.log`。
+- **仍未关闭**：N-3（重复 JSON 键后者覆盖）、N-4（`not_found` 无 `items` 键按 `kInvalidResponse`），均为 T-02 映射复核项。
+
+stage: work | plan_id: PLAN-028 | plan_revision: r2 | status: executing (T-01 repaired; T-02–T-04 blocked on upstream delivery) | outcome: repair pass for F-1 F-2 F-3 | worktree_path: D:/autostack/auto-input | branch: main | code_commit: 105dfcceabc651256561696fe1a80be76c38bb06 | repair_round: 1/3 | task_ids: T-01 done (current_step=1/4); T-02 T-03 T-04 pending-blocked | acceptance_ids: T-01 contract/boundary scope verified; AC-01 AC-02 partial local consumer rules only, real-source/transport ACs NOT claimed; AC-03 NOT claimed | evidence: [manifest.json](evidence/028/manifest.json) · [t01-fix-verification-summary.json](evidence/028/t01-fix-verification-summary.json) | next: review（受影响复审，复现 F-1–F-3） | next_responsible_role: review
+
+### T-01 阶段复审第 2 轮：受影响复审（review，2026-12-24）
+
+在修复提交 `105dfcc` 上逐一复现：F-1 的四个输入均转为非发送状态且 C++ 与 Python 结论一致；样例 57 例全部由原生用例回放，Python 无恒真断言；复现命令已沉淀。变异对照（移除 U+3000）报 4 处失败、未变异对照 0 失败，新断言具备鉴别力。结论 **phase pass**。N-3、N-4 仍开放。复审与修复同一会话，非独立上下文。详见[阶段复审 §9](../reviews/028-windows-autolookup-and-ai-query.md)。
+
+stage: review | plan_id: PLAN-028 | plan_revision: r2 | review_scope: phase | round: 2 | status: executing | outcome: phase pass | reviewed_commit: 105dfcceabc651256561696fe1a80be76c38bb06 | task_ids: T-01 phase-passed (current_step=1/4); T-02 T-03 T-04 pending-blocked | acceptance_ids: AC-01 AC-02 partial local consumer rules only, real-source/transport ACs NOT claimed; AC-03 NOT claimed | review: [docs/reviews/028-windows-autolookup-and-ai-query.md](../reviews/028-windows-autolookup-and-ai-query.md) | next: T-01 阶段落地门（代码已在 main，是否作为独立增量落地由用户确认）；T-02–T-04 等待上游 auto-lookup/PLAN-001 与 auto-os/PLAN-087 独立交付 | next_responsible_role: user (phase gate); external upstream owners for T-02–T-04
 
 ## 10. 待澄清事项
 

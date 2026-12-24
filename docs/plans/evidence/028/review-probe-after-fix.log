@@ -1,0 +1,34 @@
+req text = U+3000                              empty_input
+req text = NBSP U+00A0                         empty_input
+req text = invalid UTF-8 bytes                 invalid_request
+req text = 513 ASCII spaces                    empty_input
+sel = 3 ASCII spaces                           empty_selection
+sel = 2x U+3000                                empty_selection
+sel = 170 CJK (510 B)                          ok
+sel = 171 CJK (513 B)                          too_large
+sel = 128 surrogate pairs (512 B)              ok
+sel = 129 surrogate pairs (516 B)              too_large
+sel = lone high surrogate                      invalid_request
+resp trailing garbage                          invalid_response
+resp root is array                             invalid_response
+resp status OK uppercase                       invalid_response
+resp unknown status error                      invalid_response
+resp not_found, items key absent               invalid_response
+resp not_found carrying 1 item                 invalid_response
+resp unauthorized carrying 1 item              unauthorized
+resp ok, item is a string                      invalid_response
+resp ok, trailing comma in items               invalid_response
+resp ok, headword empty                        invalid_response
+resp ok, source is a string                    invalid_response
+resp dup status keys (timeout,ok)              ok
+resp body > 2 MiB                              invalid_response
+resp nesting depth 17                          invalid_response
+resp nesting depth 200000                      invalid_response
+resp expected id empty                         invalid_response
+resp version is a number                       version_mismatch
+resp ok 10 items                               ok
+gate focus 1->2, response labelled 2           drop
+gate re-Begin same id after drop               APPLY
+gate after Close + response                    drop
+built: {"version":"quick-lookup.fpack/1","request_id":"a\"b","source":"en-zh","text":"\u0001中"}
+sel = 512 unpaired surrogates                  invalid_request

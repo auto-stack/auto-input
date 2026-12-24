@@ -1,0 +1,13 @@
+PLAN-028 T-01 phase review round 2 — oracle mutation check (outside checkout, sources copied from 105dfcc)
+mutant: IsLookupWhitespace cp == 0x3000 replaced by cp == 0x3FFF (U+3000 removed from the whitespace set)
+scope: TestLookupSelectionFixture + TestLookupContractFixture (hand cases + native replay of 57 fixture cases)
+[mutant]
+FAIL [ASCII, ideographic and NBSP whitespace-only selections never send]
+FAIL [ideographic-space-only query rejected as empty input, same as Python model]
+FAIL [replay request_cases ws-u3000 got ok]
+FAIL [replay selection_cases ideographic_space_selection got ok]
+LOOKUP_FIXTURE_REPLAY cases=57
+SABOTAGE checks=99 failures=4
+[control: unmodified lookup_contract.cpp]
+LOOKUP_FIXTURE_REPLAY cases=57
+SABOTAGE checks=99 failures=0

@@ -9,7 +9,7 @@
     "T-03",
     "T-04"
   ],
-  "code_commit": "e11cdb25a702786619f7bef7b22001a4e8c36962",
+  "code_commit": "105dfcc",
   "files": {
     "native-t01.log": {
       "bytes": 426,
@@ -26,6 +26,45 @@
     "upstream-status-snapshot.json": {
       "bytes": 716,
       "sha256": "51b6e6af764afaecbd7e0684712d100e25e9326fb525f20e1977c2bc0dc0ecdd"
+    },
+    "native-t01-fix.log": {
+      "bytes": 585,
+      "sha256": "e95e2de3f64098e19972885cadbca30cd1a5fedf524a3698f0adb615868e2b1c"
+    },
+    "py-validate-fix.log": {
+      "bytes": 61,
+      "sha256": "a7bcdb2bbb11b1df20170ecdd94fc0edc812e478338d0cb0bfa81e19370f79cc"
+    },
+    "review-probe-after-fix.log": {
+      "bytes": 2081,
+      "sha256": "a2a44724de2a3ff4048189ecbc36245ff8bc4d896bf33ad1c46a42acc5f2afc7"
+    },
+    "t01-fix-verification-summary.json": {
+      "bytes": 4791,
+      "sha256": "cf94813a0863ef74028a688438d2b8715d8f9d045679b93106f229a50fb23234"
+    },
+    "review-round2-mutation.log": {
+      "bytes": 763,
+      "sha256": "f8769df4132d6a1bb44e1f450d1588bc04f05246fb79d07244d4573de8b7d73d"
     }
+  },
+  "commits": {
+    "t01_original": "e11cdb25a702786619f7bef7b22001a4e8c36962",
+    "t01_repair": "105dfcc"
+  },
+  "rounds": {
+    "t01_original": [
+      "native-t01.log",
+      "py-validate.log",
+      "t01-verification-summary.json",
+      "upstream-status-snapshot.json"
+    ],
+    "t01_repair_after_review_r1": [
+      "native-t01-fix.log",
+      "py-validate-fix.log",
+      "review-probe-after-fix.log",
+      "t01-fix-verification-summary.json",
+      "review-round2-mutation.log"
+    ]
   }
 }

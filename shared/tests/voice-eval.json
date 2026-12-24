@@ -1,0 +1,244 @@
+{
+  "schema": "autoime-voice-eval/v1",
+  "plan_id": "PLAN-027",
+  "sample_rate": 16000,
+  "channels": 1,
+  "bits_per_sample": 16,
+  "hotword_whitelist": [
+    "AutoInput",
+    "AutoLang",
+    "LLVM",
+    "Cargo"
+  ],
+  "hotword_max_terms": 8,
+  "hotword_max_term_bytes": 64,
+  "tts": {
+    "zh_voice": "Microsoft Huihui Desktop",
+    "en_voice": "Microsoft David Desktop",
+    "rate": 0,
+    "volume": 100,
+    "segment_gap_ms": 80
+  },
+  "items": [
+    {
+      "id": "term_autoinput_1",
+      "category": "term",
+      "ref": "我们用 AutoInput 输入这段中文",
+      "terms": [
+        "AutoInput"
+      ],
+      "file": "term_autoinput_1.wav",
+      "sha256": "ec290bc6d1727888a5e5607d124a02e149219ab3ee563996b52fba90daeca413",
+      "bytes": 174284,
+      "source": "SAPI"
+    },
+    {
+      "id": "term_llvm_1",
+      "category": "term",
+      "ref": "编译器使用 LLVM 后端生成机器码",
+      "terms": [
+        "LLVM"
+      ],
+      "file": "term_llvm_1.wav",
+      "sha256": "66781c95729412bffc5598e32b17a4892050358046f720ef9a35678e3cb45eb8",
+      "bytes": 203404,
+      "source": "SAPI"
+    },
+    {
+      "id": "term_cargo_1",
+      "category": "term",
+      "ref": "项目通过 Cargo 构建依赖包",
+      "terms": [
+        "Cargo"
+      ],
+      "file": "term_cargo_1.wav",
+      "sha256": "74b04ee71d034d2d87de92625664afcc72c4445e3dc53adf11a8bc58e99ed4b0",
+      "bytes": 168044,
+      "source": "SAPI"
+    },
+    {
+      "id": "term_autolang_1",
+      "category": "term",
+      "ref": "脚本语言 AutoLang 负责自动化测试",
+      "terms": [
+        "AutoLang"
+      ],
+      "file": "term_autolang_1.wav",
+      "sha256": "7600d8468ec162138923a57fd6b051d90af40675baca9e1884d4db370a3b9ad4",
+      "bytes": 190444,
+      "source": "SAPI"
+    },
+    {
+      "id": "term_mixed_1",
+      "category": "term",
+      "ref": "AutoInput 底层由 LLVM 优化并通过 Cargo 打包",
+      "terms": [
+        "AutoInput",
+        "LLVM",
+        "Cargo"
+      ],
+      "file": "term_mixed_1.wav",
+      "sha256": "626f2569bc4c42ddb8b5c8fce3ecdc3ba42f01eed0e11d8e6e9dff37ac2e0092",
+      "bytes": 329004,
+      "source": "SAPI"
+    },
+    {
+      "id": "term_cargo_2",
+      "category": "term",
+      "ref": "这个模块需要 Cargo 重新编译",
+      "terms": [
+        "Cargo"
+      ],
+      "file": "term_cargo_2.wav",
+      "sha256": "d9312556d068e4ef8ae33c6b143518bc347a5e59e76c48a0a0a2a0fe058b3681",
+      "bytes": 174764,
+      "source": "SAPI"
+    },
+    {
+      "id": "digits_1",
+      "category": "digits",
+      "ref": "编号是一二三四五六七八九零",
+      "terms": [],
+      "file": "digits_1.wav",
+      "sha256": "b4433ed331012275e154fde310d495d9ce730c1a2fb44317486d8239549a2e36",
+      "bytes": 119564,
+      "source": "SAPI"
+    },
+    {
+      "id": "digits_2",
+      "category": "digits",
+      "ref": "版本号一点二点三共发布五次",
+      "terms": [],
+      "file": "digits_2.wav",
+      "sha256": "42bd554c5146271caff6da3967d75842c638d46f53990092b15dd624dcca596a",
+      "bytes": 120524,
+      "source": "SAPI"
+    },
+    {
+      "id": "hom_1",
+      "category": "homophone",
+      "ref": "输入法的公式计算功能很有用",
+      "terms": [],
+      "file": "hom_1.wav",
+      "sha256": "990215f2584a629d6bd113ff840bdbd7ee128bc675dabb140a019134ea8794c4",
+      "bytes": 118924,
+      "source": "SAPI"
+    },
+    {
+      "id": "hom_2",
+      "category": "homophone",
+      "ref": "编译原理课程讲解词法分析与语法树",
+      "terms": [],
+      "file": "hom_2.wav",
+      "sha256": "3bd8f58f7c151cf03ce8651400f0de7420c26deb6cc9f151dcffa68fc44d8b93",
+      "bytes": 144364,
+      "source": "SAPI"
+    },
+    {
+      "id": "hom_3",
+      "category": "homophone",
+      "ref": "这个模块通过缓存提高运行速度",
+      "terms": [],
+      "file": "hom_3.wav",
+      "sha256": "b80ceb7b0fba77f79dd000d09b3a326f600d1e0364e8829efe83210c8686d6b2",
+      "bytes": 129804,
+      "source": "SAPI"
+    },
+    {
+      "id": "gen_1",
+      "category": "general",
+      "ref": "明天上午九点在会议室讨论项目进度",
+      "terms": [],
+      "file": "gen_1.wav",
+      "sha256": "0e3916fa2ce7e48558a7fc50de8c580291b5e9a44f17d62f432ee264991d581b",
+      "bytes": 143564,
+      "source": "SAPI"
+    },
+    {
+      "id": "gen_2",
+      "category": "general",
+      "ref": "请把文件保存到桌面并备份重要数据",
+      "terms": [],
+      "file": "gen_2.wav",
+      "sha256": "81a355f11bcc1d4d266e0083b4dbf245a3ed763ac48092a9fadeefd8a5187296",
+      "bytes": 145804,
+      "source": "SAPI"
+    },
+    {
+      "id": "silence_1",
+      "category": "silence",
+      "ref": "",
+      "terms": [],
+      "file": "silence_1.wav",
+      "sha256": "20c51a2ccfac3b8373f678d9f14b68c2e3ffc33dac17956b738f9241e4c0725b",
+      "bytes": 48044,
+      "source": "synthetic"
+    },
+    {
+      "id": "noise_only_1",
+      "category": "noise",
+      "ref": "",
+      "terms": [],
+      "file": "noise_only_1.wav",
+      "sha256": "0fdea6bce971279460e939723862540ed5729f77bd2f36533fe0d48d87d9102a",
+      "bytes": 48044,
+      "source": "synthetic"
+    },
+    {
+      "id": "term_cargo_noisy",
+      "category": "term_noise",
+      "ref": "项目通过 Cargo 构建依赖包",
+      "terms": [
+        "Cargo"
+      ],
+      "file": "term_cargo_noisy.wav",
+      "sha256": "befb3044e9cff11efbc15d62e5ec261408962f85a03a8f6196c7c7d431a98221",
+      "bytes": 168044,
+      "source": "synthetic"
+    },
+    {
+      "id": "upstream_zh",
+      "category": "general_real",
+      "ref": "开放时间早上9点至下午5点",
+      "terms": [],
+      "file": "zh.wav",
+      "sha256": "b77f1794fe374a0ba1ee1dc458bfaf9349496cbbfc32780c50ba3c5a7ad8e373",
+      "bytes": 178988,
+      "source": "upstream",
+      "source_model_dir": "test_wavs"
+    },
+    {
+      "id": "upstream_rag_math",
+      "category": "general_real",
+      "ref": "对微分形式的积分是微分几何中的基本概念",
+      "terms": [],
+      "file": "rag_math.wav",
+      "sha256": "19b3cb9569e84020e9f2a120f7ef2d206da6e3a35e1609b2cae9ae9c059a561e",
+      "bytes": 176718,
+      "source": "upstream",
+      "source_model_dir": "test_wavs"
+    },
+    {
+      "id": "upstream_rag_chemistry",
+      "category": "general_real",
+      "ref": "比如说酯在当时被认为是一种含氧酸盐",
+      "terms": [],
+      "file": "rag_chemistry.wav",
+      "sha256": "466aad01374b297248fbc4f6c5ca44780a1b98013e99be1d6b02bf101b907f9e",
+      "bytes": 218958,
+      "source": "upstream",
+      "source_model_dir": "test_wavs"
+    },
+    {
+      "id": "upstream_noise_en",
+      "category": "noisy_real",
+      "ref": "So what's interesting here is I feel that you know brands knowing this when people sort of speak to the voice assistance at home and if you want to be the brand.",
+      "terms": [],
+      "file": "noise_en.wav",
+      "sha256": "35a63dd477f010772764cccb6c4fd99c85839b7c04c4e1f990893af12c1a3d8c",
+      "bytes": 338254,
+      "source": "upstream",
+      "source_model_dir": "test_wavs"
+    }
+  ]
+}

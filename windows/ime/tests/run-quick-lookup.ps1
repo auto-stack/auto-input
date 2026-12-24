@@ -188,6 +188,7 @@ ai_remote_enabled=0
 
   # Warm lookup service and shared panel once so host phases measure hot TSF queries
   # and cross-process open/reopen on warm service.
+  $swPanelWarm = [Diagnostics.Stopwatch]::StartNew()
   & $brokerExe ensure --install $installJson 2>$null | Out-Null
   if ($LASTEXITCODE -ne 0) { throw 'ql-broker ensure failed during Prepare' }
   $warmIn = Join-Path $Root 'warm-input.txt'

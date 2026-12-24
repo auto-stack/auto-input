@@ -164,13 +164,13 @@ ai_remote_enabled=0
   try {
     $warmJson = Join-Path $Root 'warm-result.json'
     $wres = $null
-    for ($wa = 0; $wa -lt 3; $wa++) {
+    for ($wa = 0; $wa -lt 2; $wa++) {
       if (Test-Path -LiteralPath $warmJson) { Remove-Item -LiteralPath $warmJson -Force -ErrorAction SilentlyContinue }
       $warmP = Start-Process -FilePath $probeExe -ArgumentList @('warm', $brokerExe, $installJson, $stage, $warmJson) `
         -WorkingDirectory $Root -PassThru -WindowStyle Hidden `
         -RedirectStandardOutput (Join-Path $Root 'warm.out.log') -RedirectStandardError (Join-Path $Root 'warm.err.log')
-      $warmP.WaitForExit(40000) | Out-Null
-      if (-not $warmP.HasExited) { Stop-Process -Id $warmP.Id -Force -ErrorAction SilentlyContinue }
+      $warmP.WaitForExit(32000) | Out-Null
+      if (-not $warmP.HasExited) { & taskkill.exe /PID $warmP.Id /T /F 2>&1 | Out-Null }
       if (Test-Path -LiteralPath $warmJson) {
         try { $wres = Get-Content -LiteralPath $warmJson -Raw | ConvertFrom-Json } catch { $wres = $null }
       }

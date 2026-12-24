@@ -621,6 +621,136 @@ public static class QuickLookupHostProbe {
         return Failures;
     }
 
+    static List<Dictionary<string, object>> JointSnaps = new List<Dictionary<string, object>>();
+    static bool JointEscapeOk = false;
+    static bool JointEscapeClosed = false;
+
+    static int RunJointSnap(string mode, string broker, string install, string stageDir) {
+        string file = Path.Combine(Path.GetTempPath(), "ql-joint-" + Guid.NewGuid().ToString("N") + ".txt");
+        File.WriteAllText(file, "", new UTF8Encoding(false));
+        string leaf = Path.GetFileName(file);
+        Process npProc = Process.Start("notepad.exe", "\"" + file + "\"");
+        IntPtr hwnd = IntPtr.Zero;
+        uint winPid = 0;
+        for (int i = 0; i < 40 && hwnd == IntPtr.Zero; i++) {
+            Pump(60);
+            hwnd = FindVisibleWindowWithTitle(leaf, out winPid);
+        }
+        if (hwnd == IntPtr.Zero) {
+            Check(false, "joint Notepad window created", leaf);
+            return -2;
+        }
+        Pump(250);
+        FocusTarget(hwnd);
+        RECT wr; GetWindowRect(hwnd, out wr);
+        SetCursorPos(wr.Left + 120, wr.Top + 140);
+        mouse_event(0x02, 0, 0, 0, UIntPtr.Zero);
+        mouse_event(0x04, 0, 0, 0, UIntPtr.Zero);
+        Pump(200);
+        var mgr = (ProfileManager)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("33C53A50-F456-4884-B049-85FD643ECFED")));
+        var cls = new Guid("02E1E367-4389-429E-B13C-483EB5555D37");
+        var prof = new Guid("E8713320-7AE4-40D8-9850-AF2EA17AFD00");
+        int hrAct = mgr.ActivateProfile(1, 0x0804, ref cls, ref prof, IntPtr.Zero, 0);
+        Tap((byte)'B', 30);
+        Pump(200);
+        bool dllLoaded = StagedDllLoaded(winPid, stageDir);
+        Check(dllLoaded, "joint Notepad loaded staged autoime_ime.dll", "hrAct=" + hrAct);
+
+        Func<AutomationElement> findDoc = delegate() { return FindTextElement(hwnd); };
+        Func<string> reader = delegate() {
+            AutomationElement d = findDoc();
+            if (d == null) return "";
+            object patObj;
+            if (!d.TryGetCurrentPattern(TextPattern.Pattern, out patObj)) return "";
+            return ((TextPattern)patObj).DocumentRange.GetText(-1);
+        };
+        ActionDel focusN = delegate() {
+            FocusTarget(hwnd);
+            AutomationElement d = findDoc();
+            if (d != null) { try { d.SetFocus(); } catch { } }
+        };
+        PutSelectDel putN = delegate(string t) {
+            FocusTarget(hwnd);
+            ChordCtrl(0x41);
+            try { Clipboard.SetText(t); } catch { Pump(80); Clipboard.SetText(t); }
+            Thread.Sleep(20);
+            ChordCtrl(0x56);
+            Pump(120);
+            ChordCtrl(0x41);
+            Pump(50);
+        };
+        Func<string, Dictionary<string, object>> snapOne = delegate(string q) {
+            putN(q);
+            focusN();
+            Pump(50);
+            long i0 = PanelStateSafeLong(broker, install, "intent_seq");
+            ChordCtrlShift(0x4C);
+            Dictionary<string, object> st = null;
+            int dl = Environment.TickCount + 4000;
+            while (Environment.TickCount < dl) {
+                st = PanelState(broker, install);
+                if (st != null && (string)st["lookup_state"] == "ok" && (string)st["shown_query"] == q
+                    && SafeLong(st, "item_count") > 0 && SafeLong(st, "intent_seq") > i0) break;
+                Pump(40);
+            }
+            IntPtr ph = st != null ? new IntPtr(SafeLong(st, "hwnd")) : IntPtr.Zero;
+            string body = reader().TrimEnd('\r', '\n');
+            var snap = new Dictionary<string, object> {
+                { "query", q }, { "hwnd", ph.ToInt64() }, { "lookup_state", st != null ? st["lookup_state"] : "null" },
+                { "source", st != null ? st["source"] : null }, { "resource_version", st != null ? st["resource_version"] : null },
+                { "last_service_pid", st != null ? SafeLong(st, "last_service_pid") : 0 },
+                { "intent_seq", st != null ? SafeLong(st, "intent_seq") : 0 },
+                { "item_count", st != null ? SafeLong(st, "item_count") : 0 },
+                { "items", st != null && st.ContainsKey("items") ? st["items"] : null },
+                { "body_unchanged", body == q }, { "panel_hwnd_valid", ph != IntPtr.Zero && IsWindow(ph) }
+            };
+            Check((string)snap["lookup_state"] == "ok" && (bool)snap["body_unchanged"] && (bool)snap["panel_hwnd_valid"],
+                  "joint Notepad lookup ok and body unchanged: " + (q.Length <= 4 ? q : "zh/rare"), "state=" + snap["lookup_state"]);
+            return snap;
+        };
+
+        try {
+            if (mode == "joint-a") {
+                JointSnaps.Add(snapOne("bank"));
+            } else if (mode == "joint-zh") {
+                JointSnaps.Add(snapOne("学而时习之"));
+            } else {
+                var sLast = snapOne("𠮷");
+                JointSnaps.Add(sLast);
+                IntPtr phLast = new IntPtr(Convert.ToInt64(sLast["hwnd"]));
+                FocusTarget(phLast);
+                Tap(0x1B, 20);
+                int dlC = Environment.TickCount + 3000;
+                while (Environment.TickCount < dlC) {
+                    var stc = PanelState(broker, install);
+                    bool running = stc != null && stc.ContainsKey("running") && stc["running"] is bool && (bool)stc["running"];
+                    if (!running && !IsWindow(phLast)) break;
+                    Pump(40);
+                }
+                Pump(150);
+                IntPtr fgAfter = GetForegroundWindow();
+                JointEscapeClosed = !IsWindow(phLast);
+                JointEscapeOk = JointEscapeClosed && (fgAfter == hwnd || GetAncestor(fgAfter, 2) == hwnd || GetAncestor(hwnd, 2) == fgAfter);
+                Check(JointEscapeOk, "joint Escape closed panel and returned foreground to Notepad", "fg=" + fgAfter.ToInt64() + " np=" + hwnd.ToInt64());
+            }
+        } catch (Exception ex) {
+            Check(false, "joint snap exception", ex.GetType().Name + " " + ex.Message);
+        } finally {
+            try {
+                IntPtr hwClose = FindMainWindowOfPid(winPid);
+                if (hwClose != IntPtr.Zero) {
+                    PostMessage(hwClose, 0x0010, IntPtr.Zero, IntPtr.Zero);
+                    Thread.Sleep(300);
+                }
+                foreach (var pr in Process.GetProcessesByName("notepad")) {
+                    if (pr.Id == (int)winPid) { try { if (!pr.HasExited) pr.Kill(); } catch { } }
+                }
+                File.Delete(file);
+            } catch { }
+        }
+        return Failures == 0 ? 0 : 1;
+    }
+
     [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint msg, IntPtr wp, IntPtr lp);
     static void SendCloseMessage(IntPtr h) { PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero); }
 
@@ -733,7 +863,8 @@ public static class QuickLookupHostProbe {
         int failures = 0;
         int modeCode = 0;
         try {
-            modeCode = mode.StartsWith("notepad") ? MainNotepad(mode, broker, install, stageDir) : MainWinForms(mode, broker, install, stageDir);
+            if (mode.StartsWith("joint-")) modeCode = RunJointSnap(mode, broker, install, stageDir);
+        else modeCode = mode.StartsWith("notepad") ? MainNotepad(mode, broker, install, stageDir) : MainWinForms(mode, broker, install, stageDir);
         } catch (Exception ex) {
             Check(false, "outer probe exception", ex.Message);
         }
@@ -741,7 +872,8 @@ public static class QuickLookupHostProbe {
         int elapsed = Environment.TickCount - t0;
         var result = new Dictionary<string, object> {
             { "ok", failures == 0 && modeCode == 0 }, { "mode", mode }, { "failures", failures },
-            { "mode_code", modeCode }, { "elapsed_ms", elapsed }, { "checks", Checks }
+            { "mode_code", modeCode }, { "elapsed_ms", elapsed }, { "checks", Checks },
+            { "snapshots", JointSnaps }, { "escape_ok", JointEscapeOk }, { "escape_closed", JointEscapeClosed }
         };
         try { File.WriteAllText(outJson, Json.Serialize(result), new UTF8Encoding(false)); } catch { }
         Console.WriteLine("PROBE_RESULT ok=" + result["ok"] + " failures=" + failures + " mode_code=" + modeCode + " ms=" + elapsed);

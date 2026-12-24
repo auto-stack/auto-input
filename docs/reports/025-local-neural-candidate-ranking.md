@@ -93,4 +93,4 @@
 4. 因冻结收益门未过，两端默认关闭且不建议启用，启用态日常推广体验未做验证。
 5. 宿主「安装版记事本/WinForms」口径：运行真实系统 `notepad.exe` 与 WinForms 进程加载 staged 同构建 Debug DLL（临时 HKCU 覆盖），未改写 Program Files 安装目录 DLL。`DEBTS.md` 中原指向活动目录的 PLAN-025 链接已随归档改为指向 `archived/025-local-neural-candidate-ranking.md`。
 
-归档与 scratch 清理的具体检查点回执与最终删除回执见[归档计划 §9](../plans/archived/025-local-neural-candidate-ranking.md)。
+归档检查点回执见[归档计划 §9](../plans/archived/025-local-neural-candidate-ranking.md)。merge 已执行受保护清理：删除 `D:/autostack/plan-artifacts/plan-025/` 下全部 6 个本计划自有子目录（8,568 文件 / 2,664,633,223 字节，含下载暂存的模型与 ORT；保留无关既存 `auto-forge/` 与父目录）及 `%TEMP%` 中 2 个无进程引用的测试档案目录（`autoime-host-user-*` 为 0）；删除 WSL `/home/visus/plan-025`（258 文件 / 636,126,942 字节）。retention 注册表中 `auto-input-plan-025-lockapp-hold` 持有已释放并标记 `deleted-at-merge (no holds)`，无遗留本计划未解决持有项。最终环境复核：HKCU CLSID 覆盖不存在、Program Files 安装版 DLL 哈希未变、安装版默认 owner 正常存活、用户 `DEBTS.md` 未提交改动完整保留。

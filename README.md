@@ -7,6 +7,7 @@ AutoInput 原名 AutoIME，是 AutoStack 的独立输入法项目。当前交付
 - [Windows 设计](docs/design/05-auto-input-windows.md)与[共享引擎](docs/design/07-auto-input-shared-engine.md)
 - [开发路线与后续计划](docs/ROADMAP.md)
 - [智能输入与快查设计](docs/design/09-intelligent-input.md) · [实施顺序](docs/ROADMAP.md#智能输入与快查)
+- [程序员词汇设计](docs/design/10-programming-vocabulary.md) · [个人学习与工程词典路线](docs/ROADMAP.md#程序员词汇)
 
 在 Windows 开发机准备 MSVC 2022、CMake 和 Ninja。管理工具使用 Rust/MSVC 及 AutoLang ACE 源码，依次检查 `AUTO_LANG_ROOT`、兄弟目录和 `D:/autostack/auto-lang`。
 

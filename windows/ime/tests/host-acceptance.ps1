@@ -63,6 +63,11 @@ param(
   [string]$LocalProviderStats = '',
   [string]$RemoteProviderStats = '',
   [string]$PrebuiltHostHelperDll = '',
+  [switch]$QuickLookup,
+  [string]$QuickLookupCase = 'A',
+  [string]$LookupInstallJson = '',
+  [string]$LookupBroker = '',
+  [string]$LookupProbeExe = '',
   [switch]$VoiceCleanup,
   [string]$VoiceSampleWav = '',
   [string]$VoiceExpectedText = '',
@@ -111,6 +116,23 @@ public static class HostAccept {
       return manager.ActivateProfile(1, 0x0804, ref cls, ref profile, IntPtr.Zero, 0x10000004);
     } finally { Marshal.ReleaseComObject(manager); }
   }
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindowW(string cls, string title);
+  [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr hwnd);
+  [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr CreateWindowExW(uint exStyle, string cls, string text, uint style, int x, int y, int w, int h, IntPtr parent, IntPtr menu, IntPtr inst, IntPtr param);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr hwnd, uint msg, IntPtr wp, IntPtr lp);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern bool SetWindowText(IntPtr hwnd, string text);
+  [DllImport("user32.dll")] public static extern bool DestroyWindow(IntPtr hwnd);
+  public static IntPtr CreatePasswordEdit(IntPtr parent) {
+    return CreateWindowExW(0, "EDIT", "", 0x50000020u, 10, 10, 320, 30, parent, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+  }
+  public static string TextOf(IntPtr hwnd) {
+    var sb = new StringBuilder(512);
+    int n = GetWindowTextLengthRaw(hwnd);
+    GetWindowText(hwnd, sb, Math.Max(sb.Capacity, n + 8));
+    return sb.ToString();
+  }
+  [DllImport("user32.dll", EntryPoint="GetWindowTextLengthW")] static extern int GetWindowTextLengthRaw(IntPtr hwnd);
   [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
@@ -1193,7 +1215,7 @@ if (($EmojiCase -and ($EnglishCase -or $NativeIndicator -or $ProgrammerCase)) -o
     ($VoiceCleanup -and ($EnglishCase -or $EmojiCase -or $AiAssistant -or $NativeIndicator -or $ProgrammerCase -or $QuickAddRecovery -or $SavedTermProfile))) {
   throw 'Select an independent native host coverage mode'
 }
-if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant -or $VoiceCleanup) {
+if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant -or $VoiceCleanup -or $QuickLookup) {
   if (-not $NativeHost -or -not $NativeProfile -or $SavedTermProfile -or $QuickAddRecovery -or ($NativeIndicator -and $ProgrammerCase)) {
     throw 'Native checks require NativeHost and a prepared isolated NativeProfile'
   }
@@ -1305,7 +1327,7 @@ $termsSeed = @(
   "AutoScape`tAS`t1500",
   ''
 ) -join "`n"
-if (-not ($SavedTermProfile -or $QuickAddRecovery -or $NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant -or $VoiceCleanup)) {
+if (-not ($SavedTermProfile -or $QuickAddRecovery -or $NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant -or $VoiceCleanup -or $QuickLookup)) {
   Set-Content -Path (Join-Path $SCRIPT:USER_DIR 'autoime_user_terms.dict.yaml') -Value $termsSeed -Encoding UTF8 -NoNewline
 }
 $env:AUTOIME_RIME_USER_DATA_DIR = $SCRIPT:USER_DIR
@@ -2333,10 +2355,33 @@ function Invoke-HostCase([string]$name, [scriptblock]$action) {
   try { & $action }
   finally {
     $watch.Stop()
-    if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant -or $VoiceCleanup) {
+    if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant -or $VoiceCleanup -or $QuickLookup) {
       Write-Host ('NATIVE_CASE {0} ms={1:F3}' -f $name, $watch.Elapsed.TotalMilliseconds)
       Check ($watch.ElapsedMilliseconds -le 10000) "$name native case within 10 seconds"
     }
+  }
+}
+
+
+function Run-QuickLookupExternalProbe([string]$Mode) {
+  if (-not $LookupProbeExe -or -not (Test-Path -LiteralPath $LookupProbeExe)) {
+    throw "Prebuilt LookupProbeExe missing (pre-test build stage required): $LookupProbeExe"
+  }
+  $outJson = Join-Path $StagedInstallDir ('..\ql-probe-' + $Mode + '-result.json')
+  $outJson = [IO.Path]::GetFullPath($outJson)
+  if (Test-Path -LiteralPath $outJson) { Remove-Item -LiteralPath $outJson -Force -ErrorAction SilentlyContinue }
+  try {
+    & $LookupProbeExe $Mode $LookupBroker $LookupInstallJson $StagedInstallDir $outJson
+    $probeRc = $LASTEXITCODE
+    if (Test-Path -LiteralPath $outJson) {
+      $res = Get-Content -LiteralPath $outJson -Raw | ConvertFrom-Json
+      foreach ($c in $res.checks) { Check ([bool]$c.ok) ("ql[" + $Mode + "] " + $c.name + " :: " + $c.detail) }
+      Check ($res.ok -eq $true -and $res.elapsed_ms -le 10000) ("QuickLookup " + $Mode + " probe all assertions passed within 10s (" + $res.elapsed_ms + " ms)")
+    } else {
+      Check $false "QuickLookup probe wrote result json (rc=$probeRc)"
+    }
+  } finally {
+    Write-Host ("QL_PROBE_JSON=" + $outJson)
   }
 }
 
@@ -2355,11 +2400,20 @@ try {
     $regQuery = (& reg.exe query "HKCU\Software\Classes\CLSID\{02E1E367-4389-429E-B13C-483EB5555D37}\InprocServer32" /ve) -join ' '
     Check ($regQuery -like "*$installed*") 'per-user HKCU COM override resolves staged DLL path'
   }
+  if ($QuickLookup) {
+    if (-not $LookupInstallJson -or -not $LookupBroker -or -not $LookupProbeExe) { throw 'QuickLookup requires LookupInstallJson, LookupBroker and LookupProbeExe' }
+    $qlCase = $QuickLookupCase.ToUpperInvariant()
+    if ($qlCase -notin @('A', 'B')) { throw "Invalid QuickLookupCase: $QuickLookupCase" }
+    $qlMode = $NativeHost.ToLowerInvariant() + '-' + $qlCase.ToLowerInvariant()
+    $qlCaseName = 'QuickLookup' + $NativeHost + $qlCase
+    Invoke-HostCase $qlCaseName { Run-QuickLookupExternalProbe $qlMode }
+  } else {
   if (-not ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant -or $VoiceCleanup) -or $NativeHost -eq 'WinForms') {
     Invoke-HostCase 'WinForms' { Run-SelfHostedChecks }
   }
   if ((($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant -or $VoiceCleanup) -and $NativeHost -eq 'Notepad') -or (-not ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant -or $VoiceCleanup) -and -not $SkipNotepad)) {
     Invoke-HostCase 'Notepad' { Run-NotepadChecks }
+  }
   }
 } finally {
   if ($null -ne $priorSimWavEnv) { $env:AUTOIME_VOICE_SIM_WAV = $priorSimWavEnv } else { Remove-Item Env:AUTOIME_VOICE_SIM_WAV -ErrorAction SilentlyContinue }
@@ -2391,7 +2445,7 @@ if ($KeepUserDir) {
   Remove-Item Env:AUTOIME_SETTINGS_FILE -ErrorAction SilentlyContinue
   Remove-Item -Recurse -Force $SCRIPT:USER_DIR -ErrorAction SilentlyContinue
 }
-if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant -or $VoiceCleanup) {
+if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant -or $VoiceCleanup -or $QuickLookup) {
   Write-Host ('NATIVE_TOTAL ms={0:F3}' -f $suiteWatch.Elapsed.TotalMilliseconds)
   if ($suiteWatch.ElapsedMilliseconds -gt 10000) { exit 1 }
 }

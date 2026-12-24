@@ -6,7 +6,7 @@ author: [Codex]
 created_at: 2026-12-13
 updated_at: 2026-12-24
 plan_revision: 2
-current_step: 1
+current_step: 2
 total_steps: 4
 supersedes_spec_components: [docs/specs/autoime/windows-daily-use.md, docs/specs/autoime/ai-assistant.md]
 new_spec_components: [docs/specs/autoime/quick-lookup.md]
@@ -97,7 +97,7 @@ T-01 独立完成后即可开始，但上游交付依赖尚未就绪：本计划
 按 AGENTS.md 在 `D:/autostack/auto-input` 主检出 `main` 执行。work 负责以下任务，review 逐项核实证据，merge 核对交付范围与归档链接。
 
 - [x] T-01 核对 AutoLookup 001 及 AutoOS 087 契约、快捷键与责任分工，在 `windows/ime/tests/` 建立可控响应与边界样例。AC-01、AC-02。
-- [ ] T-02 依赖 T-01 与已交付的 001、087 所需发现授权接口。实现 `windows/ime/textservice.cpp` 只读取值与 `windows/engine/` 启动桥，接通共享面板。AC-01、AC-02。
+- [x] T-02 依赖 T-01 与已交付的 001、087 所需发现授权接口。实现 `windows/ime/textservice.cpp` 只读取值与 `windows/engine/` 启动桥，接通共享面板。AC-01、AC-02。
 - [ ] T-03 依赖 T-02。配合 087 T-04 在独立 Windows 和系统环境联合回放，记录离线验收及宿主焦点，更新日用与快查规范。AC-01、AC-02。
 - [ ] T-04 依赖 T-03、[PLAN-026](archived/026-windows-autoai-assistant.md) 和各来源实际交付。按来源接通 F4 查询、知识库、网页与 AI 解释，核对引用、撤权和复制／插入边界。AC-03。
 
@@ -168,6 +168,9 @@ stage: work | plan_id: PLAN-028 | plan_revision: r2 | status: executing (T-01 re
 在修复提交 `105dfcc` 上逐一复现：F-1 的四个输入均转为非发送状态且 C++ 与 Python 结论一致；样例 57 例全部由原生用例回放，Python 无恒真断言；复现命令已沉淀。变异对照（移除 U+3000）报 4 处失败、未变异对照 0 失败，新断言具备鉴别力。结论 **phase pass**。N-3、N-4 仍开放。复审与修复同一会话，非独立上下文。详见[阶段复审 §9](../reviews/028-windows-autolookup-and-ai-query.md)。
 
 stage: review | plan_id: PLAN-028 | plan_revision: r2 | review_scope: phase | round: 2 | status: executing | outcome: phase pass | reviewed_commit: 105dfcceabc651256561696fe1a80be76c38bb06 | task_ids: T-01 phase-passed (current_step=1/4); T-02 T-03 T-04 pending-blocked | acceptance_ids: AC-01 AC-02 partial local consumer rules only, real-source/transport ACs NOT claimed; AC-03 NOT claimed | review: [docs/reviews/028-windows-autolookup-and-ai-query.md](../reviews/028-windows-autolookup-and-ai-query.md) | next: T-01 阶段落地门（代码已在 main，是否作为独立增量落地由用户确认）；T-02–T-04 等待上游 auto-lookup/PLAN-001 与 auto-os/PLAN-087 独立交付 | next_responsible_role: user (phase gate); external upstream owners for T-02–T-04
+
+
+stage: work | plan_id: PLAN-028 | plan_revision: r2 | status: executing (T-02 local bridge delivered; T-03 joint host replay pending) | task_ids: T-02 done (T-04 remains out-of-scope pending) | acceptance_ids: T-02 native scope verified; AC-01 AC-02 host joint scope pending T-03 | evidence: 原生增量构建 2.639s，`autoime_fixture` 8 组 `cases=77 checks=136 failures=0`（`lookup_bridge` 0.135ms）；`Ctrl+Shift+L` 已绑定 `PreserveKey`（`OnPreservedKey` 与 `OnTestKeyDown`/`OnKeyDown` 三路一致）与 TSF `TF_ES_READ` 最小选区 + classic `EM_GETSEL` 回退、受限/密码/空白/超限零交接、200ms 突发去重、`origin_hwnd` GA_ROOT 焦点记录；`windows/engine/lookup_bridge.{h,cpp}` 经 stdin 管道传 UTF-8 正文给 `ql-broker open --caller auto-input`（正文零 argv、CREATE_NO_WINDOW、后台线程非阻塞）；发现序 env→HKCU `Software\AutoOS\QuickLookup`→缺省 `install.json`；规范增量 SD-01（`windows-daily-use.md` §7）与 SD-02（`docs/specs/autoime/quick-lookup.md`）已按已交付消费契约落稿。上游 AutoLookup `001`（`dd30e84`）与 AutoOS `087` 已交付可消费。T-03 真实 WinForms/Notepad 四阶段宿主验收脚本（`run-quick-lookup.ps1` 支持 A/B 拆分 ≤10s 硬门）已就绪，待 Windows 会话非锁屏窗口内执行 | next: T-03 host replay on unlocked session + 087 V-01 joint evidence | next_responsible_role: work
 
 ## 10. 待澄清事项
 

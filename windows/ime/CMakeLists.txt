@@ -29,7 +29,7 @@ add_library(autoime_ime SHARED
   autoime.rc
   autoime_ime.def
 )
-target_sources(autoime_ime PRIVATE english_candidates.cpp emoji_panel.cpp symbol_panel.cpp voice_panel.cpp ai_panel.cpp ../engine/ai_assistant.cpp)
+target_sources(autoime_ime PRIVATE english_candidates.cpp emoji_panel.cpp symbol_panel.cpp voice_panel.cpp ai_panel.cpp ../engine/ai_assistant.cpp ../engine/lookup_contract.cpp ../engine/lookup_bridge.cpp)
 target_compile_features(autoime_ime PRIVATE cxx_std_17)
 target_compile_definitions(autoime_ime PRIVATE _CRT_SECURE_NO_WARNINGS
                                             UNICODE _UNICODE)
@@ -66,7 +66,7 @@ add_executable(autoime_fixture
   ../engine/engine_dialogs.cpp
   ../engine/engine_ui.cpp
 )
-target_sources(autoime_fixture PRIVATE english_candidates.cpp emoji_panel.cpp symbol_panel.cpp voice_panel.cpp ai_panel.cpp ../engine/ai_assistant.cpp ../engine/profile_backup.cpp tests/ai_fixture_test.cpp tests/ai_provider_fixture.cpp tests/voice_stream_test.cpp tests/lookup_fixture_test.cpp ../engine/lookup_contract.cpp)
+target_sources(autoime_fixture PRIVATE english_candidates.cpp emoji_panel.cpp symbol_panel.cpp voice_panel.cpp ai_panel.cpp ../engine/ai_assistant.cpp ../engine/profile_backup.cpp tests/ai_fixture_test.cpp tests/ai_provider_fixture.cpp tests/voice_stream_test.cpp tests/lookup_fixture_test.cpp ../engine/lookup_contract.cpp tests/lookup_bridge_test.cpp ../engine/lookup_bridge.cpp)
 target_compile_features(autoime_fixture PRIVATE cxx_std_17)
 target_compile_definitions(autoime_fixture PRIVATE _CRT_SECURE_NO_WARNINGS AUTOIME_VOICE_FIXTURE
                                                 UNICODE _UNICODE)

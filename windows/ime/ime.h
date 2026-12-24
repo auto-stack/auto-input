@@ -198,6 +198,8 @@ class CTextService : public ITfTextInputProcessor,
   void SubmitEmoji(std::wstring text);
   bool OpenAi(ITfContext* context);
   bool AiKey(ITfContext* context, const KeyEvent& key, bool apply);
+  bool LookupKey(ITfContext* context, const KeyEvent& key, bool apply);
+  bool OpenQuickLookupFromContext(ITfContext* context);
   void BindAiCallbacks();
   void CloseAiResources();
   void CancelActiveAiJob();
@@ -300,6 +302,8 @@ class CTextService : public ITfTextInputProcessor,
   bool emoji_keys_preserved_[3]{};
   bool symbol_key_preserved_ = false;
   bool ai_key_preserved_ = false;
+  bool lookup_key_preserved_ = false;
+  uint64_t lookup_last_launch_tick_ = 0;
   std::shared_ptr<autoime::AiJobCenter> ai_jobs_;
   uint64_t ai_request_id_ = 0;
   uint64_t ai_epoch_ = 1;

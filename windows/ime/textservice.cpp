@@ -29,6 +29,11 @@
 #include "english_candidates.h"
 #include "voice_diff.h"
 
+#ifdef Bool
+#undef Bool
+#endif
+#include "../engine/lookup_bridge.h"
+
 using Microsoft::WRL::ComPtr;
 
 namespace {
@@ -54,6 +59,9 @@ constexpr TF_PRESERVEDKEY kSymbolKey = {VK_F5, TF_MOD_CONTROL | TF_MOD_SHIFT};
 constexpr GUID kAiKeyId = {
     0x8f41b9c2, 0x5e17, 0x4c3a, {0x9d, 0x02, 0x6b, 0x44, 0x7e, 0x18, 0x2a, 0x90}};
 constexpr TF_PRESERVEDKEY kAiKey = {VK_F4, TF_MOD_CONTROL | TF_MOD_SHIFT};
+constexpr GUID kLookupKeyId = {
+    0xb7c3e91a, 0x6f2d, 0x4a85, {0x9e, 0x41, 0x3d, 0x8c, 0x5a, 0x70, 0xf2, 0xb6}};
+constexpr TF_PRESERVEDKEY kLookupKey = {0x4C, TF_MOD_CONTROL | TF_MOD_SHIFT};
 
 bool IsPhraseManagerHost() {
   static const bool is_phrase_manager = [] {
@@ -461,6 +469,10 @@ bool CTextService::AdviseKeyEventSink() {
     ai_key_preserved_ = SUCCEEDED(keystroke_mgr->PreserveKey(
         client_id_, kAiKeyId, &kAiKey,
         ai_description, ARRAYSIZE(ai_description) - 1));
+    constexpr wchar_t lookup_description[] = L"Open quick lookup for selected text";
+    lookup_key_preserved_ = SUCCEEDED(keystroke_mgr->PreserveKey(
+        client_id_, kLookupKeyId, &kLookupKey,
+        lookup_description, ARRAYSIZE(lookup_description) - 1));
   }
   keystroke_mgr->Release();
   ImeLog("AdviseKeyEventSink hr=0x%08lx foreground=1",
@@ -484,6 +496,8 @@ void CTextService::UnadviseKeyEventSink() {
       keystroke_mgr->UnpreserveKey(kSymbolKeyId, &kSymbolKey);
     if (ai_key_preserved_)
       keystroke_mgr->UnpreserveKey(kAiKeyId, &kAiKey);
+    if (lookup_key_preserved_)
+      keystroke_mgr->UnpreserveKey(kLookupKeyId, &kLookupKey);
     keystroke_mgr->UnadviseKeyEventSink(client_id_);
     keystroke_mgr->Release();
   }
@@ -3480,11 +3494,103 @@ STDMETHODIMP CTextService::OnSetFocus(BOOL fForeground) {
   return S_OK;
 }
 
+bool CTextService::LookupKey(ITfContext* context, const KeyEvent& key, bool apply) {
+  if (!autoime::IsLookupShortcutChord(
+          static_cast<unsigned>(key.vk), key.mods.ctrl, key.mods.shift,
+          key.mods.alt, key.mods.win, key.repeat))
+    return false;
+  // Active composition (preedit/candidates) belongs to the IME input chain:
+  // same pass-through decision in Test and Down, zero engine touch.
+  if (composition_ || !CanUseFocusedEditor(context)) {
+    if (apply) ImeLog("lookup_handoff status=restricted_or_comp");
+    return false;
+  }
+  // Both Test and Down eat an idle non-restricted chord; OnTestKeyDown has no side effects.
+  if (!apply || key.repeat) return true;
+  router_.ObserveExternalChord();
+  return OpenQuickLookupFromContext(context);
+}
+
+bool CTextService::OpenQuickLookupFromContext(ITfContext* context) {
+  if (!context) return false;
+  const uint64_t now_tick = GetTickCount64();
+  if (lookup_last_launch_tick_ != 0 && now_tick - lookup_last_launch_tick_ < 200) {
+    ImeLog("lookup_handoff status=debounced tick=%llu", (unsigned long long)now_tick);
+    return true;
+  }
+
+  std::wstring selection;
+  const HRESULT hr = RunSyncEdit(context, client_id_, TF_ES_READ,
+                                 [&](TfEditCookie ec) -> HRESULT {
+    TF_SELECTION sel{};
+    ULONG fetched = 0;
+    if (FAILED(context->GetSelection(ec, TF_DEFAULT_SELECTION, 1, &sel, &fetched)) ||
+        fetched != 1 || !sel.range)
+      return S_FALSE;
+    ComPtr<ITfRange> range;
+    range.Attach(sel.range);
+    wchar_t chunk[512];
+    LONG offset = 0;
+    for (int i = 0; i < 4; ++i) {
+      ULONG got = 0;
+      if (FAILED(range->GetText(ec, offset, chunk, 512, &got))) return E_FAIL;
+      selection.append(chunk, static_cast<size_t>(got));
+      if (got < 512) break;
+      offset += static_cast<LONG>(got);
+    }
+    return S_OK;
+  });
+
+  // Classic Win32/WinForms Edit controls expose selection reliably via EM_GETSEL;
+  // TSF GetSelection on their composition buffer may report an empty range.
+  HWND classic_sel_hwnd = ClassicEditWindowForTarget();
+  if (classic_sel_hwnd) {
+    DWORD sel_start = 0, sel_end = 0;
+    SendMessageW(classic_sel_hwnd, EM_GETSEL, reinterpret_cast<WPARAM>(&sel_start),
+                 reinterpret_cast<LPARAM>(&sel_end));
+    if (sel_end >= sel_start && sel_end - sel_start <= 2048) {
+      std::wstring classic_text;
+      if (ReadClassicTextSlice(classic_sel_hwnd, sel_start, sel_end, &classic_text)) {
+        selection = classic_text;
+      }
+    }
+  }
+
+  HWND origin_hwnd = nullptr;
+  ComPtr<ITfContextView> view;
+  if (SUCCEEDED(context->GetActiveView(&view)) && view) {
+    view->GetWnd(&origin_hwnd);
+  }
+  if (!origin_hwnd) origin_hwnd = GetForegroundWindow();
+  if (origin_hwnd) {
+    HWND root_hwnd = GetAncestor(origin_hwnd, GA_ROOT);
+    if (root_hwnd) origin_hwnd = root_hwnd;
+  }
+
+  const autoime::LookupBridgeConfig cfg = autoime::ResolveLookupBridgeConfig();
+  const autoime::LookupBridgeDecision decision = autoime::PrepareLookupBridge(
+      hr == S_OK ? selection : std::wstring(), hr != S_OK, cfg);
+  if (decision.status != autoime::LookupStatus::kOk) {
+    ImeLog("lookup_handoff status=local_reject gate=%d tick=%llu",
+           static_cast<int>(decision.status), (unsigned long long)GetTickCount64());
+    return true;
+  }
+  if (!autoime::LaunchLookupBridgeAsync(decision.text_utf8, origin_hwnd, cfg,
+                                        autoime::LookupEpochMsNow())) {
+    ImeLog("lookup_handoff status=launch_failed");
+    return true;
+  }
+  lookup_last_launch_tick_ = now_tick;
+  ImeLog("lookup_handoff status=launched bytes=%zu tick=%llu", decision.text_utf8.size(), (unsigned long long)now_tick);
+  return true;
+}
+
 STDMETHODIMP CTextService::OnTestKeyDown(ITfContext* pic, WPARAM wParam,
                                          LPARAM lParam, BOOL* pfEaten) {
   *pfEaten = FALSE;
   if (!pic) return S_OK;
   const KeyEvent key = MakeKeyEvent(wParam, lParam);
+  if (LookupKey(pic, key, false)) { *pfEaten = TRUE; return S_OK; }
   if (EmojiKey(pic, key, false)) { *pfEaten = TRUE; return S_OK; }
   if (NeuralSuggestionKey(pic, key, false)) { *pfEaten = TRUE; return S_OK; }
   ObserveChoiceKey(pic, key);
@@ -3504,6 +3610,7 @@ STDMETHODIMP CTextService::OnKeyDown(ITfContext* pic, WPARAM wParam,
   *pfEaten = FALSE;
   if (!pic) return S_OK;
   const KeyEvent key = MakeKeyEvent(wParam, lParam);
+  if (LookupKey(pic, key, true)) { *pfEaten = TRUE; return S_OK; }
   if (EmojiKey(pic, key, true)) { *pfEaten = TRUE; return S_OK; }
   if (NeuralSuggestionKey(pic, key, true)) { *pfEaten = TRUE; return S_OK; }
   ObserveChoiceKey(pic, key);
@@ -3550,6 +3657,19 @@ STDMETHODIMP CTextService::OnKeyUp(ITfContext* pic, WPARAM wParam,
 
 STDMETHODIMP CTextService::OnPreservedKey(ITfContext* context, REFGUID command,
                                           BOOL* pfEaten) {
+  if (IsEqualGUID(command, kLookupKeyId)) {
+    router_.ObserveExternalChord();
+    const bool alt_win = (GetKeyState(VK_MENU) & 0x8000) ||
+                         (GetKeyState(VK_LWIN) & 0x8000) ||
+                         (GetKeyState(VK_RWIN) & 0x8000);
+    *pfEaten = FALSE;
+    if (!alt_win && !composition_ && CanUseFocusedEditor(context)) {
+      *pfEaten = OpenQuickLookupFromContext(context) ? TRUE : FALSE;
+    } else if (context) {
+      ImeLog("lookup_handoff status=restricted_or_comp");
+    }
+    return S_OK;
+  }
   if (IsEqualGUID(command, kAiKeyId)) {
     router_.ObserveExternalChord();
     const bool alt_win = (GetKeyState(VK_MENU) & 0x8000) ||

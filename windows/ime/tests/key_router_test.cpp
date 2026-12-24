@@ -5099,6 +5099,7 @@ int TestVoiceStreamFixture(int* checks);
 int TestVoiceCleanupFixture(int* checks);
 int TestLookupSelectionFixture(int* checks);
 int TestLookupContractFixture(int* checks);
+int TestLookupBridgeFixture(int* checks);
 int TestLookupStaleFixture(int* checks);
 int TestNeuralRankIdentityFixture(int* checks);
 int TestNeuralRankStaleFixture(int* checks);
@@ -5153,6 +5154,10 @@ void CaseLookupSelection() {
 }
 void CaseLookupContract() {
   const int fails = TestLookupContractFixture(&g_checks);
+  g_failures += fails;
+}
+void CaseLookupBridge() {
+  const int fails = TestLookupBridgeFixture(&g_checks);
   g_failures += fails;
 }
 void CaseLookupStale() {
@@ -5264,6 +5269,7 @@ int main() {
       {"voice_cleanup", CaseVoiceCleanup},
       {"lookup_selection", CaseLookupSelection},
       {"lookup_contract", CaseLookupContract},
+      {"lookup_bridge", CaseLookupBridge},
       {"lookup_stale", CaseLookupStale},
       {"neural_rank_identity", CaseNeuralRankIdentityWrap},
       {"neural_rank_stale", CaseNeuralRankStaleWrap},

@@ -1,10 +1,10 @@
 ---
 plan_id: PLAN-025
-status: execution_done
+status: reviewed
 feature_name: 本地神经候选重排与上下文预测
 author: [Codex]
 created_at: 2026-12-13
-updated_at: 2026-12-23
+updated_at: 2026-12-24
 plan_revision: 2
 current_step: 4
 total_steps: 4
@@ -180,12 +180,14 @@ stage: review | plan_id: PLAN-025 | plan_revision: r2 | review_scope: internal |
   - Notepad `neural=off`：8 checks，`failures=0`，`NATIVE_CASE` **4220.078ms**、`NATIVE_TOTAL` **5270.659ms**，owner `onnxruntime.dll=False`。
   - 宿主脚本 SHA-256：`DAD83804A11328628555557DD721C735467E36506E27E884E10BAA73F37E59A9`（记于 `manifest.identities.host_smoke_script_sha256`）。测试结束后 HKCU CLSID 覆盖不存在、`%TEMP%` 下本计划 `autoime-host-user-*` 档案目录已删净（`Cleanup` 与每组 `Prepare` 自动清理）、无 `plan-025` 路径下测试 owner 进程残留。
 - **前台既有用例补跑（21:53 解锁窗口）**：`CASE ai_actions ms=4406.859 failures=0`、`CASE ai_commit ms=4692.663 failures=0`、`SUMMARY checks=316 failures=0`（`total_ms=9099.522`），原始日志已逐字折叠为 `fixture-ai-foreground.log`。
-- **折叠证据**：`docs/plans/evidence/025/` 共 **45 个数据文件**（37 个逐字副本 + 派生摘要与 `manifest.json`）+ 根目录新增 `.gitattributes`（`docs/plans/evidence/025/** -text`），已程序核验全部 37 个逐字文件的 **git blob、工作副本与原始源文件 SHA-256 三者完全一致**（消除 Windows `core.autocrlf` 归一化导致的检出哈希漂移）。`identities` 记录 `final_code_commit=ccb02a2…`、`staged_host_ime_dll_sha256`、`fixture_exe_sha256`、`host_smoke_script_sha256` 与归约脚本自身 SHA-256。`reviewed_commit` 与 `review_landing_commit` 按 026 惯例在 final review 通过后的 merge/归档阶段回填（避免自引用哈希）。
+- **折叠证据**：`docs/plans/evidence/025/` 共 **45 个数据文件**（37 个逐字副本 + 8 个派生摘要 = 45 个数据文件，另加 `manifest.json`）+ 根目录新增 `.gitattributes`（`docs/plans/evidence/025/** -text`），已程序核验全部 37 个逐字文件的 **git blob、工作副本与原始源文件 SHA-256 三者完全一致**（消除 Windows `core.autocrlf` 归一化导致的检出哈希漂移）。`identities` 记录 `final_code_commit=ccb02a2…`、`staged_host_ime_dll_sha256`、`fixture_exe_sha256`、`host_smoke_script_sha256` 与归约脚本自身 SHA-256。`reviewed_commit` 与 `review_landing_commit` 按 026 惯例在 final review 通过后的 merge/归档阶段回填（避免自引用哈希）。
 - **明确未验范围（4 项，与 `manifest.json.unverified_scope` 一致）**：① Linux Fcitx5 真实桌面手工逐键 UI 与 `is_pred` 预测采用分支未动态执行（未接生产预测供给）；② Linux Nix librime 1.16.1 全新档案 `autoime_personal`/`autoime_user_terms` 侧表模板编译/加载错误四组一致存在，侧表词条自身 Linux 召回未验（主学习库计数已精确验证）；③ 离线预测批量初筛用 `pypinyin` 近似（引擎内精确核对已由 Lua `pinyin_match` 正反例覆盖）；④ 神经重排两端均保持默认关闭且不建议启用，启用态日常推广体验未做验证。宿主「安装版」口径：真实系统记事本进程与真实 WinForms 加载 staged 同构建 Debug DLL（HKCU 覆盖），未改写 Program Files 安装目录 DLL。
 - **分平台启用结论（不变）**：Windows 与 Linux 均**不建议启用神经重排、保持出厂与用户配置默认关闭**（冻结主集首选净增 0；无上文 `gongshi` 存在把首选「公式」误改为「公室」的风险；延迟/内存预算虽达标但收益门未过）。模型与 ORT 不入 git 与安装包。生成式停顿预测不建议集成默认链路（同码去重后增量 0、存在同音错词风险、内存成本高）。
 - **scratch 保留持有**：`D:/autostack/plan-artifacts/.retention/policy.json` 中 `auto-input-plan-025-lockapp-hold` 仍登记本计划自有 scratch 持有至 merge 收尾（排除无关 `auto-forge/`），将在 final review 通过并 merge 归档后做受保护清理并释放该持有项。
 
 stage: work | plan_id: PLAN-025 | plan_revision: r2 | status: execution_done | outcome: pass | worktree_path: D:/autostack/auto-input | branch: main | base_commit: 324af9c8a9699768021e837b32a57079bb6e219d | code_commit: ccb02a2f4295babf5d6dadb838a1e15c9b9194e1（产品 C++/Lua；宿主与测试脚本至 test_evidence_commit cba4bff9915bb4a5091c14e6d1bc2eb3d407410f） | test_evidence_commit: cba4bff9915bb4a5091c14e6d1bc2eb3d407410f | task_ids: T-01–T-04 done (current_step=4/4) | acceptance_ids: AC-01 AC-02 AC-03 (work-owned evidenced; final review pending) | unverified_scope: 4 items in evidence/025/manifest.json (Linux Fcitx5 manual UI & is_pred, Linux personal side-table errors, offline pypinyin approximation, disabled-by-default no-promotion manual soak) | host_times: WinForms on 5557.337ms (TOTAL 6448.880ms, 11 checks) / off 5701.038ms (TOTAL 6608.221ms, 11 checks); Notepad on 4238.689ms (TOTAL 5273.300ms, 8 checks) / off 4220.078ms (TOTAL 5270.659ms, 8 checks), all 0 failures; ai_actions 4406.859ms & ai_commit 4692.663ms 0 failures | next: review (独立 review_scope: final 复审) | next_responsible_role: review
+
+stage: review | plan_id: PLAN-025 | plan_revision: r2 | review_scope: final | outcome: pass | reviewed_commit: 9ecb88355e0ef49e553db5d806e895d80c6feead | code_commit: ccb02a2f4295babf5d6dadb838a1e15c9b9194e1（产品 C++/Lua；宿主/测试至 cba4bff） | base_commit: 324af9c8a9699768021e837b32a57079bb6e219d | reviewer: 独立只读审查者 agent-9 延续上下文（Round 1 needs_fix → Round 2 internal pass → final 独立复审 0 blocking）+ 主会话动态复跑（原生/双宿主/前台 ai_actions+ai_commit 全过，编译器占用 0） | task_ids: T-01–T-04 verified | acceptance_ids: AC-01 AC-02 AC-03 pass | findings: 0 blocking（非阻塞注记 N-1–N-5 已在 Review 最终章节记录处置） | unverified_scope: 4 items in evidence/025/manifest.json (Linux Fcitx5 manual UI & is_pred, Linux personal side-table template errors, offline pypinyin approximation, default-off no-promotion soak) | review: [../reviews/025-local-neural-candidate-ranking.md](../reviews/025-local-neural-candidate-ranking.md) | folded_evidence: [../evidence/025/manifest.json](../evidence/025/manifest.json) | next: merge | next_responsible_role: merge
 
 ## 10. 待澄清事项
 

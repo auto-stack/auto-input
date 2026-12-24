@@ -1,6 +1,6 @@
 # AutoInput 智能输入与快查设计
 
-2026-12-23 · [PLAN-024](../reports/024-rime-grammar-and-long-sentences.md) 已交付可选语法模型与长句评测，PLAN-026 已交付 [F4 助手](../reports/026-windows-autoai-assistant.md)（Windows 开发版）。神经重排、语音增强和快查仍为草案，进度见[产品路线](../ROADMAP.md#智能输入与快查)。现有行为见[日用规范](../specs/autoime/windows-daily-use.md)、[离线语音规范](../specs/autoime/voice-panel.md)和[长句规范](../specs/autoime/sentence-models.md)。
+2026-12-23 · [PLAN-024](../reports/024-rime-grammar-and-long-sentences.md) 已交付可选语法模型与长句评测，PLAN-026 已交付 [F4 助手](../reports/026-windows-autoai-assistant.md)（Windows 开发版）。神经重排已由 PLAN-025 评测交付基础设施（默认关闭，两端均不建议启用），语音增强和快查仍为草案，进度见[产品路线](../ROADMAP.md#智能输入与快查)。现有行为见[日用规范](../specs/autoime/windows-daily-use.md)、[离线语音规范](../specs/autoime/voice-panel.md)和[长句规范](../specs/autoime/sentence-models.md)。
 
 ## 1. 产品分工
 
@@ -32,7 +32,7 @@ PLAN-024 已交付可复用的候选池观测办法：`rime_probe --quality-case
 
 **显示与提交必须一致。** 逐键计算仅允许在已量过的时间预算内用本地结果。较慢推理放到后台，沿用原始即时结果。用户已看到或正在操作的页不原地调换数字键，晚到的建议使用独立位置。点击、数字键、空格、翻页、分词和忘记都映射回同一个原生候选。新增预测需核对拼音约束并去重，单列展示，禁止冒用其他候选的学习身份。
 
-**重排评测先固定候选范围。** 现有 [`PrintSentencePool`](../../windows/probe/quality_cases.cpp#L507) 在找到覆盖完整输入的目标后扫完该页即停，翻页后清空测试组合。PLAN-025 拟保留它复核历史指标，另按固定宽度和页数取候选，取完再与标准答案对照。分别统计池内可重排、池内仅一个完整候选、扫描到底仍缺词及触及上限未查明的情况。
+**重排评测先固定候选范围。** 现有 [`PrintSentencePool`](../../windows/probe/quality_cases.cpp#L507) 在找到覆盖完整输入的目标后扫完该页即停，翻页后清空测试组合。PLAN-025 已保留它复核历史指标，另按固定宽度和页数取候选，取完再与标准答案对照。分别统计池内可重排、池内仅一个完整候选、扫描到底仍缺词及触及上限未查明的情况。
 
 **上下文只属于当前编辑会话。** 优先用本会话已确认的有限文本，在本机内存中保留。切换文档、焦点、输入法或进入敏感字段时清空。新上下文与已有跨应用个人词频分开。密码、PIN、禁用和无法验证的上下文拒绝采集与外发。
 
@@ -77,6 +77,9 @@ PLAN-024 执行补充两条方法纪律并已在仓内固化：其一，因为 O
 **PLAN-024 已验证范围（2026-12-23）**：可选语法包采用 `grammar-model.json` 大小 + magic + SHA-256 锁定与 `deployment.cpp` 持久启停/回退，模型不入 git 与安装包。Windows 1.13.1 关闭态（A1）与原版 A0 池零差异；B（`zh-hant`）在主评测 17 例首选/前五 12→13（净 +1/+1），误改 0/12，保护零新增失败，`ls-disable-option` 确认次数 8→1（全 39 例确认总和 64→57）；B 在无外部编译突发批次 3/3 轮 §7 P95 ≤5.292ms（并发编译批次曾出现单轮 10.493ms 尖峰，如实保留）。故 Windows 对已安装并核验模型的用户建议可选启用；Linux 1.16.1 同模型在 Nix 词库基线上首选/前五净增为 0 且 `VmRSS` +221MB，保持默认关闭且不建议启用。产品出厂默认两端均不设 `language`。具体门槛与原始身份见[可选语法模型规范](../specs/autoime/sentence-models.md)。
 
 **PLAN-026 已验证范围（2026-12-23，已交付）**：F4 助手在 Windows 开发版实现候选裸 `F4`、选区/空闲 `Ctrl+Shift+F4` 与工具栏 `AI` 按钮，六动作预览、Enter 单次写入（候选 `FinalizeComposition` + `ClearComposition`，不选词不学习）、Esc 还原、只读问答剪贴板复制与 `Ctrl+Enter` 显式插入、语音 Preview 回填与 `F2` 恢复均通过原生 `ai_actions`（253 checks）、`ai_routing`（56 checks）、`ai_commit`（63 checks，单进程墙钟 4.11/4.25/4.20s）以及无焦点接缝的真实物理键 WinForms（23 checks，`NATIVE_CASE` 6697.138ms / `NATIVE_TOTAL` 7823.632ms）与记事本（26 checks，`NATIVE_CASE` 6666.598ms / `NATIVE_TOTAL` 7248.034ms）验收。本地路由经显式单候选 `model_chain` 加 `/v1/models` 与 `.at` loopback `base_url` 核验，本地 503 时远端请求为 0。本机无 `.gram` 模型，`ls-disable-option` 语法核验启用态按 V-01 单列未验（默认关闭态真实共享所有者核验通过）。详见[AI 助手规范](../specs/autoime/ai-assistant.md)、[PLAN-026 交付报告](../reports/026-windows-autoai-assistant.md)与[最终复审](../reviews/026-windows-autoai-assistant.md)。
+
+
+**PLAN-025 已验证范围（2026-12-24，已交付）**：在 `ccb02a2` 交付默认关闭的神经重排基础设施（`pool_width=20`、`max_scan=200` 跨页只读池，锚定/保护分类与按身份选择，模型锁定 `25m`，`margin=0.0`），Windows 与 Linux 均通过身份选词、学习/忘记/磁盘补偿、预测零学习、五模式回退与延迟/内存预算核验（Windows 正式批 P95 全 ≤8.937ms，池均值 WS 增量约 +80MB；Linux UDS P95 ≤0.668ms、`VmRSS` +77.65MB）。但冻结 `long-sentences` 主集首选/前五相对 A/B 净增均为 0，无上文 `gongshi` 还存在「公式→公室」误改首选风险，故**两端均保持出厂默认关闭且不建议启用**。停顿生成预测（CT2 INT8）离线同码去重后增量 0 且有同音错词样例，未集成默认链路、未链接 CT2。详见[交付报告](../reports/025-local-neural-candidate-ranking.md)、[SD-01 规范增量](../specs/autoime/sentence-models.md)、[SD-02 规范增量](../specs/autoime/segment-selection-learning.md)与[最终复审](../reviews/025-local-neural-candidate-ranking.md)。
 
 ## 8. 开源参考与选择理由
 

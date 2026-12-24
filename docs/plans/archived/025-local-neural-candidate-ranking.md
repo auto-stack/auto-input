@@ -1,6 +1,7 @@
 ---
 plan_id: PLAN-025
-status: reviewed
+status: archived
+completion_kind: delivered
 feature_name: 本地神经候选重排与上下文预测
 author: [Codex]
 created_at: 2026-12-13
@@ -34,11 +35,11 @@ C++17、Rime、ONNX Runtime／ORT，优先试水杉逐键 8M 和 25M。生成式
 
 ## 4. 需求分析与背景调查
 
-[路线与依赖](../ROADMAP.md#智能输入与快查) · [智能输入设计 §3、§7、§8](../design/09-intelligent-input.md) · 优先级 P0。立项依据为设计提交 `2df080b` 和产品基线 `5fc3370`。
+[路线与依赖](../../ROADMAP.md#智能输入与快查) · [智能输入设计 §3、§7、§8](../../design/09-intelligent-input.md) · 优先级 P0。立项依据为设计提交 `2df080b` 和产品基线 `5fc3370`。
 
-[PLAN-024 交付报告 §1、§3–5](../reports/024-rime-grammar-and-long-sentences.md) 与[长句规范](../specs/autoime/sentence-models.md)已满足基线依赖。Windows 冷档主集 17 例首选和前五均从 12 增至 13，唯一新增命中 `ls-disable-option`，39 例确认总数 64→57。`ls-meeting-plan` 两组均未命中，须先查目标是否在可重排范围。Linux 两项均为 13→13，VmRSS 增约 221 MB。两端出厂均关闭语法，Windows 已核验用户可选，Linux 不建议启用。
+[PLAN-024 交付报告 §1、§3–5](../../reports/024-rime-grammar-and-long-sentences.md) 与[长句规范](../../specs/autoime/sentence-models.md)已满足基线依赖。Windows 冷档主集 17 例首选和前五均从 12 增至 13，唯一新增命中 `ls-disable-option`，39 例确认总数 64→57。`ls-meeting-plan` 两组均未命中，须先查目标是否在可重排范围。Linux 两项均为 13→13，VmRSS 增约 221 MB。两端出厂均关闭语法，Windows 已核验用户可选，Linux 不建议启用。
 
-[探针](../../windows/probe/quality_cases.cpp#L507)可在一次性本地会话观测完整候选。[引擎快照](../../windows/ime/rime_engine.h)只有当前页，[`CandidateCoversInput`](../../windows/ime/rime_engine.cpp#L1684) 仅本地可判定。沿用[分词合同](../specs/autoime/segment-selection-learning.md)的前缀、提交与学习约束，与 [PLAN-026](archived/026-windows-autoai-assistant.md) 共用所有者侧完整性判定，先交付的一方保留兼容接口。参考[水杉模型](https://github.com/metasequoiaime/chinese-ime-lm)和 [librime-ai-predict](https://github.com/openbankai/librime-ai-predict)。
+[探针](../../../windows/probe/quality_cases.cpp#L507)可在一次性本地会话观测完整候选。[引擎快照](../../../windows/ime/rime_engine.h)只有当前页，[`CandidateCoversInput`](../../../windows/ime/rime_engine.cpp#L1684) 仅本地可判定。沿用[分词合同](../../specs/autoime/segment-selection-learning.md)的前缀、提交与学习约束，与 [PLAN-026](026-windows-autoai-assistant.md) 共用所有者侧完整性判定，先交付的一方保留兼容接口。参考[水杉模型](https://github.com/metasequoiaime/chinese-ime-lm)和 [librime-ai-predict](https://github.com/openbankai/librime-ai-predict)。
 
 本轮授权限 AutoInput 文档与立项。实施时复核 main 基线和上游版本，跨仓接口只读对照。保留原注册、方案、安装标识与用户数据兼容。
 
@@ -79,13 +80,13 @@ C++17、Rime、ONNX Runtime／ORT，优先试水杉逐键 8M 和 25M。生成式
 
 ## 6. 测试设计
 
-扩展 `windows/ime/tests/key_router_test.cpp`，拟新增 `autoime_fixture.exe neural_rank_identity neural_rank_stale`，复跑 `autoime_fixture.exe tsf_segment_commit candidate_click_version stale_focus`。复用 [024 对照脚本](../../windows/ime/tests/run-plan024-ab.ps1)的隔离与身份校验，扩展 A/B/C/D 回放。Linux 单独运行 [`linux_grammar_probe`](../../linux/tests/linux_grammar_probe.cpp) 并复跑 `ctest --test-dir <build> -R "linux_corpus_test|linux_uds_probe|linux_fcitx5" --output-on-failure`。
+扩展 `windows/ime/tests/key_router_test.cpp`，拟新增 `autoime_fixture.exe neural_rank_identity neural_rank_stale`，复跑 `autoime_fixture.exe tsf_segment_commit candidate_click_version stale_focus`。复用 [024 对照脚本](../../../windows/ime/tests/run-plan024-ab.ps1)的隔离与身份校验，扩展 A/B/C/D 回放。Linux 单独运行 [`linux_grammar_probe`](../../../linux/tests/linux_grammar_probe.cpp) 并复跑 `ctest --test-dir <build> -R "linux_corpus_test|linux_uds_probe|linux_fcitx5" --output-on-failure`。
 
-- V-01（AC-01）复用[冻结语料](../../shared/tests/long-sentences.json)（39 例含 17 例主集，另有 21 例边界）。[语法选型集](../../shared/tests/grammar-selection.json)只作选型参考。8M、25M 和参数在独立样本上按预定规则比较，锁定后再正式验收。另用已提交上文「计算面积要用／拟录用名单正在」后输入同码 `gongshi` 测「公式／公示」，配无上文及 `gongsi`「公司」异码对照，单列结果。
-  - 每个平台在同一构建、词库及隔离冷档／学习档副本上新跑四组。A 沿用 A1 默认模块且不设 `grammar/language`，A0 只作历史参照。B 按[清单](../../shared/resources/grammar-model.json)核验 `zh-hant` 和固定参数，Windows 查 `gram_db.cc` 加载日志，Linux 查模型映射和错误日志。C、D 分别在 A、B 上加相同重排器。记录二进制、资源、语料、模型摘要与加载证据。[024 摘要](evidence/024/manifest.json)仅供核对。缺包或摘要不符时 B/D 标未验，禁止将回退计作启用。
+- V-01（AC-01）复用[冻结语料](../../../shared/tests/long-sentences.json)（39 例含 17 例主集，另有 21 例边界）。[语法选型集](../../../shared/tests/grammar-selection.json)只作选型参考。8M、25M 和参数在独立样本上按预定规则比较，锁定后再正式验收。另用已提交上文「计算面积要用／拟录用名单正在」后输入同码 `gongshi` 测「公式／公示」，配无上文及 `gongsi`「公司」异码对照，单列结果。
+  - 每个平台在同一构建、词库及隔离冷档／学习档副本上新跑四组。A 沿用 A1 默认模块且不设 `grammar/language`，A0 只作历史参照。B 按[清单](../../../shared/resources/grammar-model.json)核验 `zh-hant` 和固定参数，Windows 查 `gram_db.cc` 加载日志，Linux 查模型映射和错误日志。C、D 分别在 A、B 上加相同重排器。记录二进制、资源、语料、模型摘要与加载证据。[024 摘要](../evidence/024/manifest.json)仅供核对。缺包或摘要不符时 B/D 标未验，禁止将回退计作启用。
   - 分开记录目标文字名次 `text_rank`、完整覆盖目标名次 `rank`、首屏版本与候选原生位置。按目标在池内可移动、无竞争或受保护、遍历到底仍缺失、受限未查明分组。`not_scanned` 不算缺词，`skipped` 走提交保护，错误行须查明重跑。核对同一键流换评测目标后原池不变。简拼、混输、同音词与预测分别报告。
 - V-02（AC-02）设置第一与第三候选互换且存在同形不同来源，用鼠标、空格、数字逐一确认，比较正文、学习计数、忘记和失败补偿。切页、F2、失焦、延迟倒序和跨应用不得串会话。
-- V-03（AC-01、AC-03）模型缺失、推理超时、资源损坏及预测与拼音不符时保留原页。重排关闭或故障时 C 回到 A、D 回到 B。Windows 用 `rime_shared_probe` 实测预热按键到快照 IPC 3 轮，每轮 200 次，报告每轮 p50/p95 和所有者工作集峰值，保留争用批次。`-LatencyRuns 0` 仅供调试。另测两端长串逐键、首帧、建议延迟、上下文清除、推理进程及整体内存。按[复审 N3/N4](../reviews/024-rime-grammar-and-long-sentences.md)核对副本清理、退格重输、无自动提交、空格一次提交无残留与分词 Esc。
+- V-03（AC-01、AC-03）模型缺失、推理超时、资源损坏及预测与拼音不符时保留原页。重排关闭或故障时 C 回到 A、D 回到 B。Windows 用 `rime_shared_probe` 实测预热按键到快照 IPC 3 轮，每轮 200 次，报告每轮 p50/p95 和所有者工作集峰值，保留争用批次。`-LatencyRuns 0` 仅供调试。另测两端长串逐键、首帧、建议延迟、上下文清除、推理进程及整体内存。按[复审 N3/N4](../../reviews/024-rime-grammar-and-long-sentences.md)核对副本清理、退格重输、无自动提交、空格一次提交无残留与分词 Esc。
 
 以上均为拟执行检查。使用隔离用户目录和预先构建的 Debug 工具，记录输入身份、分项时长与未验范围。新增自动用例含清理各不超过 10 秒，耗时准备单列。
 
@@ -152,7 +153,7 @@ stage: review | plan_id: PLAN-025 | plan_revision: r2 | review_scope: internal |
 
 2026-12-23 Round 2 独立聚焦内部复审：`F-01`–`F-03` 与 `N-01`–`N-08` 全部确认关闭；SD-01 §8 所有数值、三轮延迟保留数据、脚本/二进制哈希链与折叠文件引用逐项核对零误差。复审仅留两个非阻塞测试断言收紧建议（R2-1/R2-2），已当场收紧并以两轮全过测试验证。最终复审（`review_scope: final`）仍需在桌面解锁后补跑物理键 `run-plan025-host.ps1`（WinForms/Notepad）与前台 `ai_actions`/`ai_commit`，随后重新冻结证据与正式 Review。
 
-stage: review | plan_id: PLAN-025 | plan_revision: r2 | review_scope: internal | outcome: pass (Round 2 内部修复范围；final pass 未授予) | reviewed_commit: ccb02a2f4295babf5d6dadb838a1e15c9b9194e1（产品 C++/Lua 代码；复审基线 980e9b4 + 测试断言收紧至 feef0b4，正式产品二进制哈希不变） | reviewer: 独立 explore 子代理 agent-9（Round 1 needs_fix、Round 2 聚焦复审 pass） | task_ids: T-01–T-03 verified, T-04 partial（宿主物理测试未完成） | acceptance_ids: AC-01–AC-03 已完成无头部分通过，最终全量门控未过 | review: [../reviews/025-local-neural-candidate-ranking.md](../reviews/025-local-neural-candidate-ranking.md) | folded_evidence: [../evidence/025/manifest.json](../evidence/025/manifest.json) | next: 桌面解锁后补宿主物理测试并做 review_scope: final
+stage: review | plan_id: PLAN-025 | plan_revision: r2 | review_scope: internal | outcome: pass (Round 2 内部修复范围；final pass 未授予) | reviewed_commit: ccb02a2f4295babf5d6dadb838a1e15c9b9194e1（产品 C++/Lua 代码；复审基线 980e9b4 + 测试断言收紧至 feef0b4，正式产品二进制哈希不变） | reviewer: 独立 explore 子代理 agent-9（Round 1 needs_fix、Round 2 聚焦复审 pass） | task_ids: T-01–T-03 verified, T-04 partial（宿主物理测试未完成） | acceptance_ids: AC-01–AC-03 已完成无头部分通过，最终全量门控未过 | review: [../reviews/025-local-neural-candidate-ranking.md](../../reviews/025-local-neural-candidate-ranking.md) | folded_evidence: [../evidence/025/manifest.json](../evidence/025/manifest.json) | next: 桌面解锁后补宿主物理测试并做 review_scope: final
 
 2026-12-23 当前外部阻塞与状态（Plan 保持 `status: executing`，不伪报 `execution_done`/`reviewed`、不归档）：Windows 工作站前台持续为 `LockApp`（PID 7796）已超过 3 小时，锁屏安全桌面截获物理键输入，阻止了 T-04 明确要求的记事本与 WinForms 物理键宿主证据以及前台 `ai_actions`/`ai_commit` 重跑。代码、A/B/C/D、提交/边界/回退、三轮延迟保留与正式全过轮、Linux 四组与 UDS/内存/精确 ctest 正则、停顿预测离线评估、SD-01/SD-02 增量和两轮独立内部复审均已完成并提交（`manifest.json` `identities.reviewed_commit` 因尚无 final pass 刻意留空）。解锁后运行 `D:/autostack/plan-artifacts/plan-025/work/after-unlock-run.ps1` 即可一次性补跑宿主与前台用例，随后重折叠宿主日志、做 `review_scope: final` 独立复审并进入 `auto-plan-merge`。本计划自有暂存目录（排除无关 `auto-forge/`）与 WSL 构建/模型暂存已作为具名未解决持有登记于 `D:/autostack/plan-artifacts/.retention/policy.json`（scope key `auto-input-plan-025-lockapp-hold`）。
 
@@ -187,7 +188,10 @@ stage: review | plan_id: PLAN-025 | plan_revision: r2 | review_scope: internal |
 
 stage: work | plan_id: PLAN-025 | plan_revision: r2 | status: execution_done | outcome: pass | worktree_path: D:/autostack/auto-input | branch: main | base_commit: 324af9c8a9699768021e837b32a57079bb6e219d | code_commit: ccb02a2f4295babf5d6dadb838a1e15c9b9194e1（产品 C++/Lua；宿主与测试脚本至 test_evidence_commit cba4bff9915bb4a5091c14e6d1bc2eb3d407410f） | test_evidence_commit: cba4bff9915bb4a5091c14e6d1bc2eb3d407410f | task_ids: T-01–T-04 done (current_step=4/4) | acceptance_ids: AC-01 AC-02 AC-03 (work-owned evidenced; final review pending) | unverified_scope: 4 items in evidence/025/manifest.json (Linux Fcitx5 manual UI & is_pred, Linux personal side-table errors, offline pypinyin approximation, disabled-by-default no-promotion manual soak) | host_times: WinForms on 5557.337ms (TOTAL 6448.880ms, 11 checks) / off 5701.038ms (TOTAL 6608.221ms, 11 checks); Notepad on 4238.689ms (TOTAL 5273.300ms, 8 checks) / off 4220.078ms (TOTAL 5270.659ms, 8 checks), all 0 failures; ai_actions 4406.859ms & ai_commit 4692.663ms 0 failures | next: review (独立 review_scope: final 复审) | next_responsible_role: review
 
-stage: review | plan_id: PLAN-025 | plan_revision: r2 | review_scope: final | outcome: pass | reviewed_commit: 9ecb88355e0ef49e553db5d806e895d80c6feead | code_commit: ccb02a2f4295babf5d6dadb838a1e15c9b9194e1（产品 C++/Lua；宿主/测试至 cba4bff） | base_commit: 324af9c8a9699768021e837b32a57079bb6e219d | reviewer: 独立只读审查者 agent-9 延续上下文（Round 1 needs_fix → Round 2 internal pass → final 独立复审 0 blocking）+ 主会话动态复跑（原生/双宿主/前台 ai_actions+ai_commit 全过，编译器占用 0） | task_ids: T-01–T-04 verified | acceptance_ids: AC-01 AC-02 AC-03 pass | findings: 0 blocking（非阻塞注记 N-1–N-5 已在 Review 最终章节记录处置） | unverified_scope: 4 items in evidence/025/manifest.json (Linux Fcitx5 manual UI & is_pred, Linux personal side-table template errors, offline pypinyin approximation, default-off no-promotion soak) | review: [../reviews/025-local-neural-candidate-ranking.md](../reviews/025-local-neural-candidate-ranking.md) | folded_evidence: [../evidence/025/manifest.json](../evidence/025/manifest.json) | next: merge | next_responsible_role: merge
+stage: review | plan_id: PLAN-025 | plan_revision: r2 | review_scope: final | outcome: pass | reviewed_commit: 9ecb88355e0ef49e553db5d806e895d80c6feead | code_commit: ccb02a2f4295babf5d6dadb838a1e15c9b9194e1（产品 C++/Lua；宿主/测试至 cba4bff） | base_commit: 324af9c8a9699768021e837b32a57079bb6e219d | reviewer: 独立只读审查者 agent-9 延续上下文（Round 1 needs_fix → Round 2 internal pass → final 独立复审 0 blocking）+ 主会话动态复跑（原生/双宿主/前台 ai_actions+ai_commit 全过，编译器占用 0） | task_ids: T-01–T-04 verified | acceptance_ids: AC-01 AC-02 AC-03 pass | findings: 0 blocking（非阻塞注记 N-1–N-5 已在 Review 最终章节记录处置） | unverified_scope: 4 items in evidence/025/manifest.json (Linux Fcitx5 manual UI & is_pred, Linux personal side-table template errors, offline pypinyin approximation, default-off no-promotion soak) | review: [../reviews/025-local-neural-candidate-ranking.md](../../reviews/025-local-neural-candidate-ranking.md) | folded_evidence: [../evidence/025/manifest.json](../evidence/025/manifest.json) | next: merge | next_responsible_role: merge
+
+stage: merge | plan_id: PLAN-025 | plan_revision: r2 | checkpoint: prepared | outcome: pass | reviewed_commit: 9ecb88355e0ef49e553db5d806e895d80c6feead | review_landing_commit: 64dbe39ce78619ef37f30d48c817160d6fbc5e49 | code_commit: ccb02a2f4295babf5d6dadb838a1e15c9b9194e1 | tree: main 主检出直接交付（无独立分支合并/rebase 步骤，review_landing 为 reviewed_commit 的 documentation-only 后代） | canonical_targets: docs/specs/autoime/sentence-models.md, docs/specs/autoime/segment-selection-learning.md 已含已审增量 | next: land & archive on main
+stage: merge | plan_id: PLAN-025 | plan_revision: r2 | checkpoint: landed, canonical_verified | outcome: pass | landing_base: 64dbe39ce78619ef37f30d48c817160d6fbc5e49（main HEAD，直接在其上归档落盘，无 worktree 分支合并） | reviewed_commit: 9ecb88355e0ef49e553db5d806e895d80c6feead 与 review_landing 均在 main 祖先链 | canonical_verified: SD-01 sentence-models.md sha256=b21d7a81119f8adb5431a5314dd111a7cccef45ef91a09c3832b53b1698e877b，SD-02 segment-selection-learning.md sha256=167b3b6533a8b7e74bc70bd8d5a90b539e47be25b62aeb55f559960ccdd2ef37 均为当前交付文件且增量在文 | supersedes_spec_components 全部就绪
 
 ## 10. 待澄清事项
 

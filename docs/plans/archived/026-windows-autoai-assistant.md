@@ -38,7 +38,7 @@ Windows x64、TSF、原生候选窗、C++17、既有 IPC、aaid 的 CompletionRe
 
 [候选窗与键位](../../specs/autoime/windows-daily-use.md)当前 F1 语音、F2 分词、F3 表情、F5 符号。`windows/ime/textservice.cpp` 提供 OpenPanel、OnPreservedKey、选区校验与 SubmitEmoji，后者的拼音追加语义不适用于替换。核对 [AutoAI 服务路由](../../../../auto-ai/crates/auto-ai-daemon/src/server.rs)与 [Ollama 提供方](../../../../auto-ai/crates/auto-ai-daemon/src/provider/ollama.rs)，当前无专用语音或网页搜索入口。
 
-[PLAN-024 交付报告 §1](../../reports/024-rime-grammar-and-long-sentences.md) 的 `sentence` 观测使用本地引擎。[`CandidateCoversInput`](../../../windows/ime/rime_engine.cpp#L1684) 在远程适配器固定返回 false，[`kSelectCompleteCandidate`](../../../windows/engine/engine_server.cpp#L829) 成功时会选词。F4 需要由共享所有者在选词前提供只读判定，可独立于 [PLAN-025](../025-local-neural-candidate-ranking.md) 实现。
+[PLAN-024 交付报告 §1](../../reports/024-rime-grammar-and-long-sentences.md) 的 `sentence` 观测使用本地引擎。[`CandidateCoversInput`](../../../windows/ime/rime_engine.cpp#L1684) 在远程适配器固定返回 false，[`kSelectCompleteCandidate`](../../../windows/engine/engine_server.cpp#L829) 成功时会选词。F4 需要由共享所有者在选词前提供只读判定，可独立于 [PLAN-025](025-local-neural-candidate-ranking.md) 实现。
 
 本轮授权限 AutoInput 文档与立项。实施时复核 main 基线和上游版本，跨仓接口只读对照。保留原注册、方案、安装标识与用户数据兼容。
 

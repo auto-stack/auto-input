@@ -66,7 +66,7 @@ Windows 原生输入指示器、模式切换和菜单焦点。2026-11-27 起用�
 
 - **复现**　在预备隔离档上检查 `run-plan024-ab.ps1` 的 `-LatencyRuns 0` 分支，所有者内存写零，未指定 `-ExistingRunDir` 时仍可能标为 `fresh-full-run`。两个编排脚本未检查副本清理超时。Windows 边界与 Linux LSB 的部分退格、提交和残留字段只输出日志。远程 `grammar_state()` 也只返回默认值，目前仅本地部署器消费。
 - **关闭条件**　调试结果显式标为未测且无法通过交付检查，清理超时可检出。用反例验证边界不变量失效会令回放失败。远程语法状态明确不可用或与所有者一致，不能据默认值判定加载成功。
-- **关联计划**　[PLAN-024 交付报告 §5](../reports/024-rime-grammar-and-long-sentences.md) · [PLAN-025](025-local-neural-candidate-ranking.md) 复用回放时核实原始字段，独立跟踪工具加固。
+- **关联计划**　[PLAN-024 交付报告 §5](../reports/024-rime-grammar-and-long-sentences.md) · [PLAN-025](archived/025-local-neural-candidate-ranking.md) 复用回放时核实原始字段，独立跟踪工具加固。
 
 ## AUTOIME-PACKAGING-PAYLOAD
 
@@ -136,3 +136,12 @@ PLAN-005 的安装版验收门。2026-11-30 登记，**同日管理员安装后�
 - **关闭证据（2026-11-29；2026-11-30 在交付构建 0.3.8 上复核）**　0.3.8：安装包 `E8612CA9…D3A6`、DLL `1B099B83…9459A`、引擎 `D9630642…78C10`、`rime.dll` `2D8F1BC3…9C45B`、TSF `registered=1 enabled=1 version=0.3.8.0`（0.3.5 的首轮证据保留在归档计划 §9）。(A) 本机语言栏仍报 `hr=0x80004005`，由通知区域图标承担，图标在溢出区时需先点「显示隐藏的图标」；(B) 托盘收词一次后三种拼写在两个真实宿主上屏，结束并重开所有者后仍召回，另一档案为 0 条；(C) 双宿主下组合中保存，活动组合沿旧配置完成、下一轮与空闲宿主读新值，保存不改变中英文状态；(D) 身份即上面四项哈希与版本。
 - **残留（2026-11-30 用户反馈）**　图标落在托盘溢出区，普通用户找不到入口。已加首次运行气泡提示（0.3.8 修复路径后生效）并写入 [输入法规范 §4](../specs/autoime/personal-chinese-lexicon.md#4-入口)；根治仍取决于语言栏项（`AddItem` 返回 `0x80004005`）或用户手动固定。
 - **关闭条件**　已完成；后续升级若改动入口或身份记录方式，按本节重新走查。
+
+## AUTOIME-LINUX-PERSONAL-TERMS-SIDETABLE
+
+Linux Nix `librime 1.16.1` 全新档案下个人词与用户术语侧表模板编译/加载失败。状态 open（环境兼容边界，非神经专属）。
+
+- **复现**　在 WSL2 `Ubuntu-22.04` 的 Nix `librime 1.16.1` 环境对全新隔离档案执行四组（A/B/C/D，其中 A 未开神经与语法）部署/回放，四组均一致出现 `autoime_personal` 与 `autoime_user_terms` 侧表模板占位行的 `table.cc invalid metadata` / `failed to compile` 及 `Error loading table`。主用户学习库 `autoime_user.userdb` 学习计数（冷 -1、学习后 1/3/2）正常可验。
+- **影响与已验边界**　A 组基线亦同样报错，故 A/B/C/D 组间差分对照成立；但这两个侧表词条自身的 Linux 召回未验证。Windows 侧 `librime 1.13.1` 与个人词/术语宿主链路未出现该错误，FCitx5/神经重排结论不依赖这两个侧表。
+- **关闭条件**　核对侧表 dict YAML 模板与 Nix `librime 1.16.1` 的编译元数据兼容性并修复模板/部署生成；在全新隔离 Linux 档案中确认两表编译与加载零错误，并以正向词条命中测试验证 `autoime_personal` 与 `autoime_user_terms` 召回，且不改变既有保护分类行为。
+- **关联计划**　[PLAN-025 交付报告](../reports/025-local-neural-candidate-ranking.md) · [PLAN-025 归档计划](archived/025-local-neural-candidate-ranking.md) · [长句与语法规范 SD-01](../specs/autoime/sentence-models.md)

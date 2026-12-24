@@ -365,7 +365,7 @@ if ($Phase -eq 'WorkerChecks') {
     $faWav = Join-Path $canon 'term_autolang_1.wav'
     $j = & python $driver --cwd $st.stage_voice --sim-wav $faWav --model-kind 1 --hotwords 'AutoInput,AutoLang,LLVM,Cargo' --stream --preheat | ConvertFrom-Json
     $hit = ($j.final_text -match 'AutoLang')
-    @{ pass = ($j.exit_code -eq 0 -and $j.sim_active -eq 1 -and $hit -and -not $j.device_held_end); exit_code = $j.exit_code; final_text = $j.final_text; preheat_ms = $j.worker_preheat_ms; decode_ms = $j.worker_decode_ms }
+    @{ pass = ($j.exit_code -eq 0 -and $j.sim_active -eq 1 -and $hit -and -not $j.device_held_end -and $j.hotwords_wiped_in_channel -eq $true); exit_code = $j.exit_code; final_text = $j.final_text; preheat_ms = $j.worker_preheat_ms; decode_ms = $j.worker_decode_ms; hotwords_wiped = $j.hotwords_wiped_in_channel }
   }
   & $runCase 'old_package_enhanced_fallback' {
     # Standard reference decode in old-voice (cwd must be its own dir for relative model).

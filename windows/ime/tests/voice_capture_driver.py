@@ -96,6 +96,7 @@ def run_capture(args):
             'cancel_at_ms': None, 'released_ms': None, 'exit_ms': None,
             'exit_code': None, 'final_text': '', 'max_partial_seq': 0,
             'partial_sample': '', 'recording_seen': False,
+            'hotwords_wiped_in_channel': None,
         }
         cancelled = False
         t_cancel = None
@@ -109,6 +110,9 @@ def run_capture(args):
             pseq = rd32(addr, OFF_PARTIAL_SEQ)
             if rec:
                 out_info['recording_seen'] = True
+                if out_info['hotwords_wiped_in_channel'] is None:
+                    out_info['hotwords_wiped_in_channel'] = all(
+                        b == 0 for b in rd_bytes(addr, OFF_HOTWORDS, 512))
             if pseq > out_info['max_partial_seq'] and pseq > 0:
                 out_info['max_partial_seq'] = int(pseq)
                 if not out_info['partial_sample']:

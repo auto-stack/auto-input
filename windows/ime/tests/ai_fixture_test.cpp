@@ -1989,9 +1989,17 @@ int TestAiActionsFixture(int* checks) {
                 panel.source() == autoime::AiSource::kVoicePreview &&
                 panel.input() == L"组合上语音定稿",
             "F4 over composition voice preview selects voice source not candidate");
-    c.Check(press(VK_ESCAPE) && !panel.visible() && win.voice().visible() &&
-                win.voice().text() == L"组合上语音定稿",
-            "Esc from composition voice AI returns to voice transcript preview");
+    providerA.SetResponse(200, "组合上整理后定稿");
+    AiTestAccess::RunAction(raw, autoime::AiAction::kVoiceTidy);
+    c.Check(poll_until(3000) && panel.result() == L"组合上整理后定稿",
+            "voice tidy action executes and previews over active composition");
+    c.Check(press(VK_RETURN) && !panel.visible() && win.voice().visible() &&
+                win.voice().text() == L"组合上整理后定稿" &&
+                AiTestAccess::Composition(raw) != nullptr &&
+                doc.text.find(L"组合上整理后定稿") == std::wstring::npos,
+            "tidy accept over composition returns to voice preview without early editor write");
+    c.Check(press(VK_F2) && win.voice().text() == L"组合上语音定稿",
+            "F2 over composition voice preview restores original transcript");
     raw->ClosePanel(true);
     AiTestAccess::CancelComposition(raw);
     engine.ClearComposition(session);
@@ -3778,6 +3786,29 @@ int RunNeuralShutdownOwnerForScript(const std::string& instance) {
   return ok && WaitTestOwnerExit(instance) ? 0 : 1;
 }
 
+static bool SetClipboardTextLocal(const wchar_t* s) {
+  for (int attempt = 0; attempt < 8; ++attempt) {
+    if (OpenClipboard(nullptr)) {
+      EmptyClipboard();
+      const size_t bytes = (wcslen(s) + 1) * sizeof(wchar_t);
+      HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE, bytes);
+      if (h) {
+        void* p = GlobalLock(h);
+        if (p) std::memcpy(p, s, bytes);
+        if (p) GlobalUnlock(h);
+        if (p && SetClipboardData(CF_UNICODETEXT, h)) {
+          CloseClipboard();
+          return true;
+        }
+        GlobalFree(h);
+      }
+      CloseClipboard();
+    }
+    Sleep(5);
+  }
+  return false;
+}
+
 // PLAN-027 native fixture case `voice_cleanup` (AC-03 / V-03).
 // Uses in-process fake aaid + loopback .at config (no aaid.exe spawn, no Rime
 // engine needed for voice-preview cleanup) and keeps total case under 10s.
@@ -3950,9 +3981,11 @@ int TestVoiceCleanupFixture(int* checks) {
   KeyEvent cv_key{};
   cv_key.vk = 'V';
   cv_key.mods.ctrl = true;
+  const bool clip_seeded = SetClipboardTextLocal(L"CLIPBOARD_SENTINEL_不应进入定稿");
   AiTestAccess::AiKey(raw, ctx, cv_key, true);
-  c.Check(!panel.focus_input() && panel.input() == L"最终整句定稿文字",
-          "input click, paste and direct edit cannot alter voice final snapshot");
+  c.Check(clip_seeded && !panel.focus_input() &&
+              panel.input() == L"最终整句定稿文字",
+          "input click and seeded non-empty clipboard Ctrl+V cannot alter voice snapshot");
 
   fake_aaid.SetResponse(200, "最终整理后的定稿文字 987654");
   const int writes_before_ai = doc.writes;

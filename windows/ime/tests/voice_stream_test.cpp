@@ -275,8 +275,9 @@ int TestVoiceStreamFixture(int* checks) {
       v.Poll();
       Sleep(10);
     }
-    c.Check(v.partial_preview().find(L"PARTIAL_ONLY_SENTINEL") != std::wstring::npos,
-            "streaming partial preview populated from worker fragments");
+    c.Check(v.partial_preview().find(L"PARTIAL_ONLY_SENTINEL") != std::wstring::npos &&
+                v.last_partial_seq() > 0,
+            "streaming partial preview populated from worker fragments with positive seq");
     c.Check(v.text().empty(), "intermediate streaming text never enters commit text buffer");
 
     // Paint partial preview into an offscreen bitmap (GDI path safe).

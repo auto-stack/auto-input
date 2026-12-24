@@ -4,7 +4,7 @@ status: executing
 feature_name: Windows AutoLookup 快查与有来源的 AI 查询
 author: [Codex]
 created_at: 2026-12-13
-updated_at: 2026-12-24
+updated_at: 2026-12-25
 plan_revision: 2
 current_step: 3
 total_steps: 4
@@ -180,6 +180,12 @@ stage: work | plan_id: PLAN-028 | plan_revision: r2 | status: executing (T-03 ho
 检出外 Debug 构建回放 8 组 `cases=77 checks=136 failures=0`，与 work 记录一致；变异对照 M1b（丢弃受限标志）、M2（忽略环境变量）各 1 失败，恢复后 0 失败。生产代码未发现行为缺陷。真实宿主四阶段与联合 5 例本轮未重放（会接管桌面焦点并改写 HKCU CLSID），沿用 work 记录与 AutoOS 已提交证据，后者用例、耗时与 broker SHA 逐项一致。查出 T-03 证据未登记进清单、跨仓哈希不匹配、§9 回执不合模板、§4 链接失效、规范与实现两处措辞偏差（F-1 至 F-4，均为文档与证据修复）。结论 **needs_fix**，T-02、T-03 勾选不变，T-04 仍阻塞。详见[阶段复审 §10](../reviews/028-windows-autolookup-and-ai-query.md)。
 
 stage: review | plan_id: PLAN-028 | plan_revision: r2 | review_scope: phase | round: 3 | status: executing | outcome: needs_fix | reviewed_commit: 1ec46f6f62c66d80cab0539bd4e830939a590ee2 | task_ids: T-02 T-03 (findings F-1 F-2 F-3 F-4, docs/evidence only); T-04 pending-blocked | acceptance_ids: AC-01 AC-02 joint scope evidenced (host phases not replayed this round); AC-03 not claimed | review: [docs/reviews/028-windows-autolookup-and-ai-query.md](../reviews/028-windows-autolookup-and-ai-query.md) | next: work（修复 F-1 至 F-4，修复轮次 1/3）后受影响复审 | next_responsible_role: work
+
+### T-02/T-03 修复轮 1 与受影响复审第 4 轮（work → review，2026-12-25）
+
+修复提交 `9a8cba6`（仅文档与证据）：T-03 证据登记进清单，跨仓哈希改为 AutoOS 已提交文件的值并记录本仓 `code_commit`（F-1）；T-02、T-03 回执按模板归入 §9（F-2）；§4 改为两上游已归档并修正链接（F-3）；`quick-lookup.md` 去重范围与 classic 回退读取两处措辞对齐实现（F-4）。受影响复审：清单 12 个文件哈希与字节数全部相符，两份 AutoOS 证据哈希匹配，39 个相对链接可达，`windows/`、`shared/` 零改动。结论 **phase pass**，T-02、T-03 阶段通过，Plan 保持 `executing`，T-04 仍阻塞。修复与复审同一会话上下文。详见[复审 §11](../reviews/028-windows-autolookup-and-ai-query.md)。
+
+stage: review | plan_id: PLAN-028 | plan_revision: r2 | review_scope: phase | round: 4 | status: executing | outcome: phase pass | reviewed_commit: 9a8cba6 (production code identical to 1ec46f6) | task_ids: T-01 T-02 T-03 phase-passed (current_step=3/4); T-04 pending-blocked | acceptance_ids: AC-01 AC-02 joint scope (host phases evidenced by work + AutoOS, not replayed in review); AC-03 not claimed | review: [docs/reviews/028-windows-autolookup-and-ai-query.md](../reviews/028-windows-autolookup-and-ai-query.md) | next: T-02/T-03 阶段落地门由用户确认（代码已在 main 且已推送）；T-04 等待知识库、网页、AI 解释来源立项，恢复前需决定 T-04 留在本计划还是拆分 | next_responsible_role: user
 
 ## 10. 待澄清事项
 

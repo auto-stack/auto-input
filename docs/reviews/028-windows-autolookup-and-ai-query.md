@@ -248,3 +248,18 @@ stage: review | plan_id: PLAN-028 | plan_revision: r2 | review_scope: phase | ro
 ### 10.6 待决事项（用户）
 
 T-04 留在 PLAN-028 等来源交付，还是在其来源立项时拆成独立计划。`quick-lookup.md` 已写「PLAN-028 T-04，另行立项交付」，与 Plan §8 把 T-04 列为本计划第 4 步不一致，需在 T-04 恢复前定下来。
+
+## 11. 第 4 轮：修复与受影响复审（review_scope: phase）
+
+修复提交 `9a8cba6`（仅文档与证据，`windows/`、`shared/` 零改动）。复审者与修复者为同一会话上下文，非独立上下文。
+
+### 11.1 Findings 关闭情况
+
+- **F-1 已关闭**。`manifest.json` 升为 `plan-028-evidence/v1`，`task_verified: T-01 T-02 T-03`，阻塞项只剩 T-04，登记 `t03-host-joint-verification.json`、`review-r3-native-replay.log`、`review-r3-mutation.log`，共 12 个文件逐一重算 SHA-256 与字节数全部相符。T-03 证据中的跨仓哈希改为 AutoOS 已提交文件的值（`4e406228…`、`3ba437ee…`），本轮重算两文件均匹配；新增 `auto_input_reviewed_commit`（`1ec46f6`）、`auto_input_production_source_last_changed`（`3258df1`）与 `binding_note`，如实说明原值为已不存在的草稿版哈希。**注意**：这是对证据文件本身的更正，只改了绑定字段，用例结果、耗时与 broker/DLL 哈希未动。
+- **F-2 已关闭**。T-02、T-03 回执改为模板格式并归入 §9，各自带 `code_commit`、`branch`、`evidence`、`next`；§10 不再夹带回执。T-03 回执的 `next` 由原文「overall Plan remains executing for T-04」改为实际发生的「T-02/T-03 phase review」。
+- **F-3 已关闭**。§4 改为两上游已归档，链接指向 `archived/`。Plan、复审与两份规范共 39 个相对链接全部可达。
+- **F-4 已关闭**。`quick-lookup.md` §1 改为「按输入法服务实例去重（不区分编辑上下文）」，§2 改为只有选区切片离开宿主进程、classic 回退在进程内整读后切片。实现未变。
+
+### 11.2 结论
+
+**phase pass**，绑定 `9a8cba6`（生产代码等同 `1ec46f6`）。T-02、T-03 阶段通过，整体 Plan 保持 `executing`：T-04 仍受来源未立项阻塞。§10.5 的观察与 §10.6 的待决事项不变，规范正文内的实测数字留待 merge 核验规范增量时精简。

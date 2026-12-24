@@ -2,6 +2,14 @@ import json, os, sys, time
 
 PW_SCOPES = {'password', 'pin', 'readonly', 'disabled'}
 
+# Same set as autoime::IsLookupWhitespace (windows/engine/lookup_contract.cpp).
+WHITESPACE = ({*range(0x09, 0x0E), 0x20, 0x85, 0xA0, 0x1680, 0x2028, 0x2029, 0x202F,
+               0x205F, 0x3000} | set(range(0x2000, 0x200B)))
+
+
+def is_blank(text):
+    return all(ord(ch) in WHITESPACE for ch in text)
+
 
 def validate_request(r, meta, allowed_sources=None):
     srcs = set(allowed_sources if allowed_sources is not None else meta['initial_sources'])
@@ -12,7 +20,9 @@ def validate_request(r, meta, allowed_sources=None):
     if not isinstance(r.get('request_id'), str) or not r['request_id']:
         return False, 'invalid_request_id'
     t = r.get('text')
-    if not isinstance(t, str) or t.strip() == '':
+    if not isinstance(t, str):
+        return False, 'invalid_request'
+    if is_blank(t):
         return False, 'empty_input'
     if r.get('source') not in srcs:
         return False, 'unknown_source'
@@ -67,7 +77,7 @@ def validate_response_body(raw_or_obj, expected_request_id, meta):
 def evaluate_selection(case):
     if case['restricted_kind']:
         return False, 'restricted_target'
-    if case['action'] == 'direct_shortcut' and case['selected'] == '':
+    if case['action'] == 'direct_shortcut' and is_blank(case['selected']):
         return False, 'empty_selection'
     if len(case['selected'].encode('utf-8')) > 512:
         return False, 'too_large'
@@ -134,8 +144,6 @@ def main():
     for sc in meta['selection_cases']:
         allowed, reason = evaluate_selection(sc)
         ck(allowed == sc['allowed'] and reason == sc['reason'], f"sel {sc['id']} got {(allowed, reason)}")
-        if not allowed:
-            ck(True, 'zero request implied on disallowed selection')
 
     for rc in meta['response_cases']:
         body = rc['raw_body'] if 'raw_body' in rc else rc['body']
@@ -147,6 +155,7 @@ def main():
         outs = []
         for ev in gc['events']:
             op = ev['op']
+            # expect_apply lists one outcome per event; only `response` can be True.
             if op == 'begin':
                 outs.append(g.begin(ev['session'], ev['request_id'], ev['source'], ev['generation']))
             elif op == 'close':

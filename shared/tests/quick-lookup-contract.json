@@ -109,6 +109,50 @@
       "reason": "empty_input"
     },
     {
+      "id": "ws-u3000",
+      "request": {
+        "version": "quick-lookup.fpack/1",
+        "request_id": "r-ws-u3000",
+        "source": "en-zh",
+        "text": "　　"
+      },
+      "allowed_local": false,
+      "reason": "empty_input"
+    },
+    {
+      "id": "ws-nbsp",
+      "request": {
+        "version": "quick-lookup.fpack/1",
+        "request_id": "r-ws-nbsp",
+        "source": "en-zh",
+        "text": " "
+      },
+      "allowed_local": false,
+      "reason": "empty_input"
+    },
+    {
+      "id": "ws-u2028",
+      "request": {
+        "version": "quick-lookup.fpack/1",
+        "request_id": "r-ws-u2028",
+        "source": "en-zh",
+        "text": "   "
+      },
+      "allowed_local": false,
+      "reason": "empty_input"
+    },
+    {
+      "id": "ws-mixed-real-text",
+      "request": {
+        "version": "quick-lookup.fpack/1",
+        "request_id": "r-ws-mixed-real-text",
+        "source": "en-zh",
+        "text": "record 中文"
+      },
+      "allowed_local": true,
+      "reason": "ok"
+    },
+    {
       "id": "unknown_source",
       "request": {
         "version": "quick-lookup.fpack/1",
@@ -647,6 +691,108 @@
       "raw_body": "{\"version\":\"quick-lookup.fpack/1\", broken",
       "expect_status": "invalid_response",
       "expect_items": 0
+    },
+    {
+      "id": "unknown_status",
+      "request_id": "r-en-1",
+      "body": {
+        "version": "quick-lookup.fpack/1",
+        "request_id": "r-en-1",
+        "status": "error",
+        "items": []
+      },
+      "expect_status": "invalid_response",
+      "expect_items": 0
+    },
+    {
+      "id": "not_found_carrying_items",
+      "request_id": "r-en-1",
+      "body": {
+        "version": "quick-lookup.fpack/1",
+        "request_id": "r-en-1",
+        "status": "not_found",
+        "items": [
+          {
+            "entry_id": "en:e0",
+            "category": "en-zh-entry",
+            "headword": "record",
+            "gloss": "释义",
+            "source": {
+              "source_id": "en-zh",
+              "resource_id": "ecdict",
+              "resource_version": "v1",
+              "locator": "lemma:record"
+            }
+          }
+        ]
+      },
+      "expect_status": "invalid_response",
+      "expect_items": 0
+    },
+    {
+      "id": "unauthorized_carrying_items",
+      "request_id": "r-en-1",
+      "body": {
+        "version": "quick-lookup.fpack/1",
+        "request_id": "r-en-1",
+        "status": "unauthorized",
+        "items": [
+          {
+            "entry_id": "en:e0",
+            "category": "en-zh-entry",
+            "headword": "record",
+            "gloss": "释义",
+            "source": {
+              "source_id": "en-zh",
+              "resource_id": "ecdict",
+              "resource_version": "v1",
+              "locator": "lemma:record"
+            }
+          }
+        ]
+      },
+      "expect_status": "unauthorized",
+      "expect_items": 0
+    },
+    {
+      "id": "ok_item_is_string",
+      "request_id": "r-en-1",
+      "body": {
+        "version": "quick-lookup.fpack/1",
+        "request_id": "r-en-1",
+        "status": "ok",
+        "items": [
+          "x"
+        ]
+      },
+      "expect_status": "invalid_response",
+      "expect_items": 0
+    },
+    {
+      "id": "ok_item_source_is_string",
+      "request_id": "r-en-1",
+      "body": {
+        "version": "quick-lookup.fpack/1",
+        "request_id": "r-en-1",
+        "status": "ok",
+        "items": [
+          {
+            "entry_id": "en:x",
+            "category": "en-zh-entry",
+            "headword": "record",
+            "source": "en-zh"
+          }
+        ]
+      },
+      "expect_status": "invalid_response",
+      "expect_items": 0
+    },
+    {
+      "id": "trailing_garbage",
+      "request_id": "r-en-1",
+      "raw_body": "{\"version\": \"quick-lookup.fpack/1\", \"request_id\": \"r-en-1\", \"status\": \"ok\", \"items\": [{\"entry_id\": \"en:e0\", \"category\": \"en-zh-entry\", \"headword\": \"record\", \"gloss\": \"释义\", \"source\": {\"source_id\": \"en-zh\", \"resource_id\": \"ecdict\", \"resource_version\": \"v1\", \"locator\": \"lemma:record\"}}]} x",
+      "expect_status": "invalid_response",
+      "expect_items": 0
     }
   ],
   "selection_cases": [
@@ -657,6 +803,38 @@
       "action": "direct_shortcut",
       "allowed": false,
       "reason": "empty_selection"
+    },
+    {
+      "id": "whitespace_only_selection",
+      "selected": "   ",
+      "restricted_kind": "",
+      "action": "direct_shortcut",
+      "allowed": false,
+      "reason": "empty_selection"
+    },
+    {
+      "id": "ideographic_space_selection",
+      "selected": "　",
+      "restricted_kind": "",
+      "action": "direct_shortcut",
+      "allowed": false,
+      "reason": "empty_selection"
+    },
+    {
+      "id": "nbsp_tab_selection",
+      "selected": " \t",
+      "restricted_kind": "",
+      "action": "direct_shortcut",
+      "allowed": false,
+      "reason": "empty_selection"
+    },
+    {
+      "id": "padded_real_selection",
+      "selected": " 中 ",
+      "restricted_kind": "",
+      "action": "direct_shortcut",
+      "allowed": true,
+      "reason": "ok"
     },
     {
       "id": "exact_512_selection",
@@ -886,6 +1064,42 @@
         true,
         false
       ]
+    },
+    {
+      "id": "focus_changed_both_generation_labels_dropped",
+      "events": [
+        {
+          "op": "begin",
+          "session": 7,
+          "request_id": "q1",
+          "source": "en-zh",
+          "generation": 3
+        },
+        {
+          "op": "generation",
+          "generation": 4
+        },
+        {
+          "op": "response",
+          "session": 7,
+          "request_id": "q1",
+          "source": "en-zh",
+          "generation": 4
+        },
+        {
+          "op": "response",
+          "session": 7,
+          "request_id": "q1",
+          "source": "en-zh",
+          "generation": 3
+        }
+      ],
+      "expect_apply": [
+        false,
+        false,
+        false,
+        false
+      ]
     }
   ],
   "focus_return_cases": [
@@ -910,5 +1124,6 @@
       "user_switched_elsewhere": false,
       "expect_return_focus": false
     }
-  ]
+  ],
+  "text_rule": "Text that is empty or only whitespace is never sent. Whitespace code points: 0009-000D, 0020, 0085, 00A0, 1680, 2000-200A, 2028, 2029, 202F, 205F, 3000. Request text must be valid UTF-8; a selection with an unpaired surrogate is refused before transport (native-only rule, JSON cannot carry it)."
 }

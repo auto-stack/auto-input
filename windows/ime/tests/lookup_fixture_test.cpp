@@ -73,6 +73,194 @@ std::string ResponseJson(const std::string& rid, const std::string& status,
   return s;
 }
 
+std::string StatusName(autoime::LookupStatus s) {
+  switch (s) {
+    case autoime::LookupStatus::kOk: return "ok";
+    case autoime::LookupStatus::kNotFound: return "not_found";
+    case autoime::LookupStatus::kEmptyInput: return "empty_input";
+    case autoime::LookupStatus::kEmptySelection: return "empty_selection";
+    case autoime::LookupStatus::kTooLarge: return "too_large";
+    case autoime::LookupStatus::kUnknownSource: return "unknown_source";
+    case autoime::LookupStatus::kInvalidRequest: return "invalid_request";
+    case autoime::LookupStatus::kInvalidRequestId: return "invalid_request_id";
+    case autoime::LookupStatus::kVersionMismatch: return "version_mismatch";
+    case autoime::LookupStatus::kUnauthorized: return "unauthorized";
+    case autoime::LookupStatus::kSourceUnavailable: return "source_unavailable";
+    case autoime::LookupStatus::kTimeout: return "timeout";
+    case autoime::LookupStatus::kInvalidResponse: return "invalid_response";
+    case autoime::LookupStatus::kRestrictedTarget: return "restricted_target";
+  }
+  return "?";
+}
+
+std::string Quote(const std::string& s) {
+  std::string out = "\"";
+  for (unsigned char c : s) {
+    if (c == '"' || c == '\\') { out += '\\'; out += static_cast<char>(c); }
+    else if (c == '\n') out += "\\n";
+    else out += static_cast<char>(c);
+  }
+  return out + "\"";
+}
+
+// Fixture `body` cases are JSON trees; the validators take text, so re-emit.
+// Fixture bodies only use strings, arrays and objects.
+std::string Emit(const autoime::LookupJson& v) {
+  switch (v.type) {
+    case autoime::LookupJson::Str: return Quote(v.str);
+    case autoime::LookupJson::Num: return std::to_string(static_cast<long long>(v.num));
+    case autoime::LookupJson::Bool: return v.b ? "true" : "false";
+    case autoime::LookupJson::Arr: {
+      std::string s = "[";
+      for (size_t i = 0; i < v.arr.size(); ++i) s += (i ? "," : "") + Emit(v.arr[i]);
+      return s + "]";
+    }
+    case autoime::LookupJson::Obj: {
+      std::string s = "{";
+      bool first = true;
+      for (const auto& kv : v.obj) {
+        s += (first ? "" : ",") + Quote(kv.first) + ":" + Emit(kv.second);
+        first = false;
+      }
+      return s + "}";
+    }
+    case autoime::LookupJson::Null: return "null";
+  }
+  return "null";
+}
+
+std::wstring Utf8ToUtf16(const std::string& utf8) {
+  std::wstring out;
+  for (size_t i = 0; i < utf8.size();) {
+    const unsigned char c = static_cast<unsigned char>(utf8[i]);
+    uint32_t cp = 0;
+    size_t n = 0;
+    if (c < 0x80) { cp = c; n = 1; }
+    else if ((c & 0xE0) == 0xC0) { cp = c & 0x1F; n = 2; }
+    else if ((c & 0xF0) == 0xE0) { cp = c & 0x0F; n = 3; }
+    else { cp = c & 0x07; n = 4; }
+    for (size_t k = 1; k < n; ++k) cp = (cp << 6) | (utf8[i + k] & 0x3F);
+    i += n;
+    if (cp >= 0x10000) {
+      cp -= 0x10000;
+      out += static_cast<wchar_t>(0xD800 + (cp >> 10));
+      out += static_cast<wchar_t>(0xDC00 + (cp & 0x3FF));
+    } else {
+      out += static_cast<wchar_t>(cp);
+    }
+  }
+  return out;
+}
+
+uint64_t Num(const autoime::LookupJson& v, const char* key) {
+  const autoime::LookupJson* n = v.Find(key);
+  return n && n->type == autoime::LookupJson::Num ? static_cast<uint64_t>(n->num) : 0;
+}
+
+// Replays every case of shared/tests/quick-lookup-contract.json through the
+// native validators, so the fixture binds the implementation and not only the
+// Python model. One check per case.
+void ReplayFixture(LChecker* c, const std::string& fjson) {
+  using autoime::LookupJson;
+  using autoime::LookupStatus;
+  LookupJson root;
+  if (!autoime::ParseLookupJson(fjson, &root) || root.type != LookupJson::Obj) {
+    c->Check(false, "fixture file parses as a JSON object for native replay");
+    return;
+  }
+  std::vector<std::string> sources;
+  if (const LookupJson* s = root.Find("initial_sources"))
+    for (const auto& x : s->arr) sources.push_back(x.str);
+  size_t replayed = 0;
+  for (const std::string list : {"request_cases", "selection_cases", "response_cases",
+                                 "stale_gate_cases", "focus_return_cases"}) {
+    const LookupJson* cases = root.Find(list.c_str());
+    if (!cases || cases->type != LookupJson::Arr) {
+      c->Check(false, ("fixture list missing: " + list).c_str());
+      continue;
+    }
+    for (const auto& k : cases->arr) {
+      ++replayed;
+      const std::string tag = "replay " + list + " " + k.StrVal("id");
+      bool ok = false;
+      std::string got;
+      if (list == "request_cases") {
+        const LookupJson* r = k.Find("request");
+        autoime::LookupRequest rq;
+        if (r) {
+          rq.version = r->StrVal("version");
+          rq.request_id = r->StrVal("request_id");
+          rq.source = r->StrVal("source");
+          rq.text_utf8 = r->StrVal("text");
+        }
+        const LookupStatus st = autoime::ValidateLookupRequest(rq, sources);
+        got = StatusName(st);
+        ok = k.Find("allowed_local") && (st == LookupStatus::kOk) == k.Find("allowed_local")->b &&
+             got == k.StrVal("reason");
+      } else if (list == "selection_cases") {
+        const LookupStatus st = autoime::EvaluateDirectSelection(
+            Utf8ToUtf16(k.StrVal("selected")), !k.StrVal("restricted_kind").empty());
+        got = StatusName(st);
+        ok = k.Find("allowed") && (st == LookupStatus::kOk) == k.Find("allowed")->b &&
+             got == k.StrVal("reason");
+      } else if (list == "response_cases") {
+        const LookupJson* raw = k.Find("raw_body");
+        const LookupJson* body = k.Find("body");
+        if (!raw && !body) continue;
+        const autoime::LookupResult r = autoime::ParseLookupResponse(
+            raw ? raw->str : Emit(*body), k.StrVal("request_id"));
+        got = StatusName(r.status);
+        const std::string expect = k.StrVal("expect_status");
+        ok = (got == expect || (expect == "hit" && r.status == LookupStatus::kOk)) &&
+             r.items.size() == Num(k, "expect_items");
+      } else if (list == "stale_gate_cases") {
+        autoime::LookupRequestGate g;
+        const LookupJson* events = k.Find("events");
+        const LookupJson* exp = k.Find("expect_apply");
+        size_t n = 0;
+        ok = events && exp && events->type == LookupJson::Arr && exp->type == LookupJson::Arr;
+        if (ok) {
+          for (const auto& ev : events->arr) {
+            const std::string op = ev.StrVal("op");
+            const uint64_t gen = Num(ev, "generation");
+            bool applied = false;
+            if (op == "begin") {
+              g.Begin(Num(ev, "session"), ev.StrVal("request_id"), ev.StrVal("source"), gen);
+            } else if (op == "close") {
+              g.Close();
+            } else if (op == "generation") {
+              g.SetFocusGeneration(gen);
+            } else if (op == "response") {
+              applied = g.ShouldApply(Num(ev, "session"), ev.StrVal("request_id"),
+                                      ev.StrVal("source"), gen);
+            } else {
+              ok = false;
+            }
+            // expect_apply lists one outcome per event; only `response` applies.
+            ok = ok && n < exp->arr.size() && exp->arr[n].type == LookupJson::Bool &&
+                 exp->arr[n].b == (op == "response" && applied);
+            got += (op == "response" && applied) ? "A" : "d";
+            ++n;
+          }
+          ok = ok && n == exp->arr.size();
+        }
+      } else {
+        const bool ret = autoime::ShouldReturnLookupFocus(
+            k.Find("original_focus_valid") && k.Find("original_focus_valid")->b,
+            k.Find("foreground_is_lookup_on_close") && k.Find("foreground_is_lookup_on_close")->b,
+            k.Find("user_switched_elsewhere") && k.Find("user_switched_elsewhere")->b);
+        got = ret ? "return" : "stay";
+        ok = k.Find("expect_return_focus") &&
+             k.Find("expect_return_focus")->type == LookupJson::Bool &&
+             ret == k.Find("expect_return_focus")->b;
+      }
+      c->Check(ok, (tag + " got " + got).c_str());
+    }
+  }
+  c->Check(replayed > 0, "native fixture replay covered at least one case");
+  std::printf("LOOKUP_FIXTURE_REPLAY cases=%zu\n", replayed);
+}
+
 }  // namespace
 
 int TestLookupSelectionFixture(int* checks) {
@@ -84,7 +272,7 @@ int TestLookupSelectionFixture(int* checks) {
           "Ctrl+Shift+L matches proposed lookup chord");
   for (unsigned vk : {0x70u, 0x71u, 0x72u, 0x73u, 0x74u, 0x75u}) {
     c.Check(!autoime::IsLookupShortcutChord(vk, true, true, false, false, false),
-            "F1-F5 keys never match lookup selection chord");
+            "F1-F6 keys never match lookup selection chord");
   }
   c.Check(!autoime::IsLookupShortcutChord(0x4C, true, true, true, false, false),
           "AltGr (Ctrl+Alt) never triggers selection lookup");
@@ -114,6 +302,21 @@ int TestLookupSelectionFixture(int* checks) {
   c.Check(autoime::EvaluateDirectSelection(s513, true) == LookupStatus::kRestrictedTarget &&
               autoime::EvaluateDirectSelection(L"pw", true) == LookupStatus::kRestrictedTarget,
           "restricted/password/PIN/readonly/disabled target wins over size and never sends");
+  // Whitespace-only selections send nothing, whichever whitespace is used.
+  c.Check(autoime::EvaluateDirectSelection(L"   ", false) == LookupStatus::kEmptySelection &&
+              autoime::EvaluateDirectSelection(L"\x3000\x3000", false) == LookupStatus::kEmptySelection &&
+              autoime::EvaluateDirectSelection(L"\x00A0\t", false) == LookupStatus::kEmptySelection,
+          "ASCII, ideographic and NBSP whitespace-only selections never send");
+  c.Check(autoime::EvaluateDirectSelection(L" \x4E2D ", false) == LookupStatus::kOk &&
+              autoime::EvaluateDirectSelection(L"record", false) == LookupStatus::kOk,
+          "non-blank selection with surrounding whitespace still passes");
+  // Unpaired surrogates cannot become valid UTF-8; refuse before transport.
+  const std::wstring lone_high(1, static_cast<wchar_t>(0xD842));
+  const std::wstring lone_low(1, static_cast<wchar_t>(0xDC00));
+  c.Check(autoime::EvaluateDirectSelection(lone_high, false) == LookupStatus::kInvalidRequest &&
+              autoime::EvaluateDirectSelection(lone_low, false) == LookupStatus::kInvalidRequest &&
+              autoime::EvaluateDirectSelection(L"a" + lone_high, false) == LookupStatus::kInvalidRequest,
+          "lone high or low surrogate selection refused as invalid request");
 
   const std::vector<std::string> sources = {"en-zh", "zh-reference"};
   autoime::LookupRequest rq;
@@ -128,6 +331,24 @@ int TestLookupSelectionFixture(int* checks) {
   rq.text_utf8 = "   ";
   c.Check(autoime::ValidateLookupRequest(rq, sources) == LookupStatus::kEmptyInput,
           "whitespace-only selection query rejected as empty input");
+  rq.text_utf8 = "\xE3\x80\x80";
+  c.Check(autoime::ValidateLookupRequest(rq, sources) == LookupStatus::kEmptyInput,
+          "ideographic-space-only query rejected as empty input, same as Python model");
+  rq.text_utf8 = "\xC2\xA0";
+  c.Check(autoime::ValidateLookupRequest(rq, sources) == LookupStatus::kEmptyInput,
+          "NBSP-only query rejected as empty input, same as Python model");
+  rq.text_utf8 = "\x80\xFF";
+  c.Check(autoime::ValidateLookupRequest(rq, sources) == LookupStatus::kInvalidRequest,
+          "invalid UTF-8 request text refused before transport");
+  rq.text_utf8 = "\xE4\xB8";
+  c.Check(autoime::ValidateLookupRequest(rq, sources) == LookupStatus::kInvalidRequest,
+          "truncated multibyte request text refused before transport");
+  rq.text_utf8 = "\xED\xA0\x80";
+  c.Check(autoime::ValidateLookupRequest(rq, sources) == LookupStatus::kInvalidRequest,
+          "UTF-8-encoded surrogate request text refused before transport");
+  rq.text_utf8 = "record \xF0\x9F\x98\x80";
+  c.Check(autoime::ValidateLookupRequest(rq, sources) == LookupStatus::kOk,
+          "valid 4-byte UTF-8 request text accepted (control for the refusals above)");
   rq.text_utf8 = "record";
   rq.version = "quick-lookup.fpack/2";
   c.Check(autoime::ValidateLookupRequest(rq, sources) == LookupStatus::kVersionMismatch,
@@ -200,6 +421,7 @@ int TestLookupContractFixture(int* checks) {
               j.find("record \\\"quote\\\"") != std::string::npos &&
               j.find("audio") == std::string::npos,
           "canonical request JSON carries single text field with escaping and no media fields");
+  ReplayFixture(&c, ReadSmallFile(FixturePath()));
   return c.failures;
 }
 

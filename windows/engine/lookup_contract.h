@@ -7,6 +7,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -56,12 +57,35 @@ struct LookupResult {
   std::vector<LookupItem> items;
 };
 
+// Minimal strict JSON tree. Shared by response validation and by the fixture
+// replay, so both read the same documents through one parser.
+struct LookupJson {
+  enum Type { Null, Bool, Num, Str, Arr, Obj } type = Null;
+  bool b = false;
+  double num = 0;
+  std::string str;
+  std::vector<LookupJson> arr;
+  std::map<std::string, LookupJson> obj;
+  const LookupJson* Find(const char* key) const;
+  std::string StrVal(const char* key) const;
+};
+bool ParseLookupJson(const std::string& body, LookupJson* out);
+
+// Whitespace code points that make lookup text empty. Fixed explicit set so
+// the native validator and validate_lookup_contract.py agree: ASCII 09-0D and
+// 20, U+0085, U+00A0, U+1680, U+2000-U+200A, U+2028, U+2029, U+202F, U+205F,
+// U+3000.
+bool IsLookupWhitespace(uint32_t code_point);
+
 // Local request validation against negotiated/initially allowed source IDs.
+// text_utf8 must be valid UTF-8 (kInvalidRequest otherwise); text that is
+// empty or only whitespace is kEmptyInput.
 LookupStatus ValidateLookupRequest(const LookupRequest& req,
                                    const std::vector<std::string>& allowed_sources);
 
 // Direct selection shortcut gate: restricted target wins over size checks;
-// empty selection never sends a body. Returns kOk when permitted.
+// empty or whitespace-only selection never sends a body (kEmptySelection);
+// an unpaired surrogate is kInvalidRequest. Returns kOk when permitted.
 LookupStatus EvaluateDirectSelection(const std::wstring& selection_utf16,
                                      bool restricted_target);
 

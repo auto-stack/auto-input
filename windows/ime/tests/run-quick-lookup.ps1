@@ -81,12 +81,13 @@ if ($Phase -eq 'Prepare') {
   if (-not (Test-Path -LiteralPath $serviceExe)) { throw "Installed lookup service exe missing: $serviceExe" }
 
   foreach ($binName in @('autoime_ime.dll', 'autoime_engine.exe', 'autoime_deploy.exe')) {
-    $bt = (Get-Item -LiteralPath (Join-Path $BuildDir $binName)).LastWriteTimeUtc
-    foreach ($srcRel in @('windows/ime/textservice.cpp', 'windows/engine/lookup_bridge.cpp', 'windows/ime/tests/lookup_bridge_test.cpp')) {
-      $stPath = Join-Path $repo $srcRel
-      if ((Test-Path -LiteralPath $stPath) -and (Get-Item -LiteralPath $stPath).LastWriteTimeUtc -gt $bt) {
-        throw "STALE_PREBUILD: $binName older than $srcRel (run explicit build stage before Prepare)"
-      }
+    if (-not (Test-Path -LiteralPath (Join-Path $BuildDir $binName))) { throw "Prebuilt binary missing: $binName" }
+  }
+  $dllBt = (Get-Item -LiteralPath (Join-Path $BuildDir 'autoime_ime.dll')).LastWriteTimeUtc
+  foreach ($srcRel in @('windows/ime/textservice.cpp', 'windows/ime/ime.h', 'windows/engine/lookup_bridge.cpp', 'windows/engine/lookup_bridge.h', 'windows/ime/CMakeLists.txt')) {
+    $stPath = Join-Path $repo $srcRel
+    if ((Test-Path -LiteralPath $stPath) -and (Get-Item -LiteralPath $stPath).LastWriteTimeUtc -gt $dllBt) {
+      throw "STALE_PREBUILD: autoime_ime.dll older than $srcRel (run explicit build stage before Prepare)"
     }
   }
 

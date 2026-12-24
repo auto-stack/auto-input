@@ -59,7 +59,7 @@ function Set-EnvForProfile([string]$profileDir, [string]$stageDir, [string]$daem
 
 function Invoke-OwnedRootCleanup {
   param([string]$CleanupRoot, [string]$CleanupProfile)
-  $procNames = @('autoime_engine.exe', 'python.exe', 'aaid.exe')
+  $procNames = @('autoime_engine.exe', 'autoime_voice.exe', 'python.exe', 'aaid.exe')
   $targets = @(Get-CimInstance Win32_Process | Where-Object {
     ($procNames -contains $_.Name) -and $_.CommandLine -and
     ($_.CommandLine.Contains($CleanupRoot) -or
@@ -92,6 +92,12 @@ if ($Phase -eq 'Prepare') {
       }
     }
     if (-not (Test-Path -LiteralPath $AaidExe)) { throw "aaid.exe missing: $AaidExe" }
+    if (Test-Path -LiteralPath $statePath) {
+      try {
+        $oldSt = Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json
+        Invoke-OwnedRootCleanup -CleanupRoot $Root -CleanupProfile ([string]$oldSt.profile)
+      } catch { }
+    }
     if (Test-Path -LiteralPath $Root) { Remove-Item -LiteralPath $Root -Recurse -Force }
     New-Item -ItemType Directory -Force $Root | Out-Null
 
@@ -353,13 +359,13 @@ if ($Phase -eq 'WorkerChecks') {
 
   & $runCase 'stream_preheat_full_pipeline' {
     $j = & python $driver --cwd $st.stage_voice --sim-wav $st.sample_wav --stream --preheat | ConvertFrom-Json
-    @{ pass = ($j.exit_code -eq 0 -and $j.recording_seen -and -not $j.device_held_end -and -not $j.recording_end -and $j.max_partial_seq -gt 0 -and $j.final_text -eq $st.expected_text); exit_code = $j.exit_code; max_partial_seq = $j.max_partial_seq; partial_sample = $j.partial_sample; final_text = $j.final_text; stderr = $j.stderr_metrics }
+    @{ pass = ($j.exit_code -eq 0 -and $j.sim_active -eq 1 -and $j.recording_seen -and -not $j.device_held_end -and -not $j.recording_end -and $j.max_partial_seq -gt 0 -and $j.final_text -eq $st.expected_text); exit_code = $j.exit_code; max_partial_seq = $j.max_partial_seq; partial_sample = $j.partial_sample; final_text = $j.final_text; stderr = $j.stderr_metrics }
   }
   & $runCase 'funasr_hotwords_live_worker' {
     $faWav = Join-Path $canon 'term_autolang_1.wav'
     $j = & python $driver --cwd $st.stage_voice --sim-wav $faWav --model-kind 1 --hotwords 'AutoInput,AutoLang,LLVM,Cargo' --stream --preheat | ConvertFrom-Json
     $hit = ($j.final_text -match 'AutoLang')
-    @{ pass = ($j.exit_code -eq 0 -and $hit -and -not $j.device_held_end); exit_code = $j.exit_code; final_text = $j.final_text; preheat_ms = $j.worker_preheat_ms; decode_ms = $j.worker_decode_ms }
+    @{ pass = ($j.exit_code -eq 0 -and $j.sim_active -eq 1 -and $hit -and -not $j.device_held_end); exit_code = $j.exit_code; final_text = $j.final_text; preheat_ms = $j.worker_preheat_ms; decode_ms = $j.worker_decode_ms }
   }
   & $runCase 'old_package_enhanced_fallback' {
     # Standard reference decode in old-voice (cwd must be its own dir for relative model).
@@ -401,13 +407,27 @@ if ($Phase -eq 'WorkerChecks') {
     $j = & python $driver --cwd $st.stage_voice --sim-wav $st.long_wav --step-ms 25 --preheat --cancel-when-recording --timeout-s 15 | ConvertFrom-Json
     @{ pass = ($j.cancel_at_ms -ne $null -and $j.released_ms -ne $null -and $j.released_ms -le 500 -and $j.exit_code -ne 0 -and -not $j.final_text -and -not $j.device_held_end); cancel_to_release_ms = $j.released_ms; exit_ms = $j.exit_ms; exit_code = $j.exit_code }
   }
+  & $runCase 'sim_overlong_path_never_opens_mic' {
+    $longP = ('D:\autostack\plan-artifacts\plan-027\auto-input\nonexistent-' + ('x' * 300) + '.wav')
+    $j = & python $driver --cwd $st.stage_voice --sim-wav $longP --preheat --timeout-s 8 | ConvertFrom-Json
+    @{ pass = ($j.exit_code -eq 4 -and $j.sim_active -eq 1 -and -not $j.recording_seen -and $j.device_held_end -eq 0 -and $j.final_text.Length -eq 0); exit_code = $j.exit_code; sim_active = $j.sim_active; exit_ms = $j.exit_ms }
+  }
+  & $runCase 'corrupt_paraformer_skipped_offline_ok' {
+    $cdir = Join-Path $Root 'corrupt-para-voice'
+    if (Test-Path -LiteralPath $cdir) { Remove-Item -LiteralPath $cdir -Recurse -Force }
+    Copy-Item -LiteralPath $st.old_voice -Destination $cdir -Recurse -Force
+    $pad = Join-Path $cdir 'paraformer'
+    New-Item -ItemType Directory -Force $pad | Out-Null
+    foreach ($f in @('encoder.int8.onnx', 'decoder.int8.onnx', 'tokens.txt')) { Set-Content -LiteralPath (Join-Path $pad $f) -Value 'tiny-broken' -Encoding ascii }
+    $j = & python $driver --cwd $cdir --sim-wav $st.sample_wav --stream --preheat | ConvertFrom-Json
+    @{ pass = ($j.exit_code -eq 0 -and $j.sim_active -eq 1 -and $j.max_partial_seq -eq 0 -and $j.final_text -eq $st.expected_text); exit_code = $j.exit_code; partial_seq = $j.max_partial_seq; final_text = $j.final_text }
+  }
   & $runCase 'real_winmm_probe_and_cancel_no_leak' {
     Push-Location $st.stage_voice
     try { $probe = (& $voiceExe --probe-device | ConvertFrom-Json) }
     finally { Pop-Location }
-    # Real WinMM capture attempt with immediate cancel on first recording frame (no speech captured intentionally; virtual device may reject open).
     $j = & python $driver --cwd $st.stage_voice --cancel-when-recording --timeout-s 5 | ConvertFrom-Json
-    @{ pass = (-not $j.timed_out -and -not $j.device_held_end -and -not $j.recording_end -and $probe.closed); probe_rc = $probe.waveInOpen_rc; devices = $probe.devices; capture_exit_code = $j.exit_code; released_ms = $j.released_ms }
+    @{ pass = (-not $j.timed_out -and $probe.opened -eq $true -and $probe.closed -eq $true -and $probe.waveInOpen_rc -eq 0 -and $j.recording_seen -and $j.cancel_at_ms -ne $null -and $j.released_ms -ne $null -and $j.device_held_end -eq 0 -and $j.recording_end -eq 0 -and $j.sim_active -eq 0); probe_rc = $probe.waveInOpen_rc; devices = $probe.devices; capture_exit_code = $j.exit_code; released_ms = $j.released_ms }
   }
 
   Write-Host ('WORKER_SUMMARY ' + ([ordered]@{ passed = $script:casePass; failed = $script:caseFails; cases = $script:cases } | ConvertTo-Json -Depth 6 -Compress))

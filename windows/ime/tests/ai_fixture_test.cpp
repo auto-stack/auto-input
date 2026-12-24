@@ -1969,6 +1969,35 @@ int TestAiActionsFixture(int* checks) {
     raw->ClosePanel(true);
   }
 
+  // PLAN-027 F-03 regression: voice Preview over an active pinyin composition
+  // still opens kVoicePreview (not kCandidate) and Esc returns to voice preview.
+  {
+    raw->ClosePanel(true);
+    AiTestAccess::CancelComposition(raw);
+    engine.ClearComposition(session);
+    doc.text = L"";
+    doc.sel_start = doc.sel_end = 0;
+    SetFocus(host);
+    c.Check(TypeAsciiThroughService(raw, static_cast<ITfContext*>(&doc), "nihao"),
+            "F-03 typed pinyin composition before voice");
+    c.Check(AiTestAccess::Composition(raw) != nullptr,
+            "F-03 active composition exists before voice open");
+    c.Check(AiTestAccess::OpenTsfPanel(raw, static_cast<ITfContext*>(&doc), PanelKind::Voice),
+            "F-03 voice panel opened over composition");
+    win.voice().ShowPreview(L"组合上语音定稿", L"组合上语音定稿");
+    c.Check(press(VK_F4) && panel.visible() &&
+                panel.source() == autoime::AiSource::kVoicePreview &&
+                panel.input() == L"组合上语音定稿",
+            "F4 over composition voice preview selects voice source not candidate");
+    c.Check(press(VK_ESCAPE) && !panel.visible() && win.voice().visible() &&
+                win.voice().text() == L"组合上语音定稿",
+            "Esc from composition voice AI returns to voice transcript preview");
+    raw->ClosePanel(true);
+    AiTestAccess::CancelComposition(raw);
+    engine.ClearComposition(session);
+    doc.text = L"";
+  }
+
   providerA.Stop();
   aaid.Stop();
   return c.failures;
@@ -3788,6 +3817,10 @@ int TestVoiceCleanupFixture(int* checks) {
     k7.vk = '7';
     c.Check(vp.HandleKey(k7, true) && tidy_calls == 2,
             "keyboard 7 and HitTidy both dispatch kVoiceTidy action");
+    vp.SetDiffDisplay(L"差异（1 处）：演示");
+    vp.ShowResult(L"纯净整理文本", L"本地");
+    c.Check(!vp.has_diff_display() && vp.diff_display().empty(),
+            "ShowResult clears prior diff display cache");
 
     AiPanel cp;
     cp.SetActionHandler([&](AiAction a) { if (a == AiAction::kVoiceTidy) ++tidy_calls; });
@@ -3906,12 +3939,31 @@ int TestVoiceCleanupFixture(int* checks) {
               fake_aaid.CountForPath("chat/completions") == chat_before_open,
           "F4 from voice preview opens cleanup source with zero requests");
 
+  // F-02 regression: voice final input snapshot must not be editable via Tab,
+  // HitInput click, InsertText/Backspace or Ctrl+V; bare 7 must stay tidy action.
+  c.Check(press_keep(VK_TAB) && !panel.focus_input() &&
+              panel.input() == L"最终整句定稿文字",
+          "Tab cannot focus question input on voice preview source");
+  panel.ActivateHit(HitInput);
+  panel.InsertText(L"篡改注入");
+  panel.Backspace();
+  KeyEvent cv_key{};
+  cv_key.vk = 'V';
+  cv_key.mods.ctrl = true;
+  AiTestAccess::AiKey(raw, ctx, cv_key, true);
+  c.Check(!panel.focus_input() && panel.input() == L"最终整句定稿文字",
+          "input click, paste and direct edit cannot alter voice final snapshot");
+
   fake_aaid.SetResponse(200, "最终整理后的定稿文字 987654");
   const int writes_before_ai = doc.writes;
   c.Check(press_keep('7'), "key 7 in voice AI panel accepted by TSF key route");
   const bool p1 = poll_ai_preview(3000);
   c.Check(p1 && panel.result() == L"最终整理后的定稿文字 987654",
           "voice tidy preview holds clean model result text");
+  c.Check(panel.has_diff_display() &&
+              panel.diff_display().find(L"差异（") != std::wstring::npos &&
+              panel.diff_display().find(L"最终整理后的定稿文字 987654") != std::wstring::npos,
+          "tidy preview renders diff summary while result() stays pure");
   const std::string body1 = last_chat_body();
   c.Check(!body1.empty() &&
               body1.find(WideToUtf8Local(L"最终整句定稿文字")) != std::string::npos &&

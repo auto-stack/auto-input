@@ -33,7 +33,8 @@ OFF_DECODE_MS = 4152
 OFF_PARTIAL_TEXT = 4156
 OFF_HOTWORDS = 8252
 OFF_CANCEL = 8764
-MAP_SIZE = 8768
+OFF_SIM_ACTIVE = 8768
+MAP_SIZE = 8772
 
 
 class SECURITY_ATTRIBUTES(ctypes.Structure):
@@ -138,6 +139,7 @@ def run_capture(args):
         out_info['samples'] = int(rd32(addr, OFF_SAMPLES))
         out_info['worker_decode_ms'] = int(rd32(addr, OFF_DECODE_MS))
         out_info['worker_preheat_ms'] = int(rd32(addr, OFF_PREHEAT_MS))
+        out_info['sim_active'] = int(rd32(addr, OFF_SIM_ACTIVE))
         raw_txt = rd_bytes(addr, OFF_TEXT, 4096).split(b'\x00', 1)[0]
         if proc.returncode == 0:
             out_info['final_text'] = raw_txt.decode('utf-8', 'replace')

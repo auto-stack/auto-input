@@ -57,7 +57,7 @@ inline std::vector<std::wstring> SanitizeHotwordList(const std::wstring& raw,
     bool bad = false;
     for (size_t i = 0; i < t.size(); ++i) {
       const unsigned ch = static_cast<unsigned>(t[i]);
-      if (ch < 0x20 || ch == 0x7F || t[i] == L'"' || t[i] == L'`' ||
+      if (ch < 0x20 || ch == 0x7F || t[i] == L'"' || t[i] == L'\'' || t[i] == L'`' ||
           t[i] == L'<' || t[i] == L'>') {
         bad = true;
         break;

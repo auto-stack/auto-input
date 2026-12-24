@@ -32,5 +32,6 @@ struct Channel {
   char partial_text[4096];
   char hotwords[512];
   volatile LONG cancel;
+  volatile LONG sim_active;
 };
 }  // namespace voice

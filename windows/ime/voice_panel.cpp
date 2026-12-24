@@ -84,9 +84,13 @@ bool VoicePanel::Start(const std::wstring& directory) {
       const std::wstring raw = options_.hotwords.empty()
           ? std::wstring(L"AutoInput,AutoLang,LLVM,Cargo")
           : options_.hotwords;
-      const std::string csv = WideToUtf8Local(
-          voice::JoinHotwords(voice::SanitizeHotwordList(raw)));
-      if (!csv.empty() && csv.size() < sizeof(channel_->hotwords)) {
+      auto terms = voice::SanitizeHotwordList(raw);
+      std::string csv = WideToUtf8Local(voice::JoinHotwords(terms));
+      while (!csv.empty() && csv.size() >= sizeof(channel_->hotwords)) {
+        terms.pop_back();
+        csv = WideToUtf8Local(voice::JoinHotwords(terms));
+      }
+      if (!csv.empty()) {
         std::memcpy(channel_->hotwords, csv.data(), csv.size());
         channel_->hotwords[csv.size()] = 0;
       }

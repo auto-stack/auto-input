@@ -379,7 +379,8 @@ bool SaveUserSettings(const std::string& path, UserSettings* in,
   body += std::string("voice_hotwords_enabled=") + (next.voice_hotwords_enabled ? "1\n" : "0\n");
   body += std::string("voice_stream_preview=") + (next.voice_stream_preview ? "1\n" : "0\n");
   body += std::string("voice_preheat=") + (next.voice_preheat ? "1\n" : "0\n");
-  if (!next.voice_hotword_terms.empty())
+  if (!next.voice_hotword_terms.empty() && next.voice_hotword_terms.size() <= 512 &&
+      next.voice_hotword_terms.find_first_of("\r\n\"\\") == std::string::npos)
     body += "voice_hotword_terms=" + next.voice_hotword_terms + "\n";
   if (!WriteAllAtomic(path, body)) {
     if (error) *error = "cannot write settings file";

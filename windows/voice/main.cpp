@@ -69,19 +69,27 @@ std::string WidePathToUtf8(const std::wstring& p) {
   return WideToUtf8(forward);
 }
 
-bool FileExistsW(const std::wstring& p) {
+[[maybe_unused]] bool FileExistsW(const std::wstring& p) {
   const DWORD attr = GetFileAttributesW(p.c_str());
   return attr != INVALID_FILE_ATTRIBUTES && !(attr & FILE_ATTRIBUTE_DIRECTORY);
 }
 
-bool FileMinSizeW(const std::wstring& p, unsigned long long min_bytes) {
+bool FileExactSizeW(const std::wstring& p, unsigned long long expected_bytes) {
   WIN32_FILE_ATTRIBUTE_DATA d{};
   if (!GetFileAttributesExW(p.c_str(), GetFileExInfoStandard, &d) ||
       (d.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
     return false;
   const unsigned long long sz =
       (static_cast<unsigned long long>(d.nFileSizeHigh) << 32) | d.nFileSizeLow;
-  return sz >= min_bytes;
+  return sz == expected_bytes;
+}
+
+// Frozen T-01 byte sizes (also SHA-256 locked by prepare.ps1) prevent feeding
+// truncated/corrupt model files into onnxruntime which could abort the worker.
+bool ParaformerFilesOk(const std::wstring& dir) {
+  return FileExactSizeW(dir + L"\\encoder.int8.onnx", 165462184ULL) &&
+         FileExactSizeW(dir + L"\\decoder.int8.onnx", 71664561ULL) &&
+         FileExactSizeW(dir + L"\\tokens.txt", 75756ULL);
 }
 
 std::string JsonEscape(const std::string& s) {
@@ -175,10 +183,12 @@ struct OfflineConfigHolder {
       llm = WidePathToUtf8(funasr_dir + L"\\llm.int8.onnx");
       embedding = WidePathToUtf8(funasr_dir + L"\\embedding.int8.onnx");
       tokenizer = WidePathToUtf8(funasr_dir + L"\\Qwen3-0.6B");
-      if (!FileMinSizeW(funasr_dir + L"\\encoder_adaptor.int8.onnx", 1000000ULL) ||
-          !FileMinSizeW(funasr_dir + L"\\llm.int8.onnx", 1000000ULL) ||
-          !FileMinSizeW(funasr_dir + L"\\embedding.int8.onnx", 1000000ULL) ||
-          !FileMinSizeW(funasr_dir + L"\\Qwen3-0.6B\\tokenizer.json", 100000ULL))
+      if (!FileExactSizeW(funasr_dir + L"\\encoder_adaptor.int8.onnx", 238277200ULL) ||
+          !FileExactSizeW(funasr_dir + L"\\llm.int8.onnx", 600339316ULL) ||
+          !FileExactSizeW(funasr_dir + L"\\embedding.int8.onnx", 155583106ULL) ||
+          !FileExactSizeW(funasr_dir + L"\\Qwen3-0.6B\\tokenizer.json", 11422654ULL) ||
+          !FileExactSizeW(funasr_dir + L"\\Qwen3-0.6B\\vocab.json", 2776833ULL) ||
+          !FileExactSizeW(funasr_dir + L"\\Qwen3-0.6B\\merges.txt", 1671853ULL))
         return false;
       config.model_config.tokens = "";
       auto& f = config.model_config.funasr_nano;
@@ -196,8 +206,8 @@ struct OfflineConfigHolder {
       f.itn = 1;
       f.hotwords = hotwords.c_str();
     } else {
-      if (!FileMinSizeW(sv_dir + L"\\model.int8.onnx", 10ULL * 1024 * 1024) ||
-          !FileMinSizeW(sv_dir + L"\\tokens.txt", 10000ULL))
+      if (!FileExactSizeW(sv_dir + L"\\model.int8.onnx", 239233841ULL) ||
+          !FileExactSizeW(sv_dir + L"\\tokens.txt", 315894ULL))
         return false;
       sv_model = WidePathToUtf8(sv_dir + L"\\model.int8.onnx");
       sv_tokens = WidePathToUtf8(sv_dir + L"\\tokens.txt");
@@ -256,10 +266,7 @@ struct OnlineStreamSession {
     encoder_u8 = WidePathToUtf8(dir + L"\\encoder.int8.onnx");
     decoder_u8 = WidePathToUtf8(dir + L"\\decoder.int8.onnx");
     tokens_u8 = WidePathToUtf8(dir + L"\\tokens.txt");
-    if (!FileExistsW(dir + L"\\encoder.int8.onnx") ||
-        !FileExistsW(dir + L"\\decoder.int8.onnx") ||
-        !FileExistsW(dir + L"\\tokens.txt"))
-      return false;
+    if (!ParaformerFilesOk(dir)) return false;
     SherpaOnnxOnlineRecognizerConfig cfg{};
     cfg.feat_config.sample_rate = kRate;
     cfg.feat_config.feature_dim = 80;
@@ -521,13 +528,13 @@ int RunWavMode(int argc, wchar_t** argv) {
                 static_cast<unsigned long long>(last_decode_ms),
                 SanitizeHotwordList(hotwords_raw).size(), PeakWsMb(),
                 JsonEscape(last_text).c_str(), reps.c_str());
+    return final_status;
   } else {
     std::string text;
     const int st = DecodeWithHolder(h, pcm.samples, pcm.rate, &text, nullptr);
     if (st == kOk) std::puts(text.c_str());
     return st;
   }
-  return kOk;
 }
 
 int RunStreamWavMode(int argc, wchar_t** argv) {
@@ -632,7 +639,7 @@ int RunCapture(int argc, wchar_t** argv) {
   }
 
   std::unique_ptr<LiveStreamWorker> stream_worker;
-  if (channel->enable_stream && FileExistsW(para_dir + L"\\encoder.int8.onnx")) {
+  if (channel->enable_stream && ParaformerFilesOk(para_dir)) {
     stream_worker = std::make_unique<LiveStreamWorker>();
     stream_worker->Start(channel, para_dir);
   }
@@ -645,16 +652,21 @@ int RunCapture(int argc, wchar_t** argv) {
   // set and unreadable, fails explicitly (never silently falls back to mic).
   wchar_t sim_wav[MAX_PATH]{};
   const DWORD sim_n = GetEnvironmentVariableW(L"AUTOIME_VOICE_SIM_WAV", sim_wav, MAX_PATH);
-  if (sim_n > 0 && sim_n < MAX_PATH) {
+  // Any non-empty SIM_WAV env setting (including overlong value that did not fit
+  // the probe buffer) selects simulated mode and NEVER opens a real mic.
+  if (sim_n > 0) {
+    InterlockedExchange(&channel->sim_active, 1);
     PcmBuffer pcm;
-    if (!pcm.Load(sim_wav)) {
-      if (preheat_th.joinable()) preheat_th.detach();
+    const bool loaded = (sim_n < MAX_PATH) && pcm.Load(sim_wav) && pcm.rate == kRate;
+    if (!loaded) {
       if (stream_worker) stream_worker->StopAndJoin();
+      if (preheat_th.joinable()) preheat_th.detach();
       InterlockedExchange(&channel->recording, 0);
       InterlockedExchange(&channel->device_held, 0);
+      SecureZeroMemory(channel->text, sizeof(channel->text));
       UnmapViewOfFile(channel);
       CloseHandle(mapping);
-      return kInvalid;
+      ExitProcess(kInvalid);
     }
     int speed_ms_per_block = 6;  // 50ms audio per simulated block, 6ms wall feed
     wchar_t spbuf[16]{};
@@ -751,6 +763,20 @@ int RunCapture(int argc, wchar_t** argv) {
       uint64_t dms = 0;
       status = DecodeWithHolder(*preheat_state->rec, audio, kRate, &final_text, &dms);
       decode_ms = static_cast<int>(dms);
+      // Non-crash enhanced decode failure retries once on standard SenseVoice.
+      if (status == kModel && model_kind != kSenseVoice) {
+        OfflineConfigHolder std_h;
+        if (std_h.Init(kSenseVoice, L".", L"", "")) {
+          std::string std_text;
+          uint64_t std_dms = 0;
+          const int sst = DecodeWithHolder(std_h, audio, kRate, &std_text, &std_dms);
+          if (sst == kOk || sst == kQuiet) {
+            status = sst;
+            final_text = std_text;
+            decode_ms = static_cast<int>(std_dms);
+          }
+        }
+      }
     } else {
       status = kModel;
     }
@@ -768,11 +794,12 @@ int RunCapture(int argc, wchar_t** argv) {
   }
   if (status != kOk) SecureZeroMemory(channel->text, sizeof(channel->text));
   std::fprintf(stderr,
-               "voice_metrics model=%d samples=%lld decode_ms=%d preheat_ms=%ld status=%d device_held=%ld partial_seq=%ld\n",
+               "voice_metrics model=%d samples=%lld decode_ms=%d preheat_ms=%ld status=%d device_held=%ld partial_seq=%ld sim_active=%ld\n",
                model_kind, static_cast<long long>(audio.size()), decode_ms,
                static_cast<long>(channel->preheat_ms), status,
                static_cast<long>(channel->device_held),
-               static_cast<long>(channel->partial_seq));
+               static_cast<long>(channel->partial_seq),
+               static_cast<long>(channel->sim_active));
   std::fflush(stderr);
   UnmapViewOfFile(channel);
   CloseHandle(mapping);
@@ -789,9 +816,11 @@ int wmain(int argc, wchar_t** argv) {
     WAVEFORMATEX format{WAVE_FORMAT_PCM, 1, voice::kRate, voice::kRate * 2, 2, 16, 0};
     HWAVEIN dev = nullptr;
     const MMRESULT rc = waveInOpen(&dev, WAVE_MAPPER, &format, 0, 0, CALLBACK_NULL);
-    if (rc == MMSYSERR_NOERROR && dev) waveInClose(dev);
-    std::printf("{\"waveInOpen_rc\":%u,\"closed\":true,\"devices\":%u}\n",
-                static_cast<unsigned>(rc),
+    const bool opened = (rc == MMSYSERR_NOERROR && dev != nullptr);
+    const MMRESULT crc = opened ? waveInClose(dev) : MMSYSERR_NOERROR;
+    std::printf("{\"waveInOpen_rc\":%u,\"opened\":%s,\"closed\":%s,\"devices\":%u}\n",
+                static_cast<unsigned>(rc), opened ? "true" : "false",
+                (opened ? crc == MMSYSERR_NOERROR : false) ? "true" : "false",
                 static_cast<unsigned>(waveInGetNumDevs()));
     return 0;
   }

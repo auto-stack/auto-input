@@ -10,9 +10,9 @@
   ],
   "winmm_probe_and_cancel_worker_case": {
     "devices": 1,
-    "released_ms": 106.674,
+    "probe_rc": 0,
     "pass": true,
-    "capture_exit_code": 2,
-    "probe_rc": 0
+    "released_ms": 109.924,
+    "capture_exit_code": 2
   }
 }

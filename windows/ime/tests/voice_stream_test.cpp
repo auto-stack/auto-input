@@ -174,7 +174,7 @@ int TestVoiceStreamFixture(int* checks) {
 
   // 4. Hotword whitelist sanitizer bounds and injection rejection.
   {
-    const std::wstring wide_bad = L"ok1, \"bad\"term, ctrl\tterm, bad<tag>, 重复, 重复";
+    const std::wstring wide_bad = L"ok1, \"bad\"term, 'single'quote, ctrl\tterm, bad<tag>, 重复, 重复";
     const auto cleaned = voice::SanitizeHotwordList(wide_bad);
     c.Check(cleaned.size() == 2 && cleaned[0] == L"ok1" && cleaned[1] == L"重复",
             "hotword sanitizer drops quote/control/angle-bracket entries and dedupes");

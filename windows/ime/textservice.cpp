@@ -2201,7 +2201,7 @@ bool CTextService::OpenAi(ITfContext* context) {
   std::wstring input, original, source_label;
   int candidate_highlight = -1;
 
-  if (composition_) {
+  if (composition_ && !from_voice_preview) {
     if (active_ctx_ != context || !rime_session_ ||
         candidate_generation_ != generation_ || !candidate_version_) {
       ShowModeHint(context, L"请先完成选字");
@@ -2329,6 +2329,7 @@ void CTextService::DrainAiQuestionCommit() {
 
 bool CTextService::RouteAiImeKey(const KeyEvent& key, bool apply) {
   auto& panel = candidate_wnd_.ai();
+  if (panel.source() == autoime::AiSource::kVoicePreview) return true;
   if (!panel.focus_input() || key.mods.ctrl || key.mods.alt || key.mods.win)
     return false;
   if (key.vk == VK_SHIFT || key.vk == VK_CAPITAL) return true;
@@ -2430,7 +2431,7 @@ bool CTextService::AiKey(ITfContext* context, const KeyEvent& key, bool apply) {
     if (panel.HandleKey(key, apply)) return true;
     if (key.vk == 'V' && !key.mods.alt && !key.mods.win && !key.mods.shift &&
         panel.focus_input()) {
-      if (apply && !key.repeat) {
+      if (apply && !key.repeat && panel.source() != autoime::AiSource::kVoicePreview) {
         std::wstring pasted;
         if (ReadClipboardWide(&pasted) && !pasted.empty()) panel.InsertText(pasted);
       }
@@ -2454,7 +2455,8 @@ bool CTextService::AiKey(ITfContext* context, const KeyEvent& key, bool apply) {
     return true;
   }
   if (key.vk == VK_TAB) {
-    if (apply && !key.repeat) panel.ActivateHit(autoime::HitInput);
+    if (apply && !key.repeat && panel.source() != autoime::AiSource::kVoicePreview)
+      panel.ActivateHit(autoime::HitInput);
     return true;
   }
   if (key.vk == VK_RETURN && bare && panel.source() == autoime::AiSource::kVoicePreview &&
@@ -2490,7 +2492,8 @@ bool CTextService::AiKey(ITfContext* context, const KeyEvent& key, bool apply) {
     }
     return true;
   }
-  if (panel.focus_input()) return RouteAiImeKey(key, apply);
+  if (panel.focus_input() && panel.source() != autoime::AiSource::kVoicePreview)
+    return RouteAiImeKey(key, apply);
   if (panel.HandleKey(key, apply)) return true;
   diag::Event("ai", "close_unhandled_key");
   if (apply) ClosePanel(true);

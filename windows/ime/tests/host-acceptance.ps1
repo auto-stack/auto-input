@@ -70,6 +70,18 @@ param(
 )
 
 $suiteWatch = [Diagnostics.Stopwatch]::StartNew()
+# F-01: Notepad snapshots its environment at Start-Process. Set sim WAV env in
+# the top-level script scope BEFORE launching Notepad so Notepad's worker also
+# replays the authorized WAV and never opens a real microphone.
+$priorSimWavEnv = $env:AUTOIME_VOICE_SIM_WAV
+$priorSimStepEnv = $env:AUTOIME_VOICE_SIM_STEP_MS
+if ($VoiceCleanup) {
+  if (-not $VoiceSampleWav -or -not (Test-Path -LiteralPath $VoiceSampleWav)) {
+    throw 'VoiceCleanup requires an existing -VoiceSampleWav before host process launch'
+  }
+  $env:AUTOIME_VOICE_SIM_WAV = $VoiceSampleWav
+  $env:AUTOIME_VOICE_SIM_STEP_MS = '8'
+}
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
@@ -873,7 +885,8 @@ function Test-VoiceCleanupHost([IntPtr]$window, [uint32]$ownerPid, [scriptblock]
   & $setIniFlag 'voice_stream_preview' '1'
   & $setIniFlag 'voice_preheat' '1'
   & $setIniFlag 'voice_enhanced_offline' '0'
-  & $setIniFlag 'voice_hotwords_enabled' '0'
+  & $setIniFlag 'voice_hotwords_enabled' '1'
+  & $setIniFlag 'voice_hotword_terms' 'ZXHOSTHOT99'
   & $setIniFlag 'emoji_shortcut' 'ctrl_shift_f3'
   Pump 60
 
@@ -925,15 +938,14 @@ function Test-VoiceCleanupHost([IntPtr]$window, [uint32]$ownerPid, [scriptblock]
   $tidyPrev = & $waitAi 3 2500
   $lastBody = Get-LastProviderRequest $LocalProviderStats
   Check ($tidyPrev -and (Get-ProviderChatCount $LocalProviderStats) -eq ($cBeforeF4 + 1) -and
-      ((& $clean) -ceq $beforeSel) -and (-not $lastBody.Contains('audio'))) 'key 7 runs one cleanup request without audio payload or editor write'
+      ((& $clean) -ceq $beforeSel) -and (-not $lastBody.Contains('audio')) -and
+      (-not $lastBody.Contains('ZXHOSTHOT99')) -and $lastBody.Contains($VoiceExpectedText)) 'key 7 sends only final transcript (no audio/hotwords) once without editor write'
   Tap 0x0D -DelayMs 15
   Pump 35
   Check (((& $vState) -eq 4) -and (-not (& $hasAi)) -and ((& $clean) -ceq $beforeSel)) 'AI Enter returns tidied text to voice preview without editor write'
-  Tap 0x71 -DelayMs 15
-  Pump 25
   Tap 0x0D -DelayMs 15
   Pump 50
-  Check ((& $vState) -eq -1 -and ((& $clean) -ceq $VoiceExpectedText)) 'F2 recovers original transcript and Enter replaces selection once'
+  Check ((& $vState) -eq -1 -and ((& $clean) -ceq $VoiceTidiedText)) 'returned tidied text commits once on voice Enter to replace selection'
   $afterOne = & $clean
   Tap 0x0D -DelayMs 10
   Pump 20
@@ -957,9 +969,11 @@ function Test-VoiceCleanupHost([IntPtr]$window, [uint32]$ownerPid, [scriptblock]
   Tap 0x0D -DelayMs 15
   Pump 35
   Check ((& $vState) -eq 4 -and (-not (& $hasAi))) 'Enter after cleanup failure returns to offline voice preview'
+  Tap 0x71 -DelayMs 15
+  Pump 25
   Tap 0x0D -DelayMs 15
   Pump 50
-  Check ((& $vState) -eq -1 -and ((& $clean) -ceq $VoiceExpectedText)) 'offline transcript commits once after cleanup failure'
+  Check ((& $vState) -eq -1 -and ((& $clean) -ceq $VoiceExpectedText)) 'F2 recovers original and offline transcript commits once after cleanup failure'
 
   # 4. Focus switch away during voice session closes panel and never writes text.
   if (-not (Assert-Foreground $window 'voice round 4')) { return }
@@ -2096,13 +2110,25 @@ function Run-NotepadChecks {
   $okFocus = Test-NotepadTarget $hwnd $leaf
   Check $okFocus 'notepad is the foreground window'
   if (-not $okFocus) {
+    if ($VoiceCleanup) {
+      $npEarly = Get-Process -Id $winPid -ErrorAction SilentlyContinue
+      if ($npEarly) { [void]$npEarly.CloseMainWindow() }
+      Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue
+    }
     return
   }
   try {
     if ($ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant -or $VoiceCleanup) {
       $rule = if ($EnglishCase) { 'verified package installation' } else { 'installed TSF DLL build' }
       Check $freshImage "notepad was launched after the $rule"
-      if (-not $freshImage) { return }
+      if (-not $freshImage) {
+        if ($VoiceCleanup) {
+          $npFresh = Get-Process -Id $winPid -ErrorAction SilentlyContinue
+          if ($npFresh) { [void]$npFresh.CloseMainWindow() }
+          Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue
+        }
+        return
+      }
     }
     $textPattern = Get-NotepadTextPattern $hwnd $sentinel
     if ($AiAssistant -or $VoiceCleanup) {
@@ -2333,6 +2359,8 @@ try {
     Invoke-HostCase 'Notepad' { Run-NotepadChecks }
   }
 } finally {
+  if ($null -ne $priorSimWavEnv) { $env:AUTOIME_VOICE_SIM_WAV = $priorSimWavEnv } else { Remove-Item Env:AUTOIME_VOICE_SIM_WAV -ErrorAction SilentlyContinue }
+  if ($null -ne $priorSimStepEnv) { $env:AUTOIME_VOICE_SIM_STEP_MS = $priorSimStepEnv } else { Remove-Item Env:AUTOIME_VOICE_SIM_STEP_MS -ErrorAction SilentlyContinue }
   if ($createdHkcuOverride -and (Test-Path -LiteralPath $hkcuClsid)) {
     Remove-Item -LiteralPath $hkcuClsid -Recurse -Force -ErrorAction SilentlyContinue
   }

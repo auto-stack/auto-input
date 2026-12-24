@@ -11,21 +11,14 @@
     "sherpa_sdk_version": "1.12.29",
     "hardware": "Intel Core i5-13600KF, 31.82 GiB RAM, threads=2 CPU provider",
     "reviewed_commit": null,
-    "review_landing_commit": null
-  },
-  "host_winforms": {
-    "checks": 25,
-    "failures": 0,
-    "native_case_ms": 7087.904,
-    "native_total_ms": 7573.743,
-    "source_sim_wav": "host-sample.wav (gen_1.wav SAPI deterministic sample, sha256 in shared/tests/voice-eval.json)",
-    "hkcu_override_removed": true,
-    "program_files_untouched": true,
-    "note": "Physical key events against staged DLL via temporary per-user HKCU CLSID override; worker received simulated WAV through real voice pipeline (no real mic capture)."
+    "review_landing_commit": null,
+    "staged_ime_dll_sha256_post_repair": "cc4c8ad8287e91095b3682166057c40af1fb1ec347552296bed2083a8eeb359e",
+    "fixture_exe_sha256_post_repair": "bc53c956b631c701de6c1bb24800f60500ff654ca7fa9491557c31d206cbf020",
+    "voice_worker_exe_sha256_post_repair": "9dd0d1adef9a1e73ecffe09ea4e9103d8d42bc0a31086b6f68a11567472fbb12"
   },
   "unverified_scope": [
-    "Real human microphone speech dictation (machine only exposes ToDesk Virtual Audio; no user speech recorded per V-02/plan boundary)",
-    "Notepad physical-key voice cleanup host leg pending unlock of workstation lock screen (WinForms leg passed)",
+    "Real human microphone speech dictation (machine only exposes ToDesk Virtual Audio; no user speech recorded)",
+    "Post-repair dual-host physical-key legs (WinForms and Notepad) and full unlocked native regression pending desktop unlock from LockApp",
     "Linux Fcitx5 (Windows-only plan scope)"
   ],
   "files": {
@@ -35,7 +28,7 @@
     },
     "device-and-winmm-probe.json": {
       "bytes": 333,
-      "sha256": "1b29b21da00d71dbb0c3a1e2885b7fdad71973bc2d372dc3bd8a2d70360e63f1"
+      "sha256": "5018a38f8aa48d9c5530c47b3571e490ae326e5844c60b32ff4a21371afca26e"
     },
     "model-file-hashes.json": {
       "bytes": 2605,
@@ -49,13 +42,33 @@
       "bytes": 2068,
       "sha256": "ea0b4cbd40e3cf6dd0e9f1322cc77033c2381088632b02983f2ee83769cd4e85"
     },
+    "native-postfix-headless.log": {
+      "bytes": 535,
+      "sha256": "97e6250fafceb82485f9f92b16e1c7e4be2cb1ca2e573374192fe60a560187e8"
+    },
     "winforms-host-acceptance.log": {
       "bytes": 2401,
       "sha256": "eda2df6001ac732b5f542f73cd4d2168d319ae0b483ad2404c9773721e731814"
     },
     "worker-checks.log": {
-      "bytes": 3540,
-      "sha256": "5ede786cc87f300d1adfa50a6f0e41eeab000c1d5c1dc555926ee30e7995b6e1"
+      "bytes": 4381,
+      "sha256": "db98bbfad358665979d36ed241f0ae880bddce99da9437d3c6bfbe099737b560"
     }
+  },
+  "host_winforms_pre_repair_historical_only": {
+    "checks": 25,
+    "failures": 0,
+    "native_case_ms": 7087.904,
+    "native_total_ms": 7573.743,
+    "source_sim_wav": "host-sample.wav (gen_1.wav SAPI deterministic sample, sha256 in shared/tests/voice-eval.json)",
+    "hkcu_override_removed": true,
+    "program_files_untouched": true,
+    "note": "Physical key events against staged DLL via temporary per-user HKCU CLSID override; worker received simulated WAV through real voice pipeline (no real mic capture).",
+    "superseded_by": "Pending post-repair dual-host run on unlocked desktop"
+  },
+  "worker_checks_latest": {
+    "passed": 10,
+    "failed": 0,
+    "all_cases_le_10s": true
   }
 }

@@ -207,7 +207,7 @@ void AiPanel::ClearImePreview() {
 }
 
 void AiPanel::InsertText(const std::wstring& text) {
-  if (text.empty()) return;
+  if (source_ == AiSource::kVoicePreview || text.empty()) return;
   if (input_.size() + text.size() > 32768) return;
   if (input_cursor_ > input_.size()) input_cursor_ = input_.size();
   input_.insert(input_cursor_, text);
@@ -216,6 +216,7 @@ void AiPanel::InsertText(const std::wstring& text) {
 }
 
 void AiPanel::Backspace() {
+  if (source_ == AiSource::kVoicePreview) return;
   if (input_cursor_ == 0 || input_.empty()) return;
   if (input_cursor_ > input_.size()) input_cursor_ = input_.size();
   size_t at = input_cursor_ - 1;
@@ -251,6 +252,10 @@ void AiPanel::ActivateHit(int hit) {
         action_cb_(AiAction::kVoiceTidy);
       break;
     case HitInput:
+      if (source_ == AiSource::kVoicePreview) {
+        focus_input_ = false;
+        break;
+      }
       focus_input_ = !focus_input_;
       if (focus_cb_) focus_cb_(focus_input_);
       break;

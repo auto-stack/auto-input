@@ -79,6 +79,8 @@ class AiPanel {
   void ShowRunning(const std::wstring& location_text);
   void ShowResult(const std::wstring& text, const std::wstring& location_text);
   void SetDiffDisplay(const std::wstring& text);
+  bool has_diff_display() const { return has_diff_display_; }
+  const std::wstring& diff_display() const { return diff_display_; }
   void ShowError(const std::wstring& message);
   void SetImePreview(const std::wstring& preedit, int preedit_cursor,
                      const std::vector<std::wstring>& candidates, int highlighted);

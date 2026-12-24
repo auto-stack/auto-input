@@ -1,10 +1,10 @@
 ---
 plan_id: PLAN-029
-status: drafting
+status: executing
 feature_name: Windows 个人编程词汇学习与英文补全
 author: [Codex]
 created_at: 2026-12-24
-updated_at: 2026-12-24
+updated_at: 2026-12-25
 plan_revision: 1
 current_step: 0
 total_steps: 7
@@ -117,6 +117,7 @@ pwsh -NoProfile -File manager/tests/profile-write-coordination.ps1 -Case stale-c
 ## 9. 复审记录
 
 - 2026-12-24 · stage: new · PLAN-029 r1 · outcome: pass · next: work T-01。设计 10 §1–6（Git blob `899b3dcafcda`），产品基线 `68bec80`。仅建档，尚无执行或独立复审证据。
+- 2026-12-25 · stage: work · PLAN-029 r1 · outcome: in_progress · next: T-01。在 `D:/autostack/auto-input` 的 `main` 主检出开始执行，基线 `5d535d2`；工作树已有与本次无关的 `docs/plans/DEBTS.md` 改动，保留不暂存。M0/T-01 先核实 TSF 与 Classic Edit 的有限读回、手输与安全字段，并冻结合成语料与预算。
 
 ## 10. 待澄清事项
 

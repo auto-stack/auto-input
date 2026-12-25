@@ -250,7 +250,8 @@ class CTextService : public ITfTextInputProcessor,
                             ITfRange** new_anchor = nullptr,
                             ITfRange* previous_anchor = nullptr, int delta = 0,
                             bool* anchor_matches = nullptr);
-  void ObserveVocabularyKey(ITfContext* context, const KeyEvent& key);
+  void ObserveVocabularyKey(ITfContext* context, const KeyEvent& key,
+                            bool from_test = false);
   void ScheduleVocabularyRefresh(ITfContext* context);
   void RefreshVocabulary();
   void FlushVocabularyObservations();
@@ -355,6 +356,10 @@ class CTextService : public ITfTextInputProcessor,
   uint64_t vocabulary_id_next_ = 0;
   std::vector<std::string> vocabulary_observe_pending_;
   std::vector<char> vocabulary_queued_keys_;
+  unsigned vocabulary_batch_retry_ = 0;
+  ITfRange* vocabulary_stream_anchor_ = nullptr;
+  bool vocabulary_stream_caret_known_ = false;
+  DWORD vocabulary_stream_caret_ = 0;
   uint64_t english_vocabulary_revision_ = 0;
   std::vector<uint8_t> english_candidate_sources_;
   bool vocabulary_refresh_pending_ = false;

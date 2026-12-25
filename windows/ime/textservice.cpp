@@ -426,7 +426,14 @@ bool ReadTsfVocabularyWindow(ITfContext* context, TfEditCookie cookie,
     out->right = next;
     out->right_known = true;
   }
-  if (caret_out) *caret_out = caret.Detach();
+  if (caret_out) {
+    // The selection object returned by GetSelection is the host's live caret
+    // range and moves with later typing. Store an independent clone so the
+    // next batch can compare the expected old-caret + delta endpoint.
+    Microsoft::WRL::ComPtr<ITfRange> anchor;
+    if (FAILED(caret->Clone(anchor.GetAddressOf())) || !anchor) return false;
+    *caret_out = anchor.Detach();
+  }
   return true;
 }
 
@@ -1509,32 +1516,24 @@ bool CTextService::ReadVocabularyWindow(ITfContext* context,
           return S_FALSE;
         if (previous_anchor && anchor_matches) {
           matched = false;
-          if (delta == 0) {
-            LONG comparison = 0;
-            if (SUCCEEDED(caret->CompareEnd(ec, previous_anchor,
-                                            TF_ANCHOR_END, &comparison)) &&
-                comparison == 0)
-              matched = true;
-          } else {
-            ComPtr<ITfRange> expected;
-            if (SUCCEEDED(previous_anchor->Clone(expected.GetAddressOf()))) {
-              LONG moved = 0;
-              const HRESULT shifted =
-                  delta < 0
-                      ? expected->ShiftStart(ec, delta, &moved, nullptr)
-                      : expected->ShiftEnd(ec, delta, &moved, nullptr);
-              if (SUCCEEDED(shifted) && moved == delta) {
-                LONG comparison = 0;
-                const HRESULT compared =
-                    delta < 0
-                        ? caret->CompareStart(ec, expected.Get(),
-                                              TF_ANCHOR_START, &comparison)
-                        : caret->CompareEnd(ec, expected.Get(),
-                                            TF_ANCHOR_END, &comparison);
-                if (SUCCEEDED(compared) &&
-                    comparison == 0)
-                  matched = true;
-              }
+          // The stored anchor is an independent range. Measure the current
+          // caret back by the host-applied net delta and require it to land on
+          // the stored anchor's start. Using the fresh caret as the moving
+          // side avoids relying on whether an edited range auto-expanded.
+          ComPtr<ITfRange> before;
+          if (SUCCEEDED(caret->Clone(before.GetAddressOf())) && before) {
+            LONG moved = 0;
+            const HRESULT shifted =
+                delta == 0
+                    ? S_OK
+                    : before->ShiftStart(ec, -delta, &moved, nullptr);
+            if (SUCCEEDED(shifted) && (delta == 0 || moved == -delta)) {
+              LONG comparison = 0;
+              if (SUCCEEDED(before->CompareStart(ec, previous_anchor,
+                                                 TF_ANCHOR_START,
+                                                 &comparison)) &&
+                  comparison == 0)
+                matched = true;
             }
           }
           *anchor_matches = matched;
@@ -1555,9 +1554,16 @@ bool CTextService::ReadVocabularyWindow(ITfContext* context,
 
 void CTextService::CancelVocabularyLearning() {
   vocabulary_state_.Reset();
+  if (vocabulary_stream_anchor_) {
+    vocabulary_stream_anchor_->Release();
+    vocabulary_stream_anchor_ = nullptr;
+  }
+  vocabulary_stream_caret_known_ = false;
+  vocabulary_stream_caret_ = 0;
   vocabulary_refresh_pending_ = false;
   vocabulary_test_pending_ = false;
   vocabulary_queued_keys_.clear();
+  vocabulary_batch_retry_ = 0;
 }
 
 void CTextService::DropVocabularyConfirmation() {
@@ -1691,21 +1697,90 @@ void CTextService::RefreshVocabulary() {
     if (!context || !CanLearnVocabulary(context.Get())) {
       CancelVocabularyLearning();
     } else {
+      bool invalid_key = false;
+      int delta = 0;
+      for (const char code : queued) {
+        if (code == 0) invalid_key = true;
+        if (code == '\b') --delta;
+        else if (code != 0) ++delta;
+      }
+      if (invalid_key) {
+        CancelVocabularyLearning();
+        diag::Event("vocabulary", "invalid_key_batch_discard");
+        return;
+      }
+      ITfRange* prior_anchor = vocabulary_stream_anchor_;
+      vocabulary_stream_anchor_ = nullptr;
+      const bool prior_caret_known = vocabulary_stream_caret_known_;
+      const DWORD prior_caret = vocabulary_stream_caret_;
       VocabularyWordWindow after;
       ITfRange* fresh_anchor = nullptr;
-      const bool read =
-          ReadVocabularyWindow(context.Get(), &after, &fresh_anchor);
-      if (fresh_anchor) fresh_anchor->Release();
+      bool anchor_matches = true;
+      const bool read = ReadVocabularyWindow(
+          context.Get(), &after, &fresh_anchor, prior_anchor, delta,
+          prior_anchor ? &anchor_matches : nullptr);
+      bool anchor_ok = !prior_anchor || anchor_matches;
+      if (after.caret_known && prior_caret_known)
+        anchor_ok = anchor_ok &&
+                    after.caret == prior_caret + static_cast<long>(delta);
+      after.anchor_valid = anchor_ok;
+      if (!read && vocabulary_batch_retry_ < 32) {
+        // Some TSF hosts briefly present a non-empty selection while finishing
+        // a key edit. Do not discard the whole batch or emit anything: keep the
+        // previous anchor and the ordered key codes, then retry on a later
+        // timer tick. Bounded so an unreadable field still ends unobserved.
+        if (prior_anchor) {
+          vocabulary_stream_anchor_ = prior_anchor;
+          prior_anchor = nullptr;
+        }
+        if (fresh_anchor) {
+          fresh_anchor->Release();
+          fresh_anchor = nullptr;
+        }
+        ++vocabulary_batch_retry_;
+        std::vector<char> later;
+        later.swap(vocabulary_queued_keys_);
+        vocabulary_queued_keys_ = queued;
+        vocabulary_queued_keys_.insert(vocabulary_queued_keys_.end(),
+                                       later.begin(), later.end());
+        if (context && context.Get() == text_edit_context_ &&
+            candidate_wnd_.EnsureCreated(GetFocus())) {
+          vocabulary_refresh_pending_ = true;
+          // The English candidate panel may be visible while a word is still
+          // being verified. A retry must run even then; otherwise no further
+          // key would restart the timer and the batch would hang unresolved.
+          candidate_wnd_.RefreshAfterInputEvenIfVisible();
+        } else {
+          CancelVocabularyLearning();
+        }
+        return;
+      }
+      vocabulary_batch_retry_ = 0;
+      if (prior_anchor) prior_anchor->Release();
       std::vector<std::string> completed;
-      if (read &&
+      if (read && anchor_ok &&
           vocabulary_state_.ApplyObservedBatch(after, queued, &completed)) {
+        vocabulary_stream_anchor_ = fresh_anchor;
+        fresh_anchor = nullptr;
+        if (after.caret_known) {
+          vocabulary_stream_caret_known_ = true;
+          vocabulary_stream_caret_ = after.caret;
+        } else {
+          vocabulary_stream_caret_known_ = false;
+          vocabulary_stream_caret_ = 0;
+        }
         for (const std::string& word : completed)
           vocabulary_observe_pending_.push_back(word);
       } else {
         if (!read) diag::Event("vocabulary", "batch_read_failed");
+        else if (!anchor_ok)
+          diag::Event("vocabulary", "batch_anchor_discard");
         else diag::Event("vocabulary", "batch_mismatch_discard");
         vocabulary_state_.Reset();
+        vocabulary_stream_caret_known_ = false;
+        vocabulary_stream_caret_ = 0;
       }
+      if (fresh_anchor) fresh_anchor->Release();
       FlushVocabularyObservations();
       return;
     }
@@ -1716,15 +1791,54 @@ void CTextService::RefreshVocabulary() {
     if (!context || !CanLearnVocabulary(context.Get())) {
       CancelVocabularyLearning();
     } else if (vocabulary_state_.active()) {
+      ITfRange* prior_anchor = vocabulary_stream_anchor_;
+      vocabulary_stream_anchor_ = nullptr;
+      const bool prior_caret_known = vocabulary_stream_caret_known_;
+      const DWORD prior_caret = vocabulary_stream_caret_;
       VocabularyWordWindow after;
       ITfRange* fresh_anchor = nullptr;
-      const bool read =
-          ReadVocabularyWindow(context.Get(), &after, &fresh_anchor);
-      if (fresh_anchor) fresh_anchor->Release();
-      if (!read || !vocabulary_state_.StillCurrent(after)) {
+      bool anchor_matches = true;
+      const bool read = ReadVocabularyWindow(
+          context.Get(), &after, &fresh_anchor, prior_anchor, 0,
+          prior_anchor ? &anchor_matches : nullptr);
+      bool anchor_ok = !prior_anchor || anchor_matches;
+      if (after.caret_known && prior_caret_known)
+        anchor_ok = anchor_ok && after.caret == prior_caret;
+      after.anchor_valid = anchor_ok;
+      if (read && anchor_ok && vocabulary_state_.StillCurrent(after)) {
+        if (prior_anchor) prior_anchor->Release();
+        prior_anchor = nullptr;
+        vocabulary_stream_anchor_ = fresh_anchor;
+        fresh_anchor = nullptr;
+        if (after.caret_known) {
+          vocabulary_stream_caret_known_ = true;
+          vocabulary_stream_caret_ = after.caret;
+        }
+      } else if (!read) {
+        // A transient selection during Notepad's completion of a key must not
+        // tear down a queued batch that is still retrying. Keep the prior
+        // anchor; the next key or queued verification will require a readable
+        // window before any observation can be emitted.
+        if (prior_anchor) {
+          vocabulary_stream_anchor_ = prior_anchor;
+          prior_anchor = nullptr;
+        }
+        if (fresh_anchor) {
+          fresh_anchor->Release();
+          fresh_anchor = nullptr;
+        }
+      } else {
+        if (prior_anchor) prior_anchor->Release();
+        prior_anchor = nullptr;
+        if (fresh_anchor) {
+          fresh_anchor->Release();
+          fresh_anchor = nullptr;
+        }
         CancelVocabularyLearning();
         diag::Event("vocabulary", "stale_active_discard");
       }
+      if (prior_anchor) prior_anchor->Release();
+      if (fresh_anchor) fresh_anchor->Release();
     }
   }
   // Writes to the owner happen only here in the candidate-window post-input
@@ -1734,17 +1848,18 @@ void CTextService::RefreshVocabulary() {
 }
 
 void CTextService::ObserveVocabularyKey(ITfContext* context,
-                                        const KeyEvent& key) {
+                                        const KeyEvent& key,
+                                        bool from_test) {
   if (!CanLearnVocabulary(context)) {
-    CancelVocabularyLearning();
+    if (!from_test) CancelVocabularyLearning();
     return;
   }
   if (key.mods.ctrl || key.mods.alt || key.mods.win) {
-    CancelVocabularyLearning();
+    if (!from_test) CancelVocabularyLearning();
     return;
   }
   if (key.vk == VK_SHIFT || key.vk == VK_CONTROL || key.vk == VK_MENU) return;
-  UpdateTextEditSink(context);
+  if (!from_test) UpdateTextEditSink(context);
   const bool backspace = key.vk == VK_BACK;
   const bool space = key.vk == VK_SPACE;
   char character = 0;
@@ -1772,12 +1887,32 @@ void CTextService::ObserveVocabularyKey(ITfContext* context,
   else if (space) code = ' ';
   else code = character ? character : 0;
   vocabulary_queued_keys_.push_back(code);
-  ScheduleVocabularyRefresh(context);
+  if (from_test) {
+    vocabulary_test_pending_ = true;
+    vocabulary_test_key_ = key;
+    vocabulary_test_generation_ = generation_;
+    // A Test-only host inserts pass-through keys itself. Queueing here does not
+    // advance the verified state; the post-input timer must prove the host
+    // applied these codes at the anchored caret before anything is emitted.
+    if (context && context == text_edit_context_ &&
+        candidate_wnd_.EnsureCreated(GetFocus())) {
+      vocabulary_refresh_pending_ = true;
+      candidate_wnd_.RefreshAfterInput();
+    } else {
+      vocabulary_queued_keys_.pop_back();
+      vocabulary_test_pending_ = false;
+    }
+  } else {
+    ScheduleVocabularyRefresh(context);
+  }
 }
 
 bool CTextService::BeginEnglishSelection(ITfContext* context, bool apply) {
   if (english_prefix_.empty() || context != text_edit_context_ ||
       !CanOfferEnglish(context)) return false;
+  if (settings_.Get().programming_vocabulary_learning &&
+      (!LearningKeyboardEnabled() || !LearningScopeSafe(context)))
+    return false;
   if (apply && !english_selecting_) {
     english_selecting_ = true;
     DrawEnglishPage();
@@ -1827,6 +1962,14 @@ void CTextService::RefreshEnglishPage() {
   RefreshVocabulary();
   ComPtr<ITfContext> context = text_edit_context_;
   if (!CanOfferEnglish(context.Get())) {
+    DismissEnglishPage();
+    return;
+  }
+  // Do not send a query that may include vocabulary matches unless the strict
+  // field proof succeeds. This runs in the post-input timer (outside the key
+  // callback), so a transient host selection cannot make the proof ambiguous.
+  if (settings_.Get().programming_vocabulary_learning &&
+      (!LearningKeyboardEnabled() || !LearningScopeSafe(context.Get()))) {
     DismissEnglishPage();
     return;
   }
@@ -4396,10 +4539,7 @@ STDMETHODIMP CTextService::OnTestKeyDown(ITfContext* pic, WPARAM wParam,
     // host edit on its post-input timer; the matching Down (when present) is
     // de-duplicated instead of counting the same physical key twice.
     ObserveEnglishKey(pic, key);
-    ObserveVocabularyKey(pic, key);
-    vocabulary_test_pending_ = true;
-    vocabulary_test_key_ = key;
-    vocabulary_test_generation_ = generation_;
+    ObserveVocabularyKey(pic, key, true);
   }
   *pfEaten = decision.eat ? TRUE : FALSE;
   return S_OK;

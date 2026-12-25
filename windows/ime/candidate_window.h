@@ -59,6 +59,7 @@ class CandidateWindow {
   bool PanelVisible() const { return voice_.visible() || emoji_.visible() || symbol_.visible() || ai_.visible(); }
   bool can_segment() const { return !segment_label_.empty(); }
   void RefreshAfterInput();
+  void RefreshAfterInputEvenIfVisible();
   bool visible() const { return wnd_ != nullptr && visible_; }
   void SetSelectHandler(SelectHandler handler) { handler_ = std::move(handler); }
   void SetSegmentHandler(SegmentHandler handler) { segment_handler_ = std::move(handler); }
@@ -93,6 +94,7 @@ class CandidateWindow {
   HFONT detail_font_ = nullptr;
   UINT font_dpi_ = 0;
   bool visible_ = false;
+  bool refresh_even_if_visible_ = false;
   bool has_preedit_ = false;
   std::wstring preedit_;
   std::wstring segment_label_;

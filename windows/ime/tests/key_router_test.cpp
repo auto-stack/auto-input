@@ -35,6 +35,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
@@ -4181,6 +4182,57 @@ void CaseProgrammingVocabularyOwnerPipe() {
   CHECK(rows.empty());
   CHECK(ReadFileUtf8(phrases_path) == "auto\tmanual-auto\n");
   CHECK(ReadFileUtf8(vocabulary_path) == "version=1\n");
+
+  // PLAN-029 AC-05 frozen budgets: measure the real owner IPC paths on this
+  // Debug incremental build. Timings include client framing and owner store
+  // work (query/observe/confirm as applicable), not process startup.
+  auto percentile_ms = [](std::vector<double> samples, double percentile) {
+    std::sort(samples.begin(), samples.end());
+    if (samples.empty()) return 0.0;
+    size_t index = static_cast<size_t>(
+        std::ceil(percentile * samples.size() / 100.0)) - 1;
+    if (index >= samples.size()) index = samples.size() - 1;
+    return samples[index];
+  };
+  std::vector<double> query_ms, observe_ms, confirm_ms;
+  for (int i = 0; i < 24; ++i) {
+    const long long started = NowUs();
+    const bool queried =
+        client.VocabularyQuery("bench", 0, &query, &error);
+    query_ms.push_back((NowUs() - started) / 1000.0);
+    CHECK(queried && query.ok);
+  }
+  for (int i = 0; i < 12; ++i) {
+    const long long started = NowUs();
+    autoime::VocabularyObservation observed;
+    const bool sent = client.VocabularyObserve(
+        "bench-word", static_cast<uint64_t>(10000 + i), &observed, &error);
+    observe_ms.push_back((NowUs() - started) / 1000.0);
+    CHECK(sent && observed.ok);
+  }
+  for (int i = 0; i < 12; ++i) {
+    CHECK(client.VocabularyQuery("bench", 0, &query, &error));
+    const long long started = NowUs();
+    autoime::VocabularyConfirmation confirmed;
+    const bool sent = client.VocabularyConfirm(
+        "bench-word", "bench", query.revision,
+        static_cast<uint64_t>(20000 + i), &confirmed, &error);
+    confirm_ms.push_back((NowUs() - started) / 1000.0);
+    CHECK(sent && confirmed.ok && confirmed.counted);
+  }
+  const double query_p50 = percentile_ms(query_ms, 50);
+  const double query_p95 = percentile_ms(query_ms, 95);
+  const double observe_p50 = percentile_ms(observe_ms, 50);
+  const double observe_p95 = percentile_ms(observe_ms, 95);
+  const double confirm_p50 = percentile_ms(confirm_ms, 50);
+  const double confirm_p95 = percentile_ms(confirm_ms, 95);
+  std::printf("VOCAB_LATENCY ipc_query_p50_ms=%.3f ipc_query_p95_ms=%.3f "
+              "ipc_observe_p50_ms=%.3f ipc_observe_p95_ms=%.3f "
+              "ipc_confirm_p50_ms=%.3f ipc_confirm_p95_ms=%.3f\n",
+              query_p50, query_p95, observe_p50, observe_p95, confirm_p50,
+              confirm_p95);
+  CHECK(query_p95 <= 100.0 && observe_p95 <= 100.0 && confirm_p95 <= 100.0);
+  CHECK(client.VocabularyClear(&cleared_revision, &detail, &error));
 
   stop_owner();
   RemoveTreeUtf8(user);

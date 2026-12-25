@@ -20,6 +20,10 @@ struct VocabularyWordWindow {
   bool at_document_start = false;
   bool caret_known = false;  // true only when caret is a reliable local offset
   unsigned long caret = 0;  // host-local offset (Classic Edit); optional
+  // The host proved this caret is the anchored location expected after the
+  // queued input (same TSF range shifted by the batch delta or Classic offset
+  // delta), or this is the first bootstrap observation with no prior anchor.
+  bool anchor_valid = false;
 };
 
 class VocabularyLearningState {

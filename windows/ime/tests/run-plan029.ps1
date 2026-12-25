@@ -220,6 +220,16 @@ try {
   if ($stage) {
     $results.phases['host-stage'] = [ordered]@{ stage = $stage; profile = $profile }
   }
+  $measurements = @()
+  Get-ChildItem -LiteralPath $OutDir -Filter '*.log' -File -ErrorAction SilentlyContinue |
+    Sort-Object Name | ForEach-Object {
+      $logName = $_.Name
+      Select-String -LiteralPath $_.FullName -Pattern '^VOCAB_(TIMING|LATENCY)' |
+        ForEach-Object {
+          $measurements += [ordered]@{ log = $logName; line = $_.Line }
+        }
+    }
+  if ($measurements.Count -gt 0) { $results.measurements = $measurements }
   $results | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $OutDir 'summary.json') -Encoding UTF8
 }
 

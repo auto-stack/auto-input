@@ -178,7 +178,7 @@ VocabularyLearningState::Verification VocabularyLearningState::Verify(
 
 bool VocabularyLearningState::StillCurrent(
     const VocabularyWordWindow& after) const {
-  if (!active_ || token_.empty()) return false;
+  if (!active_ || token_.empty() || !after.anchor_valid) return false;
   return VocabularyWindowHasToken(after, token_, false);
 }
 
@@ -187,7 +187,7 @@ bool VocabularyLearningState::ApplyObservedBatch(
     std::vector<std::string>* completed_words) {
   if (completed_words) completed_words->clear();
   observed_word_.clear();
-  if (pending_) {
+  if (pending_ || !after.anchor_valid) {
     Reset();
     return false;
   }

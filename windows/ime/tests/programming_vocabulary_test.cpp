@@ -231,6 +231,83 @@ void RunProgrammingVocabularyContract(const std::string& corpus_path,
     check(completion == prefix + shortcut + enter && completion < full,
           "shortcut baseline saves keys");
   }
+
+  // Every frozen observation_emission row is consumed. Text-bearing negative
+  // shapes must produce zero observations even when the window already ends
+  // with that literal; duplicate physical-key queuing likewise cannot emit a
+  // word. Host-only rows (paste/voice/PIN etc.) are replayed by host-acceptance
+  // and the strict-scope TSF fixture; the frozen table still checks their
+  // expected zero observation above via nontext_zero_observations.
+  auto emission_window = [](const std::string& text) {
+    autoime::VocabularyWordWindow window;
+    window.left.assign(text.begin(), text.end());
+    window.right = L' ';
+    window.right_known = true;
+    window.at_document_start = true;
+    window.anchor_valid = true;
+    return window;
+  };
+  const Value* emissions = root.member("observation_emission");
+  check(emissions && emissions->kind == Value::Kind::Array,
+        "observation emission matrix array");
+  if (emissions && emissions->kind == Value::Kind::Array) {
+    int positive_rows = 0, text_negative_rows = 0, nontext_zero_rows = 0;
+    for (const auto& item_ptr : emissions->array) {
+      const Value& item = *item_ptr;
+      const std::string id = StringField(item, "id");
+      const std::string operation = StringField(item, "operation");
+      const std::string text = StringField(item, "text");
+      const Value* observe_value = item.member("observe");
+      const int observe = observe_value &&
+                                  observe_value->kind == Value::Kind::Number
+                              ? static_cast<int>(observe_value->number)
+                              : -1;
+      if (operation == "type_word_plus_space") {
+        ++positive_rows;
+        autoime::VocabularyLearningState state;
+        std::vector<char> codes = {'a','u','t','o','-','l','a','n','g',' '};
+        std::vector<std::string> completed;
+        check(state.ApplyObservedBatch(emission_window("auto-lang "), codes,
+                                       &completed) &&
+                  completed == std::vector<std::string>{"auto-lang"} &&
+                  observe == 1,
+              "observation matrix positive row emits exactly the handwritten word");
+      } else if (!text.empty()) {
+        ++text_negative_rows;
+        std::vector<char> codes;
+        for (const char c : text) {
+          const bool allowed =
+              (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+              (c >= '0' && c <= '9') || c == '-' || c == '_';
+          codes.push_back(allowed ? c : 0);
+        }
+        codes.push_back(' ');
+        autoime::VocabularyLearningState state;
+        std::vector<std::string> completed;
+        const bool accepted =
+            state.ApplyObservedBatch(emission_window(text + " "), codes,
+                                     &completed);
+        (void)accepted;
+        check(observe == 0 && completed.empty(),
+              "observation matrix rejects text shape " + id);
+      } else {
+        if (observe == 0) ++nontext_zero_rows;
+        if (operation == "repeat_same_test_key") {
+          autoime::VocabularyLearningState state;
+          std::vector<char> codes = {'a','u','t','o','-','l','a','n','g',' ',
+                                     'a','u','t','o','-','l','a','n','g',' '};
+          std::vector<std::string> completed;
+          check(!state.ApplyObservedBatch(emission_window("auto-lang "), codes,
+                                          &completed) &&
+                    completed.empty(),
+                "duplicate test-key batch cannot emit twice");
+        }
+      }
+    }
+    check(positive_rows == 1 && text_negative_rows == 6 &&
+              nontext_zero_rows == 12,
+          "all 19 frozen observation_emission rows consumed");
+  }
 }
 
 namespace {
@@ -435,6 +512,7 @@ void RunVocabularyLearningContract(int* checks, int* failures) {
     w.right = right;
     w.right_known = true;
     w.at_document_start = at_start;
+    w.anchor_valid = true;
     return w;
   };
   auto press_and_verify = [&](autoime::VocabularyLearningState& state,
@@ -566,4 +644,13 @@ void RunVocabularyLearningContract(int* checks, int* failures) {
                                  &completed) &&
             batch.active() && batch.token() == "abc",
         "observed batch models host-applied backspace before continuing");
+  batch.Reset();
+  auto moved = window(L"a");
+  moved.anchor_valid = false;
+  check(batch.ApplyObservedBatch(window(L"a"), {'a'}, &completed) &&
+            batch.active() &&
+            !batch.ApplyObservedBatch(moved, {'u','t','o','-','l','a','n','g',' '},
+                                      &completed) &&
+            !batch.active() && completed.empty(),
+        "a moved caret with the same suffix cannot continue an active token");
 }

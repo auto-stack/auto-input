@@ -372,7 +372,16 @@ void CandidateWindow::ClosePanel(bool restore_candidate) {
 }
 
 void CandidateWindow::RefreshAfterInput() {
+  if (refresh_even_if_visible_) {
+    if (wnd_) SetTimer(wnd_, kPostInputTimer, 16, nullptr);
+    return;
+  }
   if (wnd_ && !PanelVisible()) SetTimer(wnd_, kPostInputTimer, 16, nullptr);
+}
+
+void CandidateWindow::RefreshAfterInputEvenIfVisible() {
+  refresh_even_if_visible_ = true;
+  if (wnd_) SetTimer(wnd_, kPostInputTimer, 16, nullptr);
 }
 
 void CandidateWindow::Hide() {
@@ -380,7 +389,7 @@ void CandidateWindow::Hide() {
   ResetPanels();
   if (wnd_) {
     KillTimer(wnd_, kRepositionTimer);
-    KillTimer(wnd_, kPostInputTimer);
+    if (!refresh_even_if_visible_) KillTimer(wnd_, kPostInputTimer);
     if (visible_) ShowWindow(wnd_, SW_HIDE);
   }
   visible_ = false;
@@ -793,7 +802,10 @@ LRESULT CALLBACK CandidateWindow::WndProc(HWND wnd, UINT msg, WPARAM wparam,
       }
       if (wparam == kPostInputTimer) {
         KillTimer(wnd, wparam);
-        if (self && !self->PanelVisible() && self->refresh_) self->refresh_();
+        const bool force = self && self->refresh_even_if_visible_;
+        if (self) self->refresh_even_if_visible_ = false;
+        if (self && (force || !self->PanelVisible()) && self->refresh_)
+          self->refresh_();
         return 0;
       }
       if (self && wparam == kRepositionTimer && self->visible_ &&

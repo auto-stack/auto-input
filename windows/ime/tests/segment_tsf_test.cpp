@@ -113,7 +113,14 @@ class EditHost final : public ITfContext, public ITfComposition, public ITfRange
   STDMETHODIMP Collapse(TfEditCookie, TfAnchor) override { return S_OK; }
 
   STDMETHODIMP InWriteSession(TfClientId, BOOL*) override { return E_NOTIMPL; }
-  STDMETHODIMP GetSelection(TfEditCookie, ULONG, ULONG, TF_SELECTION*, ULONG*) override { return E_NOTIMPL; }
+  STDMETHODIMP GetSelection(TfEditCookie cookie, ULONG, ULONG, TF_SELECTION* selection,
+                            ULONG* fetched) override {
+    if (cookie != 17 || !selection || !fetched) return E_INVALIDARG;
+    selection[0] = {};
+    if (FAILED(GetRange(&selection[0].range))) return E_FAIL;
+    *fetched = 1;
+    return S_OK;
+  }
   STDMETHODIMP GetStart(TfEditCookie, ITfRange**) override { return E_NOTIMPL; }
   STDMETHODIMP GetEnd(TfEditCookie, ITfRange**) override { return E_NOTIMPL; }
   STDMETHODIMP GetActiveView(ITfContextView**) override { return E_NOTIMPL; }
@@ -217,6 +224,60 @@ bool TestSegmentTsfCommit(const std::string& resources, const std::string& profi
   const auto session = engine.CreateSession();
   if (!session || !engine.SetOption(session, "simplification", true)) return false;
   service->rime_session_ = session;
+
+  // PLAN-029 final review F-02: strict query/observation field proof. Missing
+  // ordinary app scope is allowed, but an app-only password/PIN scope or a
+  // failed/ambiguous scope read must reject in the same helper used by
+  // CanOfferEnglish when learning is enabled.
+  {
+    EditHost host(false, false, false);
+    if (!service->LearningScopeSafe(&host)) {
+      std::printf("FAIL strict scope: ordinary absent scope rejected\n");
+      return false;
+    }
+    host.scope_request = E_ACCESSDENIED;
+    if (service->LearningScopeSafe(&host)) {
+      std::printf("FAIL strict scope: property read failure accepted\n");
+      return false;
+    }
+    host.scope_request = S_OK;
+    OwnerScope scope;
+    scope.expected_range = &host;
+    scope.type = VT_UNKNOWN;
+    scope.kind = IS_PASSWORD;
+    host.owner_scope = &scope;
+    if (service->LearningScopeSafe(&host)) {
+      std::printf("FAIL strict scope: app-only password accepted\n");
+      return false;
+    }
+    scope.kind = IS_NUMERIC_PIN;
+    if (service->LearningScopeSafe(&host)) {
+      std::printf("FAIL strict scope: app-only PIN accepted\n");
+      return false;
+    }
+    scope.kind = IS_DEFAULT;
+    if (!service->LearningScopeSafe(&host)) {
+      std::printf("FAIL strict scope: ordinary explicit scope rejected\n");
+      return false;
+    }
+    scope.value_result = E_ACCESSDENIED;
+    if (service->LearningScopeSafe(&host)) {
+      std::printf("FAIL strict scope: value read failure accepted\n");
+      return false;
+    }
+    scope.value_result = S_OK;
+    scope.type = VT_I4;
+    if (service->LearningScopeSafe(&host)) {
+      std::printf("FAIL strict scope: malformed scope value accepted\n");
+      return false;
+    }
+    scope.type = VT_UNKNOWN;
+    scope.scopes_result = E_FAIL;
+    if (service->LearningScopeSafe(&host)) {
+      std::printf("FAIL strict scope: scope list failure accepted\n");
+      return false;
+    }
+  }
 
   enum class Result { kRequestRejected, kWriteRejected, kStale, kAsync, kSync };
   for (const auto outcome : {Result::kRequestRejected, Result::kWriteRejected,

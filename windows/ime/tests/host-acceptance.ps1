@@ -359,7 +359,7 @@ function Tap([byte]$vk, [bool]$shift = $false, [int]$delayMs = 60) {
   [HostAccept]::keybd_event($vk, 0, 0, [UIntPtr]::Zero)
   [HostAccept]::keybd_event($vk, 0, $KEYUP, [UIntPtr]::Zero)
   if ($shift) { [HostAccept]::keybd_event(0x10, 0, $KEYUP, [UIntPtr]::Zero) }
-  Start-Sleep -Milliseconds $delayMs
+  if ($delayMs -gt 0) { Start-Sleep -Milliseconds $delayMs }
 }
 function Tap-CtrlShift([byte]$vk, [int]$delayMs = 40) {
   [HostAccept]::keybd_event(0x11, 0, 0, [UIntPtr]::Zero)
@@ -1357,12 +1357,15 @@ if ($QuickAddRecovery -or $NativeIndicator -or $ProgrammerCase -or $EnglishCase 
 function Send-EnglishText([string]$sample, [scriptblock]$isTarget) {
   foreach ($ch in $sample.ToCharArray()) {
     if (-not (& $isTarget)) { Check $false 'English input retains its target'; return $false }
-    $shift = [char]::IsUpper($ch) -or $ch -in @(':', '_')
+    $shift = [char]::IsUpper($ch) -or $ch -in @(':', '_', '@', '+')
     $vk = switch ([string]$ch) {
       ' ' { 0x20 }
       '\' { 0xDC }
       ':' { 0xBA }
       '_' { 0xBD }
+      '@' { 0x32 }
+      '=' { 0xBB }
+      '+' { 0xBB }
       default { Get-TestVk $ch }
     }
     Tap $vk -Shift:$shift -DelayMs 0
@@ -1370,6 +1373,71 @@ function Send-EnglishText([string]$sample, [scriptblock]$isTarget) {
   Pump 68
   if (-not (& $isTarget)) { Check $false 'editor focus remains after English input'; return $false }
   return $true
+}
+
+function Measure-EnglishText([string]$sample, [scriptblock]$isTarget,
+                              [scriptblock]$read, [int]$timeoutMs = 400) {
+  $samples = [Collections.Generic.List[double]]::new()
+  foreach ($ch in $sample.ToCharArray()) {
+    if (-not (& $isTarget)) { Check $false 'timed English input retains its target'; return @() }
+    $before = (& $read).Length
+    $shift = [char]::IsUpper($ch) -or $ch -in @(':', '_', '@', '+')
+    $vk = switch ([string]$ch) {
+      ' ' { 0x20 }
+      '\' { 0xDC }
+      ':' { 0xBA }
+      '_' { 0xBD }
+      '@' { 0x32 }
+      '=' { 0xBB }
+      '+' { 0xBB }
+      default { Get-TestVk $ch }
+    }
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    if ($shift) { [HostAccept]::keybd_event(0x10, 0, 0, [UIntPtr]::Zero) }
+    [HostAccept]::keybd_event($vk, 0, 0, [UIntPtr]::Zero)
+    [HostAccept]::keybd_event($vk, 0, $KEYUP, [UIntPtr]::Zero)
+    if ($shift) { [HostAccept]::keybd_event(0x10, 0, $KEYUP, [UIntPtr]::Zero) }
+    $deadline = [Diagnostics.Stopwatch]::StartNew()
+    while ($deadline.ElapsedMilliseconds -lt $timeoutMs -and
+           (& $read).Length -le $before) {
+      [System.Windows.Forms.Application]::DoEvents()
+      Start-Sleep -Milliseconds 1
+    }
+    $watch.Stop()
+    if ((& $read).Length -le $before) {
+      Check $false ('timed key produced a host edit: ' + [char]$vk)
+      return @()
+    }
+    $samples.Add($watch.Elapsed.TotalMilliseconds)
+  }
+  return $samples.ToArray()
+}
+
+function Get-TimingPercentile([double[]]$samples, [double]$percentile) {
+  if (-not $samples -or $samples.Count -eq 0) { return 0.0 }
+  $sorted = @($samples | Sort-Object)
+  $index = [Math]::Ceiling($percentile * $sorted.Count / 100.0) - 1
+  if ($index -lt 0) { $index = 0 }
+  if ($index -ge $sorted.Count) { $index = $sorted.Count - 1 }
+  return [double]$sorted[$index]
+}
+
+function Report-VocabularyTiming([string]$label, [double[]]$samples) {
+  $p50 = Get-TimingPercentile $samples 50
+  $p95 = Get-TimingPercentile $samples 95
+  Write-Host ('VOCAB_TIMING label=' + $label + ' n=' + $samples.Count +
+              (' p50_ms={0:F3} p95_ms={1:F3}' -f $p50, $p95))
+  Check ($samples.Count -gt 0 -and $p95 -le 250.0) ($label + ' p95 is within 250 ms')
+}
+
+function Wait-ReadEquals([scriptblock]$read, [string]$expected,
+                          [int]$timeoutMs = 500) {
+  $watch = [Diagnostics.Stopwatch]::StartNew()
+  while ($watch.ElapsedMilliseconds -lt $timeoutMs) {
+    if ((& $read) -ceq $expected) { return $watch.Elapsed.TotalMilliseconds }
+    Pump 3
+  }
+  return -1.0
 }
 
 function Enter-EnglishSelection([scriptblock]$isTarget) {
@@ -1602,19 +1670,41 @@ function Test-ProgrammingVocabularyHost([uint32]$hostPid, [scriptblock]$read,
 
   if ($VocabularyStage -eq 'WinFormsLearn') {
     if ($NativeHost -ne 'WinForms') { Check $false 'WinFormsLearn requires WinForms'; return }
-    if (-not (Send-EnglishText 'auto-lang ' $isTarget)) { return }
-    Pump 260
+    $emptyKeys = Measure-EnglishText 'auto-lang ' $isTarget $read
+    if (-not $emptyKeys -or $emptyKeys.Count -ne 10) { return }
+    Report-VocabularyTiming 'empty_key_to_edit' $emptyKeys
+    Pump 80
     Check ((& $read) -ceq 'auto-lang ') 'first handwritten auto-lang stays literal'
     Check ($null -eq (Get-VocabularyRow 'auto-lang')) 'first handwritten auto-lang is pending only, not persisted'
     & $clear
     Pump 35
-    if (-not (Send-EnglishText 'auto-lang ' $isTarget)) { return }
+    $pendingKeys = Measure-EnglishText 'auto-lang ' $isTarget $read
+    if (-not $pendingKeys -or $pendingKeys.Count -ne 10) { return }
+    Report-VocabularyTiming 'learning_pending_key_to_edit' $pendingKeys
     Check (Wait-VocabularyRow 'auto-lang' 2 0) 'second independent handwritten auto-lang persists typed=2'
+    & $clear
+    Pump 35
+    $learnedKeys = Measure-EnglishText 'auto-lang ' $isTarget $read
+    if (-not $learnedKeys -or $learnedKeys.Count -ne 10) { return }
+    Report-VocabularyTiming 'learned_key_to_edit' $learnedKeys
+    Check (Wait-VocabularyRow 'auto-lang' 3 0) 'a measured third handwritten hit increments typed to 3'
+
+    & $clear
+    Pump 35
+    if (-not (Send-EnglishText 'a' $isTarget)) { return }
+    Pump 80
+    $box.Text = 'a   a'
+    $box.SelectionStart = 5
+    $box.SelectionLength = 0
+    Pump 35
+    if (-not (Send-EnglishText 'uto-lang ' $isTarget)) { return }
+    Pump 90
+    Check ((& $read) -ceq 'a   auto-lang ' -and (Get-VocabularyRow 'auto-lang').typed -eq 3) 'moved caret to another same-token suffix cannot complete an observation'
 
     & $clear
     Pump 35
     if (-not (Send-EnglishText 'auto-os ' $isTarget)) { return }
-    Pump 220
+    Pump 80
     Check ($null -eq (Get-VocabularyRow 'auto-os')) 'first handwritten auto-os remains memory-only'
     & $clear
     Pump 35
@@ -1628,56 +1718,115 @@ function Test-ProgrammingVocabularyHost([uint32]$hostPid, [scriptblock]$read,
     Send-EnglishText 'password ' $isTarget | Out-Null
     Pump 250
     Check ($null -eq (Get-VocabularyRow 'password')) 'sensitive-shaped handwritten word is never persisted'
+
+    $vocabPath = Join-Path $SCRIPT:USER_DIR 'autoime_programming_vocabulary.tsv'
+    $baseline = [IO.File]::ReadAllText($vocabPath, [Text.Encoding]::UTF8)
+    foreach ($sample in @(
+      'C:\src\auto-lang ',
+      'https://example.test/auto-lang ',
+      'auto-lang@example.test ',
+      '--auto-lang ',
+      'key=auto-lang ',
+      'a8Fk2Lm9Qr4Tz7Wx3Vb6Nc1Yh5Jd '
+    )) {
+      & $clear
+      Pump 25
+      if (-not (Send-EnglishText $sample $isTarget)) { return }
+      Pump 80
+      Check ((& $read) -ceq $sample -and [IO.File]::ReadAllText($vocabPath, [Text.Encoding]::UTF8) -ceq $baseline) ('forbidden handwritten shape is not learned: ' + $sample.Trim())
+    }
+
+    $settingsPath = Join-Path $SCRIPT:USER_DIR 'settings.ini'
+    $savedSettings = [IO.File]::ReadAllText($settingsPath, [Text.Encoding]::ASCII)
+    $disabledSettings = $savedSettings -replace '(?m)^programming_vocabulary_learning=1\r?$', 'programming_vocabulary_learning=0'
+    [IO.File]::WriteAllText($settingsPath, $disabledSettings, [Text.ASCIIEncoding]::new())
+    Start-Sleep -Milliseconds 80
+    & $clear
+    Pump 25
+    $disabledKeys = Measure-EnglishText 'auto-lang ' $isTarget $read
+    if (-not $disabledKeys -or $disabledKeys.Count -ne 10) { return }
+    Report-VocabularyTiming 'learning_disabled_key_to_edit' $disabledKeys
+    Check ((& $read) -ceq 'auto-lang ' -and [IO.File]::ReadAllText($vocabPath, [Text.Encoding]::UTF8) -ceq $baseline) 'disabled learning keeps literal input and no new observation'
+    [IO.File]::WriteAllText($settingsPath, $savedSettings, [Text.ASCIIEncoding]::new())
+    Start-Sleep -Milliseconds 80
     return
   }
 
   if ($VocabularyStage -eq 'NotepadSelectLearn') {
     if ($NativeHost -ne 'Notepad') { Check $false 'NotepadSelectLearn requires Notepad'; return }
+    $refreshSamples = @()
+    $selectSamples = @()
     & $clear
     Pump 35
-    if (-not (Send-EnglishText 'auto' $isTarget)) { return }
-    Check ((Wait-EnglishCandidate $hostPid $isTarget) -ne [IntPtr]::Zero) 'cross-app auto prefix opens the learned vocabulary candidates'
-    if (-not (Enter-EnglishSelection $isTarget)) { return }
-    Tap 0x31 -DelayMs 18
-    Pump 180
-    Check ((& $read) -ceq 'auto-lang') 'keyboard selection commits the cross-app auto-lang spelling'
-    Check (Wait-VocabularyRow 'auto-lang' 2 1) 'keyboard selection increments auto-lang selected count exactly once'
-    if (-not (Send-EnglishText ' ' $isTarget)) { return }
-    Pump 240
-    Check ((& $read) -ceq 'auto-lang ' -and (Get-VocabularyRow 'auto-lang').typed -eq 2 -and (Get-VocabularyRow 'auto-lang').selected -eq 1) 'the space after a chosen candidate does not learn or confirm again'
-
-    & $clear
-    Pump 35
-    if (-not (Send-EnglishText 'auto-o' $isTarget)) { return }
-    Check ((Wait-EnglishCandidate $hostPid $isTarget) -ne [IntPtr]::Zero) 'second learned word is also visible as a candidate'
-    if (-not (Enter-EnglishSelection $isTarget)) { return }
-    Tap 0x31 -DelayMs 18
-    Pump 180
-    Check ((& $read) -ceq 'auto-os') 'keyboard selection commits auto-os'
-    Check (Wait-VocabularyRow 'auto-os' 2 1) 'auto-os selection increments only its own selected count'
-
-    & $clear
-    Pump 35
+    # Learn with learning ON and the English candidate window OFF (a supported
+    # independent setting). This proves Notepad's TSF host feeds the vocabulary
+    # store even when no English page is displayed, then the page is enabled for
+    # the cross-app selection checks below.
+    $settingsPath = Join-Path $SCRIPT:USER_DIR 'settings.ini'
+    $savedSettings = [IO.File]::ReadAllText($settingsPath, [Text.Encoding]::ASCII)
+    $vocabOnlySettings = $savedSettings -replace '(?m)^english_candidates=1\r?$', 'english_candidates=0'
+    [IO.File]::WriteAllText($settingsPath, $vocabOnlySettings, [Text.ASCIIEncoding]::new())
+    Start-Sleep -Milliseconds 120
     if (-not (Send-EnglishText 'parse_expr ' $isTarget)) { return }
     Pump 260
-    Check ($null -eq (Get-VocabularyRow 'parse_expr')) 'Notepad first handwritten underscore word is pending only'
-    & $clear
-    Pump 35
+    Check ((& $read) -ceq 'parse_expr ' -and $null -eq (Get-VocabularyRow 'parse_expr')) 'Notepad first handwritten underscore word is pending only'
     if (-not (Send-EnglishText 'parse_expr ' $isTarget)) { return }
     Check (Wait-VocabularyRow 'parse_expr' 2 0) 'Notepad persists parse_expr after its second handwritten occurrence'
+    [IO.File]::WriteAllText($settingsPath, $savedSettings, [Text.ASCIIEncoding]::new())
+    Start-Sleep -Milliseconds 120
+    $prefix = 'parse_expr parse_expr '
+    if (-not (Send-EnglishText 'auto' $isTarget)) { return }
+    $refreshWatch = [Diagnostics.Stopwatch]::StartNew()
+    $firstCandidate = Wait-EnglishCandidate $hostPid $isTarget
+    $refreshSamples += $refreshWatch.Elapsed.TotalMilliseconds
+    Check ($firstCandidate -ne [IntPtr]::Zero) 'cross-app auto prefix opens the learned vocabulary candidates'
+    if (-not (Enter-EnglishSelection $isTarget)) { return }
+    Tap 0x31 -DelayMs 18
+    $commitMs = Wait-ReadEquals $read ($prefix + 'auto-lang')
+    $selectSamples += [Math]::Max($commitMs, 0.0)
+    Check ($commitMs -ge 0.0 -and (& $read) -ceq ($prefix + 'auto-lang')) 'keyboard selection commits the cross-app auto-lang spelling'
+    Check (Wait-VocabularyRow 'auto-lang' 3 1) 'keyboard selection increments auto-lang selected count exactly once'
+    if (-not (Send-EnglishText ' ' $isTarget)) { return }
+    Pump 240
+    $prefix += 'auto-lang '
+    Check ((& $read) -ceq $prefix -and (Get-VocabularyRow 'auto-lang').typed -eq 3 -and (Get-VocabularyRow 'auto-lang').selected -eq 1) 'the space after a chosen candidate does not learn or confirm again'
+
+    if (-not (Send-EnglishText 'auto-o' $isTarget)) { return }
+    $refreshWatch.Restart()
+    $secondCandidate = Wait-EnglishCandidate $hostPid $isTarget
+    $refreshSamples += $refreshWatch.Elapsed.TotalMilliseconds
+    Check ($secondCandidate -ne [IntPtr]::Zero) 'second learned word is also visible as a candidate'
+    if (-not (Enter-EnglishSelection $isTarget)) { return }
+    Tap 0x31 -DelayMs 18
+    $commitMs = Wait-ReadEquals $read ($prefix + 'auto-os')
+    $selectSamples += [Math]::Max($commitMs, 0.0)
+    Check ($commitMs -ge 0.0 -and (& $read) -ceq ($prefix + 'auto-os')) 'keyboard selection commits auto-os'
+    Check (Wait-VocabularyRow 'auto-os' 2 1) 'auto-os selection increments only its own selected count'
+    Report-VocabularyTiming 'english_refresh_notepad' $refreshSamples
+    Report-VocabularyTiming 'english_selection_notepad' $selectSamples
     return
   }
 
   if ($VocabularyStage -eq 'WinFormsSelect') {
     if ($NativeHost -ne 'WinForms') { Check $false 'WinFormsSelect requires WinForms'; return }
+    $refreshSamples = @()
+    $selectSamples = @()
     & $clear
     Pump 35
     if (-not (Send-EnglishText 'parse' $isTarget)) { return }
+    $refreshWatch = [Diagnostics.Stopwatch]::StartNew()
     $candidate = Wait-EnglishCandidate $hostPid $isTarget
-    Check ([HostAccept]::CandidateMouse($candidate, $true) -and [HostAccept]::CandidateMouse($candidate, $false)) 'mouse click selects a word learned from the other host'
-    Pump 220
-    Check ((& $read) -ceq 'parse_expr' -and (& $isTarget)) 'WinForms commits parse_expr learned in Notepad and keeps focus'
+    $refreshSamples += $refreshWatch.Elapsed.TotalMilliseconds
+    $clickWatch = [Diagnostics.Stopwatch]::StartNew()
+    $clicked = [HostAccept]::CandidateMouse($candidate, $true) -and [HostAccept]::CandidateMouse($candidate, $false)
+    Check $clicked 'mouse click selects a word learned from the other host'
+    $commitMs = Wait-ReadEquals $read 'parse_expr'
+    $clickWatch.Stop()
+    $selectSamples += $clickWatch.Elapsed.TotalMilliseconds
+    Check ($commitMs -ge 0.0 -and (& $read) -ceq 'parse_expr' -and (& $isTarget)) 'WinForms commits parse_expr learned in Notepad and keeps focus'
     Check (Wait-VocabularyRow 'parse_expr' 2 1) 'mouse selection increments parse_expr selected count exactly once'
+    Report-VocabularyTiming 'english_refresh_winforms' $refreshSamples
+    Report-VocabularyTiming 'english_selection_winforms' $selectSamples
     return
   }
 }
@@ -1992,15 +2141,23 @@ function Run-SelfHostedChecks {
         $inBox = {
           [HostAccept]::GetForegroundWindow() -eq $formHwnd -and [HostAccept]::GetFocus() -eq $boxHwnd
         }
-        Test-ProgrammingVocabularyHost $PID { [string]$box.Text } { $box.Clear(); Pump 35 } $inBox
+        $clearWinFormsVocabulary = {
+          [HostAccept]::keybd_event(0x11, 0, 0, [UIntPtr]::Zero)
+          Tap 0x41 -DelayMs 5
+          [HostAccept]::keybd_event(0x11, 0, $KEYUP, [UIntPtr]::Zero)
+          Tap 0x2E -DelayMs 5
+          Pump 35
+        }
+        Test-ProgrammingVocabularyHost $PID { [string]$box.Text } $clearWinFormsVocabulary $inBox
         if ($VocabularyStage -eq 'WinFormsLearn' -and (& $inBox)) {
-          $box.Clear()
-          $box.Text = 'pasted-word'
-          $box.SelectionStart = $box.Text.Length
-          Pump 45
-          if (Send-EnglishText ' ' $inBox) {
-            Pump 220
-            Check ($box.Text -ceq 'pasted-word ' -and $null -eq (Get-VocabularyRow 'pasted-word')) 'programmatic paste plus a later space is never observed'
+          foreach ($progWord in @('pasted-word', 'autofill-word', 'voice-word', 'f4-word')) {
+            $box.Clear()
+            $box.Text = $progWord
+            $box.SelectionStart = $box.Text.Length
+            Pump 35
+            if (-not (Send-EnglishText ' ' $inBox)) { return }
+            Pump 80
+            Check ($box.Text -ceq ($progWord + ' ') -and $null -eq (Get-VocabularyRow $progWord)) 'programmatic paste/autofill/voice/F4 writeback is never observed'
           }
         }
         if ($VocabularyStage -eq 'WinFormsSelect' -and (& $inBox)) {
@@ -2254,7 +2411,7 @@ function Read-NotepadText {
 }
 function Clear-Notepad {
   if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant -or $VoiceCleanup) {
-    [System.Windows.Forms.SendKeys]::SendWait('^a{DEL}')
+    [System.Windows.Forms.SendKeys]::SendWait('^a{DEL}{RIGHT}')
     Pump 50
     return
   }

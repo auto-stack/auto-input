@@ -1,5 +1,8 @@
 # PLAN-029 最终复审（review_scope: final）
 
+> 第 1 轮（`reviewed_commit` `051d250`，needs_fix）正文保留于下方。**当前结论是文末
+> [Round 2](#round-2final-re-review)（`reviewed_commit` `128e03c`，needs_fix）。**
+
 - **结论（outcome）**：**needs_fix**。F-01–F-05 均需处理；不授予最终 pass，不进入 merge。
 - **Plan / 修订 / 范围**：PLAN-029，`plan_revision: 1`；本次为 T-05 之后的独立最终复审（round 1），范围是全计划 AC-01–AC-04、AC-05 与 SD-01–SD-04。
 - **Reviewer 身份与限制**：独立委派子代理 `pv-reviewer`（DeepSeek Harness，未参与实现）。只写本复审文档与 Plan 的复审回执/状态；未改产品、测试、构建产物或证据清单。`docs/plans/DEBTS.md` 的用户改动未读取、未暂存、未提交；未触碰日用档案。检出外的 scratch 探针/日志只写入 `D:/autostack/plan-artifacts/plan-029/auto-input/`。
@@ -119,3 +122,225 @@ type_uto_lang_at_other_location: ok=1 completed=1 word=auto-lang
 2. **T-04/T-05 重开**，`status: executing`、`current_step: 3`；T-01–T-03 保留。T-06 不勾选、不进入 merge。修复后的新 commit 须重新绑定 `reviewed_commit`（当前仍为 `051d250`）。
 3. 证据清单 `docs/plans/evidence/029/manifest.json` 的 `overall_status: execution_done`/`task_verified` 是 work 交付时记录；本次 verdict 之后其 T-05 结论不再有效，待 work 重做证据时更新（复审者未改它）。
 4. merge 仍负责归档、ROADMAP/设计 10/交付报告；本复审不动这些。
+
+---
+
+## Round 2（final re-review）
+
+- **结论（outcome）**：**needs_fix**（round 2，2026-12-25）。不授予最终 pass；Plan 保持
+  `executing`，不进入 merge。F-01–F-05 的原始反例/缺口部分闭合，但存在 F-06–F-09。
+- **Plan / 修订 / 范围**：PLAN-029，`plan_revision: 2`；范围仍是整个 Plan 的
+  AC-01–AC-05 与 SD-01–SD-04。由 work 提交的 bffa652 同时更新了 r2 的 Plan §5 与
+  SD-01；批准语义变化仅限 Test 暂定队列的澄清（验收不变）、锚点/光标连续性说明、
+  以及"任何可能返回个人词的查询"必须使用与学习观察相同的严格字段证明（含原有英文
+  候选查询）。`input-preferences.md`、`windows-daily-use.md`、`profile-backup.md`
+  本轮未改。
+- **Reviewer 身份与限制**：仍是独立委派子代理 `pv-reviewer`（DeepSeek Harness，未
+  参与实现），本轮为不同复核上下文。只写本复审文档与 Plan 的回执/状态；未改产品、
+  测试或构建产物。`docs/plans/DEBTS.md` 的用户改动未触碰、未暂存。所有本轮
+  scratch OutDir/探针位于 `D:/autostack/plan-artifacts/plan-029/auto-input/`，不入仓。
+- **工作区 / 分支 / 基线**：`D:/autostack/auto-input`，`main`。`base_commit`
+  `5d535d2b0cba2146217bbdfcf6e9c1785dfd2f35`；本轮修复基线（上一轮
+  `reviewed_commit`）`051d250a58cb0318e98124bc74e1194430a797c1`；实现提交
+  `bffa652faf190e05ce11db022041307a12f7402c`；test-only 计时提交
+  `128e03c5c283139b477bd32b8f1337068297736d`；本轮固定的 **`reviewed_commit`
+  `128e03c5c283139b477bd32b8f1337068297736d`**；文档/证据交接 `tree_head`
+  `7dff75b3092a68772bdb417241fbe9553a922997`。`git diff --name-status
+  128e03c..7dff75b` 只有 Plan 与 `docs/plans/evidence/029/*`（14 个文档/证据文件），
+  无代码/测试改动。工作树开始复审时只有用户既有的 `M docs/plans/DEBTS.md`。
+- **复审期间基线变脏（不计入本轮）**：17:27:26 左右（本次复审 interim 之后）工作树
+  出现未提交的 `windows/ime/textservice.cpp` 与稍后的
+  `windows/ime/tests/host-acceptance.ps1`（包含 bootstrap/had_anchor/invalid_key
+  与 host 测试改动，非复审者所写；复审者未改任何代码/测试）。lead 已确认这些是
+  未提交实验并停止编辑；它们不在 `reviewed_commit` 中，**没有纳入本轮判定**；本轮
+  冻结基线仍是 `7dff75b`。若 work 提交它们，须作为新的代码提交进入下一轮复审。
+- **构建 / 依赖**：仍使用 `windows/ime/build-debug`（CMake Debug，incremental），
+  未用 Release 或 `windows/ime/build`。本轮二进制哈希：DLL
+  `4C0839F93849EABE283750F995DB73E6B082FCCBD4BEB90B2292D6CD79963042`、fixture
+  `1CB00434C5A0E48B5169E40A6E19636E1E95E48129C12F4AB930EDB442F2510E`、engine
+  `18969AD6EAEB6122E19B149108F4713B1E6DB65F695963F59FBCF61AB8B67345`，与
+  `docs/plans/evidence/029/summary.json` 一致；CMakeCache 为
+  `CMAKE_BUILD_TYPE:STRING=Debug`。
+
+### R2.1 证据身份与本轮独立实测
+
+- **work final2 证据**：`docs/plans/evidence/029/manifest.json` 的 12 个文件字节数与
+  SHA-256 重算 **12/12 一致**；`summary.json` 的 `git_head` 为 `128e03c`，`host.status=PASS`、
+  `override_removed=true`。已读 `plan-artifacts/plan-029/auto-input/t06/final2` 的
+  host 日志（WinFormsLearn 31 checks、NotepadSelectLearn 23、WinFormsSelect 15，
+  failures 全 0；native 83 cases、778 checks、0 failures，total 7.040 s；`run-plan004`
+  42/0；`profile-backup` 134/0；owner-restore 10/0、stale-confirm 9/0）。**这些是 work
+  的观察，不是复审者的新鲜宿主观察。**
+- **work 的测量值（作为待复核证据）**：IPC query/observe/confirm p95
+  1.551/6.799/6.557 ms；Notepad refresh/selection p95 4.650/16.124 ms；WinForms
+  refresh/selection p95 7.369/10.721 ms；WinForms key-to-edit p95：empty 94.397、
+  learning-pending 31.799、learned 29.803、disabled 31.898 ms。它们记录了
+  `VOCAB_TIMING`/`VOCAB_LATENCY` 原始行并被 manifest 引用（`summary.json` 的
+  measurements），但 `manifest.json` 的 12 个文件只含压缩后的证据日志，完整原始
+  运行日志在 plan-artifacts；这不是复审者重跑的数据。
+- **独立重跑 1（完整 fresh 编排、当前 HEAD，foreground 未被锁）**：
+  `pwsh -NoProfile -File windows/ime/tests/run-plan029.ps1 -SkipLegacy -OutDir
+  D:/autostack/plan-artifacts/plan-029/auto-input/review-pv2-20261225-1712`，
+  rc=**1**、wall 53006.5 ms。`native-fixture` exit 0：**83 cases / 778 checks /
+  0 failures**，total 6715.438 ms、输出 wall 14223.012 ms；新用例均 ≤10 s，点名用例：
+  contract 16.388 ms、store 83.186 ms、learning_state 0.419 ms、profile 294.402 ms、
+  owner_pipe 3093.098 ms、legacy_gate 18.432 ms、settings_window_load_error 65.642 ms；
+  同轮 `user_settings_store` 113.379、`settings_owner_pipe` 1861.534 等 failures=0。
+  `VOCAB_LATENCY` 实测：query p95 1.654 ms、observe 7.813 ms、confirm 6.544 ms（均
+  ≤100 ms，符合）。
+  - `host-winforms-learn` **exit 1**：唯一失败为
+    `empty_key_to_edit p95 302.096 ms > 250 ms`（`SUMMARY checks=31 failures=1`）；
+    其余行为检查（含 moved-caret negative、forbidden 六形状、password、4 个
+    programmatic write 词、disabled learning）均 PASS；`NATIVE_CASE WinForms
+    ms=8301.456`（<10 s），`NATIVE_TOTAL ms=9785.332`，但编排 phase wall **10998.694 ms**
+    （>10 s）。
+  - `host-notepad-select-learn` exit 0（`checks=23 failures=0`），`NATIVE_CASE
+    Notepad ms=8966.823`、`NATIVE_TOTAL ms=9913.426`、phase wall **10558.665 ms**（>10 s）；
+    `host-winforms-select` exit 0（`checks=15 failures=0`），wall 5700.373 ms，refresh/
+    selection p95 7.103/12.822 ms。
+  - 本次运行期间机器处于 **76% 负载**（其他代理的 `cargo`/`rustc`/`cl` 等进程在跑），
+    因此这不是一个干净的性能基准；但它仍是本复审在真实可交互前台上的实际观察，
+    且 host 脚本自己的 250 ms gate 失败、host 状态 FAIL。`override_removed=true`、
+    HKCU override 已移除、隔离 owner/Notepad/temp 已清理（最后仅安装版 PID 26608 与
+    无关 Notepad 27556/43884 留存）。
+- **独立重跑 2（无效，不计）**：`review-pv2b-20261225-1721`，rc=1。运行中前台被用户
+  的 Chrome（PID 53044）抢走，WinFormsLearn/NotepadSelectLearn 先后在
+  `timed English input retains its target` 处失败（checks 12/13），后续
+  WinFormsSelect 因前一轮失败留下的 toggle 状态报
+  `The prepared profile has the wrong toggle for ProgrammingVocabulary`；这是前台被抢
+  导致的无效运行，不用于结论。清理后 override 不存在、无隔离引擎残留。
+- **未重跑范围**：因本轮只改 `windows/ime/` 与 spec/Plan/evidence，未重跑旧档案/
+  profile-backup 全量（`windows/engine/profile_backup.cpp` 与 manager 测试在
+  `051d250..128e03c` 未变；Round 1 的独立 134/0、42/0、10/0、9/0 仍适用于未变
+  代码；work final2 另有 134/0）。10 s 结论以各用例实际计时为准，不把 phase wall
+  的进程启动开销混为内层 case；但两者超出 10 s 的数值如实列出（F-09）。
+
+### R2.2 Round 1 findings 的闭合情况
+
+| Round 1 | 本轮状态 | 依据 |
+|---|---|---|
+| F-01 锚点/光标连续性 | **原始复现已闭合，但首位批次仍有缺口 → F-06** | `ReadTsfVocabularyWindow` 现在 `caret_out` 是独立 clone（`textservice.cpp:429-435`）；refresh 用 prior anchor + `fresh caret ShiftStart(-delta)` 比较 `previous_anchor` Start（`:1516-1546`）；Classic 用 `EM_GETSEL` 偏移 `prior+delta`（`:1723-1725`）；`anchor_valid` 纯状态测试与真实 WinForms moved-caret negative（final2 host log `moved caret to another same-token suffix cannot complete an observation`）通过。原始"已核验 token 后移动光标"路径被拦住。 |
+| F-02 严格字段证明缺查询门 | **主 timer 查询、selection 起始与确认已闭合；页导航仍有缺口 → F-07** | 查询 timer 在 `RefreshEnglishPage:1971-1975` 先于 `LoadEnglishPage` 检查 `LearningKeyboardEnabled + LearningScopeSafe`；`BeginEnglishSelection:1913-1915`；严格 helper 的 app-only password/PIN/value-read/list-read 失败与 malformed value 用例由 `segment_tsf_test.cpp` 新增并通过。但页导航路径见 F-07。 |
+| F-03 SD-01 Test 语义冲突 | **闭合** | r2 Plan `:47` 与 SD-01 `:70-75` 明确允许 Test 仅入内存暂定队列/安排 post-edit timer、不得 IPC/写盘/产生观察/推进已验证状态，匹配 Down 去重；`ObserveVocabularyKey(..., from_test)`（`:1850-1908`）、`OnTestKeyDown :4542` 与 `OnKeyDown :4577-4584` 的去重与"仅 timer 推进"一致。审批语义 r2 已落文档，复审不再按 r1 旧句判定。 |
+| F-04 延迟/按键数预算未测 | **work final2 已测并记录；本复审重跑未获干净通过 → F-09** | work final2 的 IPC/refresh/selection p95 与四组 key-to-edit p50/p95 已输出并纳入 summary measurements；本轮 native IPC 也通过。独立宿主重跑在 76% 负载下 `empty_key_to_edit p95 302.096 > 250` 且两个 phase wall >10 s；第二次重跑因前台被抢无效。没有干净独立宿主 pass 样本。 |
+| F-05 V-01/V-04 负向矩阵 | **部分闭合，仍有 F-08** | 新增 `observation_emission` 遍历（19 行都读）、6 个 forbidden 形状的 host WinForms 断言、programmatic paste/autofill/voice/F4 四词、password/read-only、Pin/value failure 的 helper fixture、学习关闭与 English-off Notepad 实测；但 19 行中只有 8 行实际执行，其余 11 行的计数是读 fixture 自己的 `observe=0`（见 F-08）。 |
+
+### R2.3 Round 2 Findings
+
+#### F-06（阻断）首位批次无 prior anchor 仍只凭 after-window 接受，宿主未应用首键也可推进
+
+- **违反的准则**：r2 SD-01 `:70-75` 与 Plan `:47`："若宿主未应用该编辑、匹配键未交付或批核验失败，整批丢弃"；SD-01 `:52-53` 每次按键核对实际字符/退格与光标增量。
+- **路径**：`textservice.cpp:1712-1726` 在 after activation/`CancelVocabularyLearning` 后
+  `vocabulary_stream_anchor_ == nullptr`，仍令 `anchor_ok = !prior_anchor || anchor_matches`
+  并把 `after.anchor_valid = anchor_ok`（故为 true）；`vocabulary_learning.cpp:185-250`
+  的 `ApplyObservedBatch` 对 inactive 状态只用 `key_codes` 构造 stream 并调用
+  `WindowEndsWithExpected(after, stream)`，不检查编辑前文本/光标。`ReadVocabularyWindow`
+  的 `delta` 在没有 previous anchor 时不起作用。`header` 注释把这种情况称为
+  "first bootstrap observation with no prior anchor"。
+- **复现输入 / 期望 / 实际**：在检出外编译当前已提交的 `vocabulary_learning.cpp` +
+  `core/programming_vocabulary.cpp` 并运行 `review-pv2-probe/probe.cpp`（未改仓内
+  文件）：状态 inactive、after window 已是带边界的独立 `a`（`anchor_valid=true`，
+  模拟 textservice 在无 prior anchor 时的赋值），`ApplyObservedBatch(after, {'a'})`
+  返回 `ok=1 active=1 token=a completed=0`——没有发生任何 host edit 也能进入已验证
+  的 token；继续输入 `uto-lang ` 后 `ok=1 completed=1 word=auto-lang`。期望两次
+  （尤其首键）都丢弃、零观察；实际可收词。这个首键缺口在原 "typed a + move caret"
+  测试之后也可能出现（activation、Cancel、选择后 anchor 被清），而 real host 测试
+  总是在首键后等待 anchor 已建立。
+- **最小后续检查**：首键也必须有可比较的编辑前锚点/偏移（例如在 Test/Down 排队时
+  仅读并保存光标范围，不发送写/IPC），或在没有 prior anchor 时不接受任何状态推进，
+  仅建立 baseline；补"首键未交付/未应用、字段已有同形 standalone token"的
+  distinguishing case。注意：复审结束时工作树已有未提交的同类 bootstrap 修改，
+  但它不在本轮 `reviewed_commit`，且本报告不将其算作已验修复。
+
+#### F-07（阻断）页导航仍发送未经过严格字段证明的个人词查询
+
+- **违反的准则**：r2 SD-01 `:89-92`："学习开启时，**任何**可能返回个人词的查询都
+  必须通过与学习观察相同的严格字段证明……证明失败时连原有英文候选查询也不发送"；
+  Plan `:60` 的同一约束。
+- **路径**：`textservice.cpp:1935-1943` 的 `EnglishSelectionKey` 在
+  `english_selecting_` 中处理 PgUp/PgDn，直接调用
+  `LoadEnglishPage(english_prefix_, next)`；后者 `:2025-2032` 直接发
+  `engine_.EnglishCandidates`（不带任何 strict scope 参数），服务端
+  `windows/engine/engine_server.cpp:1543-1579` 仍会把 vocab 合入。该分支入口
+  `:1928-1930` 只有旧的 `CanOfferEnglish`（`textservice.cpp:1195-1207`，依赖 fail-open
+  `IsSensitiveContext`），没有 `LearningKeyboardEnabled`/`LearningScopeSafe`；严格
+  检查只加在 `RefreshEnglishPage` 的 timer 路径 `:1971-1975`、`BeginEnglishSelection`
+  `:1913-1915` 和观察/确认 gate（`CanLearnVocabulary:1348-1356` 的调用点）。
+- **复现输入 / 期望 / 实际**：正常字段中输入 `auto`（已学 `auto-lang`），strict proof
+  成功并进入 `Ctrl+Shift+Insert` selection；随后同一 context 把 app-only input scope
+  改为 `IS_PASSWORD`（或使 scope/selection 读取失败）而不换焦点/context；按 PgDn。
+  期望严格证明失败，不发任何英文/个人词查询。实际旧 `CanOfferEnglish` 对 app-only
+  scope 不知情，`EnglishSelectionKey` 走 PgDn 分支直接 `LoadEnglishPage`，发送
+  `kEnglishCandidates` 并得到个人词；且发生在 key callback。新增 helper fixture
+  只证明 `LearningScopeSafe` 自身分类正确，没有覆盖这条查询入口。
+- **最小后续检查**：把严格证明放到所有 query 共同出口（如 `LoadEnglishPage` 内部
+  或 PgUp/PgDn 分支）而不是只放 timer；补"selection 开始后 scope 变敏感/读取失败
+  再翻页→零查询、原英文候选项也不显示"的区分性用例。
+
+#### F-08（阻断，F-05 未完全闭合）`observation_emission` 只真正执行 8/19 行，"19 行全部 consumed" 是计数假象
+
+- **违反的准则**：r2 Plan 测试设计 V-01 `:88` 与 SD-01 V-01 `:134`；Round 1 F-05 的
+  "每一条必须有行为或明确断言，而不是仅读 fixture 的期望值"；work 回执
+  `:127` 的 "all 19 frozen observation_emission rows consumed" 主张。
+- **实际**：`programming_vocabulary_test.cpp:250-309` 循环读取 19 行；仅
+  `type_word_plus_space`（:265-274）、6 个带 `text` 的形状（:275-292）、
+  `repeat_same_test_key`（:295-304）实际调用 `ApplyObservedBatch`。其余 11 个非
+  text 行进入 `else`（:293-305），**只做 `if (observe == 0) ++nontext_zero_rows`**，
+  然后 :307-309 用 "`positive_rows == 1 && text_negative_rows == 6 &&
+  nontext_zero_rows == 12`" 断言"19 rows consumed"。"非 text 零行"来自语料自己写的
+  `observe:0`，不是执行这些操作得到的观察。注释（:235-240）称 host-only 行由宿主与
+  helper fixture 回放，但本审查只在宿主中找到：4 个 programmatic write 词共用同一
+  个 `$box.Text = $progWord` 循环（host-acceptance.ps1:2151-2159），password/read-only
+  （:2162-2189）、selection（host 日志与计数器）、learning-off 与 English-off
+  （:1740-1751, :1764-1773）以及 `segment_tsf_test` 的 `LearningScopeSafe` helper
+  直接调用；`engine_disabled`（corpus `disabled`）和 `duplicate_edit_notice`
+  没有任何消费者；voice/F4/autofill 只被替换成程序化 `.Text` 赋值，未走实际
+  F4/voice 动作的失效路径。故"all 19 consumed"不成立，V-01 的 engine-disabled、
+  duplicate-edit-notice 与若干显式动作失效仍是未验证证据。
+- **最小后续检查**：为 19 行逐行给出实际入口/断言（每行一个可观察结果；host-only
+  行由真实键/动作或服务端/宿主调用驱动），不把 fixture 的期望字段当作覆盖计数；
+  补 engine_disabled、重复编辑通知、实际 F4/voice/autofill 的零观察断言。
+
+#### F-09（阻断/验证限制）本机复跑未给出干净的 timing pass；host gate 在负载下失败
+
+- **违反的准则**：SD-01 `:140-142` 冻结预算（IPC≤100 ms；英文刷新/选词提交 p95
+  ≤250 ms；每个新用例 ≤10 s）与 Plan V-04 `:91` "对比关闭、空档、学习档的按键数、
+  每键 p50/p95 和误替换"；work 的 `host-acceptance.ps1:1425-1431` 自己把各
+  `VOCAB_TIMING` label 的 p95 门限设为 250 ms 并以 `Check` 失败退出。
+- **本轮独立观察 / 期望 / 实际**：在 foreground 可用的当前 HEAD 上（第一次重跑），
+  `host-winforms-learn` 唯一失败为 `empty_key_to_edit p95 302.096 ms > 250`，host
+  `SUMMARY checks=31 failures=1`、phase `exit=1`；同时 WinFormsLearn/NotepadSelectLearn
+  的编排 phase wall 为 **10998.694 / 10558.665 ms**（>10 s；内部
+  `NATIVE_CASE` 8301.456 / 8966.823 ms、`NATIVE_TOTAL` 9785.332 / 9913.426 ms 均在
+  10 s 内）。该 run 处于 **76% 机器负载**（另有 cargo/rustc/cl），不是干净性能
+  样本，不能据此断言稳定回归；但它证明 work 的 final2 通过并非本机可重复的当前
+  观察，尤其 host 的 250 ms gate 没有余量。第二次重跑被用户前台 Chrome 抢焦点
+  （12/13 checks 失败、后继 profile toggle 错误），不计。复审者没有第三次重跑
+  （用户最后输入空闲仅 235 ms）。
+- **最小后续检查**：在无他人编译/前台干扰的空闲机器上重做一次完整 host-only 与
+  IPC 复跑，记录余量；若仍偶发超 250 ms 或 phase/wall 超 10 s，优化实现/测量口径
+  或把预算与 "case" 边界写清楚；本复审不把 work final2 日志当自己的 pass 观察。
+
+### R2.4 验收与规范映射
+
+| 项 | 结论 | 依据 |
+|---|---|---|
+| AC-01 | **未成立** | F-06 首位无 anchor 可假收词；F-07 页导航可漏严格查询；F-08 负向矩阵未全执行。核心开关/敏感/词形与新增宿主 forbidden 检查有进展。 |
+| AC-02 | **保留成立** | 本轮 native 83/778/0（独立）及 work final2；store/owner_pipe/contract 覆盖 first-pending、重启清暂记、typed=2、跨进程查询、排序/分页、手工短码优先、profile 隔离。 |
+| AC-03 | **未完全成立** | 本轮 fresh host 主路径（WinForms↔Notepad 学词、鼠标/键盘选择、计数一次、选后空格、moved-caret negative）基本检查通过，但 fresh run 因 F-09 timing gate rc=1；V-04 的重复确认/切焦/拒写/旧页/迟到回执等负向完整集仍未完全覆盖（F-06/F-08）。 |
+| AC-04 | **保留成立** | Round 1 独立 profile-backup 134/0、run-plan004 42/0、owner-restore 10/0、stale-confirm 9/0 与 work final2 的 134/0；`profile_backup.cpp`/manager tests 在 `051d250..128e03c` 未改。 |
+| AC-05 | **未成立** | legacy/legacy_gate 与 key_baseline 算术仍成立；work final2 记录了 p95/按键数测量，但本机重跑 timing gate 失败（F-09），不能声称在冻结预算内稳定通过。 |
+| SD-01 (r2) | **大部分一致，但 F-06/F-07 与 r2 新增文字不符** | r2 的 Test 暂定队列措辞与实现吻合（F-03 闭合）；锚点/查询严格证明的绝对句被 F-06/F-07 打破。 |
+| SD-02/SD-03/SD-04 | **保留成立** | 本轮未改其余三份规范；设置/管理入口、daily-use 说明、profile-backup v3 与既有证据一致。 |
+
+### R2.5 后续门
+
+1. **work**：修复 F-06、F-07、F-08；在空闲机器上复跑 F-09 并保留余量。复审结束时
+   工作树未提交的 `textservice.cpp`/`host-acceptance.ps1` 修改不属于
+   `reviewed_commit`，若提交则形成新的代码基线，需另轮复审；本轮只审查
+   `7dff75b`/`128e03c`。
+2. **状态**：Plan `status: executing`、`current_step: 3/7`，T-04/T-05 重开，T-06
+   不勾选、不进入 merge；`reviewed_commit` 固定为 `128e03c5c283139b477bd32b8f1337068297736d`。
+3. **merge**：仍只负责归档、ROADMAP/设计 10/交付报告；本复审不动这些。已交付的
+   `manifest.json` 中 `overall_status: execution_done`/`task_verified`（work final2）
+   是 work 声明，不能替代本轮的 needs_fix 结论；work 下轮更新证据。

@@ -45,6 +45,8 @@
 #include <thread>
 #include <vector>
 
+namespace ipc = autoime::ipc;
+
 // The engine adapter calls ImeLog for structural diagnostics (the DLL owns the
 // real implementation). The fixture writes them to stderr only, mirroring
 // autoime_deploy: payload-free by contract.
@@ -65,6 +67,7 @@ HINSTANCE g_hInst = nullptr;
 bool TestSegmentTsfCommit(const std::string& resources, const std::string& profile);
 int RunSimulatedVoiceChild(HANDLE mapping, voice::Channel* channel, bool stream_mode,
                           const wchar_t* fail_mode);
+bool TestVocabularyIdsUnique();
 
 namespace {
 
@@ -4298,11 +4301,18 @@ void CaseProgrammingVocabularyProfile() {
       target, staging, {target, target_settings},
       root + "\\new-snapshot.aipb", &rolled_back, &detail));
   CHECK(!rolled_back);
-  CHECK(autoime::CommitProfileRestore(target, &detail));
+  // Simulate a crash after settings publication but before commit: recovery
+  // must be able to reuse the restored-settings copy without falling back to
+  // defaults or losing the target's learning permission.
+  CHECK(autoime::RecoverProfileJournal(target, {target, target_settings},
+                                       &detail));
   CHECK(read_settings(target_settings, &traditional, &learning));
   CHECK(traditional && learning);  // other restored values + target-local flag
   CHECK(ReadFileUtf8(target + "\\" + autoime::kProgrammingVocabularyFile) ==
         vocabulary_body);
+  CHECK(!ExistsUtf8(target + ".restore-journal") &&
+        !ExistsUtf8(target + ".restore-settings-new") &&
+        !ExistsUtf8(target + ".restore-old"));
 
   // Restoring into a fresh target starts with learning disabled, regardless of
   // the source archive's stored permission.
@@ -4383,6 +4393,99 @@ void CaseProgrammingVocabularyProfile() {
   CHECK(!ExistsUtf8(old_tree));
 
   RemoveTreeUtf8(root);
+}
+
+// V-05 old-endpoint boundary: a hello that advertises the pre-PLAN-029
+// capabilities but not programming vocabulary must receive zero new messages.
+void CaseVocabularyLegacyOwnerGate() {
+  CHECK(TestVocabularyIdsUnique());
+  const std::wstring name =
+      L"\\\\.\\pipe\\autoime-plan029-legacy-" +
+      std::to_wstring(GetCurrentProcessId()) + L"-" +
+      std::to_wstring(GetTickCount64());
+  HANDLE pipe = CreateNamedPipeW(
+      name.c_str(), PIPE_ACCESS_DUPLEX,
+      PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_WAIT, 1, 65536, 65536,
+      0, nullptr);
+  CHECK(pipe != INVALID_HANDLE_VALUE);
+  if (pipe == INVALID_HANDLE_VALUE) return;
+  bool server_ok = false;
+  bool unexpected = false;
+  std::thread server([&] {
+    if (!ConnectNamedPipe(pipe, nullptr) &&
+        GetLastError() != ERROR_PIPE_CONNECTED)
+      return;
+    char buffer[4096];
+    DWORD got = 0;
+    if (!ReadFile(pipe, buffer, sizeof(buffer), &got, nullptr) ||
+        got < sizeof(ipc::Header))
+      return;
+    ipc::Header request{};
+    std::memcpy(&request, buffer, sizeof(request));
+    if (request.magic != ipc::kMagic ||
+        request.version != ipc::kProtocolVersion ||
+        request.op != static_cast<uint16_t>(ipc::Op::kHello))
+      return;
+    ipc::Writer reply_payload;
+    reply_payload.I32(1);
+    reply_payload.Str("autoime-engine legacy-fixture");
+    reply_payload.Str("legacy-resources");
+    reply_payload.Str("C:\\legacy-profile");
+    reply_payload.U32(ipc::kCapabilityPhraseApply |
+                      ipc::kCapabilityDictionaryApply |
+                      ipc::kCapabilityEnglishCandidates |
+                      ipc::kCapabilityOfflineLookup |
+                      ipc::kCapabilityAiCandidateRead |
+                      ipc::kCapabilityNeuralRank);
+    ipc::Header header{};
+    header.magic = ipc::kMagic;
+    header.version = ipc::kProtocolVersion;
+    header.op = static_cast<uint16_t>(ipc::Op::kHelloReply);
+    header.payload_len = static_cast<uint32_t>(reply_payload.data().size());
+    std::string message(reinterpret_cast<const char*>(&header), sizeof(header));
+    message += reply_payload.data();
+    DWORD written = 0;
+    if (!WriteFile(pipe, message.data(), static_cast<DWORD>(message.size()),
+                   &written, nullptr) ||
+        written != message.size())
+      return;
+    const ULONGLONG deadline = GetTickCount64() + 600;
+    while (GetTickCount64() < deadline) {
+      DWORD available = 0;
+      if (!PeekNamedPipe(pipe, nullptr, 0, nullptr, &available, nullptr)) break;
+      if (available != 0) {
+        unexpected = true;
+        break;
+      }
+      Sleep(5);
+    }
+    server_ok = !unexpected;
+    DisconnectNamedPipe(pipe);
+  });
+  autoime::EngineClient client;
+  std::string error;
+  const bool connected = client.Connect(&error, 5000, name);
+  CHECK(connected);
+  if (!connected) {
+    CloseHandle(pipe);
+    server.join();
+    return;
+  }
+  CHECK(client.Hello(&error));
+  CHECK(!client.programming_vocabulary_supported());
+  CHECK(!client.VocabularyObserve("auto-lang", 1, nullptr, &error));
+  CHECK(!client.VocabularyQuery("auto", 0, nullptr, &error));
+  CHECK(!client.VocabularyConfirm("auto-lang", "auto", 1, 1, nullptr, &error));
+  bool removed = false;
+  uint64_t revision = 0;
+  CHECK(!client.VocabularyForget("auto-lang", &removed, &revision, nullptr,
+                                 &error));
+  CHECK(!client.VocabularyClear(&revision, nullptr, &error));
+  CHECK(!client.VocabularyList(nullptr, &revision, nullptr, &error));
+  client.Close();
+  server.join();
+  CloseHandle(pipe);
+  CHECK(server_ok && !unexpected);
 }
 
 void CaseProgrammingVocabularyContract() {
@@ -5267,6 +5370,7 @@ void CaseSettingsWindowLoadError() {
   CHECK(!IsWindowEnabled(save));
   CHECK(!IsWindowEnabled(traditional));
   CHECK(!IsWindowEnabled(vocabulary));
+  CHECK(!IsWindowEnabled(vocabulary_manager));
   SendMessageW(window, WM_COMMAND, kSave, 0);
   CHECK(probe.saves == 0);  // the click does not write anything
 
@@ -5287,6 +5391,7 @@ void CaseSettingsWindowLoadError() {
         BST_CHECKED);
   CHECK(SendMessageW(vocabulary, BM_GETCHECK, 0, 0) == BST_CHECKED);
   CHECK(IsWindowEnabled(vocabulary));
+  CHECK(IsWindowEnabled(vocabulary_manager));
   CHECK(WindowText(status).empty());
 
   // 3. A save some sessions still wait for is distinguished from one that is
@@ -5719,6 +5824,7 @@ int main() {
        CaseProgrammingVocabularyOwnerPipe},
       {"programming_vocabulary_profile",
        CaseProgrammingVocabularyProfile},
+      {"programming_vocabulary_legacy_gate", CaseVocabularyLegacyOwnerGate},
       {"programming_vocabulary_contract", CaseProgrammingVocabularyContract},
       {"programming_vocabulary_store", CaseProgrammingVocabularyStore},
       {"vocabulary_learning_state", CaseVocabularyLearningState},

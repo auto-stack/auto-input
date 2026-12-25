@@ -9,7 +9,8 @@ param(
   [string]$BuildDir = "",
   [string]$OutDir = "",
   [switch]$Keep,
-  [switch]$SkipHost
+  [switch]$SkipHost,
+  [switch]$SkipLegacy
 )
 
 $ErrorActionPreference = 'Stop'
@@ -91,26 +92,29 @@ function Invoke-Logged([string]$Label, [string]$LogPath, [scriptblock]$Run) {
 $nativeCases = @(
   'programming_vocabulary_contract', 'programming_vocabulary_store',
   'vocabulary_learning_state', 'programming_vocabulary_profile',
-  'programming_vocabulary_owner_pipe', 'settings_window_load_error',
+  'programming_vocabulary_owner_pipe', 'programming_vocabulary_legacy_gate',
+  'settings_window_load_error',
   'english_prefix_lookup', 'english_initials_records', 'english_phrase_profile',
   'english_phrase_manager', 'english_owner_candidates', 'sensitive_unready',
   'user_settings_store', 'settings_owner_pipe'
 )
 Invoke-Logged 'native-fixture' $nativeLog { & $fixture @nativeCases } | Out-Null
-Invoke-Logged 'run-plan004' $settingsLog {
-  & pwsh -NoProfile -File (Join-Path $here 'run-plan004.ps1') -BuildDir $BuildDir
-} | Out-Null
-Invoke-Logged 'profile-backup' $backupLog {
-  & pwsh -NoProfile -File (Join-Path $repo 'manager/tests/profile-backup.ps1') -BuildDir $BuildDir
-} | Out-Null
-Invoke-Logged 'profile-write-owner-restore' $coordOwnerLog {
-  & pwsh -NoProfile -File (Join-Path $repo 'manager/tests/profile-write-coordination.ps1') `
-    -Case owner-restore -BuildDir $BuildDir
-} | Out-Null
-Invoke-Logged 'profile-write-stale-confirm' $coordStaleLog {
-  & pwsh -NoProfile -File (Join-Path $repo 'manager/tests/profile-write-coordination.ps1') `
-    -Case stale-confirm -BuildDir $BuildDir
-} | Out-Null
+if (-not $SkipLegacy) {
+  Invoke-Logged 'run-plan004' $settingsLog {
+    & pwsh -NoProfile -File (Join-Path $here 'run-plan004.ps1') -BuildDir $BuildDir
+  } | Out-Null
+  Invoke-Logged 'profile-backup' $backupLog {
+    & pwsh -NoProfile -File (Join-Path $repo 'manager/tests/profile-backup.ps1') -BuildDir $BuildDir
+  } | Out-Null
+  Invoke-Logged 'profile-write-owner-restore' $coordOwnerLog {
+    & pwsh -NoProfile -File (Join-Path $repo 'manager/tests/profile-write-coordination.ps1') `
+      -Case owner-restore -BuildDir $BuildDir
+  } | Out-Null
+  Invoke-Logged 'profile-write-stale-confirm' $coordStaleLog {
+    & pwsh -NoProfile -File (Join-Path $repo 'manager/tests/profile-write-coordination.ps1') `
+      -Case stale-confirm -BuildDir $BuildDir
+  } | Out-Null
+}
 
 $profile = $null
 $stage = $null
@@ -163,7 +167,7 @@ try {
     if ($LASTEXITCODE -ne 0 -or $check -notmatch '"via":"owner"') {
       throw "host owner did not start for the isolated profile: $check"
     }
-    $hostPaths | Set-Content -Encoding UTF8 -Value @($profile, $stage, $owner.Id)
+    Set-Content -LiteralPath $hostPaths -Encoding UTF8 -Value @($profile, $stage, $owner.Id)
 
     $hostStatus = 0
     $phases = @(

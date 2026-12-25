@@ -42,6 +42,25 @@ bool VocabularyWindowHasToken(const VocabularyWordWindow& window,
   return VocabularyWindowBoundary(window.left[start - 1]);
 }
 
+namespace {
+
+bool WindowEndsWithExpected(const VocabularyWordWindow& window,
+                            const std::string& expected) {
+  if (expected.empty() ||
+      expected.size() >= kProgrammingVocabularyMaxBytes + 2 ||
+      window.left.size() < expected.size())
+    return false;
+  const std::wstring wide = WideToken(expected);
+  const size_t start = window.left.size() - wide.size();
+  if (window.left.compare(start, wide.size(), wide) != 0) return false;
+  if (!window.right_known || !VocabularyWindowBoundary(window.right))
+    return false;
+  if (start == 0) return window.at_document_start;
+  return VocabularyWindowBoundary(window.left[start - 1]);
+}
+
+}  // namespace
+
 VocabularyLearningState::Decision VocabularyLearningState::Press(
     const VocabularyWordWindow& before, char character, bool backspace,
     bool space) {
@@ -161,6 +180,73 @@ bool VocabularyLearningState::StillCurrent(
     const VocabularyWordWindow& after) const {
   if (!active_ || token_.empty()) return false;
   return VocabularyWindowHasToken(after, token_, false);
+}
+
+bool VocabularyLearningState::ApplyObservedBatch(
+    const VocabularyWordWindow& after, const std::vector<char>& key_codes,
+    std::vector<std::string>* completed_words) {
+  if (completed_words) completed_words->clear();
+  observed_word_.clear();
+  if (pending_) {
+    Reset();
+    return false;
+  }
+  std::string token = active_ ? token_ : std::string();
+  std::string stream = token;
+  std::vector<std::string> completed;
+  for (const char code : key_codes) {
+    if (code == '\b') {
+      if (token.empty() || stream.empty()) {
+        Reset();
+        return false;
+      }
+      token.pop_back();
+      stream.pop_back();
+      if (!token.empty() && !TokenShape(token)) {
+        Reset();
+        return false;
+      }
+    } else if (code == ' ') {
+      if (!token.empty()) {
+        if (IsProgrammingVocabularyWord(token) &&
+            !IsSuspectedSensitiveProgrammingWord(token))
+          completed.push_back(token);
+        token.clear();
+      }
+      stream.push_back(' ');
+    } else if (code >= 'A' && code <= 'Z' ||
+               code >= 'a' && code <= 'z' || code >= '0' && code <= '9' ||
+               code == '-' || code == '_') {
+      std::string next = token;
+      next.push_back(code);
+      if (token.empty() &&
+          !((code >= 'A' && code <= 'Z') ||
+            (code >= 'a' && code <= 'z'))) {
+        Reset();
+        return false;
+      }
+      if (!TokenShape(next)) {
+        Reset();
+        return false;
+      }
+      token = std::move(next);
+      stream.push_back(code);
+    } else {
+      Reset();
+      return false;
+    }
+  }
+  if (!WindowEndsWithExpected(after, stream)) {
+    Reset();
+    return false;
+  }
+  token_ = token;
+  active_ = !token.empty();
+  pending_ = false;
+  pending_boundary_ = false;
+  pending_delta_ = 0;
+  if (completed_words) *completed_words = std::move(completed);
+  return true;
 }
 
 void VocabularyLearningState::Reset() {

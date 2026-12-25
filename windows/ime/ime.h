@@ -78,6 +78,7 @@ class CTextService : public ITfTextInputProcessor,
                            private IKeyTarget {
  public:
   CTextService() : ref_(1), ai_jobs_(std::make_shared<autoime::AiJobCenter>()) { AutoIMEAddRefObject(); }
+  ~CTextService();
 
   // IUnknown
   STDMETHODIMP QueryInterface(REFIID riid, void** ppv) override;
@@ -127,6 +128,7 @@ class CTextService : public ITfTextInputProcessor,
   friend int TestAiCommitFixture(int* checks);
   friend int TestNeuralRankIdentityFixture(int* checks);
   friend int TestNeuralRankStaleFixture(int* checks);
+  friend bool TestVocabularyIdsUnique();
   friend struct AiTestAccess;
   // IKeyTarget: the router owns the callback de-duplication policy; these
   // hooks expose the engine/composition state and apply one key exactly once.
@@ -242,6 +244,8 @@ class CTextService : public ITfTextInputProcessor,
   // PLAN-029: personal vocabulary learning in the idle direct-typed English
   // path. Reads are bounded to the current token and its two boundaries.
   bool CanLearnVocabulary(ITfContext* context);
+  bool LearningKeyboardEnabled();
+  bool LearningScopeSafe(ITfContext* context);
   bool ReadVocabularyWindow(ITfContext* context, VocabularyWordWindow* out,
                             ITfRange** new_anchor = nullptr,
                             ITfRange* previous_anchor = nullptr, int delta = 0,
@@ -249,13 +253,16 @@ class CTextService : public ITfTextInputProcessor,
   void ObserveVocabularyKey(ITfContext* context, const KeyEvent& key);
   void ScheduleVocabularyRefresh(ITfContext* context);
   void RefreshVocabulary();
-  bool VerifyVocabularyPending(ITfContext* context);
+  void FlushVocabularyObservations();
+  uint64_t NextVocabularyId();
   void CancelVocabularyLearning();
   void DropVocabularyConfirmation();
   void FlushVocabularyConfirmation();
   void QueueVocabularyConfirmation(const std::string& word,
                                    const std::string& prefix,
-                                   uint64_t revision);
+                                   uint64_t revision, ITfRange* anchor = nullptr,
+                                   bool caret_known = false,
+                                   DWORD expected_caret = 0);
   // Confirm a candidate directly from the current page.
   bool TrySelectCandidateByKey(int keysym, int rime_modifiers);
   bool ApplySelectedCandidate(int page_index, uint64_t version,
@@ -345,13 +352,19 @@ class CTextService : public ITfTextInputProcessor,
   bool english_selecting_ = false;
   bool english_applying_ = false;
   autoime::VocabularyLearningState vocabulary_state_;
-  uint64_t vocabulary_observation_id_ = 1;
-  uint64_t vocabulary_confirmation_id_ = 1;
+  uint64_t vocabulary_id_next_ = 0;
+  std::vector<std::string> vocabulary_observe_pending_;
+  std::vector<char> vocabulary_queued_keys_;
   uint64_t english_vocabulary_revision_ = 0;
   std::vector<uint8_t> english_candidate_sources_;
   bool vocabulary_refresh_pending_ = false;
-  ITfRange* vocabulary_pending_anchor_ = nullptr;
+  bool vocabulary_test_pending_ = false;
+  KeyEvent vocabulary_test_key_;
+  uint64_t vocabulary_test_generation_ = 0;
   bool vocabulary_confirmation_pending_ = false;
+  ITfRange* vocabulary_confirmation_anchor_ = nullptr;
+  bool vocabulary_confirmation_caret_known_ = false;
+  DWORD vocabulary_confirmation_caret_ = 0;
   std::string vocabulary_confirmation_word_;
   std::string vocabulary_confirmation_prefix_;
   uint64_t vocabulary_confirmation_revision_ = 0;

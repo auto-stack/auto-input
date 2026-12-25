@@ -62,12 +62,12 @@ std::string_view TrimLine(std::string_view line) {
 }
 
 bool ParseCount(std::string_view text, uint32_t* out) {
-  if (text.empty() || text.size() > 9) return false;
+  if (text.empty() || text.size() > 10) return false;
   uint64_t value = 0;
   for (unsigned char c : text) {
     if (!Digit(c)) return false;
     value = value * 10 + (c - '0');
-    if (value >= std::numeric_limits<uint32_t>::max()) return false;
+    if (value > (std::numeric_limits<uint32_t>::max)()) return false;
   }
   *out = static_cast<uint32_t>(value);
   return true;

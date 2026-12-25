@@ -617,6 +617,7 @@ struct SettingsState {
   HWND programmer = nullptr;
   HWND english_candidates = nullptr;
   HWND programming_vocabulary = nullptr;
+  HWND vocabulary_manager = nullptr;
   HWND emoji_shortcut = nullptr;
   HWND ai_remote = nullptr;
   HWND status = nullptr;
@@ -653,6 +654,7 @@ bool SettingsLoadInto(SettingsState* state) {
           state->full_shape, state->cn_punct, state->en_punct,
           state->programmer, state->english_candidates, state->emoji_shortcut,
           state->programming_vocabulary,
+          state->vocabulary_manager,
           state->ai_remote, state->save}) {
       if (control) EnableWindow(control, FALSE);
     }
@@ -688,6 +690,7 @@ bool SettingsLoadInto(SettingsState* state) {
         state->full_shape, state->cn_punct, state->en_punct,
         state->programmer, state->english_candidates, state->emoji_shortcut,
         state->programming_vocabulary,
+        state->vocabulary_manager,
         state->ai_remote, state->save}) {
     if (control) EnableWindow(control, TRUE);
   }
@@ -959,6 +962,7 @@ LRESULT CALLBACK SettingsProc(HWND window, UINT message, WPARAM wparam,
               static_cast<INT_PTR>(kIdProgrammingVocabularyManager)),
           GetModuleHandleW(nullptr), nullptr);
       ApplyFont(vocabulary_manager, created->font);
+      created->vocabulary_manager = vocabulary_manager;
       y += row;
       make_label(L"表情快捷键：");
       created->emoji_shortcut = CreateWindowExW(

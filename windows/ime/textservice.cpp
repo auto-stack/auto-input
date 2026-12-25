@@ -24,6 +24,7 @@
 #include <iterator>
 #include <memory>
 #include <new>
+#include <random>
 #include <utility>
 
 #include "diag.h"
@@ -355,36 +356,62 @@ bool ReadTsfVocabularyWindow(ITfContext* context, TfEditCookie cookie,
   if (!context || !out) return false;
   TF_SELECTION selection{};
   ULONG fetched = 0;
-  if (FAILED(context->GetSelection(cookie, TF_DEFAULT_SELECTION, 1, &selection,
-                                   &fetched)) ||
-      fetched != 1 || !selection.range)
+  const HRESULT selected = context->GetSelection(
+      cookie, TF_DEFAULT_SELECTION, 1, &selection, &fetched);
+  if (FAILED(selected)) {
+    diag::Count("vocab_read", "tsf_step", 10);
     return false;
+  }
+  if (fetched != 1 || !selection.range) {
+    diag::Count("vocab_read", "tsf_step", 11);
+    return false;
+  }
   ComPtr<ITfRange> caret;
   caret.Attach(selection.range);
   BOOL empty = FALSE;
-  if (FAILED(caret->IsEmpty(cookie, &empty)) || !empty) return false;
+  const HRESULT emptiness = caret->IsEmpty(cookie, &empty);
+  if (FAILED(emptiness)) {
+    diag::Count("vocab_read", "tsf_step", 20);
+    return false;
+  }
+  if (!empty) {
+    diag::Count("vocab_read", "tsf_step", 21);
+    return false;
+  }
 
   ComPtr<ITfRange> left;
-  if (FAILED(caret->Clone(left.GetAddressOf()))) return false;
+  if (FAILED(caret->Clone(left.GetAddressOf()))) {
+    diag::Count("vocab_read", "tsf_step", 3);
+    return false;
+  }
   LONG moved = 0;
   if (FAILED(left->ShiftStart(cookie, -limit, &moved, nullptr)) ||
-      moved > 0 || moved < -limit)
+      moved > 0 || moved < -limit) {
+    diag::Count("vocab_read", "tsf_step", 4);
     return false;
+  }
   wchar_t buffer[static_cast<size_t>(kVocabularyReadLimit) + 2]{};
   ULONG read = 0;
   if (moved < 0 &&
       (FAILED(left->GetText(cookie, 0, buffer, -moved, &read)) ||
-       read != static_cast<ULONG>(-moved)))
+       read != static_cast<ULONG>(-moved))) {
+    diag::Count("vocab_read", "tsf_step", 5);
     return false;
+  }
   *out = autoime::VocabularyWordWindow{};
   out->left.assign(buffer, static_cast<size_t>(-moved));
   out->at_document_start = moved > -limit;
   ComPtr<ITfRange> right;
-  if (FAILED(caret->Clone(right.GetAddressOf()))) return false;
+  if (FAILED(caret->Clone(right.GetAddressOf()))) {
+    diag::Count("vocab_read", "tsf_step", 6);
+    return false;
+  }
   LONG right_moved = 0;
   if (FAILED(right->ShiftEnd(cookie, 1, &right_moved, nullptr)) ||
-      right_moved < 0 || right_moved > 1)
+      right_moved < 0 || right_moved > 1) {
+    diag::Count("vocab_read", "tsf_step", 7);
     return false;
+  }
   if (right_moved == 0) {
     out->right = L'\0';
     out->right_known = true;
@@ -392,8 +419,10 @@ bool ReadTsfVocabularyWindow(ITfContext* context, TfEditCookie cookie,
     wchar_t next = 0;
     ULONG next_read = 0;
     if (FAILED(right->GetText(cookie, 0, &next, 1, &next_read)) ||
-        next_read != 1)
+        next_read != 1) {
+      diag::Count("vocab_read", "tsf_step", 8);
       return false;
+    }
     out->right = next;
     out->right_known = true;
   }
@@ -611,6 +640,21 @@ bool ReadClipboardWide(std::wstring* out) {
 }
 
 }  // namespace
+
+CTextService::~CTextService() {
+  CancelVocabularyLearning();
+  DropVocabularyConfirmation();
+}
+
+bool TestVocabularyIdsUnique() {
+  CTextService first;
+  CTextService second;
+  const uint64_t a = first.NextVocabularyId();
+  const uint64_t b = second.NextVocabularyId();
+  const uint64_t a2 = first.NextVocabularyId();
+  const uint64_t b2 = second.NextVocabularyId();
+  return a != 0 && b != 0 && a != b && a != a2 && b != b2 && a2 != b2;
+}
 
 STDMETHODIMP CTextService::QueryInterface(REFIID riid, void** ppv) {
   *ppv = nullptr;
@@ -831,7 +875,9 @@ STDMETHODIMP CTextService::Activate(ITfThreadMgr* ptim, TfClientId tid) {
   // window moves/zoom are picked up without another keypress.
   candidate_wnd_.SetRefreshHandler([this] {
     PollNeural();
-    if (english_query_pending_ || !english_prefix_.empty()) {
+    if (vocabulary_refresh_pending_ || vocabulary_confirmation_pending_ ||
+        !vocabulary_observe_pending_.empty() || english_query_pending_ ||
+        !english_prefix_.empty()) {
       RefreshEnglishPage();
       return;
     }
@@ -1279,16 +1325,163 @@ void CTextService::ObserveEnglishKey(ITfContext* context, const KeyEvent& key) {
 }
 
 bool CTextService::CanLearnVocabulary(ITfContext* context) {
-  if (!context || !ascii_mode_ || english_applying_ || composition_ ||
-      !engine_.ready() || engine_.disabled() || !rime_session_ ||
-      !settings_.Get().programming_vocabulary_learning ||
-      !engine_.ProgrammingVocabularySupported())
+  if (!settings_.Get().programming_vocabulary_learning) return false;
+  auto reject = [](const char* reason) {
+    diag::Event("vocabulary", reason);
     return false;
+  };
+  if (!context || !ascii_mode_ || english_applying_ || composition_)
+    return reject("gate_mode");
+  if (!engine_.ready() || engine_.disabled() || !rime_session_)
+    return reject("gate_engine");
+  if (!engine_.ProgrammingVocabularySupported())
+    return reject("gate_unsupported");
+  if (!CanUseFocusedEditor(context)) return reject("gate_editor");
   TF_STATUS status{};
   if (FAILED(context->GetStatus(&status)) ||
-      (status.dwStaticFlags & TF_SD_READONLY))
+      (status.dwStaticFlags & TF_SD_READONLY) ||
+      (status.dwDynamicFlags & TF_SD_READONLY))
+    return reject("gate_readonly");
+  // CanUseFocusedEditor defers to the older fail-open IsSensitiveContext for
+  // other features. Learning is an explicit data-writing path and needs a
+  // separate, strict proof: a failed field/scope query is not "ordinary".
+  if (!LearningKeyboardEnabled()) return reject("gate_keyboard");
+  if (!LearningScopeSafe(context)) return reject("gate_scope");
+  return true;
+}
+
+bool CTextService::LearningKeyboardEnabled() {
+  if (!thread_mgr_) return false;
+  ITfCompartmentMgr* manager = nullptr;
+  if (FAILED(thread_mgr_->QueryInterface(
+          IID_ITfCompartmentMgr, reinterpret_cast<void**>(&manager))) ||
+      !manager)
     return false;
-  return CanUseFocusedEditor(context);
+  ITfCompartment* compartment = nullptr;
+  const HRESULT got = manager->GetCompartment(
+      GUID_COMPARTMENT_KEYBOARD_DISABLED, &compartment);
+  manager->Release();
+  if (FAILED(got) || !compartment) {
+    if (compartment) compartment->Release();
+    return false;
+  }
+  VARIANT value{};
+  VariantInit(&value);
+  const HRESULT read = compartment->GetValue(&value);
+  compartment->Release();
+  if (FAILED(read)) return false;
+  bool safe = false;
+  if (value.vt == VT_EMPTY) safe = true;
+  else if (value.vt == VT_I4) safe = value.lVal == 0;
+  else if (value.vt == VT_BOOL) safe = value.boolVal == VARIANT_FALSE;
+  VariantClear(&value);
+  return safe;
+}
+
+bool CTextService::LearningScopeSafe(ITfContext* context) {
+  bool safe = true;
+  const HRESULT hr = RunSyncEdit(
+      context, client_id_, TF_ES_READ,
+      [&](TfEditCookie cookie) -> HRESULT {
+        // An explicit input scope can be exposed as an app/read-only property
+        // or as the document property. Query both. Only documented "no value"
+        // shapes are treated as ordinary; access/selection failures reject.
+        Microsoft::WRL::ComPtr<ITfReadOnlyProperty> app_property;
+        const HRESULT app_hr =
+            context->GetAppProperty(kPropInputScope,
+                                    app_property.GetAddressOf());
+        if (app_hr != S_OK && app_hr != S_FALSE) {
+          diag::Count("vocab_scope", "app_property_hr",
+                      static_cast<long>(app_hr));
+          safe = false;
+          return S_OK;
+        }
+        TF_SELECTION selection{};
+        ULONG fetched = 0;
+        if (FAILED(context->GetSelection(cookie, TF_DEFAULT_SELECTION, 1,
+                                         &selection, &fetched)) ||
+            fetched != 1 || !selection.range) {
+          safe = false;
+          return S_OK;
+        }
+        auto inspect = [&](ITfRange* range, auto* property,
+                           const char* source) -> bool {
+          if (!property) return true;
+          VARIANT value{};
+          VariantInit(&value);
+          const HRESULT read = property->GetValue(cookie, range, &value);
+          bool allowed = false;
+          if (SUCCEEDED(read) &&
+              (value.vt == VT_EMPTY || value.vt == VT_NULL)) {
+            allowed = true;
+          } else if (FAILED(read) && value.vt == VT_EMPTY &&
+                     (read == E_FAIL || read == S_FALSE)) {
+            allowed = true;
+          } else if (SUCCEEDED(read)) {
+            IUnknown* unknown =
+                value.vt == VT_UNKNOWN
+                    ? value.punkVal
+                    : (value.vt == VT_DISPATCH ? value.pdispVal : nullptr);
+            if (unknown) {
+              ComPtr<ITfInputScope> scope;
+              if (SUCCEEDED(unknown->QueryInterface(
+                      IID_ITfInputScope,
+                      reinterpret_cast<void**>(scope.GetAddressOf()))) &&
+                  scope) {
+                InputScope* scopes = nullptr;
+                UINT count = 0;
+                if (SUCCEEDED(scope->GetInputScopes(&scopes, &count)) &&
+                    (count == 0 || scopes)) {
+                  allowed = true;
+                  for (UINT i = 0; i < count; ++i) {
+                    if (scopes[i] == IS_PASSWORD ||
+                        scopes[i] == IS_NUMERIC_PASSWORD ||
+                        scopes[i] == IS_NUMERIC_PIN ||
+                        scopes[i] == IS_ALPHANUMERIC_PIN ||
+                        scopes[i] == IS_ALPHANUMERIC_PIN_SET) {
+                      allowed = false;
+                      break;
+                    }
+                  }
+                }
+                if (scopes) CoTaskMemFree(scopes);
+              }
+            }
+          }
+          if (!allowed) {
+            diag::Count("vocab_scope", source, static_cast<long>(read));
+            diag::Count("vocab_scope", "value_type",
+                        static_cast<long>(value.vt));
+          }
+          VariantClear(&value);
+          return allowed;
+        };
+
+        if (app_hr == S_OK && app_property) {
+          if (!inspect(selection.range, app_property.Get(), "app_value"))
+            safe = false;
+        }
+        if (safe) {
+          ITfProperty* document_property = nullptr;
+          const HRESULT doc_hr =
+              context->GetProperty(kPropInputScope, &document_property);
+          if (doc_hr == S_OK && document_property) {
+            if (!inspect(selection.range, document_property,
+                         "document_value"))
+              safe = false;
+          } else if (doc_hr != S_FALSE && doc_hr != E_FAIL) {
+            // E_FAIL with no property is the documented ordinary shape used by
+            // hosts (for example WinForms) that expose no document scope.
+            diag::Count("vocab_scope", "document_property_hr",
+                        static_cast<long>(doc_hr));
+            safe = false;
+          }
+          if (document_property) document_property->Release();
+        }
+        selection.range->Release();
+        return S_OK;
+      });
+  return hr == S_OK && safe;
 }
 
 bool CTextService::ReadVocabularyWindow(ITfContext* context,
@@ -1301,7 +1494,9 @@ bool CTextService::ReadVocabularyWindow(ITfContext* context,
   if (!context || !out) return false;
   if (HWND edit = FocusedClassicEdit()) {
     if (anchor_matches) *anchor_matches = true;
-    return ReadClassicVocabularyWindow(edit, kVocabularyReadLimit, out);
+    const bool ok = ReadClassicVocabularyWindow(edit, kVocabularyReadLimit, out);
+    if (!ok) diag::Event("vocabulary", "read_classic_failed");
+    return ok;
   }
   bool read = false;
   bool matched = true;
@@ -1314,24 +1509,32 @@ bool CTextService::ReadVocabularyWindow(ITfContext* context,
           return S_FALSE;
         if (previous_anchor && anchor_matches) {
           matched = false;
-          ComPtr<ITfRange> expected;
-          if (SUCCEEDED(previous_anchor->Clone(expected.GetAddressOf()))) {
-            LONG moved = 0;
-            const HRESULT shifted =
-                delta < 0
-                    ? expected->ShiftStart(ec, delta, &moved, nullptr)
-                    : expected->ShiftEnd(ec, delta, &moved, nullptr);
-            if (SUCCEEDED(shifted) && moved == delta) {
-              LONG comparison = 0;
-              const HRESULT compared =
+          if (delta == 0) {
+            LONG comparison = 0;
+            if (SUCCEEDED(caret->CompareEnd(ec, previous_anchor,
+                                            TF_ANCHOR_END, &comparison)) &&
+                comparison == 0)
+              matched = true;
+          } else {
+            ComPtr<ITfRange> expected;
+            if (SUCCEEDED(previous_anchor->Clone(expected.GetAddressOf()))) {
+              LONG moved = 0;
+              const HRESULT shifted =
                   delta < 0
-                      ? caret->CompareStart(ec, expected.Get(),
-                                            TF_ANCHOR_START, &comparison)
-                      : caret->CompareEnd(ec, expected.Get(),
-                                          TF_ANCHOR_END, &comparison);
-              if (SUCCEEDED(compared) &&
-                  comparison == 0)
-                matched = true;
+                      ? expected->ShiftStart(ec, delta, &moved, nullptr)
+                      : expected->ShiftEnd(ec, delta, &moved, nullptr);
+              if (SUCCEEDED(shifted) && moved == delta) {
+                LONG comparison = 0;
+                const HRESULT compared =
+                    delta < 0
+                        ? caret->CompareStart(ec, expected.Get(),
+                                              TF_ANCHOR_START, &comparison)
+                        : caret->CompareEnd(ec, expected.Get(),
+                                            TF_ANCHOR_END, &comparison);
+                if (SUCCEEDED(compared) &&
+                    comparison == 0)
+                  matched = true;
+              }
             }
           }
           *anchor_matches = matched;
@@ -1346,24 +1549,43 @@ bool CTextService::ReadVocabularyWindow(ITfContext* context,
         read = true;
         return S_OK;
       });
+  if (!SUCCEEDED(hr) || !read) diag::Count("vocab_read", "tsf_hr", static_cast<long>(hr));
   return SUCCEEDED(hr) && read;
 }
 
 void CTextService::CancelVocabularyLearning() {
   vocabulary_state_.Reset();
-  if (vocabulary_pending_anchor_) {
-    vocabulary_pending_anchor_->Release();
-    vocabulary_pending_anchor_ = nullptr;
-  }
   vocabulary_refresh_pending_ = false;
+  vocabulary_test_pending_ = false;
+  vocabulary_queued_keys_.clear();
 }
 
 void CTextService::DropVocabularyConfirmation() {
   vocabulary_confirmation_pending_ = false;
+  if (vocabulary_confirmation_anchor_) {
+    vocabulary_confirmation_anchor_->Release();
+    vocabulary_confirmation_anchor_ = nullptr;
+  }
+  vocabulary_confirmation_caret_known_ = false;
+  vocabulary_confirmation_caret_ = 0;
   vocabulary_confirmation_word_.clear();
   vocabulary_confirmation_prefix_.clear();
   vocabulary_confirmation_revision_ = 0;
   vocabulary_confirmation_generation_ = 0;
+}
+
+uint64_t CTextService::NextVocabularyId() {
+  if (vocabulary_id_next_ == 0) {
+    std::random_device rd;
+    uint64_t seed = (static_cast<uint64_t>(rd()) << 32) ^ rd();
+    LARGE_INTEGER counter{};
+    QueryPerformanceCounter(&counter);
+    seed ^= static_cast<uint64_t>(counter.QuadPart);
+    seed ^= static_cast<uint64_t>(reinterpret_cast<uintptr_t>(this));
+    vocabulary_id_next_ = seed ? seed : 1;
+  }
+  const uint64_t id = vocabulary_id_next_++;
+  return id ? id : ++vocabulary_id_next_;
 }
 
 void CTextService::ScheduleVocabularyRefresh(ITfContext* context) {
@@ -1378,16 +1600,33 @@ void CTextService::ScheduleVocabularyRefresh(ITfContext* context) {
 
 void CTextService::FlushVocabularyConfirmation() {
   if (!vocabulary_confirmation_pending_) return;
-  const bool eligible = text_edit_context_ && ascii_mode_ &&
-                        vocabulary_confirmation_generation_ == generation_ &&
-                        CanLearnVocabulary(text_edit_context_);
   const std::string word = vocabulary_confirmation_word_;
   const std::string prefix = vocabulary_confirmation_prefix_;
   const uint64_t revision = vocabulary_confirmation_revision_;
+  const uint64_t confirmed_generation = vocabulary_confirmation_generation_;
+  ITfRange* anchor = vocabulary_confirmation_anchor_;
+  const bool caret_known = vocabulary_confirmation_caret_known_;
+  const DWORD expected_caret = vocabulary_confirmation_caret_;
+  bool eligible = text_edit_context_ && ascii_mode_ &&
+                  confirmed_generation == generation_ &&
+                  CanLearnVocabulary(text_edit_context_);
+  if (eligible) {
+    VocabularyWordWindow after;
+    ITfRange* fresh_anchor = nullptr;
+    bool anchor_matches = true;
+    const bool read = ReadVocabularyWindow(
+        text_edit_context_, &after, &fresh_anchor,
+        anchor ? anchor : nullptr, 0, anchor ? &anchor_matches : nullptr);
+    if (fresh_anchor) fresh_anchor->Release();
+    eligible =
+        read && (!anchor || anchor_matches) &&
+        VocabularyWindowHasToken(after, word, false) &&
+        (!caret_known || (after.caret_known && after.caret == expected_caret));
+  }
   DropVocabularyConfirmation();
   if (!eligible || word.empty() || revision == 0) return;
   autoime::VocabularyConfirmation confirmation;
-  const uint64_t id = vocabulary_confirmation_id_++;
+  const uint64_t id = NextVocabularyId();
   // Called from the candidate window's post-input timer, never from a key
   // callback. The engine itself revalidates revision, word/query and id.
   engine_.VocabularyConfirm(word, prefix, revision, id, &confirmation);
@@ -1397,10 +1636,19 @@ void CTextService::FlushVocabularyConfirmation() {
 
 void CTextService::QueueVocabularyConfirmation(const std::string& word,
                                                const std::string& prefix,
-                                               uint64_t revision) {
+                                               uint64_t revision,
+                                               ITfRange* anchor,
+                                               bool caret_known,
+                                               DWORD expected_caret) {
   DropVocabularyConfirmation();
-  if (word.empty() || prefix.empty() || revision == 0) return;
+  if (word.empty() || prefix.empty() || revision == 0) {
+    if (anchor) anchor->Release();
+    return;
+  }
   vocabulary_confirmation_pending_ = true;
+  vocabulary_confirmation_anchor_ = anchor;  // ownership transferred
+  vocabulary_confirmation_caret_known_ = caret_known;
+  vocabulary_confirmation_caret_ = expected_caret;
   vocabulary_confirmation_word_ = word;
   vocabulary_confirmation_prefix_ = prefix;
   vocabulary_confirmation_revision_ = revision;
@@ -1413,67 +1661,76 @@ void CTextService::QueueVocabularyConfirmation(const std::string& word,
   }
 }
 
-bool CTextService::VerifyVocabularyPending(ITfContext* context) {
-  if (!vocabulary_state_.pending()) return true;
-  ITfRange* before_anchor = vocabulary_pending_anchor_;
-  vocabulary_pending_anchor_ = nullptr;
-  bool anchor_matches = true;
-  VocabularyWordWindow after;
-  ITfRange* current_anchor = nullptr;
-  const bool read = ReadVocabularyWindow(
-      context, &after, &current_anchor, before_anchor,
-      vocabulary_state_.pending_delta(), &anchor_matches);
-  if (before_anchor) before_anchor->Release();
-  if (current_anchor) current_anchor->Release();
-  if (!read || (before_anchor && !anchor_matches)) {
-    vocabulary_state_.Reset();
-    return false;
-  }
-  const auto verified = vocabulary_state_.Verify(after);
-  if (verified == autoime::VocabularyLearningState::Verification::kMismatch) {
-    diag::Event("vocabulary", "edit_mismatch_discard");
-    return false;
-  }
-  if (verified ==
-      autoime::VocabularyLearningState::Verification::kCompletedWord) {
-    const std::string word = vocabulary_state_.observed_word();
-    vocabulary_state_.Reset();
-    if (word.empty() || !CanLearnVocabulary(context)) return false;
-    const uint64_t event_id = vocabulary_observation_id_++;
+void CTextService::FlushVocabularyObservations() {
+  if (vocabulary_observe_pending_.empty()) return;
+  std::vector<std::string> pending;
+  pending.swap(vocabulary_observe_pending_);
+  if (!settings_.Get().programming_vocabulary_learning || !engine_.ready() ||
+      engine_.disabled() || !engine_.ProgrammingVocabularySupported())
+    return;
+  for (const std::string& word : pending) {
     autoime::VocabularyObservation observation;
-    const bool sent = engine_.VocabularyObserve(word, event_id, &observation);
+    const bool sent =
+        engine_.VocabularyObserve(word, NextVocabularyId(), &observation);
     diag::Event("vocabulary",
                 sent && observation.ok
                     ? (observation.persisted ? "observe_persisted"
                                              : "observe_pending")
                     : "observe_not_counted");
-    return sent && observation.ok;
   }
-  return true;
 }
 
 void CTextService::RefreshVocabulary() {
+  vocabulary_test_pending_ = false;
   if (vocabulary_confirmation_pending_) FlushVocabularyConfirmation();
-  if (!vocabulary_refresh_pending_) return;
-  vocabulary_refresh_pending_ = false;
-  ComPtr<ITfContext> context = text_edit_context_;
-  if (!context) {
-    CancelVocabularyLearning();
-    return;
+  if (!vocabulary_queued_keys_.empty()) {
+    std::vector<char> queued;
+    queued.swap(vocabulary_queued_keys_);
+    vocabulary_refresh_pending_ = false;
+    ComPtr<ITfContext> context = text_edit_context_;
+    if (!context || !CanLearnVocabulary(context.Get())) {
+      CancelVocabularyLearning();
+    } else {
+      VocabularyWordWindow after;
+      ITfRange* fresh_anchor = nullptr;
+      const bool read =
+          ReadVocabularyWindow(context.Get(), &after, &fresh_anchor);
+      if (fresh_anchor) fresh_anchor->Release();
+      std::vector<std::string> completed;
+      if (read &&
+          vocabulary_state_.ApplyObservedBatch(after, queued, &completed)) {
+        for (const std::string& word : completed)
+          vocabulary_observe_pending_.push_back(word);
+      } else {
+        if (!read) diag::Event("vocabulary", "batch_read_failed");
+        else diag::Event("vocabulary", "batch_mismatch_discard");
+        vocabulary_state_.Reset();
+      }
+      FlushVocabularyObservations();
+      return;
+    }
   }
-  if (vocabulary_state_.pending()) {
-    VerifyVocabularyPending(context.Get());
-    return;
+  if (vocabulary_refresh_pending_) {
+    vocabulary_refresh_pending_ = false;
+    ComPtr<ITfContext> context = text_edit_context_;
+    if (!context || !CanLearnVocabulary(context.Get())) {
+      CancelVocabularyLearning();
+    } else if (vocabulary_state_.active()) {
+      VocabularyWordWindow after;
+      ITfRange* fresh_anchor = nullptr;
+      const bool read =
+          ReadVocabularyWindow(context.Get(), &after, &fresh_anchor);
+      if (fresh_anchor) fresh_anchor->Release();
+      if (!read || !vocabulary_state_.StillCurrent(after)) {
+        CancelVocabularyLearning();
+        diag::Event("vocabulary", "stale_active_discard");
+      }
+    }
   }
-  if (!vocabulary_state_.active()) return;
-  VocabularyWordWindow after;
-  ITfRange* fresh_anchor = nullptr;
-  const bool read = ReadVocabularyWindow(context.Get(), &after, &fresh_anchor);
-  if (fresh_anchor) fresh_anchor->Release();
-  if (!read || !vocabulary_state_.StillCurrent(after)) {
-    CancelVocabularyLearning();
-    diag::Event("vocabulary", "stale_active_discard");
-  }
+  // Writes to the owner happen only here in the candidate-window post-input
+  // timer, never in OnKeyDown. Confirmation is sent before new observations
+  // so a just-completed selection cannot be invalidated by another word.
+  FlushVocabularyObservations();
 }
 
 void CTextService::ObserveVocabularyKey(ITfContext* context,
@@ -1488,55 +1745,34 @@ void CTextService::ObserveVocabularyKey(ITfContext* context,
   }
   if (key.vk == VK_SHIFT || key.vk == VK_CONTROL || key.vk == VK_MENU) return;
   UpdateTextEditSink(context);
-  if (vocabulary_state_.pending() && !VerifyVocabularyPending(context)) return;
-  if (!CanLearnVocabulary(context)) {
-    CancelVocabularyLearning();
-    return;
-  }
-
   const bool backspace = key.vk == VK_BACK;
   const bool space = key.vk == VK_SPACE;
   char character = 0;
   if (!backspace && !space) {
-    const int keysym = KeysymForVk(key.vk, key.mods.shift);
-    if (keysym > 0 && keysym <= 0x7f) {
-      const char c = static_cast<char>(keysym);
-      if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-          (c >= '0' && c <= '9') || c == '-' || c == '_')
-        character = c;
+    if (key.vk >= 'A' && key.vk <= 'Z') {
+      const bool caps = (GetKeyState(VK_CAPITAL) & 1) != 0;
+      const bool upper = key.mods.shift != caps;
+      character = static_cast<char>(key.vk);
+      if (!upper) character = static_cast<char>(character - 'A' + 'a');
+    } else if (key.vk >= VK_NUMPAD0 && key.vk <= VK_NUMPAD9) {
+      if ((GetKeyState(VK_NUMLOCK) & 1) != 0)
+        character = static_cast<char>('0' + (key.vk - VK_NUMPAD0));
+    } else {
+      const int keysym = KeysymForVk(key.vk, key.mods.shift);
+      if (keysym > 0 && keysym <= 0x7f) {
+        const char c = static_cast<char>(keysym);
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+            (c >= '0' && c <= '9') || c == '-' || c == '_')
+          character = c;
+      }
     }
   }
-  if (!vocabulary_state_.active()) {
-    if (backspace || space || !character ||
-        !((character >= 'a' && character <= 'z') ||
-          (character >= 'A' && character <= 'Z')))
-      return;
-  } else if (!character && !backspace && !space) {
-    CancelVocabularyLearning();
-    return;
-  }
-
-  VocabularyWordWindow before;
-  ITfRange* anchor = nullptr;
-  if (!ReadVocabularyWindow(context, &before, &anchor)) {
-    if (anchor) anchor->Release();
-    CancelVocabularyLearning();
-    return;
-  }
-  if (vocabulary_pending_anchor_) {
-    vocabulary_pending_anchor_->Release();
-    vocabulary_pending_anchor_ = nullptr;
-  }
-  const auto decision =
-      vocabulary_state_.Press(before, character, backspace, space);
-  if (decision.schedule) {
-    vocabulary_pending_anchor_ = anchor;
-    anchor = nullptr;
-    ScheduleVocabularyRefresh(context);
-  } else {
-    CancelVocabularyLearning();
-  }
-  if (anchor) anchor->Release();
+  char code = 0;
+  if (backspace) code = '\b';
+  else if (space) code = ' ';
+  else code = character ? character : 0;
+  vocabulary_queued_keys_.push_back(code);
+  ScheduleVocabularyRefresh(context);
 }
 
 bool CTextService::BeginEnglishSelection(ITfContext* context, bool apply) {
@@ -1692,6 +1928,9 @@ void CTextService::SelectEnglishCandidate(int index, uint64_t version) {
   const uint64_t vocabulary_revision = english_vocabulary_revision_;
   const auto length = static_cast<LONG>(prefix.size());
   bool wrote_automatic = false;
+  ITfRange* confirmation_anchor = nullptr;
+  bool confirmation_caret_known = false;
+  DWORD confirmation_caret = 0;
   english_applying_ = true;
   if (english_edit_) {
     HWND edit = FocusedClassicEdit();
@@ -1720,6 +1959,10 @@ void CTextService::SelectEnglishCandidate(int index, uint64_t version) {
               after.caret_known &&
               after.caret == offset - static_cast<DWORD>(length) + replacement.size() &&
               VocabularyWindowHasToken(after, original, false);
+          if (wrote_automatic) {
+            confirmation_caret_known = true;
+            confirmation_caret = after.caret;
+          }
         }
       }
     }
@@ -1753,9 +1996,14 @@ void CTextService::SelectEnglishCandidate(int index, uint64_t version) {
         const std::string spelled = WideToUtf8Text(replacement);
         const bool read = ReadTsfVocabularyWindow(
             context.Get(), ec, kVocabularyReadLimit, &after, &current_caret);
-        if (current_caret) current_caret->Release();
         wrote_automatic =
-            read && VocabularyWindowHasToken(after, spelled, false);
+            read && current_caret &&
+            VocabularyWindowHasToken(after, spelled, false);
+        if (wrote_automatic && current_caret) {
+          confirmation_anchor = current_caret;  // transfer to timer binder
+        } else if (current_caret) {
+          current_caret->Release();
+        }
         if (!wrote_automatic) return S_FALSE;
       }
       return hr;
@@ -1765,9 +2013,13 @@ void CTextService::SelectEnglishCandidate(int index, uint64_t version) {
   english_applying_ = false;
   CancelVocabularyLearning();
   DismissEnglishPage();
-  if (wrote_automatic)
+  if (wrote_automatic) {
     QueueVocabularyConfirmation(WideToUtf8Text(replacement), prefix,
-                                vocabulary_revision);
+                                vocabulary_revision, confirmation_anchor,
+                                confirmation_caret_known, confirmation_caret);
+    confirmation_anchor = nullptr;
+  }
+  if (confirmation_anchor) confirmation_anchor->Release();
 }
 
 KeyEvent CTextService::MakeKeyEvent(WPARAM wParam, LPARAM lParam) const {
@@ -1827,11 +2079,13 @@ bool CTextService::ToggleProgrammerMode() {
 }
 
 bool CTextService::OpenQuickAdd() {
+  CancelVocabularyLearning();
   if (!EnsureEngine()) return false;
   return engine_.OpenUi(1);
 }
 
 bool CTextService::OpenSettings() {
+  CancelVocabularyLearning();
   if (!EnsureEngine()) return false;
   return engine_.OpenUi(2);
 }
@@ -2363,6 +2617,7 @@ bool CTextService::VoiceTargetValid() {
 }
 
 bool CTextService::VoiceAction(ITfContext* context) {
+  CancelVocabularyLearning();
   diag::Event("voice", "action_invoke");
   auto& voice = candidate_wnd_.voice();
   if (candidate_wnd_.PanelVisible() && (context != emoji_context_ ||
@@ -2387,6 +2642,7 @@ bool CTextService::VoiceAction(ITfContext* context) {
 }
 
 bool CTextService::OpenPanel(ITfContext* context, PanelKind kind) {
+  CancelVocabularyLearning();
   if ((kind == PanelKind::Symbol && candidate_wnd_.symbol().visible()) ||
       (kind == PanelKind::Emoji && candidate_wnd_.emoji().visible()) ||
       !CanUseFocusedEditor(context)) {
@@ -2717,6 +2973,7 @@ void CTextService::CloseAiResources() {
 }
 
 bool CTextService::OpenAi(ITfContext* context) {
+  CancelVocabularyLearning();
   BindAiCallbacks();
   if (candidate_wnd_.ai().visible()) return true;
   if (!CanUseFocusedEditor(context)) { diag::Event("ai", "open_not_focusable"); return false; }
@@ -4042,6 +4299,7 @@ bool CTextService::LookupKey(ITfContext* context, const KeyEvent& key, bool appl
 
 bool CTextService::OpenQuickLookupFromContext(ITfContext* context) {
   if (!context) return false;
+  CancelVocabularyLearning();
   const uint64_t now_tick = GetTickCount64();
   if (lookup_last_launch_tick_ != 0 && now_tick - lookup_last_launch_tick_ < 200) {
     ImeLog("lookup_handoff status=debounced tick=%llu", (unsigned long long)now_tick);
@@ -4132,7 +4390,17 @@ STDMETHODIMP CTextService::OnTestKeyDown(ITfContext* pic, WPARAM wParam,
     *pfEaten = TRUE;
     return S_OK;
   }
-  if (!decision.eat) ObserveEnglishKey(pic, key);
+  if (!decision.eat) {
+    // Some hosts only call Test for a key they will insert themselves. The
+    // bounded state machine therefore arms on Test and verifies the actual
+    // host edit on its post-input timer; the matching Down (when present) is
+    // de-duplicated instead of counting the same physical key twice.
+    ObserveEnglishKey(pic, key);
+    ObserveVocabularyKey(pic, key);
+    vocabulary_test_pending_ = true;
+    vocabulary_test_key_ = key;
+    vocabulary_test_generation_ = generation_;
+  }
   *pfEaten = decision.eat ? TRUE : FALSE;
   return S_OK;
 }
@@ -4165,8 +4433,15 @@ STDMETHODIMP CTextService::OnKeyDown(ITfContext* pic, WPARAM wParam,
     return S_OK;
   }
   if (!decision.eat) {
+    const KeyEvent& armed = vocabulary_test_key_;
+    const bool same_physical_key =
+        vocabulary_test_pending_ && vocabulary_test_generation_ == generation_ &&
+        armed.vk == key.vk && armed.mods.shift == key.mods.shift &&
+        armed.mods.ctrl == key.mods.ctrl && armed.mods.alt == key.mods.alt &&
+        armed.mods.win == key.mods.win && armed.repeat == key.repeat;
+    vocabulary_test_pending_ = false;
     ObserveEnglishKey(pic, key);
-    ObserveVocabularyKey(pic, key);
+    if (!same_physical_key) ObserveVocabularyKey(pic, key);
   }
   *pfEaten = decision.eat ? TRUE : FALSE;
   return S_OK;

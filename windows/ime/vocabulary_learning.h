@@ -9,6 +9,7 @@
 
 #include <cstddef>
 #include <string>
+#include <vector>
 
 namespace autoime {
 
@@ -44,6 +45,17 @@ class VocabularyLearningState {
   // No key is pending: check that an active token is still exactly at the
   // caret with both boundaries intact (duplicate edit notifications, etc.).
   bool StillCurrent(const VocabularyWordWindow& after) const;
+  // PLAN-029 TSF path: TSF can call Test without Down and some hosts present a
+  // transient selection while inside the key callback. Key notifications are
+  // therefore queued as codes (word char, '\b' backspace, ' ' boundary) and
+  // verified once against the bounded window after the host has applied the
+  // whole batch. On success, state advances to the final active token and
+  // completed_words receives each exact spelling terminated by a real space.
+  // A malformed/unsupported sequence or a mismatching window resets state and
+  // returns false (never partially observes).
+  bool ApplyObservedBatch(const VocabularyWordWindow& after,
+                          const std::vector<char>& key_codes,
+                          std::vector<std::string>* completed_words);
   void Reset();
 
   bool active() const { return active_; }

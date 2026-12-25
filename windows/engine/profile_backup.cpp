@@ -62,6 +62,7 @@ const char* const kVocabularyMember = autoime::kProgrammingVocabularyFile;
 
 const char* const kJournalSuffix = ".restore-journal";
 const char* const kOldSettingsSuffix = ".restore-settings-old";
+const char* const kNewSettingsSuffix = ".restore-settings-new";
 
 std::wstring Wide(const std::string& utf8) {
   if (utf8.empty()) return std::wstring();
@@ -1170,6 +1171,9 @@ std::string JournalPath(const std::string& user_dir) {
 std::string OldSettingsPath(const std::string& user_dir) {
   return user_dir + kOldSettingsSuffix;
 }
+std::string NewSettingsPath(const std::string& user_dir) {
+  return user_dir + kNewSettingsSuffix;
+}
 
 struct Journal {
   std::string state;
@@ -1240,6 +1244,7 @@ bool ReadJournal(const std::string& user_dir, Journal* journal,
 void DeleteJournalFiles(const std::string& user_dir) {
   DeleteFileW(Wide(JournalPath(user_dir)).c_str());
   DeleteFileW(Wide(OldSettingsPath(user_dir)).c_str());
+  DeleteFileW(Wide(NewSettingsPath(user_dir)).c_str());
 }
 
 // PLAN-029: the learning permission is a target-local decision. Read it from
@@ -1269,7 +1274,12 @@ bool OriginalLearningPermission(const std::string& user_dir, bool* enabled,
 bool PublishSettingsFromTarget(const std::string& user_dir,
                                const ProfilePaths& paths, std::string* detail) {
   if (paths.settings_file.empty()) return true;
-  const std::string restored = Join(user_dir, kSettingsMember);
+  const std::string extracted = Join(user_dir, kSettingsMember);
+  const std::string preserved = NewSettingsPath(user_dir);
+  // Before commit the extracted copy may already have been removed by an
+  // earlier publish. Keep a sibling snapshot so post-publish crash recovery is
+  // idempotent and does not rebuild settings from defaults (PLAN-029).
+  const std::string restored = Exists(preserved) ? preserved : extracted;
   bool learning_enabled = false;
   if (!OriginalLearningPermission(user_dir, &learning_enabled, detail))
     return false;
@@ -1295,8 +1305,8 @@ bool PublishSettingsFromTarget(const std::string& user_dir,
       *detail = error.empty() ? "cannot publish restored settings" : error;
     return false;
   }
-  if (restored_present && !SameFilePath(restored, paths.settings_file))
-    DeleteFileW(Wide(restored).c_str());
+  if (Exists(extracted) && !SameFilePath(extracted, paths.settings_file))
+    DeleteFileW(Wide(extracted).c_str());
   return true;
 }
 
@@ -1366,6 +1376,15 @@ bool PublishLocked(const std::string& user_dir, const std::string& staging_dir,
       !WriteWhole(OldSettingsPath(user_dir), old_settings, detail))
     return false;
   if (!settings_existed) DeleteFileW(Wide(OldSettingsPath(user_dir)).c_str());
+  const std::string extracted_settings = Join(staging_dir, kSettingsMember);
+  if (Exists(extracted_settings)) {
+    std::string restored_bytes;
+    if (!ReadWhole(extracted_settings, 1u << 20, &restored_bytes, detail) ||
+        !WriteWhole(NewSettingsPath(user_dir), restored_bytes, detail))
+      return false;
+  } else {
+    DeleteFileW(Wide(NewSettingsPath(user_dir)).c_str());
+  }
 
   Journal journal;
   journal.state = "prepared";
@@ -1374,7 +1393,10 @@ bool PublishLocked(const std::string& user_dir, const std::string& staging_dir,
   journal.old = old_dir;
   journal.snapshot = snapshot_file;
   journal.settings_existed = settings_existed;
-  if (!WriteJournal(user_dir, journal, detail)) return false;
+  if (!WriteJournal(user_dir, journal, detail)) {
+    DeleteJournalFiles(user_dir);
+    return false;
+  }
 
   const bool target_exists = IsDir(user_dir);
   if (target_exists) {

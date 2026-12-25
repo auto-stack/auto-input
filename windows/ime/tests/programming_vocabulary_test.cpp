@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <algorithm>
 #include <fstream>
+#include <limits>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -191,6 +192,15 @@ void RunProgrammingVocabularyContract(const std::string& corpus_path,
   check(!autoime::ParseProgrammingVocabulary(
             "version=1\nauto-lang\t1\t0\n", &parsed, &error),
         "typed count below two refused");
+  check(autoime::ParseProgrammingVocabulary(
+            "version=1\nauto-lang\t4294967295\t4294967295\n", &parsed, &error) &&
+            parsed.size() == 1 &&
+            parsed.front().typed == (std::numeric_limits<uint32_t>::max)() &&
+            parsed.front().selected == (std::numeric_limits<uint32_t>::max)(),
+        "saturated uint32 counters survive durable round-trip");
+  check(!autoime::ParseProgrammingVocabulary(
+            "version=1\nauto-lang\t4294967296\t0\n", &parsed, &error),
+        "counter above uint32 refused");
   check(!autoime::ParseProgrammingVocabulary(
             "version=1\nauto-lang\t2\t0\nauto-lang\t2\t0\n", &parsed, &error),
         "duplicate spelling refused");
@@ -523,4 +533,37 @@ void RunVocabularyLearningContract(int* checks, int* failures) {
             press_and_verify(state, L"Ve", 'c') &&
             press_and_verify(state, L"Vec", '3'),
         "digit continuation is trackable after a letter start");
+
+  // The TSF host queues key notifications and validates the whole host-applied
+  // batch after its callback returns (Notepad may present a transient range
+  // during OnTestKeyDown). These transitions are read-after-edit only.
+  autoime::VocabularyLearningState batch;
+  std::vector<char> keys = {'a', 'u', 't', 'o', '-', 'l', 'a', 'n', 'g', ' '};
+  std::vector<std::string> completed;
+  check(batch.ApplyObservedBatch(window(L"auto-lang "), keys, &completed) &&
+            completed == std::vector<std::string>{"auto-lang"} && !batch.active(),
+        "observed batch verifies a completed host-applied word");
+  check(!batch.ApplyObservedBatch(window(L"wrong "), keys, &completed) &&
+            completed.empty() && !batch.active(),
+        "observed batch mismatch resets without observation");
+  keys.pop_back();
+  check(batch.ApplyObservedBatch(window(L"auto-lang"), keys, &completed) &&
+            completed.empty() && batch.active() &&
+            batch.token() == "auto-lang",
+        "observed batch retains an unfinished verified token");
+  check(batch.ApplyObservedBatch(window(L"auto-lan "), {'\b', ' '},
+                                 &completed) &&
+            completed == std::vector<std::string>{"auto-lan"} && !batch.active(),
+        "observed batch completes the prior token with a real space");
+  batch.Reset();
+  std::vector<char> sensitive = {'p', 'a', 's', 's', 'w', 'o', 'r', 'd', ' '};
+  check(batch.ApplyObservedBatch(window(L"password "), sensitive, &completed) &&
+            completed.empty() && !batch.active(),
+        "observed batch verifies but never emits a sensitive word");
+  batch.Reset();
+  std::vector<char> deleted_then_typed = {'x', '\b', 'a', 'b', 'c'};
+  check(batch.ApplyObservedBatch(window(L"abc"), deleted_then_typed,
+                                 &completed) &&
+            batch.active() && batch.token() == "abc",
+        "observed batch models host-applied backspace before continuing");
 }

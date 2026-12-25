@@ -1648,10 +1648,10 @@ function Test-ProgrammingVocabularyHost([uint32]$hostPid, [scriptblock]$read,
 
     & $clear
     Pump 35
-    if (-not (Send-EnglishText 'auto-os' $isTarget)) { return }
+    if (-not (Send-EnglishText 'auto-o' $isTarget)) { return }
     Check ((Wait-EnglishCandidate $hostPid $isTarget) -ne [IntPtr]::Zero) 'second learned word is also visible as a candidate'
     if (-not (Enter-EnglishSelection $isTarget)) { return }
-    Tap 0x32 -DelayMs 18
+    Tap 0x31 -DelayMs 18
     Pump 180
     Check ((& $read) -ceq 'auto-os') 'keyboard selection commits auto-os'
     Check (Wait-VocabularyRow 'auto-os' 2 1) 'auto-os selection increments only its own selected count'
@@ -2022,7 +2022,8 @@ function Run-SelfHostedChecks {
           Pump 250
           Check ($null -eq (Get-VocabularyRow 'protect-word')) 'protected ordinary typing is not observed or persisted'
           $password.Dispose()
-          & $clear
+          $box.Clear()
+          Pump 35
           $box.ReadOnly = $true
           $null = $box.Focus()
           Pump 35
@@ -2274,7 +2275,9 @@ function Run-NotepadChecks {
   $sentinel = if ($EmojiCase) { 'autoime-test-' + [guid]::NewGuid().ToString('N') } else { '' }
   [IO.File]::WriteAllText($file, [string]$sentinel, [Text.UTF8Encoding]::new($false))
   $notepadArgs = '"' + $file + '"'
-  if ($EmojiCase -or $AiAssistant -or $VoiceCleanup) { $notepadArgs = $notepadArgs + ' --multiInst' }
+  if ($EmojiCase -or $AiAssistant -or $VoiceCleanup -or $EnglishCoverage -eq 'ProgrammingVocabulary') {
+    $notepadArgs = $notepadArgs + ' --multiInst'
+  }
   Start-Process notepad.exe -ArgumentList $notepadArgs
   $win = $null
   $leaf = Split-Path $file -Leaf

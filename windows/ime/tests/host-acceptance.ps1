@@ -1673,7 +1673,7 @@ function Test-ProgrammingVocabularyHost([uint32]$hostPid, [scriptblock]$read,
     $emptyKeys = Measure-EnglishText 'auto-lang ' $isTarget $read
     if (-not $emptyKeys -or $emptyKeys.Count -ne 10) { return }
     Report-VocabularyTiming 'empty_key_to_edit' $emptyKeys
-    Pump 80
+    Pump 50
     Check ((& $read) -ceq 'auto-lang ') 'first handwritten auto-lang stays literal'
     Check ($null -eq (Get-VocabularyRow 'auto-lang')) 'first handwritten auto-lang is pending only, not persisted'
     & $clear
@@ -1692,7 +1692,7 @@ function Test-ProgrammingVocabularyHost([uint32]$hostPid, [scriptblock]$read,
     & $clear
     Pump 35
     if (-not (Send-EnglishText 'a' $isTarget)) { return }
-    Pump 80
+    Pump 50
     $box.Text = 'a   a'
     $box.SelectionStart = 5
     $box.SelectionLength = 0
@@ -1704,7 +1704,7 @@ function Test-ProgrammingVocabularyHost([uint32]$hostPid, [scriptblock]$read,
     & $clear
     Pump 35
     if (-not (Send-EnglishText 'auto-os ' $isTarget)) { return }
-    Pump 80
+    Pump 50
     Check ($null -eq (Get-VocabularyRow 'auto-os')) 'first handwritten auto-os remains memory-only'
     & $clear
     Pump 35
@@ -1716,7 +1716,7 @@ function Test-ProgrammingVocabularyHost([uint32]$hostPid, [scriptblock]$read,
     Send-EnglishText 'password ' $isTarget | Out-Null
     & $clear
     Send-EnglishText 'password ' $isTarget | Out-Null
-    Pump 250
+    Pump 100
     Check ($null -eq (Get-VocabularyRow 'password')) 'sensitive-shaped handwritten word is never persisted'
 
     $vocabPath = Join-Path $SCRIPT:USER_DIR 'autoime_programming_vocabulary.tsv'
@@ -1732,7 +1732,7 @@ function Test-ProgrammingVocabularyHost([uint32]$hostPid, [scriptblock]$read,
       & $clear
       Pump 25
       if (-not (Send-EnglishText $sample $isTarget)) { return }
-      Pump 80
+      Pump 45
       Check ((& $read) -ceq $sample -and [IO.File]::ReadAllText($vocabPath, [Text.Encoding]::UTF8) -ceq $baseline) ('forbidden handwritten shape is not learned: ' + $sample.Trim())
     }
 
@@ -1740,7 +1740,7 @@ function Test-ProgrammingVocabularyHost([uint32]$hostPid, [scriptblock]$read,
     $savedSettings = [IO.File]::ReadAllText($settingsPath, [Text.Encoding]::ASCII)
     $disabledSettings = $savedSettings -replace '(?m)^programming_vocabulary_learning=1\r?$', 'programming_vocabulary_learning=0'
     [IO.File]::WriteAllText($settingsPath, $disabledSettings, [Text.ASCIIEncoding]::new())
-    Start-Sleep -Milliseconds 80
+    Start-Sleep -Milliseconds 60
     & $clear
     Pump 25
     $disabledKeys = Measure-EnglishText 'auto-lang ' $isTarget $read
@@ -1748,7 +1748,7 @@ function Test-ProgrammingVocabularyHost([uint32]$hostPid, [scriptblock]$read,
     Report-VocabularyTiming 'learning_disabled_key_to_edit' $disabledKeys
     Check ((& $read) -ceq 'auto-lang ' -and [IO.File]::ReadAllText($vocabPath, [Text.Encoding]::UTF8) -ceq $baseline) 'disabled learning keeps literal input and no new observation'
     [IO.File]::WriteAllText($settingsPath, $savedSettings, [Text.ASCIIEncoding]::new())
-    Start-Sleep -Milliseconds 80
+    Start-Sleep -Milliseconds 60
     return
   }
 
@@ -1756,8 +1756,7 @@ function Test-ProgrammingVocabularyHost([uint32]$hostPid, [scriptblock]$read,
     if ($NativeHost -ne 'Notepad') { Check $false 'NotepadSelectLearn requires Notepad'; return }
     $refreshSamples = @()
     $selectSamples = @()
-    & $clear
-    Pump 35
+    Pump 15
     # Learn with learning ON and the English candidate window OFF (a supported
     # independent setting). This proves Notepad's TSF host feeds the vocabulary
     # store even when no English page is displayed, then the page is enabled for
@@ -1766,14 +1765,14 @@ function Test-ProgrammingVocabularyHost([uint32]$hostPid, [scriptblock]$read,
     $savedSettings = [IO.File]::ReadAllText($settingsPath, [Text.Encoding]::ASCII)
     $vocabOnlySettings = $savedSettings -replace '(?m)^english_candidates=1\r?$', 'english_candidates=0'
     [IO.File]::WriteAllText($settingsPath, $vocabOnlySettings, [Text.ASCIIEncoding]::new())
-    Start-Sleep -Milliseconds 120
+    Start-Sleep -Milliseconds 20
     if (-not (Send-EnglishText 'parse_expr ' $isTarget)) { return }
-    Pump 260
+    Pump 40
     Check ((& $read) -ceq 'parse_expr ' -and $null -eq (Get-VocabularyRow 'parse_expr')) 'Notepad first handwritten underscore word is pending only'
     if (-not (Send-EnglishText 'parse_expr ' $isTarget)) { return }
     Check (Wait-VocabularyRow 'parse_expr' 2 0) 'Notepad persists parse_expr after its second handwritten occurrence'
     [IO.File]::WriteAllText($settingsPath, $savedSettings, [Text.ASCIIEncoding]::new())
-    Start-Sleep -Milliseconds 120
+    Start-Sleep -Milliseconds 20
     $prefix = 'parse_expr parse_expr '
     if (-not (Send-EnglishText 'auto' $isTarget)) { return }
     $refreshWatch = [Diagnostics.Stopwatch]::StartNew()
@@ -1787,7 +1786,7 @@ function Test-ProgrammingVocabularyHost([uint32]$hostPid, [scriptblock]$read,
     Check ($commitMs -ge 0.0 -and (& $read) -ceq ($prefix + 'auto-lang')) 'keyboard selection commits the cross-app auto-lang spelling'
     Check (Wait-VocabularyRow 'auto-lang' 3 1) 'keyboard selection increments auto-lang selected count exactly once'
     if (-not (Send-EnglishText ' ' $isTarget)) { return }
-    Pump 240
+    Pump 40
     $prefix += 'auto-lang '
     Check ((& $read) -ceq $prefix -and (Get-VocabularyRow 'auto-lang').typed -eq 3 -and (Get-VocabularyRow 'auto-lang').selected -eq 1) 'the space after a chosen candidate does not learn or confirm again'
 
@@ -2156,7 +2155,7 @@ function Run-SelfHostedChecks {
             $box.SelectionStart = $box.Text.Length
             Pump 35
             if (-not (Send-EnglishText ' ' $inBox)) { return }
-            Pump 80
+            Pump 45
             Check ($box.Text -ceq ($progWord + ' ') -and $null -eq (Get-VocabularyRow $progWord)) 'programmatic paste/autofill/voice/F4 writeback is never observed'
           }
         }

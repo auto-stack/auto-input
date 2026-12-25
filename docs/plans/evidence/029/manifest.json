@@ -1,0 +1,62 @@
+{
+  "schema": "plan-029-evidence/v1",
+  "plan_id": "PLAN-029",
+  "plan_revision": 1,
+  "overall_status": "execution_done",
+  "task_verified": "T-01 T-02 T-03 T-04 T-05",
+  "code_commit": "051d250a58cb0318e98124bc74e1194430a797c1",
+  "base_commit": "5d535d2b0cba2146217bbdfcf6e9c1785dfd2f35",
+  "generated_at": "2026-12-25T01:26:42Z",
+  "source_artifact_dir": "D:/autostack/plan-artifacts/plan-029/auto-input/t05/final",
+  "build": "windows/ime/build-debug (CMake Debug, incremental)",
+  "files": {
+    "coordination-owner-restore.log": {
+      "bytes": 1232,
+      "sha256": "c935973489f430097bc771825da67831c0eac113c2865a4165397158c0026663"
+    },
+    "coordination-stale-confirm.log": {
+      "bytes": 916,
+      "sha256": "3a349275db3e3b2781b04059a4dcb564d8ec766871ceafb87a091642f0bf3020"
+    },
+    "host-notepad-select-learn.log": {
+      "bytes": 1988,
+      "sha256": "4df80e28a86ba6ae5059636433712e298b99a67788d28697c1877439f8c64121"
+    },
+    "host-owner.err.log": {
+      "bytes": 403,
+      "sha256": "9f0b8b4d00782620296760e5a838b668ba35d757960f61985a2060c8f21ccae4"
+    },
+    "host-owner.out.log": {
+      "bytes": 576,
+      "sha256": "9ee661bc768cda24f492ec7b79b25bca36a7b5ae844a0f467fbc7bd48873517f"
+    },
+    "host-profile-init.log": {
+      "bytes": 788,
+      "sha256": "ddc98284d1072a6798576ef1a768bf19e7c275e685d4483704dcd6eb69dbf55d"
+    },
+    "host-winforms-learn.log": {
+      "bytes": 1567,
+      "sha256": "154d7096815e359a8e1515d8619d4e3fef8bc408658f13d5892721ab152af39c"
+    },
+    "host-winforms-select.log": {
+      "bytes": 1492,
+      "sha256": "fa5bce1380cd194dad8b9402d010a867b40c49a33bc51a055e1b48d16af5ad83"
+    },
+    "native.log": {
+      "bytes": 1925,
+      "sha256": "e149e5861f7f7c9d72661e6e76a4fb06674301be452d375004a3880ce930ff8c"
+    },
+    "profile-backup.log": {
+      "bytes": 14551,
+      "sha256": "5eba47da6a2542cacdf9ea2b7f93953453185239a1269559eda96afab4cff9cc"
+    },
+    "run-plan004.log": {
+      "bytes": 2417,
+      "sha256": "e9b69c22a746c748c783918b4b8b89a29e404dbaeca20095279c1a58caa19387"
+    },
+    "summary.json": {
+      "bytes": 2376,
+      "sha256": "74e958cad13a410982e9145c30bb3a679357cda7244f06dc39c919cda78709b9"
+    }
+  }
+}

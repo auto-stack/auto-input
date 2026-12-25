@@ -1,0 +1,61 @@
+{
+  "plan": "PLAN-029",
+  "generated_at": "2026-12-25T01:18:07Z",
+  "git_head": "051d250a58cb0318e98124bc74e1194430a797c1",
+  "debug_build": "D:\\autostack\\auto-input\\windows\\ime\\build-debug",
+  "fixture_sha256": "43D62A27B72C0ECED1B971B28B31FA28BACD6040876487508B55D9975A3A8DCD",
+  "engine_sha256": "B72D83F2CD48FF9494B380DDB702B2CF18BAD5AA7BC83BBE5702CF0C55479882",
+  "dll_sha256": "675051A21E5EA2E6BCB489B9FE3E72A2BAD0C4FAA109C76F02169CECE05317F1",
+  "phases": {
+    "native-fixture": {
+      "exit": 0,
+      "wall_ms": 15735.607,
+      "log": "D:\\autostack\\plan-artifacts\\plan-029\\auto-input\\t05\\final\\native.log"
+    },
+    "run-plan004": {
+      "exit": 0,
+      "wall_ms": 19781.674,
+      "log": "D:\\autostack\\plan-artifacts\\plan-029\\auto-input\\t05\\final\\run-plan004.log"
+    },
+    "profile-backup": {
+      "exit": 0,
+      "wall_ms": 372816.985,
+      "log": "D:\\autostack\\plan-artifacts\\plan-029\\auto-input\\t05\\final\\profile-backup.log"
+    },
+    "profile-write-owner-restore": {
+      "exit": 0,
+      "wall_ms": 5089.611,
+      "log": "D:\\autostack\\plan-artifacts\\plan-029\\auto-input\\t05\\final\\coordination-owner-restore.log"
+    },
+    "profile-write-stale-confirm": {
+      "exit": 0,
+      "wall_ms": 4405.834,
+      "log": "D:\\autostack\\plan-artifacts\\plan-029\\auto-input\\t05\\final\\coordination-stale-confirm.log"
+    },
+    "host-winforms-learn": {
+      "exit": 0,
+      "wall_ms": 5691.624,
+      "log": "D:\\autostack\\plan-artifacts\\plan-029\\auto-input\\t05\\final\\host-winforms-learn.log"
+    },
+    "host-notepad-select-learn": {
+      "exit": 0,
+      "wall_ms": 6245.936,
+      "log": "D:\\autostack\\plan-artifacts\\plan-029\\auto-input\\t05\\final\\host-notepad-select-learn.log"
+    },
+    "host-winforms-select": {
+      "exit": 0,
+      "wall_ms": 4601.498,
+      "log": "D:\\autostack\\plan-artifacts\\plan-029\\auto-input\\t05\\final\\host-winforms-select.log"
+    },
+    "host-stage": {
+      "stage": "C:\\Users\\zhaop\\AppData\\Local\\Temp\\autoime-plan029-host-33ff7465\\stage",
+      "profile": "C:\\Users\\zhaop\\AppData\\Local\\Temp\\autoime-host-user-plan029-b8195716"
+    }
+  },
+  "host": {
+    "status": "PASS",
+    "profile": "C:\\Users\\zhaop\\AppData\\Local\\Temp\\autoime-host-user-plan029-b8195716",
+    "note": "WinForms/Notepad real TSF phases",
+    "override_removed": true
+  }
+}

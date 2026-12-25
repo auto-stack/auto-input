@@ -1,0 +1,15 @@
+[plan012] ok backup created
+[plan012] ok preview produced a confirmation
+[plan012] ok term write commits (0 )
+[plan012] ok preview binds the updated term source
+[plan012] ok restore rejects the old term confirmation with exit 5 (exit 5)
+[plan012] ok term survives stale confirmation
+[plan012] ok phrase write commits (0 {"phrase_apply": {"code": 0, "conflict": 0, "busy": 0, "rolled_back": 0, "recovered": 0, "before": "165853733", "after": "1344756615", "detail": "applied"}}
+ deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=47 detail=
+maintenance mode=2 ms=250
+schema validation id=autoime_pinyin name=AutoInput 拼音 expected=autoime_pinyin functional=1
+schema validate ms=94
+)
+[plan012] ok restore rejects confirmation superseded by a phrase write (exit 5)
+[plan012] ok phrase survives stale confirmation
+[plan012] stale-confirm checks=9 ms=4131.0344

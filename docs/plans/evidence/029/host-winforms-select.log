@@ -1,0 +1,24 @@
+[host] installed=675051A21E5EA2E6BCB489B9FE3E72A2BAD0C4FAA109C76F02169CECE05317F1
+[host] build    =675051A21E5EA2E6BCB489B9FE3E72A2BAD0C4FAA109C76F02169CECE05317F1
+PASS prep installed resources contain autoime_words.dict.yaml
+PASS prep installed schema equals the repository schema
+PASS prep installed resources contain the personal-term template
+PASS prep installed resources contain the personal-term dependency schema
+[host] isolated user data dir: C:\Users\zhaop\AppData\Local\Temp\autoime-host-user-plan029-b8195716
+PASS per-user HKCU COM override resolves staged DLL path
+True
+[host] WinForms TSF profile activation=0x00000000
+PASS self-host AutoIME active (probe ros -> ROS 2)
+PASS the actual editing process loaded the package-bound TSF DLL
+PASS mouse click selects a word learned from the other host
+PASS WinForms commits parse_expr learned in Notepad and keeps focus
+PASS mouse selection increments parse_expr selected count exactly once
+True
+PASS protected ordinary typing is not observed or persisted
+PASS read-only field receives no text and produces no observation
+NATIVE_CASE WinForms ms=3365.659
+PASS WinForms native case within 10 seconds
+[host] staged HKCU override removed: True
+SUMMARY {"suite": "host-acceptance", "checks": 13, "failures": 0, "user_data_dir": "C:\\\\Users\\\\zhaop\\\\AppData\\\\Local\\\\Temp\\\\autoime-host-user-plan029-b8195716"}
+[host] kept user data dir: C:\Users\zhaop\AppData\Local\Temp\autoime-host-user-plan029-b8195716
+NATIVE_TOTAL ms=4159.236

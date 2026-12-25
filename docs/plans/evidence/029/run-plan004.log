@@ -1,0 +1,60 @@
+
+[plan004] V-01 defaults for a new profile
+  ok   settings file is readable
+  ok   default 简体
+  ok   default 半角
+  ok   default 中文标点
+  ok   programmer preset on by default
+  ok   reading defaults does not create a settings file
+
+[plan004] V-01 an older profile keeps what it carries
+  ok   old profile is still readable
+  ok   explicitly disabled programmer mode is preserved
+  ok   missing keys take their defaults
+  ok   generation preserved
+  ok   old profile missing programmer_mode uses the new default
+
+[plan004] V-02 简繁: same pinyin, different output
+  ok   simplified run succeeds
+  ok   pre-edit is the pinyin composition
+  ok   simplified candidate
+  ok   simplified commit matches the candidate
+  ok   traditional run succeeds
+  ok   traditional candidate
+  ok   traditional commit matches the candidate
+  ok   switching back restores 简体
+
+[plan004] V-02 字宽: only the width rule changes
+  ok   半角 Shift+= commits '+'
+  ok   半角 分号 commits '；'
+  ok   全角 Shift+= commits '＋'
+  ok   全角 leaves the punctuation rule alone
+  ok   switching width back restores '+'
+
+[plan004] V-02 标点: the engine commits the English form itself
+  ok   中文标点 commits '；'
+  ok   英文标点 run succeeds
+  ok   the engine consumes the key (nothing is left for the host to insert)
+  ok   英文标点 commits ';'
+  ok   英文标点: nihao + ';' commits '你好;' (the ';' is not lost)
+  ok   英文标点 + 全角: Shift+= commits '＋' (width still applies)
+  ok   英文标点 + 全角: '.' is the English form in full width '．'
+  ok   switching punctuation back restores '；'
+  ok   中文标点: nihao + ';' commits '你好；'
+
+[plan004] V-04 command line and file format (P004-F8)
+  ok   without a serving owner the command line writes the file itself
+  ok   a file of an unknown format version is refused, not guessed at
+
+[plan004] V-01/V-04 persistence across processes
+  ok   a new engine process reads the saved values
+  ok   the new process applies them to a fresh session
+  ok   the applied values are reported with the session
+
+[plan004] V-04 failure path keeps the last valid settings
+  ok   a failed save is reported
+  ok   the settings file is untouched
+  ok   the last valid value is still in effect
+  ok   input keeps working after the failure
+
+[plan004] SUMMARY checks=42 failures=0 root=C:\Users\zhaop\AppData\Local\Temp\autoime-plan004-75dca003

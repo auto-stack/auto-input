@@ -1,0 +1,5 @@
+deploy resources=C:\Users\zhaop\AppData\Local\Temp\autoime-plan029-host-33ff7465\stage\resources version=rb587606632012280 copied=1 unchanged=0 ms=78 detail=
+maintenance mode=2 ms=7469
+schema validation id=autoime_pinyin name=AutoInput 拼音 expected=autoime_pinyin functional=1
+schema validate ms=156
+{"deploy_ms": 7733, "ready": 1, "fallback": 0, "disabled": 0, "schema": "autoime_pinyin", "resources_dir": "C:\\Users\\zhaop\\AppData\\Local\\Temp\\autoime-plan029-host-33ff7465\\stage\\resources", "user_data_dir": "C:\\Users\\zhaop\\AppData\\Local\\Temp\\autoime-host-user-plan029-b8195716", "resources_version": "rb587606632012280", "detail": "", "latency_n": 0, "median_us": 0, "p95_us": 0, "max_us": 0, "grammar_state": "disabled", "grammar_detail": "not-configured", "error": ""}

@@ -1,0 +1,21 @@
+[plan012] ok owner target initialized before preview
+[plan012] ok backup created
+[plan012] ok preview produced a confirmation
+[plan012] ok old directory retains both source hashes
+[plan012] ok both commands report busy and leave the target untouched (phrase=7 term=7 unchanged=True autoime-config: deployment busy; retry
+
+ autoime-config: deployment busy; retry
+
+)
+[plan012] ok blocked writes preserve both rollback source hashes
+[plan012] ok settings owner path rolls back after publish (6 {"ok":false,"operation":"owner-profile","rolled_back":true,"error":"injected post-publish verification failure"}
+)
+[plan012] ok settings owner rollback restores both hashes
+[plan012] ok term retry succeeds after rollback (0 {"phrase_apply": {"code": 0, "conflict": 0, "busy": 0, "rolled_back": 0, "recovered": 0, "before": "1238100892", "after": "459298468", "detail": "applied"}}
+ deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=63 detail=
+maintenance mode=2 ms=234
+schema validation id=autoime_pinyin name=AutoInput 拼音 expected=autoime_pinyin functional=1
+schema validate ms=31
+)
+[plan012] ok fresh session recalls retried term
+[plan012] owner-restore checks=10 ms=4804.6649

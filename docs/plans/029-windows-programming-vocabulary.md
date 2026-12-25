@@ -1,12 +1,12 @@
 ---
 plan_id: PLAN-029
-status: executing
+status: execution_done
 feature_name: Windows 个人编程词汇学习与英文补全
 author: [Codex]
 created_at: 2026-12-24
 updated_at: 2026-12-25
 plan_revision: 1
-current_step: 0
+current_step: 5
 total_steps: 7
 supersedes_spec_components: [docs/specs/autoime/input-preferences.md, docs/specs/autoime/windows-daily-use.md, docs/specs/autoime/profile-backup.md]
 new_spec_components: [docs/specs/autoime/programming-vocabulary.md]
@@ -106,11 +106,11 @@ pwsh -NoProfile -File manager/tests/profile-write-coordination.ps1 -Case stale-c
 
 使用独立 clone `D:/autostack/auto-input` 的 `main`，单写者，执行与独立复审先后使用同一检出。任务按下列依赖登记。
 
-- [ ] T-01（work，起点）在 `windows/ime/textservice.cpp` 核实 TSF 和 Classic Edit 的最小读回、真实手输与安全字段判定。新增合成语料 `shared/tests/programming-vocabulary.json`，冻结 V-01–05 的筛选、暂记和容量上限、对照与预算，覆盖 AC-01–05。
-- [ ] T-02（work，依赖 T-01）新增词库模块，扩展 `core/protocol.h`、`windows/engine/engine_client.cpp`、`engine_server.cpp`，交付有来源的观察、查询、确认、忘记接口与旧端回退，验证 V-02、03、05。
-- [ ] T-03（work，依赖 T-02）接入 `core/user_settings.cpp`、`windows/engine/engine_dialogs.cpp` 和 `profile_backup.cpp`，完成设置、同档写入、清理及备份恢复，验证 V-01、05。
-- [ ] T-04（work，依赖 T-03）接通 `ObserveEnglishKey`、`OnEndEdit`、`RefreshEnglishPage`、`SelectEnglishCandidate` 与 `windows/ime/english_candidates.cpp`，验证 V-01–04 的生产路径。
-- [ ] T-05（work，依赖 T-04）完成新编排、双宿主实测和旧基线回归，按 AC-01–05 记录实测与缺口，冻结供 030 消费的接口。
+- [x] T-01（work，起点）在 `windows/ime/textservice.cpp` 核实 TSF 和 Classic Edit 的最小读回、真实手输与安全字段判定。新增合成语料 `shared/tests/programming-vocabulary.json`，冻结 V-01–05 的筛选、暂记和容量上限、对照与预算，覆盖 AC-01–05。
+- [x] T-02（work，依赖 T-01）新增词库模块，扩展 `core/protocol.h`、`windows/engine/engine_client.cpp`、`engine_server.cpp`，交付有来源的观察、查询、确认、忘记接口与旧端回退，验证 V-02、03、05。
+- [x] T-03（work，依赖 T-02）接入 `core/user_settings.cpp`、`windows/engine/engine_dialogs.cpp` 和 `profile_backup.cpp`，完成设置、同档写入、清理及备份恢复，验证 V-01、05。
+- [x] T-04（work，依赖 T-03）接通 `ObserveEnglishKey`、`OnEndEdit`、`RefreshEnglishPage`、`SelectEnglishCandidate` 与 `windows/ime/english_candidates.cpp`，验证 V-01–04 的生产路径。
+- [x] T-05（work，依赖 T-04）完成新编排、双宿主实测和旧基线回归，按 AC-01–05 记录实测与缺口，冻结供 030 消费的接口。
 - [ ] T-06（review，依赖 T-05）独立复核提交、隐私拒绝、跨应用确认与档案回滚，回放 AC-01–05，记录结论。
 - [ ] T-07（merge，依赖 T-06 通过）核对 SD-01–04 落地，更新设计、路线和交付报告，归档并修正 030 引用及交接基线。
 
@@ -118,6 +118,10 @@ pwsh -NoProfile -File manager/tests/profile-write-coordination.ps1 -Case stale-c
 
 - 2026-12-24 · stage: new · PLAN-029 r1 · outcome: pass · next: work T-01。设计 10 §1–6（Git blob `899b3dcafcda`），产品基线 `68bec80`。仅建档，尚无执行或独立复审证据。
 - 2026-12-25 · stage: work · PLAN-029 r1 · outcome: in_progress · next: T-01。在 `D:/autostack/auto-input` 的 `main` 主检出开始执行，基线 `5d535d2`；工作树已有与本次无关的 `docs/plans/DEBTS.md` 改动，保留不暂存。M0/T-01 先核实 TSF 与 Classic Edit 的有限读回、手输与安全字段，并冻结合成语料与预算。
+- 2026-12-25 · stage: work · PLAN-029 r1 · outcome: partial_pass / host_blocked · next: 解锁桌面后复验 T-04 真实宿主与 T-05 编排；T-01–03 实现及非桌面检查已有证据。Frozen contract `shared/tests/programming-vocabulary.json` (v1, baseline `9fd8cf7`) and implementation for core vocabulary/store/IPC/settings/backup/TSF learner are working-tree changes. Debug build (`windows/ime/build-debug`, CMake Debug, incremental) compiled; no Release build used. Non-UI orchestrator `windows/ime/tests/run-plan029.ps1 -SkipHost` pass: `D:/autostack/plan-artifacts/plan-029/auto-input/t05/native-pass2/summary.json` (`native-fixture` 16.851 s; `run-plan004` 22.051 s; full existing `profile-backup` 519.351 s; owner-restore 5.357 s; stale-confirm 4.477 s). Native fixture `SUMMARY cases=82 checks=682 failures=0 total_ms=7301.433`; new per-case times: contract 7.979–18.062 ms, store 53.858–91.949 ms, learning state 0.162–1.639 ms, profile 191.035–294.046 ms, owner-pipe 2963.863–3190.437 ms; all ≤10 s. The cold precompiled profile preparation (9.4–14.7 s) is printed separately as `PREPARE compiled_profile_base`, not a case. `profile-backup` 134 checks 0 failures includes v3 vocabulary round-trip/restore; `run-plan004` 42 checks 0 failures; owner-restore 10 checks and stale-confirm 9 checks 0 failures. First pass saw three stale assertions in the pre-existing archive test (sixth layer, and version 2 became valid); test adjusted to version 99 and six-layer expectations with no product weakening, second pass clean.
+- 2026-12-25 · blocker · T-04/T-05 real-host phases NOT_RUN。Foreground is Windows LockApp PID 19484 (`Windows 默认锁屏界面`). The staged WinForms invocation used a per-user HKCU CLSID override to the Debug staged DLL and refused before any input (`[host] SAFETY: self-host form is not the foreground window; refusing to type`); the override was removed (`staged HKCU override removed: True`), and only the unrelated installed engine PID 26608 remained. Do not count `host-winforms-learn` as pass. Repeat after the desktop is unlocked with `run-plan029.ps1` (no `-SkipHost`) and record WinFormsLearn → NotepadSelectLearn → WinFormsSelect evidence; no simulated send is a substitute for V-04 AC-03.
+- 2026-12-25 · stage: work · PLAN-029 r1 · outcome: real_host_pass / full_suite_pending · next: full-suite pass then T-06 independent review。The desktop was unlocked by the user. Real staged Debug TSF phases passed in one fresh-profile orchestration (`windows/ime/tests/run-plan029.ps1 -SkipLegacy`), evidence `D:/autostack/plan-artifacts/plan-029/auto-input/t05/host-only2/summary.json`: `host-winforms-learn` 6604.064 ms (WinForms case 4214.250), `host-notepad-select-learn` 6764.914 ms (Notepad case 5423.410), `host-winforms-select` 4697.044 ms (WinForms case 3379.439). Checks 15/21/13, failures 0; exact committed text `auto-lang ` / `auto-os ` after two independent handwritten occurrences, WinForms→Notepad keyboard Ctrl+Shift+Insert selection then Notepad→WinForms mouse selection of `parse_expr`, typed/selected counters exactly `2/1`, no increment for the space after a chosen word, programmatic paste and protected password/read-only fields zero observation. `staged HKCU override removed: True`, staged override absent, no isolated owner remains; the only running engine was the unrelated installed PID 26608. The audit-driven repairs commit `051d250` is the tested code (build DLL SHA-256 `675051A21E5EA2E6BCB489B9FE3E72A2BAD0C4FAA109C76F02169CECE05317F1`), including per-activation unique IDs, deferred timer-only engine writes, post-edit batch verification, strict input-scope checks, confirmation re-binding, explicit panel invalidation, CapsLock/keypad support, saturating counters, manager-button disabled state, and post-publish settings recovery. Full `run-plan029.ps1` including v1/v2/v3 backup and old regressions is running on `051d250`; do not mark T-05 complete until its summary is recorded.
+- 2026-12-25 · stage: work · PLAN-029 r1 · outcome: pass · next: T-06 independent final review. Full Debug orchestrator on exact implementation commit `051d250a58cb0318e98124bc74e1194430a797c1` completed rc=0; evidence `D:/autostack/plan-artifacts/plan-029/auto-input/t05/final/summary.json`, console `D:/autostack/plan-artifacts/plan-029/auto-input/t05-final-console.log`. `native-fixture` 15.736 s (83 cases, 705 checks, 0 failures, total 7.224353 s; `PREPARE compiled_profile_base` 8.434 s separately); `run-plan004` 19.782 s (42 checks, 0); full `manager/tests/profile-backup.ps1` 372.817 s (134 checks, 0, includes v3 vocabulary layer and permission recovery); `owner-restore` 5.090 s (10 checks); `stale-confirm` 4.406 s (9 checks). Three real TSF host phases in one fresh isolated profile: WinFormsLearn 5.692 s (NATIVE_CASE WinForms 4.052 s, 15 checks 0), NotepadSelectLearn 6.246 s (NATIVE_CASE Notepad 5.017 s, 21 checks 0), WinFormsSelect 4.601 s (NATIVE_CASE WinForms 3.366 s, 13 checks 0); all within 10 s, `host.status=PASS`, `override_removed=true`, HKCU override absent and isolated owner stopped. New native cases all ≤10 s: contract 17.308 ms, store 79.437 ms, learning state 0.448 ms, profile backup 287.552 ms, owner pipe/ranking/confirmation 3243.671 ms, legacy-endpoint gate 11.081 ms. Build was CMake Debug incremental; DLL `675051A2...`, fixture `43D62A27...`, engine `B72D83F2...`; no Release build. No semantic Plan revision; SD-01–04 delivered in specs. T-06 review remains the only work handoff gate; T-07 merge/archive pending.
 
 ## 10. 待澄清事项
 

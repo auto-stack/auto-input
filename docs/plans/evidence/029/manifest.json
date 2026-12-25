@@ -1,62 +1,67 @@
 {
   "schema": "plan-029-evidence/v1",
   "plan_id": "PLAN-029",
-  "plan_revision": 1,
+  "plan_revision": 2,
   "overall_status": "execution_done",
   "task_verified": "T-01 T-02 T-03 T-04 T-05",
-  "code_commit": "051d250a58cb0318e98124bc74e1194430a797c1",
+  "code_commit": "128e03c5c283139b477bd32b8f1337068297736d",
+  "implementation_commits": [
+    "5f81e7a",
+    "051d250",
+    "bffa652"
+  ],
   "base_commit": "5d535d2b0cba2146217bbdfcf6e9c1785dfd2f35",
-  "generated_at": "2026-12-25T01:26:42Z",
-  "source_artifact_dir": "D:/autostack/plan-artifacts/plan-029/auto-input/t05/final",
+  "generated_at": "2026-12-25T09:09:23Z",
+  "source_artifact_dir": "D:/autostack/plan-artifacts/plan-029/auto-input/t06/final2",
   "build": "windows/ime/build-debug (CMake Debug, incremental)",
   "files": {
     "coordination-owner-restore.log": {
       "bytes": 1232,
-      "sha256": "c935973489f430097bc771825da67831c0eac113c2865a4165397158c0026663"
+      "sha256": "12329bc13eef195591a08c6ec9b360e22cc828c0dd36a6618f35971e7f5f09fc"
     },
     "coordination-stale-confirm.log": {
       "bytes": 916,
-      "sha256": "3a349275db3e3b2781b04059a4dcb564d8ec766871ceafb87a091642f0bf3020"
+      "sha256": "a5f39961d36c7d5447fa0550395c35c87246dea807c8cb98c2fa8c56f90e4337"
     },
     "host-notepad-select-learn.log": {
-      "bytes": 1988,
-      "sha256": "4df80e28a86ba6ae5059636433712e298b99a67788d28697c1877439f8c64121"
+      "bytes": 2239,
+      "sha256": "19b3d495b6b259b91f8166d604fcac9fb15e1ca0a05977ea791c9b779201a143"
     },
     "host-owner.err.log": {
-      "bytes": 403,
-      "sha256": "9f0b8b4d00782620296760e5a838b668ba35d757960f61985a2060c8f21ccae4"
+      "bytes": 404,
+      "sha256": "8dfe2051894ede6332f10910f66fbaa653b207b12a08315ce071e939b3d5a8dc"
     },
     "host-owner.out.log": {
       "bytes": 576,
-      "sha256": "9ee661bc768cda24f492ec7b79b25bca36a7b5ae844a0f467fbc7bd48873517f"
+      "sha256": "339d2819187fb6f319243b3799197dd85b894cb1f62ef7b67e6942fe4bebba1f"
     },
     "host-profile-init.log": {
       "bytes": 788,
-      "sha256": "ddc98284d1072a6798576ef1a768bf19e7c275e685d4483704dcd6eb69dbf55d"
+      "sha256": "886138230d2352d37c2e41972a09a0e537a485e8b5b6e7d9d69ba28ad87bbeaf"
     },
     "host-winforms-learn.log": {
-      "bytes": 1567,
-      "sha256": "154d7096815e359a8e1515d8619d4e3fef8bc408658f13d5892721ab152af39c"
+      "bytes": 2915,
+      "sha256": "c56a2fabe12752c1d67d5266167b2368892c519692366e5e019ed238f435eca2"
     },
     "host-winforms-select.log": {
-      "bytes": 1492,
-      "sha256": "fa5bce1380cd194dad8b9402d010a867b40c49a33bc51a055e1b48d16af5ad83"
+      "bytes": 1748,
+      "sha256": "94e1e26a1c54351fd550ec56187db205dc89d97fd7c55413e5b4bc18bcb8e60e"
     },
     "native.log": {
-      "bytes": 1925,
-      "sha256": "e149e5861f7f7c9d72661e6e76a4fb06674301be452d375004a3880ce930ff8c"
+      "bytes": 2082,
+      "sha256": "53d648220c8a6cdb133452a923c11aa29e0f80d6e9b3414ed58a770b432557bf"
     },
     "profile-backup.log": {
-      "bytes": 14551,
-      "sha256": "5eba47da6a2542cacdf9ea2b7f93953453185239a1269559eda96afab4cff9cc"
+      "bytes": 14539,
+      "sha256": "e4ee5cfd5052f1208eb61e7683b1d9187dd6c1be32a379dc8f58148de60c9aee"
     },
     "run-plan004.log": {
       "bytes": 2417,
-      "sha256": "e9b69c22a746c748c783918b4b8b89a29e404dbaeca20095279c1a58caa19387"
+      "sha256": "21e01ff09dc9035f57e41af36dcedc96007f15284c7193e062a1402141d82490"
     },
     "summary.json": {
-      "bytes": 2376,
-      "sha256": "74e958cad13a410982e9145c30bb3a679357cda7244f06dc39c919cda78709b9"
+      "bytes": 3795,
+      "sha256": "7fdf1d1c8ed0422863c96f887ae6fda3c50aac2b30df92a7fe3afac7f45d90a3"
     }
   }
 }

@@ -1,25 +1,45 @@
-[host] installed=675051A21E5EA2E6BCB489B9FE3E72A2BAD0C4FAA109C76F02169CECE05317F1
-[host] build    =675051A21E5EA2E6BCB489B9FE3E72A2BAD0C4FAA109C76F02169CECE05317F1
+[host] installed=4C0839F93849EABE283750F995DB73E6B082FCCBD4BEB90B2292D6CD79963042
+[host] build    =4C0839F93849EABE283750F995DB73E6B082FCCBD4BEB90B2292D6CD79963042
 PASS prep installed resources contain autoime_words.dict.yaml
 PASS prep installed schema equals the repository schema
 PASS prep installed resources contain the personal-term template
 PASS prep installed resources contain the personal-term dependency schema
-[host] isolated user data dir: C:\Users\zhaop\AppData\Local\Temp\autoime-host-user-plan029-b8195716
+[host] isolated user data dir: C:\Users\zhaop\AppData\Local\Temp\autoime-host-user-plan029-29e3dd4e
 PASS per-user HKCU COM override resolves staged DLL path
 True
 [host] WinForms TSF profile activation=0x00000000
 PASS self-host AutoIME active (probe ros -> ROS 2)
 PASS the actual editing process loaded the package-bound TSF DLL
+VOCAB_TIMING label=empty_key_to_edit n=10 p50_ms=16.169 p95_ms=94.397
+PASS empty_key_to_edit p95 is within 250 ms
 PASS first handwritten auto-lang stays literal
 PASS first handwritten auto-lang is pending only, not persisted
+VOCAB_TIMING label=learning_pending_key_to_edit n=10 p50_ms=20.343 p95_ms=31.799
+PASS learning_pending_key_to_edit p95 is within 250 ms
 PASS second independent handwritten auto-lang persists typed=2
+VOCAB_TIMING label=learned_key_to_edit n=10 p50_ms=15.827 p95_ms=29.803
+PASS learned_key_to_edit p95 is within 250 ms
+PASS a measured third handwritten hit increments typed to 3
+PASS moved caret to another same-token suffix cannot complete an observation
 PASS first handwritten auto-os remains memory-only
 PASS second independent handwritten auto-os persists typed=2
 PASS sensitive-shaped handwritten word is never persisted
-PASS programmatic paste plus a later space is never observed
-NATIVE_CASE WinForms ms=4051.744
+PASS forbidden handwritten shape is not learned: C:\src\auto-lang
+PASS forbidden handwritten shape is not learned: https://example.test/auto-lang
+PASS forbidden handwritten shape is not learned: auto-lang@example.test
+PASS forbidden handwritten shape is not learned: --auto-lang
+PASS forbidden handwritten shape is not learned: key=auto-lang
+PASS forbidden handwritten shape is not learned: a8Fk2Lm9Qr4Tz7Wx3Vb6Nc1Yh5Jd
+VOCAB_TIMING label=learning_disabled_key_to_edit n=10 p50_ms=23.695 p95_ms=31.898
+PASS learning_disabled_key_to_edit p95 is within 250 ms
+PASS disabled learning keeps literal input and no new observation
+PASS programmatic paste/autofill/voice/F4 writeback is never observed
+PASS programmatic paste/autofill/voice/F4 writeback is never observed
+PASS programmatic paste/autofill/voice/F4 writeback is never observed
+PASS programmatic paste/autofill/voice/F4 writeback is never observed
+NATIVE_CASE WinForms ms=7600.496
 PASS WinForms native case within 10 seconds
 [host] staged HKCU override removed: True
-SUMMARY {"suite": "host-acceptance", "checks": 15, "failures": 0, "user_data_dir": "C:\\\\Users\\\\zhaop\\\\AppData\\\\Local\\\\Temp\\\\autoime-host-user-plan029-b8195716"}
-[host] kept user data dir: C:\Users\zhaop\AppData\Local\Temp\autoime-host-user-plan029-b8195716
-NATIVE_TOTAL ms=5228.071
+SUMMARY {"suite": "host-acceptance", "checks": 31, "failures": 0, "user_data_dir": "C:\\\\Users\\\\zhaop\\\\AppData\\\\Local\\\\Temp\\\\autoime-host-user-plan029-29e3dd4e"}
+[host] kept user data dir: C:\Users\zhaop\AppData\Local\Temp\autoime-host-user-plan029-29e3dd4e
+NATIVE_TOTAL ms=8493.275

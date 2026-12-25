@@ -1,61 +1,99 @@
 {
   "plan": "PLAN-029",
-  "generated_at": "2026-12-25T01:18:07Z",
-  "git_head": "051d250a58cb0318e98124bc74e1194430a797c1",
+  "generated_at": "2026-12-25T09:03:00Z",
+  "git_head": "128e03c5c283139b477bd32b8f1337068297736d",
   "debug_build": "D:\\autostack\\auto-input\\windows\\ime\\build-debug",
-  "fixture_sha256": "43D62A27B72C0ECED1B971B28B31FA28BACD6040876487508B55D9975A3A8DCD",
-  "engine_sha256": "B72D83F2CD48FF9494B380DDB702B2CF18BAD5AA7BC83BBE5702CF0C55479882",
-  "dll_sha256": "675051A21E5EA2E6BCB489B9FE3E72A2BAD0C4FAA109C76F02169CECE05317F1",
+  "fixture_sha256": "1CB00434C5A0E48B5169E40A6E19636E1E95E48129C12F4AB930EDB442F2510E",
+  "engine_sha256": "18969AD6EAEB6122E19B149108F4713B1E6DB65F695963F59FBCF61AB8B67345",
+  "dll_sha256": "4C0839F93849EABE283750F995DB73E6B082FCCBD4BEB90B2292D6CD79963042",
   "phases": {
     "native-fixture": {
       "exit": 0,
-      "wall_ms": 15735.607,
-      "log": "D:\\autostack\\plan-artifacts\\plan-029\\auto-input\\t05\\final\\native.log"
+      "wall_ms": 13618.108,
+      "log": "D:\\autostack\\plan-artifacts\\plan-029\\auto-input\\t06\\final2\\native.log"
     },
     "run-plan004": {
       "exit": 0,
-      "wall_ms": 19781.674,
-      "log": "D:\\autostack\\plan-artifacts\\plan-029\\auto-input\\t05\\final\\run-plan004.log"
+      "wall_ms": 18567.584,
+      "log": "D:\\autostack\\plan-artifacts\\plan-029\\auto-input\\t06\\final2\\run-plan004.log"
     },
     "profile-backup": {
       "exit": 0,
-      "wall_ms": 372816.985,
-      "log": "D:\\autostack\\plan-artifacts\\plan-029\\auto-input\\t05\\final\\profile-backup.log"
+      "wall_ms": 293259.258,
+      "log": "D:\\autostack\\plan-artifacts\\plan-029\\auto-input\\t06\\final2\\profile-backup.log"
     },
     "profile-write-owner-restore": {
       "exit": 0,
-      "wall_ms": 5089.611,
-      "log": "D:\\autostack\\plan-artifacts\\plan-029\\auto-input\\t05\\final\\coordination-owner-restore.log"
+      "wall_ms": 5014.71,
+      "log": "D:\\autostack\\plan-artifacts\\plan-029\\auto-input\\t06\\final2\\coordination-owner-restore.log"
     },
     "profile-write-stale-confirm": {
       "exit": 0,
-      "wall_ms": 4405.834,
-      "log": "D:\\autostack\\plan-artifacts\\plan-029\\auto-input\\t05\\final\\coordination-stale-confirm.log"
+      "wall_ms": 4500.166,
+      "log": "D:\\autostack\\plan-artifacts\\plan-029\\auto-input\\t06\\final2\\coordination-stale-confirm.log"
     },
     "host-winforms-learn": {
       "exit": 0,
-      "wall_ms": 5691.624,
-      "log": "D:\\autostack\\plan-artifacts\\plan-029\\auto-input\\t05\\final\\host-winforms-learn.log"
+      "wall_ms": 8905.179,
+      "log": "D:\\autostack\\plan-artifacts\\plan-029\\auto-input\\t06\\final2\\host-winforms-learn.log"
     },
     "host-notepad-select-learn": {
       "exit": 0,
-      "wall_ms": 6245.936,
-      "log": "D:\\autostack\\plan-artifacts\\plan-029\\auto-input\\t05\\final\\host-notepad-select-learn.log"
+      "wall_ms": 9254.146,
+      "log": "D:\\autostack\\plan-artifacts\\plan-029\\auto-input\\t06\\final2\\host-notepad-select-learn.log"
     },
     "host-winforms-select": {
       "exit": 0,
-      "wall_ms": 4601.498,
-      "log": "D:\\autostack\\plan-artifacts\\plan-029\\auto-input\\t05\\final\\host-winforms-select.log"
+      "wall_ms": 4276.369,
+      "log": "D:\\autostack\\plan-artifacts\\plan-029\\auto-input\\t06\\final2\\host-winforms-select.log"
     },
     "host-stage": {
-      "stage": "C:\\Users\\zhaop\\AppData\\Local\\Temp\\autoime-plan029-host-33ff7465\\stage",
-      "profile": "C:\\Users\\zhaop\\AppData\\Local\\Temp\\autoime-host-user-plan029-b8195716"
+      "stage": "C:\\Users\\zhaop\\AppData\\Local\\Temp\\autoime-plan029-host-dc846630\\stage",
+      "profile": "C:\\Users\\zhaop\\AppData\\Local\\Temp\\autoime-host-user-plan029-29e3dd4e"
     }
   },
   "host": {
     "status": "PASS",
-    "profile": "C:\\Users\\zhaop\\AppData\\Local\\Temp\\autoime-host-user-plan029-b8195716",
+    "profile": "C:\\Users\\zhaop\\AppData\\Local\\Temp\\autoime-host-user-plan029-29e3dd4e",
     "note": "WinForms/Notepad real TSF phases",
     "override_removed": true
-  }
+  },
+  "measurements": [
+    {
+      "log": "host-notepad-select-learn.log",
+      "line": "VOCAB_TIMING label=english_refresh_notepad n=2 p50_ms=0.482 p95_ms=4.650"
+    },
+    {
+      "log": "host-notepad-select-learn.log",
+      "line": "VOCAB_TIMING label=english_selection_notepad n=2 p50_ms=0.556 p95_ms=16.124"
+    },
+    {
+      "log": "host-winforms-learn.log",
+      "line": "VOCAB_TIMING label=empty_key_to_edit n=10 p50_ms=16.169 p95_ms=94.397"
+    },
+    {
+      "log": "host-winforms-learn.log",
+      "line": "VOCAB_TIMING label=learning_pending_key_to_edit n=10 p50_ms=20.343 p95_ms=31.799"
+    },
+    {
+      "log": "host-winforms-learn.log",
+      "line": "VOCAB_TIMING label=learned_key_to_edit n=10 p50_ms=15.827 p95_ms=29.803"
+    },
+    {
+      "log": "host-winforms-learn.log",
+      "line": "VOCAB_TIMING label=learning_disabled_key_to_edit n=10 p50_ms=23.695 p95_ms=31.898"
+    },
+    {
+      "log": "host-winforms-select.log",
+      "line": "VOCAB_TIMING label=english_refresh_winforms n=1 p50_ms=7.369 p95_ms=7.369"
+    },
+    {
+      "log": "host-winforms-select.log",
+      "line": "VOCAB_TIMING label=english_selection_winforms n=1 p50_ms=10.721 p95_ms=10.721"
+    },
+    {
+      "log": "native.log",
+      "line": "VOCAB_LATENCY ipc_query_p50_ms=1.378 ipc_query_p95_ms=1.551 ipc_observe_p50_ms=5.911 ipc_observe_p95_ms=6.799 ipc_confirm_p50_ms=4.853 ipc_confirm_p95_ms=6.557"
+    }
+  ]
 }

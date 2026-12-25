@@ -57,4 +57,4 @@
   ok   the last valid value is still in effect
   ok   input keeps working after the failure
 
-[plan004] SUMMARY checks=42 failures=0 root=C:\Users\zhaop\AppData\Local\Temp\autoime-plan004-75dca003
+[plan004] SUMMARY checks=42 failures=0 root=C:\Users\zhaop\AppData\Local\Temp\autoime-plan004-e9aaac2b

@@ -12,10 +12,10 @@
 )
 [plan012] ok settings owner rollback restores both hashes
 [plan012] ok term retry succeeds after rollback (0 {"phrase_apply": {"code": 0, "conflict": 0, "busy": 0, "rolled_back": 0, "recovered": 0, "before": "1238100892", "after": "459298468", "detail": "applied"}}
- deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=63 detail=
-maintenance mode=2 ms=234
+ deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=47 detail=
+maintenance mode=2 ms=250
 schema validation id=autoime_pinyin name=AutoInput 拼音 expected=autoime_pinyin functional=1
-schema validate ms=31
+schema validate ms=47
 )
 [plan012] ok fresh session recalls retried term
-[plan012] owner-restore checks=10 ms=4804.6649
+[plan012] owner-restore checks=10 ms=4748.5479

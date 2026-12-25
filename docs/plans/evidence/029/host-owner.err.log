@@ -1,5 +1,5 @@
-[engine] deploy resources=C:\Users\zhaop\AppData\Local\Temp\autoime-plan029-host-33ff7465\stage\resources version=rb587606632012280 copied=0 unchanged=1 ms=0 detail=
-[engine] maintenance mode=1 ms=0
+[engine] deploy resources=C:\Users\zhaop\AppData\Local\Temp\autoime-plan029-host-dc846630\stage\resources version=rb587606632012280 copied=0 unchanged=1 ms=0 detail=
+[engine] maintenance mode=1 ms=16
 [engine] schema validation id=autoime_pinyin name=AutoInput 拼音 expected=autoime_pinyin functional=1
 [engine] schema validate ms=78
 [engine] pipe dacl user=S-1-5-21-476410055-1486454109-342837010-1001

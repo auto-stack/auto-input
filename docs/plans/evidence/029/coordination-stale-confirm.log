@@ -6,10 +6,10 @@
 [plan012] ok term survives stale confirmation
 [plan012] ok phrase write commits (0 {"phrase_apply": {"code": 0, "conflict": 0, "busy": 0, "rolled_back": 0, "recovered": 0, "before": "165853733", "after": "1344756615", "detail": "applied"}}
  deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=47 detail=
-maintenance mode=2 ms=250
+maintenance mode=2 ms=234
 schema validation id=autoime_pinyin name=AutoInput 拼音 expected=autoime_pinyin functional=1
-schema validate ms=94
+schema validate ms=47
 )
 [plan012] ok restore rejects confirmation superseded by a phrase write (exit 5)
 [plan012] ok phrase survives stale confirmation
-[plan012] stale-confirm checks=9 ms=4131.0344
+[plan012] stale-confirm checks=9 ms=4243.2172

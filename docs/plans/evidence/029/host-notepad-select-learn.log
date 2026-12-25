@@ -1,18 +1,20 @@
-[host] installed=675051A21E5EA2E6BCB489B9FE3E72A2BAD0C4FAA109C76F02169CECE05317F1
-[host] build    =675051A21E5EA2E6BCB489B9FE3E72A2BAD0C4FAA109C76F02169CECE05317F1
+[host] installed=4C0839F93849EABE283750F995DB73E6B082FCCBD4BEB90B2292D6CD79963042
+[host] build    =4C0839F93849EABE283750F995DB73E6B082FCCBD4BEB90B2292D6CD79963042
 PASS prep installed resources contain autoime_words.dict.yaml
 PASS prep installed schema equals the repository schema
 PASS prep installed resources contain the personal-term template
 PASS prep installed resources contain the personal-term dependency schema
-[host] isolated user data dir: C:\Users\zhaop\AppData\Local\Temp\autoime-host-user-plan029-b8195716
+[host] isolated user data dir: C:\Users\zhaop\AppData\Local\Temp\autoime-host-user-plan029-29e3dd4e
 PASS per-user HKCU COM override resolves staged DLL path
-[host] notepad window pid=39672 title=autoime-host-315ad48bb8224a3686848e23227e5ef6.txt - Notepad
+[host] notepad window pid=49360 title=autoime-host-123facefdeec431f92e192c44d655a87.txt - Notepad
 PASS notepad is the foreground window
 PASS notepad was launched after the verified package installation
 PASS notepad editing surface exposes the owned scratch document
 PASS notepad AutoIME active (probe ros -> ROS 2)
 PASS notepad scratch editor owns keyboard focus
 PASS the actual editing process loaded the package-bound TSF DLL
+PASS Notepad first handwritten underscore word is pending only
+PASS Notepad persists parse_expr after its second handwritten occurrence
 PASS cross-app auto prefix opens the learned vocabulary candidates
 PASS keyboard selection commits the cross-app auto-lang spelling
 PASS keyboard selection increments auto-lang selected count exactly once
@@ -20,11 +22,13 @@ PASS the space after a chosen candidate does not learn or confirm again
 PASS second learned word is also visible as a candidate
 PASS keyboard selection commits auto-os
 PASS auto-os selection increments only its own selected count
-PASS Notepad first handwritten underscore word is pending only
-PASS Notepad persists parse_expr after its second handwritten occurrence
-NATIVE_CASE Notepad ms=5016.871
+VOCAB_TIMING label=english_refresh_notepad n=2 p50_ms=0.482 p95_ms=4.650
+PASS english_refresh_notepad p95 is within 250 ms
+VOCAB_TIMING label=english_selection_notepad n=2 p50_ms=0.556 p95_ms=16.124
+PASS english_selection_notepad p95 is within 250 ms
+NATIVE_CASE Notepad ms=8148.399
 PASS Notepad native case within 10 seconds
 [host] staged HKCU override removed: True
-SUMMARY {"suite": "host-acceptance", "checks": 21, "failures": 0, "user_data_dir": "C:\\\\Users\\\\zhaop\\\\AppData\\\\Local\\\\Temp\\\\autoime-host-user-plan029-b8195716"}
-[host] kept user data dir: C:\Users\zhaop\AppData\Local\Temp\autoime-host-user-plan029-b8195716
-NATIVE_TOTAL ms=5791.255
+SUMMARY {"suite": "host-acceptance", "checks": 23, "failures": 0, "user_data_dir": "C:\\\\Users\\\\zhaop\\\\AppData\\\\Local\\\\Temp\\\\autoime-host-user-plan029-29e3dd4e"}
+[host] kept user data dir: C:\Users\zhaop\AppData\Local\Temp\autoime-host-user-plan029-29e3dd4e
+NATIVE_TOTAL ms=8824.193

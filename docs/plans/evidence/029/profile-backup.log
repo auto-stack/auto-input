@@ -1,12 +1,12 @@
-[plan005] root: C:\Users\zhaop\AppData\Local\Temp\autoime-plan005-86046b59
-deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=62 detail=
-maintenance mode=2 ms=7688
-schema validation id=autoime_pinyin name=AutoInput 拼音 expected=autoime_pinyin functional=1
-schema validate ms=109
-deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=63 detail=
-maintenance mode=2 ms=7781
+[plan005] root: C:\Users\zhaop\AppData\Local\Temp\autoime-plan005-fffdebb9
+deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=46 detail=
+maintenance mode=2 ms=6141
 schema validation id=autoime_pinyin name=AutoInput 拼音 expected=autoime_pinyin functional=1
 schema validate ms=78
+deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=62 detail=
+maintenance mode=2 ms=6281
+schema validation id=autoime_pinyin name=AutoInput 拼音 expected=autoime_pinyin functional=1
+schema validate ms=63
   ok   source term add succeeds
   ok   V-01 the trained candidate starts below rank 1 (distinguishing)
   ok   source learning rank is distinctive (1)
@@ -31,13 +31,13 @@ schema validate ms=78
   ok   V-01 learning survives the restore and a new process
   ok   V-01 programming vocabulary survives restore
 deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=46 detail=
-maintenance mode=2 ms=8406
+maintenance mode=2 ms=6203
 schema validation id=autoime_pinyin name=AutoInput 拼音 expected=autoime_pinyin functional=1
-schema validate ms=157
-deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=62 detail=
-maintenance mode=2 ms=8156
+schema validate ms=78
+deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=63 detail=
+maintenance mode=2 ms=6265
 schema validation id=autoime_pinyin name=AutoInput 拼音 expected=autoime_pinyin functional=1
-schema validate ms=141
+schema validate ms=47
   ok   V-04 before restore keeps the target phrase
   ok   V-04 before restore keeps the target settings
   ok   V-04 non-empty restore without the digest is refused
@@ -46,24 +46,24 @@ schema validate ms=141
   ok   V-04 a stale digest is refused
   ok   V-04 stale restore keeps the target phrase
   ok   V-04 stale restore keeps the target settings
-deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=47 detail=
-maintenance mode=2 ms=7766
-schema validation id=autoime_pinyin name=AutoInput 拼音 expected=autoime_pinyin functional=1
-schema validate ms=140
 deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=63 detail=
-maintenance mode=2 ms=8172
+maintenance mode=2 ms=6797
 schema validation id=autoime_pinyin name=AutoInput 拼音 expected=autoime_pinyin functional=1
-schema validate ms=219
+schema validate ms=78
+deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=47 detail=
+maintenance mode=2 ms=6703
+schema validation id=autoime_pinyin name=AutoInput 拼音 expected=autoime_pinyin functional=1
+schema validate ms=62
   ok   V-04 a token previewed for another target is refused
   ok   V-04 the other target keeps its own phrase
-deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=31 detail=
-maintenance mode=2 ms=7860
-schema validation id=autoime_pinyin name=AutoInput 拼音 expected=autoime_pinyin functional=1
-schema validate ms=172
 deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=47 detail=
-maintenance mode=2 ms=7953
+maintenance mode=2 ms=6172
 schema validation id=autoime_pinyin name=AutoInput 拼音 expected=autoime_pinyin functional=1
-schema validate ms=281
+schema validate ms=78
+deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=46 detail=
+maintenance mode=2 ms=5797
+schema validation id=autoime_pinyin name=AutoInput 拼音 expected=autoime_pinyin functional=1
+schema validate ms=63
   ok   V-04 the cross-target premise holds: the two targets have identical stable layers
   ok   V-04 an identical-state profile still needs its own token
   ok   V-04 confirmed restore reports its snapshot
@@ -123,48 +123,48 @@ schema validate ms=281
   ok   V-02 the target stays byte-identical after an unknown manifest field
   ok   V-02 after an unknown manifest field keeps the target phrase
   ok   V-02 after an unknown manifest field keeps the target settings
-deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=46 detail=
-maintenance mode=2 ms=8594
+deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=63 detail=
+maintenance mode=2 ms=5687
 schema validation id=autoime_pinyin name=AutoInput 拼音 expected=autoime_pinyin functional=1
-schema validate ms=188
-deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=62 detail=
-maintenance mode=2 ms=8172
+schema validate ms=110
+deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=78 detail=
+maintenance mode=2 ms=6140
 schema validation id=autoime_pinyin name=AutoInput 拼音 expected=autoime_pinyin functional=1
-schema validate ms=141
+schema validate ms=125
   ok   V-03 owner starts for the isolated profile
   ok   V-03 the in-process owner path refuses to be a second writer
   ok   V-03 backup while an owner serves the profile
   ok   V-03 the owner is stopped before the snapshot is taken
-deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=46 detail=
-maintenance mode=2 ms=8454
+deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=47 detail=
+maintenance mode=2 ms=6219
 schema validation id=autoime_pinyin name=AutoInput 拼音 expected=autoime_pinyin functional=1
-schema validate ms=156
-deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=63 detail=
-maintenance mode=2 ms=8312
+schema validate ms=141
+deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=47 detail=
+maintenance mode=2 ms=5687
 schema validation id=autoime_pinyin name=AutoInput 拼音 expected=autoime_pinyin functional=1
-schema validate ms=125
+schema validate ms=94
   ok   V-03 restore while an owner serves the target
   ok   V-03 the target owner is stopped and invalidated
   ok   V-03 the restored target works after the owner restart
   ok   V-03 owner-callback backup (settings-window path) succeeds
-deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=47 detail=
-maintenance mode=2 ms=7031
-schema validation id=autoime_pinyin name=AutoInput 拼音 expected=autoime_pinyin functional=1
-schema validate ms=125
-deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=46 detail=
-maintenance mode=2 ms=6985
-schema validation id=autoime_pinyin name=AutoInput 拼音 expected=autoime_pinyin functional=1
-schema validate ms=109
-  ok   V-03 owner-callback restore (settings-window path) succeeds
-  ok   V-03 owner-callback restore leaves the restored profile usable
-deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=31 detail=
-maintenance mode=2 ms=6984
-schema validation id=autoime_pinyin name=AutoInput 拼音 expected=autoime_pinyin functional=1
-schema validate ms=94
-deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=46 detail=
-maintenance mode=2 ms=7578
+deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=62 detail=
+maintenance mode=2 ms=5656
 schema validation id=autoime_pinyin name=AutoInput 拼音 expected=autoime_pinyin functional=1
 schema validate ms=78
+deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=78 detail=
+maintenance mode=2 ms=6125
+schema validation id=autoime_pinyin name=AutoInput 拼音 expected=autoime_pinyin functional=1
+schema validate ms=62
+  ok   V-03 owner-callback restore (settings-window path) succeeds
+  ok   V-03 owner-callback restore leaves the restored profile usable
+deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=46 detail=
+maintenance mode=2 ms=6047
+schema validation id=autoime_pinyin name=AutoInput 拼音 expected=autoime_pinyin functional=1
+schema validate ms=78
+deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=47 detail=
+maintenance mode=2 ms=6187
+schema validation id=autoime_pinyin name=AutoInput 拼音 expected=autoime_pinyin functional=1
+schema validate ms=63
   ok   V-03 staging validation failure is reported
   ok   V-03 after staging failure keeps the target phrase
   ok   V-03 after staging failure keeps the target settings
@@ -180,59 +180,59 @@ schema validate ms=78
   ok   V-03 recovery removes the journal and old tree
   ok   V-03 after crash recovery keeps the target phrase
   ok   V-03 after crash recovery keeps the target settings
-deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=47 detail=
-maintenance mode=2 ms=7937
+deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=62 detail=
+maintenance mode=2 ms=4953
 schema validation id=autoime_pinyin name=AutoInput 拼音 expected=autoime_pinyin functional=1
-schema validate ms=94
-deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=47 detail=
-maintenance mode=2 ms=8000
+schema validate ms=110
+deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=63 detail=
+maintenance mode=2 ms=4937
 schema validation id=autoime_pinyin name=AutoInput 拼音 expected=autoime_pinyin functional=1
 schema validate ms=78
   ok   V-03 backup during a composition reports busy
   ok   V-03 backup succeeds after the composition ends
+deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=32 detail=
+maintenance mode=2 ms=4906
+schema validation id=autoime_pinyin name=AutoInput 拼音 expected=autoime_pinyin functional=1
+schema validate ms=110
 deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=47 detail=
-maintenance mode=2 ms=8343
+maintenance mode=2 ms=4938
 schema validation id=autoime_pinyin name=AutoInput 拼音 expected=autoime_pinyin functional=1
 schema validate ms=94
-deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=62 detail=
-maintenance mode=2 ms=7156
-schema validation id=autoime_pinyin name=AutoInput 拼音 expected=autoime_pinyin functional=1
-schema validate ms=63
   ok   V-03 a post-swap crash keeps the new target and the old tree
   ok   V-03 recovery after a post-swap crash succeeds
   ok   V-03 recovery keeps the new profile and its settings
   ok   V-03 post-swap recovery cleans the old tree and journal
-deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=31 detail=
-maintenance mode=2 ms=6922
+deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=47 detail=
+maintenance mode=2 ms=4937
 schema validation id=autoime_pinyin name=AutoInput 拼音 expected=autoime_pinyin functional=1
-schema validate ms=141
-deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=46 detail=
-maintenance mode=2 ms=6954
+schema validate ms=110
+deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=47 detail=
+maintenance mode=2 ms=5094
 schema validation id=autoime_pinyin name=AutoInput 拼音 expected=autoime_pinyin functional=1
-schema validate ms=109
+schema validate ms=93
   ok   V-03 a rollback crash leaves both trees and the journal
   ok   V-03 the next operation settles an interrupted rollback
   ok   V-03 rollback recovery keeps the old profile and settings
   ok   V-03 rollback recovery cleans the journal
 deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=47 detail=
-maintenance mode=2 ms=7000
+maintenance mode=2 ms=5047
 schema validation id=autoime_pinyin name=AutoInput 拼音 expected=autoime_pinyin functional=1
-schema validate ms=157
-deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=62 detail=
-maintenance mode=2 ms=6875
+schema validate ms=62
+deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=47 detail=
+maintenance mode=2 ms=4922
 schema validation id=autoime_pinyin name=AutoInput 拼音 expected=autoime_pinyin functional=1
-schema validate ms=109
+schema validate ms=47
   ok   V-03 a post-move rollback crash keeps the old tree as the target
   ok   V-03 recovery settles a post-move rollback crash
   ok   V-03 post-move recovery keeps the old profile and settings
-deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=47 detail=
-maintenance mode=2 ms=6860
+deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=31 detail=
+maintenance mode=2 ms=5266
 schema validation id=autoime_pinyin name=AutoInput 拼音 expected=autoime_pinyin functional=1
-schema validate ms=140
-deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=47 detail=
-maintenance mode=2 ms=6907
+schema validate ms=78
+deploy resources=D:\autostack\auto-input\shared\resources version=rb587606632012280 copied=1 unchanged=0 ms=63 detail=
+maintenance mode=2 ms=5234
 schema validation id=autoime_pinyin name=AutoInput 拼音 expected=autoime_pinyin functional=1
-schema validate ms=93
+schema validate ms=63
   ok   V-03 a concurrent restore reports busy (0 + 7)
   ok   V-03 the winning restore leaves a complete profile
   ok   AC-05 phrases export still works

@@ -1,21 +1,22 @@
-CASE sensitive_unready ms=0.011 failures=0
-CASE english_prefix_lookup ms=0.413 failures=0
+CASE sensitive_unready ms=0.013 failures=0
+CASE english_prefix_lookup ms=0.149 failures=0
 CASE english_initials_records ms=0.023 failures=0
-CASE english_phrase_profile ms=67.720 failures=0
-CASE english_phrase_manager ms=50.647 failures=0
-PREPARE compiled_profile_base ms=8433.524 ok=1
-CASE english_owner_candidates ms=1112.213 failures=0
-CASE programming_vocabulary_owner_pipe ms=3243.671 failures=0
-CASE programming_vocabulary_profile ms=287.552 failures=0
-CASE programming_vocabulary_legacy_gate ms=11.081 failures=0
-CASE programming_vocabulary_contract ms=17.308 failures=0
-CASE programming_vocabulary_store ms=79.437 failures=0
-CASE vocabulary_learning_state ms=0.448 failures=0
-CASE user_settings_store ms=112.176 failures=0
-CASE settings_window_load_error ms=120.524 failures=0
-SETTINGS headless op=--settings-get exit=0 ms=31 json={"ok":true,"via":"owner","path":"C:\\Users\\zhaop\\AppData\\Local\\Temp\\autoime-fixture-settings-32908\\settings.ini","traditional":1,"full_width":1,"ascii_punct":0,"programmer_mode":1,"programming_vocabulary_learning":0,"generation":4}
-SETTINGS headless op=--settings-set exit=0 ms=31 json={"ok":true,"via":"owner","path":"C:\\Users\\zhaop\\AppData\\Local\\Temp\\autoime-fixture-settings-32908\\settings.ini","traditional":0,"full_width":1,"ascii_punct":0,"programmer_mode":0,"programming_vocabulary_learning":0,"generation":5}
+CASE english_phrase_profile ms=54.038 failures=0
+CASE english_phrase_manager ms=44.456 failures=0
+PREPARE compiled_profile_base ms=6534.830 ok=1
+CASE english_owner_candidates ms=1100.035 failures=0
+VOCAB_LATENCY ipc_query_p50_ms=1.378 ipc_query_p95_ms=1.551 ipc_observe_p50_ms=5.911 ipc_observe_p95_ms=6.799 ipc_confirm_p50_ms=4.853 ipc_confirm_p95_ms=6.557
+CASE programming_vocabulary_owner_pipe ms=3497.455 failures=0
+CASE programming_vocabulary_profile ms=234.746 failures=0
+CASE programming_vocabulary_legacy_gate ms=22.191 failures=0
+CASE programming_vocabulary_contract ms=8.551 failures=0
+CASE programming_vocabulary_store ms=73.784 failures=0
+CASE vocabulary_learning_state ms=0.204 failures=0
+CASE user_settings_store ms=85.243 failures=0
+CASE settings_window_load_error ms=62.520 failures=0
+SETTINGS headless op=--settings-get exit=0 ms=15 json={"ok":true,"via":"owner","path":"C:\\Users\\zhaop\\AppData\\Local\\Temp\\autoime-fixture-settings-17732\\settings.ini","traditional":1,"full_width":1,"ascii_punct":0,"programmer_mode":1,"programming_vocabulary_learning":0,"generation":4}
+SETTINGS headless op=--settings-set exit=0 ms=31 json={"ok":true,"via":"owner","path":"C:\\Users\\zhaop\\AppData\\Local\\Temp\\autoime-fixture-settings-17732\\settings.ini","traditional":0,"full_width":1,"ascii_punct":0,"programmer_mode":0,"programming_vocabulary_learning":0,"generation":5}
 SETTINGS headless op=--settings-set exit=1 ms=31 json={"ok":false,"via":"owner","error":"cannot write settings file"}
-SETTINGS headless op=--settings-get exit=0 ms=16 json={"ok":true,"via":"local","path":"C:\\Users\\zhaop\\AppData\\Local\\Temp\\autoime-fixture-settings-32908\\settings.ini","traditional":0,"full_width":1,"ascii_punct":0,"programmer_mode":0,"programming_vocabulary_learning":0,"generation":7}
-CASE settings_owner_pipe ms=2121.129 failures=0
-SUMMARY {"fixture": "key_router", "cases": 83, "checks": 705, "failures": 0, "total_ms": 7224.353}
+SETTINGS headless op=--settings-get exit=0 ms=32 json={"ok":true,"via":"local","path":"C:\\Users\\zhaop\\AppData\\Local\\Temp\\autoime-fixture-settings-17732\\settings.ini","traditional":0,"full_width":1,"ascii_punct":0,"programmer_mode":0,"programming_vocabulary_learning":0,"generation":7}
+CASE settings_owner_pipe ms=1856.820 failures=0
+SUMMARY {"fixture": "key_router", "cases": 83, "checks": 778, "failures": 0, "total_ms": 7040.228}

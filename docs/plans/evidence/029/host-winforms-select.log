@@ -1,10 +1,10 @@
-[host] installed=675051A21E5EA2E6BCB489B9FE3E72A2BAD0C4FAA109C76F02169CECE05317F1
-[host] build    =675051A21E5EA2E6BCB489B9FE3E72A2BAD0C4FAA109C76F02169CECE05317F1
+[host] installed=4C0839F93849EABE283750F995DB73E6B082FCCBD4BEB90B2292D6CD79963042
+[host] build    =4C0839F93849EABE283750F995DB73E6B082FCCBD4BEB90B2292D6CD79963042
 PASS prep installed resources contain autoime_words.dict.yaml
 PASS prep installed schema equals the repository schema
 PASS prep installed resources contain the personal-term template
 PASS prep installed resources contain the personal-term dependency schema
-[host] isolated user data dir: C:\Users\zhaop\AppData\Local\Temp\autoime-host-user-plan029-b8195716
+[host] isolated user data dir: C:\Users\zhaop\AppData\Local\Temp\autoime-host-user-plan029-29e3dd4e
 PASS per-user HKCU COM override resolves staged DLL path
 True
 [host] WinForms TSF profile activation=0x00000000
@@ -13,12 +13,16 @@ PASS the actual editing process loaded the package-bound TSF DLL
 PASS mouse click selects a word learned from the other host
 PASS WinForms commits parse_expr learned in Notepad and keeps focus
 PASS mouse selection increments parse_expr selected count exactly once
+VOCAB_TIMING label=english_refresh_winforms n=1 p50_ms=7.369 p95_ms=7.369
+PASS english_refresh_winforms p95 is within 250 ms
+VOCAB_TIMING label=english_selection_winforms n=1 p50_ms=10.721 p95_ms=10.721
+PASS english_selection_winforms p95 is within 250 ms
 True
 PASS protected ordinary typing is not observed or persisted
 PASS read-only field receives no text and produces no observation
-NATIVE_CASE WinForms ms=3365.659
+NATIVE_CASE WinForms ms=3196.856
 PASS WinForms native case within 10 seconds
 [host] staged HKCU override removed: True
-SUMMARY {"suite": "host-acceptance", "checks": 13, "failures": 0, "user_data_dir": "C:\\\\Users\\\\zhaop\\\\AppData\\\\Local\\\\Temp\\\\autoime-host-user-plan029-b8195716"}
-[host] kept user data dir: C:\Users\zhaop\AppData\Local\Temp\autoime-host-user-plan029-b8195716
-NATIVE_TOTAL ms=4159.236
+SUMMARY {"suite": "host-acceptance", "checks": 15, "failures": 0, "user_data_dir": "C:\\\\Users\\\\zhaop\\\\AppData\\\\Local\\\\Temp\\\\autoime-host-user-plan029-29e3dd4e"}
+[host] kept user data dir: C:\Users\zhaop\AppData\Local\Temp\autoime-host-user-plan029-29e3dd4e
+NATIVE_TOTAL ms=3881.494

@@ -82,6 +82,11 @@ bool VocabularyWindowBoundary(wchar_t character);
 bool VocabularyWindowHasToken(const VocabularyWordWindow& window,
                               const std::string& token,
                               bool followed_by_space);
+// Frozen observation_emission "engine_disabled" row: this same capability
+// predicate gates observation flushing and vocabulary-bearing queries.
+bool ProgrammingVocabularyPathEnabled(bool learning_enabled, bool engine_ready,
+                                      bool engine_disabled,
+                                      bool capability_supported);
 
 }  // namespace autoime
 

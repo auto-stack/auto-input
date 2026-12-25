@@ -1339,10 +1339,12 @@ bool CTextService::CanLearnVocabulary(ITfContext* context) {
   };
   if (!context || !ascii_mode_ || english_applying_ || composition_)
     return reject("gate_mode");
-  if (!engine_.ready() || engine_.disabled() || !rime_session_)
+  if (!engine_.ready() || !rime_session_)
     return reject("gate_engine");
-  if (!engine_.ProgrammingVocabularySupported())
-    return reject("gate_unsupported");
+  if (!autoime::ProgrammingVocabularyPathEnabled(
+          settings_.Get().programming_vocabulary_learning, engine_.ready(),
+          engine_.disabled(), engine_.ProgrammingVocabularySupported()))
+    return reject(engine_.disabled() ? "gate_engine" : "gate_unsupported");
   if (!CanUseFocusedEditor(context)) return reject("gate_editor");
   TF_STATUS status{};
   if (FAILED(context->GetStatus(&status)) ||
@@ -1671,8 +1673,9 @@ void CTextService::FlushVocabularyObservations() {
   if (vocabulary_observe_pending_.empty()) return;
   std::vector<std::string> pending;
   pending.swap(vocabulary_observe_pending_);
-  if (!settings_.Get().programming_vocabulary_learning || !engine_.ready() ||
-      engine_.disabled() || !engine_.ProgrammingVocabularySupported())
+  if (!autoime::ProgrammingVocabularyPathEnabled(
+          settings_.Get().programming_vocabulary_learning, engine_.ready(),
+          engine_.disabled(), engine_.ProgrammingVocabularySupported()))
     return;
   for (const std::string& word : pending) {
     autoime::VocabularyObservation observation;
@@ -1705,7 +1708,25 @@ void CTextService::RefreshVocabulary() {
         else if (code != 0) ++delta;
       }
       if (invalid_key) {
-        CancelVocabularyLearning();
+        ITfRange* old_anchor = vocabulary_stream_anchor_;
+        vocabulary_stream_anchor_ = nullptr;
+        vocabulary_state_.Reset();
+        vocabulary_batch_retry_ = 0;
+        VocabularyWordWindow baseline;
+        ITfRange* fresh_anchor = nullptr;
+        const bool read = ReadVocabularyWindow(
+            context.Get(), &baseline, &fresh_anchor);
+        if (old_anchor) old_anchor->Release();
+        if (read) {
+          vocabulary_stream_anchor_ = fresh_anchor;
+          fresh_anchor = nullptr;
+          vocabulary_stream_caret_known_ = baseline.caret_known;
+          vocabulary_stream_caret_ = baseline.caret_known ? baseline.caret : 0;
+        } else {
+          vocabulary_stream_caret_known_ = false;
+          vocabulary_stream_caret_ = 0;
+        }
+        if (fresh_anchor) fresh_anchor->Release();
         diag::Event("vocabulary", "invalid_key_batch_discard");
         return;
       }
@@ -1719,7 +1740,12 @@ void CTextService::RefreshVocabulary() {
       const bool read = ReadVocabularyWindow(
           context.Get(), &after, &fresh_anchor, prior_anchor, delta,
           prior_anchor ? &anchor_matches : nullptr);
-      bool anchor_ok = !prior_anchor || anchor_matches;
+      const bool had_anchor = prior_anchor != nullptr || prior_caret_known;
+      bool anchor_ok = had_anchor &&
+                       (prior_anchor ? anchor_matches
+                                     : (after.caret_known &&
+                                        after.caret == prior_caret +
+                                                          static_cast<long>(delta)));
       if (after.caret_known && prior_caret_known)
         anchor_ok = anchor_ok &&
                     after.caret == prior_caret + static_cast<long>(delta);
@@ -1757,6 +1783,20 @@ void CTextService::RefreshVocabulary() {
       }
       vocabulary_batch_retry_ = 0;
       if (prior_anchor) prior_anchor->Release();
+      if (read && !had_anchor) {
+        // The first batch after activation or an invalidating action has no
+        // trusted prior caret. It may establish a baseline anchor for the next
+        // host-applied batch, but its own text is not evidence of an edit and
+        // can never advance state or emit an observation.
+        vocabulary_state_.Reset();
+        vocabulary_stream_anchor_ = fresh_anchor;
+        fresh_anchor = nullptr;
+        vocabulary_stream_caret_known_ = after.caret_known;
+        vocabulary_stream_caret_ = after.caret_known ? after.caret : 0;
+        diag::Event("vocabulary", "batch_bootstrap_baseline_only");
+        if (fresh_anchor) fresh_anchor->Release();
+        return;
+      }
       std::vector<std::string> completed;
       if (read && anchor_ok &&
           vocabulary_state_.ApplyObservedBatch(after, queued, &completed)) {
@@ -1974,9 +2014,9 @@ void CTextService::RefreshEnglishPage() {
     return;
   }
   const bool querying = english_query_pending_;
-  const bool learn_vocabulary =
-      settings_.Get().programming_vocabulary_learning &&
-      engine_.ProgrammingVocabularySupported();
+  const bool learn_vocabulary = autoime::ProgrammingVocabularyPathEnabled(
+      settings_.Get().programming_vocabulary_learning, engine_.ready(),
+      engine_.disabled(), engine_.ProgrammingVocabularySupported());
   HWND edit = FocusedClassicEdit();
   DWORD offset = 0;
   LONG moved = 0;
@@ -2023,6 +2063,12 @@ void CTextService::RefreshEnglishPage() {
 }
 
 bool CTextService::LoadEnglishPage(const std::string& prefix, int page) {
+  if (settings_.Get().programming_vocabulary_learning) {
+    ComPtr<ITfContext> context = text_edit_context_;
+    if (!context || !LearningKeyboardEnabled() ||
+        !LearningScopeSafe(context.Get()))
+      return false;
+  }
   std::vector<std::wstring> candidates;
   std::vector<uint8_t> sources;
   uint64_t revision = 0;

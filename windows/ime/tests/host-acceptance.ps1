@@ -1354,7 +1354,7 @@ if ($QuickAddRecovery -or $NativeIndicator -or $ProgrammerCase -or $EnglishCase 
 }
 
 # ------------------------------------------- 1. WinForms TSF client (real TSF)
-function Send-EnglishText([string]$sample, [scriptblock]$isTarget) {
+function Send-EnglishText([string]$sample, [scriptblock]$isTarget, [int]$PumpMs = 68) {
   foreach ($ch in $sample.ToCharArray()) {
     if (-not (& $isTarget)) { Check $false 'English input retains its target'; return $false }
     $shift = [char]::IsUpper($ch) -or $ch -in @(':', '_', '@', '+')
@@ -1370,7 +1370,7 @@ function Send-EnglishText([string]$sample, [scriptblock]$isTarget) {
     }
     Tap $vk -Shift:$shift -DelayMs 0
   }
-  Pump 68
+  Pump $PumpMs
   if (-not (& $isTarget)) { Check $false 'editor focus remains after English input'; return $false }
   return $true
 }
@@ -1448,7 +1448,7 @@ function Enter-EnglishSelection([scriptblock]$isTarget) {
   [HostAccept]::keybd_event(0x2D, 0x52, ($KEYUP -bor 1), [UIntPtr]::Zero)
   [HostAccept]::keybd_event(0x10, 0, $KEYUP, [UIntPtr]::Zero)
   [HostAccept]::keybd_event(0x11, 0, $KEYUP, [UIntPtr]::Zero)
-  Pump 44
+  Pump 20
   if (-not (& $isTarget)) {
     if ($NativeHost -eq 'Notepad') {
       $element = [System.Windows.Automation.AutomationElement]::FocusedElement.Current
@@ -1666,6 +1666,11 @@ function Test-ProgrammingVocabularyHost([uint32]$hostPid, [scriptblock]$read,
   Pump 35
   Tap 0x10 -DelayMs 26
   Pump 58
+  # A no-op Delete supplies an invalid-key batch in ASCII mode, giving the
+  # strictly anchored learner a clean baseline at this caret. The next typed
+  # word is then verifiable from a trusted prior position (never bootstrap-only).
+  Tap 0x2E -DelayMs 5
+  Pump 25
   if (-not (& $isTarget)) { Check $false 'vocabulary test stays in the editing box'; return }
 
   if ($VocabularyStage -eq 'WinFormsLearn') {
@@ -1756,7 +1761,6 @@ function Test-ProgrammingVocabularyHost([uint32]$hostPid, [scriptblock]$read,
     if ($NativeHost -ne 'Notepad') { Check $false 'NotepadSelectLearn requires Notepad'; return }
     $refreshSamples = @()
     $selectSamples = @()
-    Pump 15
     # Learn with learning ON and the English candidate window OFF (a supported
     # independent setting). This proves Notepad's TSF host feeds the vocabulary
     # store even when no English page is displayed, then the page is enabled for
@@ -1765,38 +1769,38 @@ function Test-ProgrammingVocabularyHost([uint32]$hostPid, [scriptblock]$read,
     $savedSettings = [IO.File]::ReadAllText($settingsPath, [Text.Encoding]::ASCII)
     $vocabOnlySettings = $savedSettings -replace '(?m)^english_candidates=1\r?$', 'english_candidates=0'
     [IO.File]::WriteAllText($settingsPath, $vocabOnlySettings, [Text.ASCIIEncoding]::new())
-    Start-Sleep -Milliseconds 20
-    if (-not (Send-EnglishText 'parse_expr ' $isTarget)) { return }
-    Pump 40
+    Start-Sleep -Milliseconds 0
+    if (-not (Send-EnglishText 'parse_expr ' $isTarget -PumpMs 30)) { return }
+    Pump 20
     Check ((& $read) -ceq 'parse_expr ' -and $null -eq (Get-VocabularyRow 'parse_expr')) 'Notepad first handwritten underscore word is pending only'
-    if (-not (Send-EnglishText 'parse_expr ' $isTarget)) { return }
+    if (-not (Send-EnglishText 'parse_expr ' $isTarget -PumpMs 30)) { return }
     Check (Wait-VocabularyRow 'parse_expr' 2 0) 'Notepad persists parse_expr after its second handwritten occurrence'
     [IO.File]::WriteAllText($settingsPath, $savedSettings, [Text.ASCIIEncoding]::new())
-    Start-Sleep -Milliseconds 20
+    Start-Sleep -Milliseconds 0
     $prefix = 'parse_expr parse_expr '
-    if (-not (Send-EnglishText 'auto' $isTarget)) { return }
+    if (-not (Send-EnglishText 'auto' $isTarget -PumpMs 30)) { return }
     $refreshWatch = [Diagnostics.Stopwatch]::StartNew()
     $firstCandidate = Wait-EnglishCandidate $hostPid $isTarget
     $refreshSamples += $refreshWatch.Elapsed.TotalMilliseconds
     Check ($firstCandidate -ne [IntPtr]::Zero) 'cross-app auto prefix opens the learned vocabulary candidates'
     if (-not (Enter-EnglishSelection $isTarget)) { return }
-    Tap 0x31 -DelayMs 18
+    Tap 0x31 -DelayMs 8
     $commitMs = Wait-ReadEquals $read ($prefix + 'auto-lang')
     $selectSamples += [Math]::Max($commitMs, 0.0)
     Check ($commitMs -ge 0.0 -and (& $read) -ceq ($prefix + 'auto-lang')) 'keyboard selection commits the cross-app auto-lang spelling'
     Check (Wait-VocabularyRow 'auto-lang' 3 1) 'keyboard selection increments auto-lang selected count exactly once'
-    if (-not (Send-EnglishText ' ' $isTarget)) { return }
-    Pump 40
+    if (-not (Send-EnglishText ' ' $isTarget -PumpMs 30)) { return }
+    Pump 20
     $prefix += 'auto-lang '
     Check ((& $read) -ceq $prefix -and (Get-VocabularyRow 'auto-lang').typed -eq 3 -and (Get-VocabularyRow 'auto-lang').selected -eq 1) 'the space after a chosen candidate does not learn or confirm again'
 
-    if (-not (Send-EnglishText 'auto-o' $isTarget)) { return }
+    if (-not (Send-EnglishText 'auto-o' $isTarget -PumpMs 30)) { return }
     $refreshWatch.Restart()
     $secondCandidate = Wait-EnglishCandidate $hostPid $isTarget
     $refreshSamples += $refreshWatch.Elapsed.TotalMilliseconds
     Check ($secondCandidate -ne [IntPtr]::Zero) 'second learned word is also visible as a candidate'
     if (-not (Enter-EnglishSelection $isTarget)) { return }
-    Tap 0x31 -DelayMs 18
+    Tap 0x31 -DelayMs 8
     $commitMs = Wait-ReadEquals $read ($prefix + 'auto-os')
     $selectSamples += [Math]::Max($commitMs, 0.0)
     Check ($commitMs -ge 0.0 -and (& $read) -ceq ($prefix + 'auto-os')) 'keyboard selection commits auto-os'

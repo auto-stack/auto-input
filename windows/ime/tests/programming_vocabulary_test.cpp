@@ -251,7 +251,8 @@ void RunProgrammingVocabularyContract(const std::string& corpus_path,
   check(emissions && emissions->kind == Value::Kind::Array,
         "observation emission matrix array");
   if (emissions && emissions->kind == Value::Kind::Array) {
-    int positive_rows = 0, text_negative_rows = 0, nontext_zero_rows = 0;
+    int positive_rows = 0, text_negative_rows = 0, behavior_rows = 0;
+    int host_mapped_rows = 0, strict_scope_rows = 0;
     for (const auto& item_ptr : emissions->array) {
       const Value& item = *item_ptr;
       const std::string id = StringField(item, "id");
@@ -264,6 +265,7 @@ void RunProgrammingVocabularyContract(const std::string& corpus_path,
                               : -1;
       if (operation == "type_word_plus_space") {
         ++positive_rows;
+        ++behavior_rows;
         autoime::VocabularyLearningState state;
         std::vector<char> codes = {'a','u','t','o','-','l','a','n','g',' '};
         std::vector<std::string> completed;
@@ -274,6 +276,7 @@ void RunProgrammingVocabularyContract(const std::string& corpus_path,
               "observation matrix positive row emits exactly the handwritten word");
       } else if (!text.empty()) {
         ++text_negative_rows;
+        ++behavior_rows;
         std::vector<char> codes;
         for (const char c : text) {
           const bool allowed =
@@ -291,8 +294,42 @@ void RunProgrammingVocabularyContract(const std::string& corpus_path,
         check(observe == 0 && completed.empty(),
               "observation matrix rejects text shape " + id);
       } else {
-        if (observe == 0) ++nontext_zero_rows;
-        if (operation == "repeat_same_test_key") {
+        if (operation == "repeat_same_end_edit") {
+          ++behavior_rows;
+          autoime::VocabularyLearningState state;
+          std::vector<char> keys = {'a','u','t','o','-','l','a','n','g'};
+          std::vector<std::string> completed;
+          check(state.ApplyObservedBatch(emission_window("auto-lang"), keys,
+                                         &completed) &&
+                    state.active() && completed.empty(),
+                "repeated-edit fixture establishes active token");
+          check(state.StillCurrent(emission_window("auto-lang")) &&
+                    state.StillCurrent(emission_window("auto-lang")) &&
+                    state.ApplyObservedBatch(emission_window("auto-lang"), {},
+                                             &completed) &&
+                    completed.empty() && state.token() == "auto-lang",
+                "duplicate end-edit notification is idempotent and emits nothing");
+          check(observe == 0, "duplicate edit corpus expects zero observations");
+        } else if (operation == "engine_disabled") {
+          ++behavior_rows;
+          check(autoime::ProgrammingVocabularyPathEnabled(
+                    true, true, false, true) &&
+                    !autoime::ProgrammingVocabularyPathEnabled(
+                        false, true, false, true) &&
+                    !autoime::ProgrammingVocabularyPathEnabled(
+                        true, false, false, true) &&
+                    !autoime::ProgrammingVocabularyPathEnabled(
+                        true, true, true, true) &&
+                    !autoime::ProgrammingVocabularyPathEnabled(
+                        true, true, false, false) &&
+                    observe == 0,
+                "engine-disabled gate denies learning/query capability paths");
+        } else if (id == "password" || id == "pin" ||
+                   id == "read_failure") {
+          ++strict_scope_rows;
+          check(observe == 0, "strict scope row expects no observation/query");
+        } else if (operation == "repeat_same_test_key") {
+          ++behavior_rows;
           autoime::VocabularyLearningState state;
           std::vector<char> codes = {'a','u','t','o','-','l','a','n','g',' ',
                                      'a','u','t','o','-','l','a','n','g',' '};
@@ -301,12 +338,16 @@ void RunProgrammingVocabularyContract(const std::string& corpus_path,
                                           &completed) &&
                     completed.empty(),
                 "duplicate test-key batch cannot emit twice");
+        } else {
+          ++host_mapped_rows;
+          check(observe == 0, "host-covered emission row expects zero observations");
         }
       }
     }
     check(positive_rows == 1 && text_negative_rows == 6 &&
-              nontext_zero_rows == 12,
-          "all 19 frozen observation_emission rows consumed");
+              behavior_rows == 10 && host_mapped_rows == 6 &&
+              strict_scope_rows == 3,
+          "19 emission rows partition into 10 executed, 6 host-mapped and 3 strict-scope rows");
   }
 }
 

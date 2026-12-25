@@ -42,6 +42,13 @@ bool VocabularyWindowHasToken(const VocabularyWordWindow& window,
   return VocabularyWindowBoundary(window.left[start - 1]);
 }
 
+bool ProgrammingVocabularyPathEnabled(bool learning_enabled, bool engine_ready,
+                                      bool engine_disabled,
+                                      bool capability_supported) {
+  return learning_enabled && engine_ready && !engine_disabled &&
+         capability_supported;
+}
+
 namespace {
 
 bool WindowEndsWithExpected(const VocabularyWordWindow& window,

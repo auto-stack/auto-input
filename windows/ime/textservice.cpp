@@ -2538,6 +2538,90 @@ void CTextService::HideModeHint() {
   ShowWindow(mode_hint_, SW_HIDE);
 }
 
+bool CTextService::StrokeEditorAllowed(ITfContext* context) {
+  ComPtr<ITfContext> keep_alive(context);
+  TF_STATUS status{};
+  return !ascii_mode_ && !composition_ && !engine_composing_ && !choice_ctx_ &&
+         !pending_segment_token_ && CanUseFocusedEditor(context) &&
+         context->GetStatus(&status) == S_OK &&
+         !((status.dwStaticFlags | status.dwDynamicFlags) & TF_SD_READONLY) &&
+         LearningKeyboardEnabled() && SymbolKeyboardEnabled(context) &&
+         LearningScopeSafe(context);
+}
+
+bool CTextService::OpenStrokeChoices() {
+  ComPtr<ITfContext> context;
+  context.Attach(FocusedContext());
+  if (candidate_wnd_.visible() || !StrokeEditorAllowed(context.Get())) return false;
+  auto& stroke = candidate_wnd_.stroke();
+  stroke.SetCancel([this] { ClosePanel(); });
+  stroke.SetLookup([this](const std::string& code, uint32_t page,
+                          std::vector<std::wstring>* items, bool* more) {
+    if (!VoiceTargetValid() || !StrokeEditorAllowed(emoji_context_)) {
+      ClosePanel();
+      return false;
+    }
+    const auto version = candidate_wnd_.stroke().version();
+    if (!EnsureEngine()) return false;
+    if (!candidate_wnd_.stroke().visible() || version != candidate_wnd_.stroke().version())
+      return false;
+    if (!VoiceTargetValid() || !StrokeEditorAllowed(emoji_context_)) {
+      ClosePanel();
+      return false;
+    }
+    return engine_.LookupOffline(autoime::LookupKind::kStroke, code, page, items, more);
+  });
+  stroke.SetSubmit([this](std::wstring text) {
+    const auto version = candidate_wnd_.stroke().version();
+    const auto epoch = generation_;
+    ComPtr<ITfContext> context(emoji_context_);
+    const auto current = [&] {
+      const auto& picker = candidate_wnd_.stroke();
+      return picker.visible() && picker.version() == version &&
+             epoch == generation_ && context.Get() == emoji_context_ &&
+             emoji_generation_ == epoch && emoji_owner_ == GetFocus();
+    };
+    const auto eligible = [&] {
+      return current() && VoiceTargetValid() && StrokeEditorAllowed(context.Get()) &&
+             current();
+    };
+    if (eligible()) {
+      if (const auto classic = emoji_classic_edit_) {
+        DWORD start = 0, end = 0;
+        SendMessageW(classic, EM_GETSEL, reinterpret_cast<WPARAM>(&start),
+                     reinterpret_cast<LPARAM>(&end));
+        if (classic == FocusedClassicEdit() && start == end && start == emoji_start_ &&
+            !(GetWindowLongPtrW(classic, GWL_STYLE) & ES_READONLY) && current()) {
+          ClosePanel();
+          if (epoch == generation_ && classic == FocusedClassicEdit())
+            SendMessageW(classic, EM_REPLACESEL, TRUE, reinterpret_cast<LPARAM>(text.c_str()));
+        }
+      } else {
+        RunSyncEdit(context.Get(), client_id_, [&](TfEditCookie ec) {
+          // No nested edit session. Revalidate the selection and scope while
+          // holding the write cookie, after any reentrant TSF callbacks.
+          BOOL empty = FALSE;
+          TF_STATUS status{};
+          if (!current() || composition_ || ascii_mode_ ||
+              context->GetStatus(&status) != S_OK ||
+              ((status.dwStaticFlags | status.dwDynamicFlags) & TF_SD_READONLY) ||
+              !LearningKeyboardEnabled() || !SymbolKeyboardEnabled(context.Get()) ||
+              !current() || !SameEmojiSelection(ec) || !emoji_selection_ ||
+              emoji_selection_->IsEmpty(ec, &empty) != S_OK || !empty ||
+              !SymbolScopeAllowed(context.Get(), ec, emoji_selection_) || !current())
+            return E_ABORT;
+          ClosePanel();
+          if (generation_ != epoch || composition_) return E_ABORT;
+          return FinalizeComposition(context.Get(), text, &ec);
+        });
+      }
+    }
+    if (current()) ClosePanel();
+  });
+  programmer_flag_ = false;
+  return OpenPanel(context.Get(), PanelKind::Stroke);
+}
+
 bool CTextService::OpenSymbolChoices() {
   ComPtr<ITfContext> context;
   context.Attach(FocusedContext());
@@ -2927,7 +3011,13 @@ bool CTextService::OpenPanel(ITfContext* context, PanelKind kind) {
         !count || !selection.range) return E_FAIL;
     ComPtr<ITfRange> range;
     range.Attach(selection.range);
-    if (kind == PanelKind::Voice && !SymbolScopeAllowed(context, ec, range.Get()))
+    if (kind == PanelKind::Stroke) {
+      BOOL empty = FALSE;
+      if (selection.style.fInterimChar || range->IsEmpty(ec, &empty) != S_OK || !empty ||
+          (emoji_classic_edit_ && emoji_start_ != emoji_end_)) return E_ACCESSDENIED;
+    }
+    if ((kind == PanelKind::Voice || kind == PanelKind::Stroke) &&
+        !SymbolScopeAllowed(context, ec, range.Get()))
       return E_ACCESSDENIED;
     HRESULT clone = S_OK;
     if (!switching || (kind == PanelKind::Voice && !emoji_selection_))
@@ -2936,7 +3026,8 @@ bool CTextService::OpenPanel(ITfContext* context, PanelKind kind) {
     if (view) view->GetTextExt(ec, range.Get(), &caret, &clipped);
     return clone;
   });
-  if (read != S_OK && (!emoji_classic_edit_ || kind == PanelKind::Voice)) {
+  if ((read != S_OK && (!emoji_classic_edit_ || kind == PanelKind::Voice)) ||
+      (kind == PanelKind::Stroke && (read != S_OK || !emoji_selection_))) {
     diag::Failure("panel_open_read", static_cast<long>(read));
     ClosePanel(true);
     return false;
@@ -3100,6 +3191,16 @@ bool CTextService::EmojiKey(ITfContext* context, const KeyEvent& key, bool apply
     if (key.vk == VK_CONTROL || key.vk == VK_SHIFT || key.vk == VK_MENU) return false;
     if (apply) ClosePanel(true);
     return false;
+  }
+  auto& stroke = candidate_wnd_.stroke();
+  if (stroke.visible()) {
+    const bool handled = stroke.HandleKey(key, apply);
+    if (handled && key.mods.shift) router_.ObserveExternalChord();
+    if (handled && apply && key.vk == VK_RETURN && !stroke.visible())
+      emoji_confirm_vk_ = VK_RETURN;
+    if (!handled && apply && key.vk != VK_SHIFT && key.vk != VK_CONTROL && key.vk != VK_MENU)
+      ClosePanel();
+    return handled;
   }
   const bool handled = symbol.visible() ? symbol.HandleKey(key, apply)
                                         : emoji.HandleKey(key, apply);

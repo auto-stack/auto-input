@@ -1,5 +1,6 @@
 // PLAN-019 T-02: production RimeEngine lookup and pipe, without a TSF host.
 #include "../rime_engine.h"
+#include "learning_snapshot.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -11,6 +12,10 @@ void ImeLog(const char*, ...) {}
 
 namespace {
 using autoime::LookupKind;
+using learning_fixture::OrdinaryPinyinControl;
+using learning_fixture::OwnerExited;
+using learning_fixture::Rows;
+using learning_fixture::SnapshotLearning;
 namespace fs = std::filesystem;
 
 #define CHECK(expr) do { \
@@ -148,6 +153,17 @@ bool Exercise(RimeEngine& engine) {
   CHECK(Rejected(engine, static_cast<LookupKind>(1), "dunhao"));
   CHECK(Rejected(engine, static_cast<LookupKind>(0), ""));
 
+  constexpr auto stroke = LookupKind::kStroke;
+  CHECK(Page(engine, stroke, "", 0, {}));
+  CHECK(Page(engine, stroke, "szszh", 0, {L"冋", L"册", L"凹"}));
+  CHECK(Page(engine, stroke, "szszh", 1, {}));
+  CHECK(Page(engine, stroke, "hshz", 0, {L"㐊", L"㐋", L"丐", L"圠", L"𠃖"}, true));
+  CHECK(Page(engine, stroke, "hshz", 1, {L"𢀒", L"𢀓", L"𢀔", L"𢀕", L"𢎜"}, true));
+  CHECK(Page(engine, stroke, "hshz", 2, {L"扎", L"𠀀", L"𢩧"}));
+  CHECK(Page(engine, stroke, "hshz", UINT32_MAX, {}));
+  CHECK(Page(engine, stroke, std::string(64, 'h'), 0, {}));
+  CHECK(Rejected(engine, stroke, "pznnn6zznzn"));
+  CHECK(Rejected(engine, stroke, std::string(65, 'h')));
   CHECK(Page(engine, symbol, "dunhao", 0, {L"、"}));
   CHECK(Page(engine, symbol, "jifen", 0, {L"∫"}));
   CHECK(Page(engine, symbol, "bd", 0, {L"、", L"。", L"「", L"」", L"『"}, true));
@@ -178,132 +194,6 @@ bool Exercise(RimeEngine& engine) {
   CHECK(engine.session_epoch() == epoch);
   bool committed = true;
   CHECK(engine.TakeCommit(session, &committed).empty() && !committed);
-  return true;
-}
-
-bool OrdinaryPinyinControl(RimeEngine& engine) {
-  const auto session = engine.CreateSession();
-  CHECK(session != 0);
-  struct CloseSession {
-    RimeEngine& engine;
-    uintptr_t session;
-    ~CloseSession() { engine.DestroySession(session); }
-  } close{engine, session};
-  for (const char key : std::string("nihao")) CHECK(engine.ProcessKey(session, key, 0));
-  RimeEngine::Snapshot snapshot;
-  CHECK(engine.GetContext(session, &snapshot) && snapshot.is_composing);
-  const auto candidate = std::find(snapshot.candidates.begin(), snapshot.candidates.end(), L"你好");
-  CHECK(candidate != snapshot.candidates.end());
-  CHECK(engine.SelectCandidateOnPage(session, static_cast<size_t>(candidate -
-              snapshot.candidates.begin()), snapshot.version, true));
-  bool committed = false, literal = true;
-  CHECK(engine.TakeCommit(session, &committed, &literal) == "你好" && committed && !literal);
-  return true;
-}
-
-// Prefix of librime 1.13.1 src/rime_levers_api.h, not part of rime_api.h.
-// Keep the offsets of the preceding callbacks and size-check the module API.
-struct RimeCustomSettings;
-struct RimeSwitcherSettings;
-struct RimeSchemaInfo;
-struct RimeUserDictIterator;
-struct LeversBackupApi {
-  int data_size;
-  RimeCustomSettings* (*custom_settings_init)(const char*, const char*);
-  void (*custom_settings_destroy)(RimeCustomSettings*);
-  Bool (*load_settings)(RimeCustomSettings*);
-  Bool (*save_settings)(RimeCustomSettings*);
-  Bool (*customize_bool)(RimeCustomSettings*, const char*, Bool);
-  Bool (*customize_int)(RimeCustomSettings*, const char*, int);
-  Bool (*customize_double)(RimeCustomSettings*, const char*, double);
-  Bool (*customize_string)(RimeCustomSettings*, const char*, const char*);
-  Bool (*is_first_run)(RimeCustomSettings*);
-  Bool (*settings_is_modified)(RimeCustomSettings*);
-  Bool (*settings_get_config)(RimeCustomSettings*, RimeConfig*);
-  RimeSwitcherSettings* (*switcher_settings_init)();
-  Bool (*get_available_schema_list)(RimeSwitcherSettings*, RimeSchemaList*);
-  Bool (*get_selected_schema_list)(RimeSwitcherSettings*, RimeSchemaList*);
-  void (*schema_list_destroy)(RimeSchemaList*);
-  const char* (*get_schema_id)(RimeSchemaInfo*);
-  const char* (*get_schema_name)(RimeSchemaInfo*);
-  const char* (*get_schema_version)(RimeSchemaInfo*);
-  const char* (*get_schema_author)(RimeSchemaInfo*);
-  const char* (*get_schema_description)(RimeSchemaInfo*);
-  const char* (*get_schema_file_path)(RimeSchemaInfo*);
-  Bool (*select_schemas)(RimeSwitcherSettings*, const char*[], int);
-  const char* (*get_hotkeys)(RimeSwitcherSettings*);
-  Bool (*set_hotkeys)(RimeSwitcherSettings*, const char*);
-  Bool (*user_dict_iterator_init)(RimeUserDictIterator*);
-  void (*user_dict_iterator_destroy)(RimeUserDictIterator*);
-  const char* (*next_user_dict)(RimeUserDictIterator*);
-  Bool (*backup_user_dict)(const char*);
-};
-
-using Rows = std::vector<std::string>;
-
-// Called only after the adapter has finalized and flushed its sessions/DB.
-// Unlike export_user_dict, this raw backup preserves weights and tombstones.
-bool SnapshotLearning(const RimeEngine& engine, const char* phase,
-                      std::string* installation_id, Rows* rows) {
-  const auto dll = GetModuleHandleW(fs::u8path(engine.dll_path()).c_str());
-  CHECK(dll != nullptr);
-  const auto get_api = reinterpret_cast<RimeApi* (*)()>(GetProcAddress(dll, "rime_get_api"));
-  CHECK(get_api != nullptr);
-  RimeApi* api = get_api();
-  CHECK(RIME_PROVIDED(api, get_version) && api->get_version() &&
-        std::string(api->get_version()) == "1.13.1");
-  CHECK(RIME_PROVIDED(api, deployer_initialize) && RIME_PROVIDED(api, finalize) &&
-        RIME_PROVIDED(api, run_task) && RIME_PROVIDED(api, find_module) &&
-        RIME_PROVIDED(api, get_user_id) && RIME_PROVIDED(api, get_user_data_sync_dir));
-  const std::string shared = engine.shared_data_dir(), user = engine.user_data_dir();
-  RIME_STRUCT(RimeTraits, traits);
-  traits.shared_data_dir = shared.c_str();
-  traits.user_data_dir = user.c_str();
-  traits.distribution_name = "AutoIME";
-  traits.distribution_code_name = "autoime-ime";
-  traits.distribution_version = "0.1.0";
-  api->deployer_initialize(&traits);
-  struct Finalize {
-    RimeApi* api;
-    ~Finalize() { api->finalize(); }
-  } finalize{api};
-  // Load the existing installation identity so backup cannot rewrite DB
-  // metadata as it would when exporting under a different user ID.
-  CHECK(api->run_task("installation_update"));
-  const char* id = api->get_user_id();
-  CHECK(id && *id);
-  if (installation_id->empty()) *installation_id = id;
-  CHECK(*installation_id == id);
-  const auto id_path = fs::u8path(id);
-  CHECK(id_path == id_path.filename() && id_path != "." && id_path != "..");
-  const auto expected_sync = fs::u8path(user) / "sync" / id_path;
-  char sync_dir[4096]{};
-  api->get_user_data_sync_dir(sync_dir, sizeof(sync_dir));
-  CHECK(fs::u8path(sync_dir) == expected_sync);
-  const auto backup = expected_sync / "autoime_user.userdb.txt";
-  CHECK(!fs::exists(backup));  // never parse a stale snapshot
-  auto* module = api->find_module("levers");
-  CHECK(RIME_PROVIDED(module, get_api));
-  const auto* custom_api = module->get_api();
-  CHECK(custom_api && custom_api->data_size >=
-        static_cast<int>(sizeof(LeversBackupApi) - sizeof(custom_api->data_size)));
-  LeversBackupApi levers{};
-  std::memcpy(&levers, custom_api, sizeof(levers));
-  CHECK(levers.backup_user_dict && levers.backup_user_dict("autoime_user"));
-  const auto snapshot = expected_sync / (std::string(phase) + ".userdb.txt");
-  fs::rename(backup, snapshot);
-  std::ifstream input(snapshot, std::ios::binary);
-  CHECK(input.is_open());
-  const auto user_id_header = "#@/user_id\t" + *installation_id;
-  bool same_user = false, right_db = false;
-  for (std::string line; std::getline(input, line);) {
-    if (!line.empty() && line.back() == '\r') line.pop_back();
-    same_user |= line == user_id_header;
-    right_db |= line == "#@/db_name\tautoime_user";
-    if (!line.empty() && line.front() != '#') rows->push_back(line);
-  }
-  CHECK(input.eof() && !input.bad() && same_user && right_db);
-  std::sort(rows->begin(), rows->end());
   return true;
 }
 
@@ -361,20 +251,6 @@ bool LegacyOwner(RimeEngine& engine) {
   return true;
 }
 
-bool OwnerExited(const std::string& instance) {
-  std::wstring mutex;
-  CHECK(autoime::UserMutexName(instance, &mutex, nullptr));
-  const auto deadline = GetTickCount64() + 1000;
-  do {
-    const HANDLE handle = OpenMutexW(SYNCHRONIZE, FALSE, mutex.c_str());
-    if (!handle) return GetLastError() == ERROR_FILE_NOT_FOUND;
-    CloseHandle(handle);
-    Sleep(10);
-  } while (GetTickCount64() < deadline);
-  std::fprintf(stderr, "fixture owner did not exit after shutdown\n");
-  return false;
-}
-
 bool FailureCases(const fs::path& scratch) {
   // Use the actual DLL (already initialized by RimeEngine) against isolated
   // malformed files without ever replacing the installed, pinned files.
@@ -391,12 +267,14 @@ bool FailureCases(const fs::path& scratch) {
   const auto query = [&](LookupKind kind, const char* code) {
     return cache.Lookup(missing, api, kind, code, 0, &items, &more);
   };
+  CHECK(!query(LookupKind::kStroke, "szszh") && items.empty() && !more);
   CHECK(!query(LookupKind::kSymbol, "dunhao") && items.empty() && !more);
   CHECK(fs::create_directory(scratch));
   struct RemoveFixtureFiles {
     fs::path path;
     ~RemoveFixtureFiles() {
       std::error_code error;
+      fs::remove(path / "stroke.dict.yaml", error);
       fs::remove(path / "symbols.yaml", error);
       fs::remove(path, error);
     }
@@ -407,6 +285,13 @@ bool FailureCases(const fs::path& scratch) {
     f.close();
     return !!f;
   };
+  CHECK(write("stroke.dict.yaml", "---\nname: stroke\n...\n一\th\n二\tbroken\n"));
+  CHECK(!query(LookupKind::kStroke, "h") && items.empty() && !more);
+  CHECK(write("stroke.dict.yaml", "---\nname: stroke\n...\n一二\th\n"));
+  CHECK(!query(LookupKind::kStroke, "h") && items.empty() && !more);
+  CHECK(write("stroke.dict.yaml", "---\r\nname: stroke\r\n...\r\n一\th\r\n弌\th\r\n一\th\r\n"));
+  CHECK(query(LookupKind::kStroke, "h") &&
+        (items == std::vector<std::wstring>{L"一", L"弌"}) && !more);
   CHECK(write("symbols.yaml", "punctuator:\n  symbols:\n    '/bd': [ 、\n"));
   CHECK(!query(LookupKind::kSymbol, "bd") && items.empty() && !more);
   CHECK(write("symbols.yaml", "punctuator:\n  symbols:\n    '/bd': [ 。 ]\n    '/sx': [ ∫ ]\n"));

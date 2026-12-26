@@ -24,9 +24,10 @@
 #include "emoji_panel.h"
 #include "rime_engine.h"
 #include "symbol_panel.h"
+#include "stroke_panel.h"
 #include "voice_panel.h"
 
-enum class PanelKind { Voice, Emoji, Symbol, Ai };
+enum class PanelKind { Voice, Emoji, Symbol, Ai, Stroke };
 
 class CandidateWindow {
  public:
@@ -50,13 +51,14 @@ class CandidateWindow {
   bool OpenSymbol(HWND owner, const RECT& caret);
   void CloseSymbol(bool restore_candidate);
   autoime::EmojiPanel& emoji() { return emoji_; }
+  autoime::StrokePanel& stroke() { return stroke_; }
   autoime::SymbolPanel& symbol() { return symbol_; }
   autoime::AiPanel& ai() { return ai_; }
   void SetAiHandler(SegmentHandler handler) { ai_handler_ = std::move(handler); }
   void SetAiCheck(RefreshHandler handler) { ai_check_ = std::move(handler); }
   void RefreshAiPanel();
   void ReturnToVoicePreview(const std::wstring& text, const std::wstring& original);
-  bool PanelVisible() const { return voice_.visible() || emoji_.visible() || symbol_.visible() || ai_.visible(); }
+  bool PanelVisible() const { return stroke_.visible() || voice_.visible() || emoji_.visible() || symbol_.visible() || ai_.visible(); }
   bool can_segment() const { return !segment_label_.empty(); }
   void RefreshAfterInput();
   void RefreshAfterInputEvenIfVisible();
@@ -120,6 +122,7 @@ class CandidateWindow {
   RefreshHandler voice_check_;
   autoime::EmojiPanel emoji_;
   autoime::SymbolPanel symbol_;
+  autoime::StrokePanel stroke_;
   autoime::AiPanel ai_;
   SegmentHandler ai_handler_;
   RefreshHandler ai_check_;

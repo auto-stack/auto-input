@@ -30,7 +30,7 @@ add_library(autoime_ime SHARED
   autoime.rc
   autoime_ime.def
 )
-target_sources(autoime_ime PRIVATE english_candidates.cpp emoji_panel.cpp symbol_panel.cpp voice_panel.cpp ai_panel.cpp ../engine/ai_assistant.cpp ../engine/lookup_contract.cpp ../engine/lookup_bridge.cpp)
+target_sources(autoime_ime PRIVATE stroke_panel.cpp english_candidates.cpp emoji_panel.cpp symbol_panel.cpp voice_panel.cpp ai_panel.cpp ../engine/ai_assistant.cpp ../engine/lookup_contract.cpp ../engine/lookup_bridge.cpp)
 target_compile_features(autoime_ime PRIVATE cxx_std_17)
 target_compile_definitions(autoime_ime PRIVATE _CRT_SECURE_NO_WARNINGS
                                             UNICODE _UNICODE)
@@ -47,6 +47,8 @@ target_link_libraries(verify_registered PRIVATE uuid ole32 user32 version)
 # drives the production KeysymForVk mapping through the real librime engine.
 add_executable(autoime_fixture
   tests/key_router_test.cpp
+  stroke_panel.cpp
+  tests/stroke_panel_test.cpp
   tests/segment_tsf_test.cpp
   textservice.cpp
   lang_bar_item.cpp

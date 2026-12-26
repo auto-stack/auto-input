@@ -185,6 +185,7 @@ class CTextService : public ITfTextInputProcessor,
   bool ProgrammerModeChecked();
   bool ToggleProgrammerMode();
   bool OpenSymbolChoices();
+  bool OpenStrokeChoices();
  private:
   void AdviseThreadFocus();
   void UnadviseThreadFocus();
@@ -201,6 +202,7 @@ class CTextService : public ITfTextInputProcessor,
   bool OpenPanel(ITfContext* context, PanelKind kind);
   bool VoiceAction(ITfContext* context);
   bool VoiceTargetValid();
+  bool StrokeEditorAllowed(ITfContext* context);
   void ClosePanel(bool restore_candidate = false);
   bool EmojiKey(ITfContext* context, const KeyEvent& key, bool apply);
   bool SameEmojiSelection(TfEditCookie ec);

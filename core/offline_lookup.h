@@ -18,11 +18,14 @@
 namespace autoime {
 
 // Wire value 1 is reserved for the unshipped stroke prototype. Do not reuse it.
-enum class LookupKind : uint8_t { kSymbol = 2 };
+enum class LookupKind : uint8_t { kSymbol = 2, kStroke = 3 };
 inline constexpr uint32_t kOfflineLookupPageSize = 5;
 inline constexpr size_t kOfflineLookupMaxCodeLength = 64;
 
 inline bool IsOfflineLookupCode(LookupKind kind, std::string_view code) {
+  if (kind == LookupKind::kStroke)
+    return code.size() <= kOfflineLookupMaxCodeLength &&
+           code.find_first_not_of("hspnz") == std::string_view::npos;
   return kind == LookupKind::kSymbol && code.size() <= kOfflineLookupMaxCodeLength &&
          code.find_first_not_of("abcdefghijklmnopqrstuvwxyz"
                                 "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") ==
@@ -45,6 +48,8 @@ class OfflineLookupCache {
   using Index = std::unordered_map<std::string, std::vector<std::string>>;
   static bool LoadSymbols(const std::string& dir_utf8, RimeApi* api, Index* index);
 
+  static bool LoadStroke(const std::string& dir_utf8, RimeApi* api, Index* index);
+  Index stroke_;
   Index symbols_;
 };
 

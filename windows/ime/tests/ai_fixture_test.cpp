@@ -17,6 +17,7 @@
 #include <wrl/client.h>
 
 #include "ai_provider_fixture.h"
+#include "learning_snapshot.h"
 #include "../../engine/ai_assistant.h"
 #include "../../../core/protocol.h"
 #include "../edit_model.h"
@@ -307,8 +308,10 @@ struct FakeDoc final : public ITfContext, public ITfContextComposition,
     ranges.clear();
   }
 
+  ITfCompartmentMgr* keyboard = nullptr;
   STDMETHODIMP QueryInterface(REFIID id, void** out) override {
     *out = nullptr;
+    if (id == IID_ITfCompartmentMgr && keyboard) return keyboard->QueryInterface(id, out);
     if (id == IID_IUnknown || id == IID_ITfContext)
       *out = static_cast<ITfContext*>(this);
     else if (id == IID_ITfContextComposition)
@@ -601,8 +604,10 @@ struct DocMgrObj final : public ITfDocumentMgr {
 
 struct ThreadMgrObj final : public ITfThreadMgr {
   explicit ThreadMgrObj(FakeDoc* d) : mgr(d) {}
+  ITfCompartmentMgr* keyboard = nullptr;
   STDMETHODIMP QueryInterface(REFIID id, void** out) override {
     *out = nullptr;
+    if (id == IID_ITfCompartmentMgr && keyboard) return keyboard->QueryInterface(id, out);
     if (id == IID_IUnknown || id == IID_ITfThreadMgr) *out = static_cast<ITfThreadMgr*>(this);
     if (!*out) return E_NOINTERFACE;
     return S_OK;
@@ -751,6 +756,177 @@ struct AiTestAccess {
     s->emoji_generation_ = generation;
   }
 };
+
+// PLAN-020 uses this file's TSF document and range implementation. Keep the
+// real language-bar command, key sink, scope checks, owner and edit callback.
+int TestStrokeEditFixture(int* checks) {
+  struct Keyboard final : public ITfCompartmentMgr, public ITfCompartment {
+    bool disabled = false;
+    STDMETHODIMP QueryInterface(REFIID id, void** out) override {
+      *out = nullptr;
+      if (id == IID_IUnknown || id == IID_ITfCompartmentMgr) *out = static_cast<ITfCompartmentMgr*>(this);
+      if (id == IID_ITfCompartment) *out = static_cast<ITfCompartment*>(this);
+      return *out ? S_OK : E_NOINTERFACE;
+    }
+    STDMETHODIMP_(ULONG) AddRef() override { return 1; }
+    STDMETHODIMP_(ULONG) Release() override { return 1; }
+    STDMETHODIMP GetCompartment(REFGUID id, ITfCompartment** out) override {
+      *out = nullptr;
+      if (id != GUID_COMPARTMENT_KEYBOARD_DISABLED) return E_NOINTERFACE;
+      *out = this;
+      return S_OK;
+    }
+    STDMETHODIMP ClearCompartment(TfClientId, REFGUID) override { return E_NOTIMPL; }
+    STDMETHODIMP EnumCompartments(IEnumGUID**) override { return E_NOTIMPL; }
+    STDMETHODIMP SetValue(TfClientId, const VARIANT*) override { return E_NOTIMPL; }
+    STDMETHODIMP GetValue(VARIANT* out) override {
+      VariantInit(out);
+      out->vt = VT_I4;
+      out->lVal = disabled;
+      return S_OK;
+    }
+  } thread_keyboard, context_keyboard;
+  Checker c{checks, 0};
+  const auto profile = AiFixtureCloneProfile("stroke");
+  c.Check(!profile.empty(), "stroke isolated profile");
+  if (profile.empty()) return c.failures;
+  ScopeExit cleanup_profile{[&] { AiFixtureRemoveTree(profile); }};
+  SettingsFileGuard settings(profile + "\\settings.ini");
+  // Bind the backup to the same isolated installation as the TSF owner.
+  // The already-compiled profile is prepared before the case begins.
+  std::string installation_id, error;
+  learning_fixture::Rows before, after, control;
+  RimeEngine inspector;
+  inspector.SetModuleDir(AiFixtureExeDir());
+  inspector.SetPaths(AiFixtureResourcesDir(), profile);
+  const bool ready = inspector.EnsureReady(&error) && !inspector.fallback() &&
+                     inspector.schema() == "autoime_pinyin";
+  inspector.Shutdown();
+  const bool empty = ready && learning_fixture::SnapshotLearning(
+      inspector, "before-stroke", &installation_id, &before) && before.empty();
+  c.Check(empty, "stroke isolated learning backup starts empty");
+  if (!empty) return c.failures;
+  FakeDoc doc(L"甲乙");
+  ThreadMgrObj tm(&doc);
+  tm.keyboard = &thread_keyboard;
+  doc.keyboard = &context_keyboard;
+  CTextService* service = AiTestAccess::New(&tm, true);
+  ScopeExit cleanup_service{[&] { AiTestAccess::Destroy(service); }};
+  RimeEngine& engine = AiTestAccess::Engine(service);
+  engine.SetModuleDir(AiFixtureExeDir());
+  engine.SetEngineExe(AiFixtureExeDir() + "\\autoime_engine.exe");
+  engine.SetRemote(true);
+  const std::string instance = "stroke-" + std::to_string(GetCurrentProcessId());
+  engine.SetRemoteInstance(instance);
+  engine.SetPaths(AiFixtureResourcesDir(), profile);
+  c.Check(engine.EnsureReady(&error) && !engine.fallback(), "stroke isolated owner");
+  if (!engine.ready()) return c.failures;
+  ScopeExit shutdown{[&] { if (engine.ready()) engine.ShutdownOwner(&error); }};
+  auto& window = AiTestAccess::Win(service);
+  auto& picker = window.stroke();
+  doc.sel_start = doc.sel_end = 1;
+  const auto denied = [&] {
+    return !service->OpenStrokeChoices() && !picker.visible() && doc.text == L"甲乙";
+  };
+  doc.readonly = true;
+  c.Check(denied(), "stroke read-only");
+  doc.readonly = false;
+  thread_keyboard.disabled = true;
+  c.Check(denied(), "stroke thread keyboard disabled");
+  thread_keyboard.disabled = false;
+  context_keyboard.disabled = true;
+  c.Check(denied(), "stroke context keyboard disabled with thread enabled");
+  context_keyboard.disabled = false;
+  doc.keyboard = nullptr;
+  c.Check(denied(), "stroke cannot verify context keyboard");
+  doc.keyboard = &context_keyboard;
+  for (InputScope kind : {IS_PASSWORD, IS_NUMERIC_PIN, IS_ALPHANUMERIC_PIN}) {
+    ScopeProp scope(kind);
+    doc.has_scope = true;
+    doc.scope_prop_ = &scope;
+    c.Check(denied(), "stroke password/PIN");
+    doc.has_scope = false;
+    doc.scope_prop_ = nullptr;
+  }
+  doc.sel_end = 2;
+  c.Check(denied(), "stroke nonempty selection");
+  doc.sel_end = 1;
+  const auto send = [&](WPARAM vk) {
+    BOOL eaten = FALSE;
+    const auto version = picker.version();
+    c.Check(service->OnTestKeyDown(&doc, vk, 0, &eaten) == S_OK && eaten &&
+            version == picker.version(), "stroke preview");
+    eaten = FALSE;
+    c.Check(service->OnKeyDown(&doc, vk, 0, &eaten) == S_OK && eaten, "stroke apply");
+  };
+  enum Replay { kMove, kThreadDisabled, kContextDisabled, kQueryDisabled,
+                kRejectWrite, kFocusLost, kMouseDisabled, kConfirm };
+  for (Replay replay : {kMove, kThreadDisabled, kContextDisabled, kQueryDisabled,
+                        kRejectWrite, kFocusLost, kMouseDisabled, kConfirm}) {
+    doc.sel_start = doc.sel_end = 1;
+    c.Check(service->OpenStrokeChoices() && picker.visible(), "stroke menu opens");
+    if (!picker.visible()) break;
+    for (const char key : std::string("SZSZH")) send(key);
+    c.Check(picker.items() == std::vector<std::wstring>{L"冋", L"册", L"凹"} &&
+            doc.text == L"甲乙", "stroke owner query cannot write");
+    send(VK_RIGHT); send(VK_RIGHT);
+    if (replay == kMove) doc.sel_end = 2;
+    if (replay == kThreadDisabled) thread_keyboard.disabled = true;
+    if (replay == kContextDisabled || replay == kQueryDisabled) context_keyboard.disabled = true;
+    if (replay == kRejectWrite) doc.reject_write = true;
+    if (replay == kFocusLost || replay == kMouseDisabled) {
+      RECT r = picker.layout().items[2];
+      LPARAM point = MAKELPARAM(r.left + 1, r.top + 1);
+      SendMessageW(window.hwnd(), WM_LBUTTONDOWN, 0, point);
+      if (replay == kMouseDisabled) context_keyboard.disabled = true;
+      else service->OnSetFocus(FALSE);
+      SendMessageW(window.hwnd(), WM_LBUTTONUP, 0, point);
+      if (replay == kFocusLost) service->OnSetFocus(TRUE);
+    } else if (replay == kQueryDisabled) {
+      send('H');
+    } else {
+      send(VK_RETURN);
+    }
+    if (context_keyboard.disabled) {
+      c.Check(!picker.visible() && picker.items().empty() && doc.text == L"甲乙" &&
+              doc.sel_start == 1 && doc.sel_end == 1,
+              "stroke revoked context invalidates lookup, Enter and captured click");
+    }
+    doc.reject_write = false;
+    thread_keyboard.disabled = false;
+    context_keyboard.disabled = false;
+    c.Check(!picker.visible() && doc.text == (replay == kConfirm ? L"甲凹乙" : L"甲乙"),
+            "stroke commits only to original target");
+  }
+  BOOL eaten = FALSE;
+  c.Check(service->OnKeyDown(&doc, VK_RETURN, 1L << 30, &eaten) == S_OK && eaten &&
+          doc.text == L"甲凹乙" && doc.sel_start == 2 && doc.sel_end == 2,
+          "stroke auto-repeat does not duplicate confirmed character");
+  const bool stopped = engine.ShutdownOwner(&error) && learning_fixture::OwnerExited(instance);
+  shutdown.fn = nullptr;
+  c.Check(stopped, "stroke owner flushed and released its profile");
+  if (!stopped) return c.failures;
+  const bool captured = learning_fixture::SnapshotLearning(
+      inspector, "after-stroke", &installation_id, &after);
+  c.Check(captured && after == before && after.empty(),
+          "confirmed stroke edit leaves the complete learning database empty");
+
+  // Positive control on that very profile: a normal pinyin confirmation
+  // must produce one visible raw row, including its exact reading and count.
+  RimeEngine pinyin;
+  pinyin.SetModuleDir(AiFixtureExeDir());
+  pinyin.SetPaths(AiFixtureResourcesDir(), profile);
+  const bool selected = pinyin.EnsureReady(&error) && !pinyin.fallback() &&
+                        learning_fixture::OrdinaryPinyinControl(pinyin);
+  pinyin.Shutdown();
+  const bool learned = selected && learning_fixture::SnapshotLearning(
+      pinyin, "stroke-pinyin-control", &installation_id, &control);
+  c.Check(learned && control.size() == 1 && control.front().rfind("ni hao \t你好\tc=1 ", 0) == 0,
+          "ordinary pinyin control is visible in the same profile");
+  std::printf("STROKE_LEARNING before=%zu after_submit=%zu ordinary_pinyin=%zu captured=%d\n",
+              before.size(), after.size(), control.size(), captured && learned);
+  return c.failures;
+}
 
 int TestAiRoutingFixture(int* checks) {
   Checker c{checks, 0};

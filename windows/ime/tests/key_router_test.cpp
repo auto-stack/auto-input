@@ -69,6 +69,8 @@ bool TestSegmentTsfCommit(const std::string& resources, const std::string& profi
 int RunSimulatedVoiceChild(HANDLE mapping, voice::Channel* channel, bool stream_mode,
                           const wchar_t* fail_mode);
 bool TestVocabularyIdsUnique();
+int TestStrokePanel(int* checks);
+int TestStrokeEditFixture(int* checks);
 
 namespace {
 
@@ -5897,6 +5899,8 @@ int main() {
       {"candidate_metrics_dpi", CaseCandidateMetricsScaleWithDpi},
       {"candidate_digit_selection", CaseCandidateDigitSelection},
       {"candidate_window_render_click", CaseCandidateWindowRenderAndClick},
+      {"stroke_panel", [] { g_failures += TestStrokePanel(&g_checks); }},
+      {"stroke_edit", [] { g_failures += TestStrokeEditFixture(&g_checks); }},
       {"symbol_panel_catalog_keys", CaseSymbolPanelCatalogAndKeys},
       {"symbol_panel_window_render_click", CaseSymbolPanelWindowRenderAndClick},
       {"remote_engine_session", CaseRemoteEngineSession},
@@ -5957,6 +5961,7 @@ int main() {
         entry.run == CaseTsfSegmentCommit || entry.run == CaseSegmentLearningReopen ||
         entry.run == CaseEnglishOwnerCandidates || entry.run == CaseAiActions ||
         entry.run == CaseAiCommit || entry.run == CaseProgrammingVocabularyOwnerPipe ||
+        strcmp(entry.name, "stroke_edit") == 0 ||
         strcmp(entry.name, "neural_rank_identity") == 0 ||
         strcmp(entry.name, "neural_rank_stale") == 0;
     if (uses_precompiled_profile && g_profile_base.empty()) {

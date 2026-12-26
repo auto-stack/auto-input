@@ -11,6 +11,7 @@
 namespace {
 constexpr wchar_t kWndClass[] = L"AutoIMECandidateWindow";
 constexpr wchar_t kEmojiExpanded[] = L"AutoInputEmojiExpanded";
+constexpr wchar_t kStrokeExpanded[] = L"AutoInputStrokeExpanded";
 constexpr wchar_t kSymbolExpanded[] = L"AutoInputSymbolExpanded";
 constexpr wchar_t kAiExpanded[] = L"AutoInputAiExpanded";
 constexpr COLORREF kBackground = RGB(0xE7, 0xEE, 0xF8);
@@ -247,6 +248,19 @@ bool CandidateWindow::OpenPanel(PanelKind kind, HWND owner, const RECT& caret,
   const HMONITOR monitor = MonitorFromRect(&normal_bounds_, MONITOR_DEFAULTTONEAREST);
   MONITORINFO info{sizeof(info)};
   if (!GetMonitorInfoW(monitor, &info)) return false;
+  // Stroke lookup is an independent surface. The regular toolbar and
+  // candidate geometry must not receive clicks under its controls.
+  if (kind == PanelKind::Stroke) {
+    const RECT panel = autoime::StrokePanel::Bounds(caret, info.rcWork, font_dpi_);
+    if (IsRectEmpty(&panel)) return false;
+    KillTimer(wnd_, kRepositionTimer);
+    KillTimer(wnd_, kPostInputTimer);
+    const RECT client{0, 0, panel.right - panel.left, panel.bottom - panel.top};
+    stroke_.Show(wnd_, client, font_dpi_);
+    SetPropW(wnd_, kStrokeExpanded, reinterpret_cast<HANDLE>(1));
+    Resize(panel);
+    return visible() && stroke_.visible();
+  }
   RECT bounds = normal_bounds_;
   const bool emoji = kind == PanelKind::Emoji;
   const bool voice = kind == PanelKind::Voice;
@@ -329,6 +343,10 @@ void CandidateWindow::ReturnToVoicePreview(const std::wstring& text,
 }
 
 void CandidateWindow::ResetPanels() {
+  if (stroke_.visible()) {
+    stroke_.Hide();
+    RemovePropW(wnd_, kStrokeExpanded);
+  }
   if (wnd_) RemovePropW(wnd_, L"AutoInputVoiceState");
   if (voice_.visible()) {
     KillTimer(wnd_, kVoiceTimer);
@@ -407,6 +425,10 @@ void CandidateWindow::Paint(HDC dc) {
   FillRounded(dc, client, diameter, kFrame);
   InflateRect(&client, -border, -border);
   FillRounded(dc, client, (std::max)(diameter - border * 2, 0), kBackground);
+  if (stroke_.visible()) {
+    stroke_.Paint(dc);
+    return;
+  }
   if (!IsRectEmpty(&layout_.toolbar)) {
     const int y = layout_.toolbar.bottom;
     FillSolid(dc, {client.left, y, client.right, y + border}, kSeparator);
@@ -569,6 +591,7 @@ void CandidateWindow::Paint(HDC dc) {
 void CandidateWindow::UpdateTooltips() {
   if (!tooltip_) return;
   auto update = [&](UINT_PTR id, RECT rect) {
+    if (stroke_.visible()) rect = {};
     TOOLINFOW tool{sizeof(tool)};
     tool.hwnd = wnd_;
     tool.uId = id;
@@ -593,6 +616,7 @@ void CandidateWindow::UpdateTooltips() {
 }
 
 void CandidateWindow::CancelPress() {
+  stroke_.CancelPress();
   pressed_action_ = MouseAction::kNone;
   pressed_version_ = 0;
   pressed_index_ = -1;
@@ -602,6 +626,14 @@ void CandidateWindow::CancelPress() {
 
 void CandidateWindow::OnPress(POINT pt) {
   CancelPress();
+  if (stroke_.visible()) {
+    if (stroke_.OnPress(pt)) {
+      SetCapture(wnd_);
+      owns_press_capture_ = GetCapture() == wnd_;
+      if (!owns_press_capture_) stroke_.CancelPress();
+    }
+    return;
+  }
   pressed_version_ = version_;
   if (PtInRect(&layout_.voice_button, pt)) {
     pressed_action_ = MouseAction::kVoice;
@@ -640,6 +672,11 @@ void CandidateWindow::OnPress(POINT pt) {
 }
 
 void CandidateWindow::OnClick(POINT pt) {
+  if (stroke_.visible()) {
+    if (owns_press_capture_ && GetCapture() == wnd_) stroke_.OnRelease(pt);
+    CancelPress();
+    return;
+  }
   const auto action = pressed_action_;
   const int index = pressed_index_;
   const uint64_t pressed = pressed_version_;
@@ -707,6 +744,7 @@ LRESULT CALLBACK CandidateWindow::WndProc(HWND wnd, UINT msg, WPARAM wparam,
         self->voice_.Hide();
         self->emoji_.Hide();
         self->symbol_.Hide();
+        self->stroke_.Hide();
         self->ai_.Hide();
         self->visible_ = false;
         self->restore_candidate_ = false;
@@ -747,6 +785,10 @@ LRESULT CALLBACK CandidateWindow::WndProc(HWND wnd, UINT msg, WPARAM wparam,
         self->CancelPress();
       break;
     case WM_MOUSEWHEEL:
+      if (self && self->stroke_.visible()) {
+        self->stroke_.OnWheel(GET_WHEEL_DELTA_WPARAM(wparam));
+        return 0;
+      }
       if (self && self->voice_.visible()) {
         self->voice_.Scroll(GET_WHEEL_DELTA_WPARAM(wparam) > 0 ? -1 : 1);
         InvalidateRect(wnd, nullptr, FALSE);

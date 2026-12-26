@@ -54,7 +54,7 @@ param(
   [datetime]$InstallVerifiedAt = [datetime]::MinValue,
   [ValidateSet('WinForms', 'Notepad')][string]$NativeHost,
   [string]$NativeProfile = '',
-  [ValidateSet('Menu','Dash','Hint','ContextOn','ContextOff')][string]$ProgrammerCase,
+  [ValidateSet('Menu','Dash','Hint','ContextOn','ContextOff','StrokeKeys','StrokeMouse','StrokeCancel','StrokeReadOnly')][string]$ProgrammerCase,
   [switch]$QuickAddRecovery,
   [string]$QuickAddProfile = '',
   [string]$IndicatorEvidence = '',
@@ -93,6 +93,9 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
+if ($ProgrammerCase -like 'Stroke*' -and !$PrebuiltHostHelperDll) {
+  throw 'Run prepare-host-helper.ps1 first and pass -PrebuiltHostHelperDll'
+}
 if ($PrebuiltHostHelperDll) {
   if (-not (Test-Path -LiteralPath $PrebuiltHostHelperDll)) {
     throw "Prebuilt HostAccept helper DLL missing (run Prepare first): $PrebuiltHostHelperDll"
@@ -224,7 +227,9 @@ public static class HostAccept {
   [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr l);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder name, int max);
-  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr GetProp(IntPtr h, string name);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr GetProp(IntPtr h, string name);
+  [StructLayout(LayoutKind.Sequential)] public struct StrokePoint { public int x, y; }
+  [DllImport("user32.dll", EntryPoint="WindowFromPoint")] public static extern IntPtr StrokeWindowFromPoint(StrokePoint p);
   public static IntPtr FindAiPanel(uint processId) {
     IntPtr found = IntPtr.Zero;
     EnumWindows((h, _) => {
@@ -514,7 +519,7 @@ function Use-NativeMenu([IntPtr]$hostWindow, [IntPtr]$initial, [int]$choice = 0,
     param($window,$focus,$ready,$indicatorFunction,$choice)
     Set-Item Function:Get-InputIndicators ([scriptblock]::Create($indicatorFunction))
     $settings = $false; $quick = $false; $foreground = $false; $keptFocus = $false
-    $activeIcon = $false; $disabled = $false; $programmerChecked = $false
+    $activeIcon = $false; $disabled = $false; $programmerChecked = $false; $clicked = $false
     $ready.Set()
     $deadline = [Environment]::TickCount64 + 3500
     do {
@@ -541,7 +546,8 @@ function Use-NativeMenu([IntPtr]$hostWindow, [IntPtr]$initial, [int]$choice = 0,
         $disabled = @($items | Where-Object Name -Match '输入法.*禁用|IME (is )?disabled').Count -gt 0
       } finally {
         if ([HostAccept]::GetForegroundWindow() -eq $window) {
-          if ($choice -eq 0 -or -not [HostAccept]::ClickPopupItem($popup, $choice - 1)) {
+          $clicked = $choice -ne 0 -and [HostAccept]::ClickPopupItem($popup, $choice - 1)
+          if (!$clicked) {
             [HostAccept]::keybd_event(0x1B, 0, 0, [UIntPtr]::Zero)
             [HostAccept]::keybd_event(0x1B, 0, 2, [UIntPtr]::Zero)
           }
@@ -549,7 +555,7 @@ function Use-NativeMenu([IntPtr]$hostWindow, [IntPtr]$initial, [int]$choice = 0,
       }
       break
     } while ([Environment]::TickCount64 -lt $deadline)
-    [pscustomobject]@{ labels=$labels; settings=$settings; quick=$quick; foreground=$foreground; focus=$keptFocus; activeIcon=$activeIcon; disabled=$disabled; programmerChecked=$programmerChecked }
+    [pscustomobject]@{ clicked=$clicked; labels=$labels; settings=$settings; quick=$quick; foreground=$foreground; focus=$keptFocus; activeIcon=$activeIcon; disabled=$disabled; programmerChecked=$programmerChecked }
   }
   try {
     if (-not $ready.Wait(2500) -or [HostAccept]::GetForegroundWindow() -ne $hostWindow) { return }
@@ -576,6 +582,11 @@ function Test-ProgrammerCase([IntPtr]$window, [scriptblock]$readText, [scriptblo
     Pump 45
   }
   & $clearText
+  if ($ProgrammerCase -like 'Stroke*') {
+    . (Join-Path $PSScriptRoot 'stroke-host.ps1')
+    Test-StrokeHost $window $focus $hostPid $readText
+    return
+  }
   switch ($ProgrammerCase) {
     'Menu' {
       $engine = Join-Path $env:ProgramFiles 'AutoIME/autoime_engine.exe'
@@ -1224,7 +1235,7 @@ if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $Ai
   $profile = (Resolve-Path -LiteralPath $NativeProfile).Path
   if (-not $profile.StartsWith((Join-Path $env:TEMP 'autoime-host-user-'), [StringComparison]::OrdinalIgnoreCase) -or
       -not (Test-Path -LiteralPath (Join-Path $profile 'build/autoime_pinyin.schema.yaml')) -or
-      (($NativeIndicator -or $ProgrammerCase) -and
+      (($NativeIndicator -or ($ProgrammerCase -and $ProgrammerCase -notlike 'Stroke*')) -and
        (Test-Path -LiteralPath (Join-Path $profile 'settings.ini')))) {
     throw 'NativeProfile must be an isolated compiled profile; native menu checks require fresh settings'
   }
@@ -2431,9 +2442,10 @@ function Run-NotepadChecks {
   $sentinel = if ($EmojiCase) { 'autoime-test-' + [guid]::NewGuid().ToString('N') } else { '' }
   [IO.File]::WriteAllText($file, [string]$sentinel, [Text.UTF8Encoding]::new($false))
   $notepadArgs = '"' + $file + '"'
-  if ($EmojiCase -or $AiAssistant -or $VoiceCleanup -or $EnglishCoverage -eq 'ProgrammingVocabulary') {
+  if ($ProgrammerCase -like 'Stroke*' -or $EmojiCase -or $AiAssistant -or $VoiceCleanup -or $EnglishCoverage -eq 'ProgrammingVocabulary') {
     $notepadArgs = $notepadArgs + ' --multiInst'
   }
+  $launch = Get-Date
   Start-Process notepad.exe -ArgumentList $notepadArgs
   $win = $null
   $leaf = Split-Path $file -Leaf
@@ -2451,7 +2463,13 @@ function Run-NotepadChecks {
   $winPid = [int]$parts[0]
   $hwnd = [IntPtr][long]$parts[1]
   Write-Host "[host] notepad window pid=$winPid title=$($parts[2])"
+  if ($ProgrammerCase -like 'Stroke*' -and $existingNotepad -contains $winPid) {
+    throw 'Stroke acceptance requires a fresh isolated Notepad process'
+  }
   $processStart = (Get-Process -Id $winPid).StartTime
+  if ($ProgrammerCase -like 'Stroke*' -and $processStart -lt $launch) {
+    throw 'Refusing to send any input to a previous Notepad instance'
+  }
   $freshImage = $processStart -ge (Get-Item $installed).LastWriteTime
   if (($EnglishCase -or $EmojiCase) -and $existingNotepad -contains $winPid) {
     # Setup can preserve the DLL's build timestamp. A process started during
@@ -2485,6 +2503,19 @@ function Run-NotepadChecks {
         }
         return
       }
+    }
+    if ($ProgrammerCase -like 'Stroke*') {
+      $limit = [Environment]::TickCount64 + 1400
+      do {
+        Pump 55
+        $mapped = @(Get-Process -Id $winPid -Module -ErrorAction SilentlyContinue |
+            Where-Object FileName -EQ $installed)
+      } while (!$mapped.Count -and [Environment]::TickCount64 -lt $limit)
+      if ($mapped.Count -ne 1 -or (Get-FileHash -LiteralPath $mapped[0].FileName).Hash -ne $buildHash -or
+          !(Test-NotepadTarget $hwnd $leaf -WithoutActivating)) {
+        throw 'Notepad does not have the isolated TSF image and scratch target'
+      }
+      $strokeImageVerified = $true
     }
     $textPattern = Get-NotepadTextPattern $hwnd $sentinel
     if ($AiAssistant -or $VoiceCleanup) {
@@ -2671,7 +2702,11 @@ function Run-NotepadChecks {
   Check ($after -eq $before) 'notepad Shift+symbols did not toggle the mode'
   } finally {
     # Close only the scratch tab. Other tabs may share the same process and window.
-    if (Test-NotepadTarget $hwnd $leaf) {
+    if ($ProgrammerCase -like 'Stroke*' -and !$strokeImageVerified) {
+      if (Test-NotepadTarget $hwnd $leaf -WithoutActivating) {
+        [void](Get-Process -Id $winPid).CloseMainWindow()
+      }
+    } elseif (Test-NotepadTarget $hwnd $leaf) {
       [System.Windows.Forms.SendKeys]::SendWait('^s')
       Start-Sleep -Milliseconds $(if ($NativeIndicator) { 100 } else { 220 })
       if (Test-NotepadTarget $hwnd $leaf) {

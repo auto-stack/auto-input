@@ -109,6 +109,44 @@ struct ParsedConfig {
 
 }  // namespace
 
+bool OfflineLookupCache::LoadStroke(const std::string& dir_utf8, RimeApi* api,
+                                   Index* index) {
+  std::string data;
+  if (!ReadResource(dir_utf8, "stroke.dict.yaml", &data)) return false;
+  std::string_view rest(data), line;
+  while (NextLine(&rest, &line) && line != "...") {}
+  if (line != "...") return false;
+  ParsedConfig header{api};
+  if (!api->config_get_cstring || !header.Load(data.substr(0, data.size() - rest.size())))
+    return false;
+  const char* name = api->config_get_cstring(&header.config, "name");
+  if (!name || std::string_view(name) != "stroke") return false;
+
+  Index parsed;
+  while (NextLine(&rest, &line)) {
+    const size_t content = line.find_first_not_of(" \t");
+    if (content == std::string_view::npos || line[content] == '#') continue;
+    const size_t tab = line.find('\t');
+    if (content || tab == std::string_view::npos) return false;
+    const auto text = line.substr(0, tab);
+    const auto code = line.substr(tab + 1);
+    // The bundle's sole malformed row. Never reinterpret its '6' as a stroke.
+    if (text == "\U00020B5F" && code == "pznnn6zznzn") continue;
+    if (code.empty() || !IsOfflineLookupCode(LookupKind::kStroke, code) ||
+        !IsValidUtf8(text)) return false;
+    const auto lead = static_cast<unsigned char>(text.front());
+    // The pinned dictionary consists of one scalar per row (U+3007 or above).
+    if (!((text.size() == 3 && lead >= 0xe3 && lead <= 0xef) ||
+          (text.size() == 4 && lead >= 0xf0))) return false;
+    auto& bucket = parsed[std::string(code)];
+    if (std::find(bucket.begin(), bucket.end(), text) == bucket.end())
+      bucket.emplace_back(text);
+  }
+  if (parsed.empty()) return false;
+  *index = std::move(parsed);
+  return true;
+}
+
 bool OfflineLookupCache::LoadSymbols(const std::string& dir_utf8, RimeApi* api,
                                      Index* index) {
   std::string data;
@@ -203,14 +241,17 @@ bool OfflineLookupCache::LookupUtf8(const std::string& shared_data_dir,
   items->clear();
   *more = false;
   if (!api || !IsOfflineLookupCode(kind, code)) return false;
-  if (symbols_.empty()) {
+  const bool stroke = kind == LookupKind::kStroke;
+  auto& index = stroke ? stroke_ : symbols_;
+  if (index.empty()) {
     if (shared_data_dir.empty() || !IsValidUtf8(shared_data_dir) ||
-        !LoadSymbols(shared_data_dir, api, &symbols_))
+        !(stroke ? LoadStroke(shared_data_dir, api, &index)
+                 : LoadSymbols(shared_data_dir, api, &index)))
       return false;
   }
   if (code.empty()) return true;
-  const auto found = symbols_.find(code);
-  if (found == symbols_.end()) return true;
+  const auto found = index.find(code);
+  if (found == index.end()) return true;
   const auto& candidates = found->second;
   const uint64_t begin = static_cast<uint64_t>(page) * kOfflineLookupPageSize;
   if (begin >= candidates.size()) return true;

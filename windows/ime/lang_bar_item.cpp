@@ -14,6 +14,7 @@ constexpr GUID kInputModeItem = {
 constexpr DWORD kSinkCookie = 1;
 constexpr UINT kProgrammerMode = 3;
 constexpr UINT kSymbols = 4;
+constexpr UINT kStrokes = 5;
 
 struct MenuItem {
   UINT id;
@@ -24,6 +25,7 @@ constexpr MenuItem kCommands[] = {
     {2, L"添加到个人词库…"},
     {kProgrammerMode, L"程序员模式"},
     {kSymbols, L"插入符号…"},
+    {kStrokes, L"笔画查字…"},
 };
 
 }  // namespace
@@ -178,6 +180,7 @@ STDMETHODIMP CLangBarItem::OnMenuSelect(UINT id) {
     return service_->OpenQuickAdd() ? S_OK : E_FAIL;
   }
   if (id == kProgrammerMode) return service_->ToggleProgrammerMode() ? S_OK : E_FAIL;
+  if (id == kStrokes) return service_->OpenStrokeChoices() ? S_OK : E_FAIL;
   if (id == kSymbols) return service_->OpenSymbolChoices() ? S_OK : E_FAIL;
   return E_INVALIDARG;
 }

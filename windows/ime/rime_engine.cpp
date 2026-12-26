@@ -733,8 +733,13 @@ bool RimeEngine::LookupOffline(autoime::LookupKind kind, const std::string& code
   *more = false;
   if (remote_) {
     std::lock_guard<std::mutex> guard(client_mutex_);
-    return client_ && client_->connected() &&
-           client_->LookupOffline(kind, code, page, items, more);
+    if (!client_ || !client_->connected())
+      return RemoteFailed("offline_lookup", "not connected");
+    if (client_->LookupOffline(kind, code, page, items, more)) return true;
+    // A missing dictionary is local to the panel. Only transport loss should
+    // trigger the ordinary bounded owner reconnect on the next request.
+    if (!client_->connected()) return RemoteFailed("offline_lookup", "disconnected");
+    return false;
   }
   std::lock_guard<std::mutex> guard(init_mutex_);
   return ready_.load() && offline_lookup_.Lookup(shared_data_dir_, api_, kind,

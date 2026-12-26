@@ -197,8 +197,10 @@ bool Exercise(RimeEngine& engine) {
   return true;
 }
 
-bool LearningCases(const fs::path& module, const fs::path& resources, const fs::path& user) {
-  // Do not initialize, read or modify an existing user profile in this mode.
+bool LearningCases(const fs::path& module, const fs::path& resources, const fs::path& user,
+                   bool prepared) {
+  // Always create a fresh destination. The standalone cold test never consumes
+  // a profile. PLAN-020 can clone only its own paired, just-deployed base.
   CHECK(!user.empty() && user.is_absolute());
   for (const auto* setting : {L"AUTOIME_RIME_DLL", L"AUTOIME_RIME_SHARED_DATA_DIR",
                               L"AUTOIME_RIME_SCHEMA", L"AUTOIME_RIME_LOG_DIR"}) {
@@ -211,6 +213,19 @@ bool LearningCases(const fs::path& module, const fs::path& resources, const fs::
   CHECK(fs::is_regular_file(resources / "autoime_pinyin.schema.yaml"));
   CHECK(fs::create_directory(user));
   const auto profile = fs::canonical(user);
+  if (prepared) {
+    const auto stage = fs::canonical(module);
+    const auto name = stage.filename().wstring();
+    const std::wstring prefix = L"autoime-plan020-stage-";
+    CHECK(name.size() == prefix.size() + 32 && name.compare(0, prefix.size(), prefix) == 0);
+    const auto id = name.substr(prefix.size());
+    CHECK(id.find_first_not_of(L"0123456789abcdef") == std::wstring::npos);
+    CHECK(profile == stage / "learning");
+    const auto base = stage.parent_path() / (L"autoime-host-user-plan020-" + id);
+    CHECK(fs::canonical(base) == base && fs::is_regular_file(base / "build/autoime_pinyin.schema.yaml"));
+    fs::copy(base, profile, fs::copy_options::recursive | fs::copy_options::skip_symlinks);
+    std::printf("learning using fresh clone of the isolated compiled base\n");
+  }
   std::string installation_id;
   Rows empty, learned, queried;
   const auto phase = [&](bool (*action)(RimeEngine&), const char* name, Rows* rows) {
@@ -307,11 +322,12 @@ bool FailureCases(const fs::path& scratch) {
 }  // namespace
 
 int wmain(int argc, wchar_t** argv) {
-  if (argc > 1 && std::wstring(argv[1]) == L"learning" && argc == 5) {
+  if (argc == 5 && (std::wstring(argv[1]) == L"learning" ||
+                    std::wstring(argv[1]) == L"learning-prepared")) {
     const auto start = GetTickCount64();
     bool ok = false;
     try {
-      ok = LearningCases(argv[2], argv[3], argv[4]);
+      ok = LearningCases(argv[2], argv[3], argv[4], std::wstring(argv[1]) == L"learning-prepared");
     } catch (const fs::filesystem_error& error) {
       std::fprintf(stderr, "learning fixture filesystem error: %s\n", error.what());
     }

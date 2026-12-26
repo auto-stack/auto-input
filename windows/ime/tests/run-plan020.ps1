@@ -89,6 +89,9 @@ try {
       'emoji_panel_catalog_keys','emoji_conversion','candidate_window_render_click','candidate_click_version',
       'candidate_metrics_dpi','candidate_layout_wrap_narrow','tsf_segment_commit','programmer_mode_punctuation',
       'sensitive_unready','repeated_test','stale_focus','shortcuts')
+    # All profile-backed cases clone this new, pristine deploy. No test shares
+    # a writable learning DB. Exercise the base itself only after all clones.
+    $env:AUTOIME_FIXTURE_PROFILE_BASE = $profile
     $env:AUTOIME_STROKE_BITMAP = Join-Path $OutDir 'stroke-panel.bmp'
     Invoke-StrokeCheck 'native' { & $fixture @cases } $false
     $native = Get-Content (Join-Path $OutDir 'native.log')
@@ -99,18 +102,18 @@ try {
         throw "Overtime $name"
       }
     }
+    $env:AUTOIME_RIME_DLL = $null
+    $env:AUTOIME_RIME_SHARED_DATA_DIR = $null
+    $env:AUTOIME_RIME_SCHEMA = $null
+    $env:AUTOIME_RIME_LOG_DIR = $null
+    Invoke-StrokeCheck 'learning' { & $lookup learning-prepared $stage $resources (Join-Path $stage 'learning') }
+    $env:AUTOIME_RIME_DLL = Join-Path $stage 'rime.dll'
+    $env:AUTOIME_RIME_SHARED_DATA_DIR = Join-Path $stage 'data'
     foreach ($mode in 'installed','failures','wire') {
       $argv = @($mode,$stage,$resources,$profile,(Join-Path $stage 'faults'))
       if ($mode -eq 'wire') { $argv += $engine }
       Invoke-StrokeCheck "staged-$mode" { & $lookup @argv }
     }
-    $env:AUTOIME_RIME_DLL = $null
-    $env:AUTOIME_RIME_SHARED_DATA_DIR = $null
-    $env:AUTOIME_RIME_SCHEMA = $null
-    $env:AUTOIME_RIME_LOG_DIR = $null
-    Invoke-StrokeCheck 'learning' { & $lookup learning $stage $resources (Join-Path $stage 'learning') }
-    $env:AUTOIME_RIME_DLL = Join-Path $stage 'rime.dll'
-    $env:AUTOIME_RIME_SHARED_DATA_DIR = Join-Path $stage 'data'
   }
   if ($Scope -ne 'Native') {
     if (Test-Path -LiteralPath $hkcu) { throw 'Existing per-user CLSID override, refusing to change it' }

@@ -2771,9 +2771,15 @@ function Run-NotepadChecks {
   Check ($after -eq $before) 'notepad Shift+symbols did not toggle the mode'
   } finally {
     # Close only the scratch tab. Other tabs may share the same process and window.
-    if ($ProgrammerCase -like 'Stroke*' -and !$strokeImageVerified) {
-      if (Test-NotepadTarget $hwnd $leaf -WithoutActivating) {
-        [void](Get-Process -Id $winPid).CloseMainWindow()
+    if ($ProgrammerCase -like 'Stroke*' -and (!$strokeImageVerified -or !$active)) {
+      # No test text has been committed when readiness fails. Keyboard events
+      # can also be unavailable for Ctrl+W. Close only the new, named window.
+      $scratch = Get-Process -Id $winPid -ErrorAction SilentlyContinue
+      if ($scratch -and $scratch.StartTime -eq $processStart -and
+          $scratch.MainWindowHandle -eq $hwnd -and $existingNotepad -notcontains $winPid -and
+          $scratch.MainWindowTitle.StartsWith($leaf, [StringComparison]::OrdinalIgnoreCase)) {
+        [void]$scratch.CloseMainWindow()
+        if ($scratch.WaitForExit(1000)) { Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue }
       }
     } elseif (Test-NotepadTarget $hwnd $leaf) {
       [System.Windows.Forms.SendKeys]::SendWait('^s')

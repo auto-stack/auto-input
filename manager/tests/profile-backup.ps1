@@ -181,6 +181,13 @@ try {
   Invoke-Engine $source $sourceSettings @('--personal-add', '甲词短语', '--code', 'jia ci ci') | Out-Null
   # personal English term through the manager contract (real deploy + compile)
   & $manager/bin/autoime-config.exe terms add --code AS --text AutoScape --user-data-dir $source | Out-Null
+  # As in manager/scripts/test.ps1, only the machine-wide deployment lock
+  # (exit 7, no write) is retryable. Never retry a write or validation failure.
+  if ($LASTEXITCODE -eq 7) {
+    Write-Host '[plan005] deployment busy, retrying term add once'
+    Start-Sleep -Milliseconds 1500
+    & $manager/bin/autoime-config.exe terms add --code AS --text AutoScape --user-data-dir $source | Out-Null
+  }
   Check ($LASTEXITCODE -eq 0) 'source term add succeeds'
   $baseline = Invoke-Engine $source $sourceSettings @('--personal-recall', '妳好', '--code', 'ni hao')
   Check ($baseline -and $baseline.recall.full -gt 1) 'V-01 the trained candidate starts below rank 1 (distinguishing)'

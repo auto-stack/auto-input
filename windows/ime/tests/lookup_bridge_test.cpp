@@ -93,6 +93,28 @@ int TestLookupBridgeFixture(int* checks) {
   SetEnvironmentVariableW(L"QL_BROKER_EXE", prev_b.empty() ? nullptr : prev_b.c_str());
   SetEnvironmentVariableW(L"QL_LOOKUP_INSTALL", prev_i.empty() ? nullptr : prev_i.c_str());
 
+  const auto defaults = autoime::ApplyLookupInstallDefaults({}, L"C:\\Test User");
+  c.Check(defaults.install_json == L"C:\\Test User\\auto-lookup\\install.json" &&
+              defaults.broker_exe == L"C:\\Test User\\auto-lookup\\bin\\ql-broker.exe" &&
+              autoime::PrepareLookupBridge(L"bank", false, defaults).status ==
+                  autoime::LookupStatus::kOk,
+          "APPDATA alone supplies the broker and manifest for standalone lookup");
+  const auto custom = autoime::ApplyLookupInstallDefaults(
+      {L"", L"D:/custom/install.json"}, L"C:\\Test User");
+  c.Check(custom.install_json == L"D:/custom/install.json" &&
+              custom.broker_exe == L"D:\\custom\\bin\\ql-broker.exe",
+          "known install root takes precedence over APPDATA");
+  const auto explicit_broker = autoime::ApplyLookupInstallDefaults(
+      {cfg.broker_exe, L""}, L"C:\\Test User");
+  c.Check(explicit_broker.install_json == defaults.install_json &&
+              explicit_broker.broker_exe == cfg.broker_exe,
+          "an explicit broker survives default manifest discovery");
+  const auto missing = autoime::ApplyLookupInstallDefaults({}, L"");
+  c.Check(missing.install_json.empty() && missing.broker_exe.empty() &&
+              autoime::PrepareLookupBridge(L"bank", false, missing).status ==
+                  autoime::LookupStatus::kSourceUnavailable,
+          "missing roots cannot dispatch a relative broker");
+
   c.Check(autoime::IsLookupShortcutChord(0x4C, true, true, false, false, false) &&
               !autoime::IsLookupShortcutChord(0x4C, true, true, true, false, false) &&
               !autoime::IsLookupShortcutChord(0x4C, true, true, false, false, true),

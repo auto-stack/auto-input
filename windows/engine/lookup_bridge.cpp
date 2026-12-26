@@ -180,18 +180,21 @@ LookupBridgeConfig ResolveLookupBridgeConfig() {
   cfg.install_json = LookupEnvString(L"QL_LOOKUP_INSTALL");
   if (cfg.install_json.empty()) cfg.install_json = ReadHkcuString(L"InstallJson");
 
+  return ApplyLookupInstallDefaults(cfg, LookupEnvString(L"APPDATA"));
+}
+
+LookupBridgeConfig ApplyLookupInstallDefaults(LookupBridgeConfig cfg,
+                                              const std::wstring& appdata) {
+  if (cfg.install_json.empty() && !appdata.empty()) {
+    cfg.install_json = appdata + L"\\auto-lookup\\install.json";
+  }
+  // Always derive the broker from the final install root, including APPDATA.
   if (cfg.broker_exe.empty() && !cfg.install_json.empty()) {
-      std::wstring normalized = cfg.install_json;
+    std::wstring normalized = cfg.install_json;
     for (auto& ch : normalized) if (ch == L'/') ch = L'\\';
-    const size_t slash = normalized.find_last_of(L"\\");
+    const size_t slash = normalized.find_last_of(L'\\');
     if (slash != std::wstring::npos) {
       cfg.broker_exe = normalized.substr(0, slash) + L"\\bin\\ql-broker.exe";
-    }
-  }
-  if (cfg.install_json.empty()) {
-    const std::wstring appdata = LookupEnvString(L"APPDATA");
-    if (!appdata.empty()) {
-      cfg.install_json = appdata + L"\\auto-lookup\\install.json";
     }
   }
   return cfg;

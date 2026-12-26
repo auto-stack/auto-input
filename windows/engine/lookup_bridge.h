@@ -34,6 +34,10 @@ std::wstring BuildLookupBrokerCommandLine(const std::vector<std::wstring>& argv)
 
 std::wstring LookupEnvString(const wchar_t* name);
 
+// Fill only fields still missing after environment and HKCU discovery.
+LookupBridgeConfig ApplyLookupInstallDefaults(LookupBridgeConfig cfg,
+                                              const std::wstring& appdata);
+
 LookupBridgeConfig ResolveLookupBridgeConfig();
 
 uint64_t LookupEpochMsNow();

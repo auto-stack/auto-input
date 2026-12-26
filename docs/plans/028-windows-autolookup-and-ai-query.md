@@ -4,7 +4,7 @@ status: executing
 feature_name: Windows AutoLookup 快查与有来源的 AI 查询
 author: [Codex]
 created_at: 2026-12-13
-updated_at: 2026-12-25
+updated_at: 2026-12-26
 plan_revision: 2
 current_step: 3
 total_steps: 4
@@ -35,7 +35,7 @@ Windows TSF 只读编辑会话、现有宿主进程、AutoLookup quick-lookup Fe
 
 [路线与依赖](../ROADMAP.md#智能输入与快查) · [智能输入设计 §2、§4、§6](../design/09-intelligent-input.md) · 优先级 P1。立项依据为设计提交 `2df080b` 和产品基线 `5fc3370`。
 
-[AutoLookup PLAN-001](../../../auto-lookup/docs/plans/archived/001-offline-english-chinese-and-classical-lookup.md) 与 [AutoOS PLAN-087](../../../auto-os/docs/plans/archived/087-system-quick-lookup-featurepack.md) 均已归档。本计划承接 087 T-04 的 AutoInput 端改动，与 087 复用同一份宿主验证证据，系统装配和联合验收由 087 负责。按[快查设计](../../../auto-lookup/docs/design/auto-lookup.md)复核最终发布接口。知识库、网页和 AI 快查依赖[来源路线](../../../auto-lookup/docs/roadmap.md)后续阶段。
+[AutoLookup PLAN-001](../../../auto-lookup/docs/plans/archived/001-offline-english-chinese-and-classical-lookup.md) 与 [AutoOS PLAN-087](../../../auto-os/docs/plans/archived/087-system-quick-lookup-featurepack.md) 均已归档。本计划承接 087 T-04 的 AutoInput 端改动，与 087 复用同一份宿主验证证据，系统装配和联合验收由 087 负责。按[快查设计](../../../auto-lookup/docs/design/auto-lookup.md)复核最终发布接口。知识库、网页和 AI 快查进度见[来源路线](../../../auto-lookup/docs/roadmap.md)和 §9 最新核对记录。
 
 本轮授权限 AutoInput 文档与立项。实施时复核 main 基线和上游版本，跨仓接口只读对照。保留原注册、方案、安装标识与用户数据兼容。
 
@@ -187,6 +187,22 @@ stage: review | plan_id: PLAN-028 | plan_revision: r2 | review_scope: phase | ro
 
 stage: review | plan_id: PLAN-028 | plan_revision: r2 | review_scope: phase | round: 4 | status: executing | outcome: phase pass | reviewed_commit: 9a8cba6 (production code identical to 1ec46f6) | task_ids: T-01 T-02 T-03 phase-passed (current_step=3/4); T-04 pending-blocked | acceptance_ids: AC-01 AC-02 joint scope (host phases evidenced by work + AutoOS, not replayed in review); AC-03 not claimed | review: [docs/reviews/028-windows-autolookup-and-ai-query.md](../reviews/028-windows-autolookup-and-ai-query.md) | next: T-02/T-03 阶段落地门由用户确认（代码已在 main 且已推送）；T-04 等待知识库、网页、AI 解释来源立项，恢复前需决定 T-04 留在本计划还是拆分 | next_responsible_role: user
 
+### 2026-12-26 · T-04 来源与授权核对
+
+在 AutoInput 主检出 `main` 的 `4d39ac4` 上复核已交付的离线入口，以及三个待接入来源。T-01 至 T-03 仍按第 4 轮阶段结论保留。下表依据本地仓库源码与已发布契约，未重跑宿主，也未发出知识库、网页或模型请求。
+
+| 来源 | 现有能力 | T-04 / V-03 尚缺的验证 |
+|---|---|---|
+| AutoJade | AutoLookup `536787c` 已归档 [PLAN-002](../../../auto-lookup/docs/plans/archived/002-autojade-knowledge-lookup.md)。[知识库契约](../../../auto-lookup/docs/specs/quick-lookup-knowledge.md) 单独协商 `quick-lookup.knowledge/1`，主窗和已授权客户端可查询、回访原文。 | AutoOS 尚未对 `auto-input` 托管知识库权限。需通过获准的共享面板核对查询、点击回访可见原文、撤权、重授后旧引用仍失效。 |
+| 网页 | [AutoLookup 阶段 4a](../../../auto-lookup/docs/roadmap.md) 待立项。 | 缺搜索提供方和独立 Windows 授权。需验证未经用户显式确认零联网、原始链接可核对、未命中不会切换来源。 |
+| 带引用 AI 解释 | 同一路线阶段 4b 待立项。PLAN-026 只交付普通文本助手。 | 缺按选定证据解释与引用回访的快查能力。需核对引用错配或失效时的提示和拒绝行为，确认复制和插入各自独立。 |
+
+AutoOS `6954e49` 与本地 `origin/main` `b6c54d8` 的 [安装策略](../../../auto-os/scripts/lookup_install.py) 只给 `auto-input` 授予词典 `capabilities` 和 `lookup`。[共享面板](../../../auto-os/host/quick-lookup/src/panelhost.rs) 的 `valid_source` 仅接受 `en-zh`、`zh-reference`，代理调用 `/api/fp/v1/*`。旧授权无法启用 `autojade`。沿用 `Ctrl+Shift+L` 离线入口，F4 不展示尚不可调用的来源。
+
+stage: work | plan_id: PLAN-028 | plan_revision: r2 | outcome: blocked | worktree_path: D:/autostack/auto-input | branch: main | code_commit: 4d39ac4 | task_ids: T-01–T-03 phase-passed, T-04 blocked (3/4) | acceptance_ids: AC-03 NOT_RUN | next: 复核各来源发布版本及按应用授权，具备条件后接入 F4 并用真实来源执行 V-03
+
+2026-12-26 · `a341e62` 修正独立安装版未指定安装根目录时的代理路径。先解析实际安装根，再定位共享面板。Debug x64 两路编译耗时 34.426 s。隔离运行 `autoime_fixture` 的 `lookup_selection lookup_contract lookup_bridge lookup_stale sensitive_unready stale_focus tsf_segment_commit shortcuts`，8 项共 140 个断言、0 失败。冷准备 7.991 s，执行 5.028 s，最长单例 5.015 s。原始记录 `D:/autostack/plan-artifacts/plan-028/auto-input/resume/check.log`。本次覆盖路径推导与边界回归，未进行新一轮联合宿主验收，T-04 仍受上游阻塞。
+
 ## 10. 待澄清事项
 
-T-01 负责人同 087 对齐正式接口、快捷键与独立安装授权。T-02、T-04 各自等待相应上游能力，禁止以测试替身声明真实交付。跨仓服务改动由所属仓独立立项。
+保留 T-04 的现有范围。后续按各来源实际就绪情况核对托管与独立安装的授权通道，禁止以测试替身声明真实交付。跨仓服务改动由所属仓独立立项。

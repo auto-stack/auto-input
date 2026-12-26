@@ -6,7 +6,8 @@
 
 - 显式直达快捷键为 **`Ctrl+Shift+L`**（`0x4C`，`Ctrl+Shift` 按下且无 `Alt`/`Win`），经 TSF `PreserveKey`（GUID `{b7c3e91a-6f2d-4a85-9e41-3d8c5a70f2b6}`）与 `OnPreservedKey` / `OnTestKeyDown` / `OnKeyDown` 三路一致处理。`!repeat` 且 200ms 突发窗口内重复触发按输入法服务实例去重（不区分编辑上下文，至多一次启动交接）。
 - 与既有键位无冲突：F1 语音、F2 分词、F3 表情、F4 AI 助手、F5 符号、`Ctrl+Shift+F1/F2/F4/F5`、`Ctrl+Shift+Insert` 及 AI 面板内 `Ctrl+L` 均保持原归属。
-- 选区快查与 F4 普通问答（PLAN-026）、知识库/网页/AI 来源解释（PLAN-028 T-04，另行立项交付）相互独立；本契约不授予快查路径任何云端问答权限。
+- 选区快查与 F4 普通问答（PLAN-026）、知识库/网页/AI 来源解释（PLAN-028 T-04，尚未接入）相互独立；本契约不授予快查路径任何云端问答权限。
+- 共享面板仅使用 `en-zh` 和 `zh-reference`。AutoLookup 的 [知识库协议](../../../../auto-lookup/docs/specs/quick-lookup-knowledge.md) 另行协商。输入法不能把词典权限当作知识库授权，也不借用 AutoLookup 主窗凭据。
 
 ## 2. 只读选区与受限目标规则
 

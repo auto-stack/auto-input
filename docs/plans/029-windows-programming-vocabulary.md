@@ -141,6 +141,14 @@ pwsh -NoProfile -File manager/tests/profile-write-coordination.ps1 -Case stale-c
 
 stage: work | plan_id: PLAN-029 | plan_revision: r2 | outcome: host_blocked | status: executing | task_ids: T-01–T-03 retained, T-04–T-05 open (3/7) | acceptance_ids: AC-01 AC-03 AC-05 pending | next: 真实双宿主可接收逐键输入后按同一构建与隔离档案复验，再交 T-06 独立复审
 
+### 2026-12-26 · 按键投递对照
+
+12:23 的四组对照均可取出自有窗口的普通消息，编辑框按下、字符、松开计数都为零。旧探针在设置 `ImeMode.Disable` 后仍加载了已安装的输入法，不能据此排除 TSF。12:25 起桌面锁定，未能复测新探针和双宿主。详见[按键投递排查与验收约束](../reports/windows-resume-20261226.md#按键投递排查与验收约束)。
+
+`10c599d` 至 `f8393b9` 增加建窗前的线程隔离、独立档案、模块与桌面检查，修正短轮询和过期点击证据。仅窗口可见无法证明点击命中了个人词或前缀更新后确实翻到新页。现在要求真实首槽按下、更新后的页版本以及释放后的焦点、选区、正文和计数均符合预期。七组定向用例 120 个断言、16 组原生用例 798 个断言，均零失败。宿主时延和按键节省量仍缺本轮实测。未进入 T-06。
+
+stage: work | plan_id: PLAN-029 | plan_revision: r2 | worktree: D:/autostack/auto-input | branch: main | commit: f8393b9 | outcome: blocked | status: executing | task_ids: T-04、T-05 open (3/7) | acceptance_ids: AC-01、AC-03、AC-05 pending | next: 解锁并留出前台后，先核实隔离按键投递，再在空闲时实测四个宿主阶段，复审归档通过后接入 PLAN-030
+
 ## 10. 待澄清事项
 
 work 在 T-01 用双宿主正反例确定窄范围读取方式。现有 Classic Edit 路径可读整行，不可直接作为自动学习证据。若某宿主无法在限定范围内证明手输，保持该路径不学习，记录差距并在 T-02 前复核设计。不得用扩大读取范围或降低双宿主验收要求代替验证。

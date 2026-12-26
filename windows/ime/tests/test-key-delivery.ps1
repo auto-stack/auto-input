@@ -1,4 +1,4 @@
-# Isolate keyboard delivery from TSF, deployment and candidate handling.
+# Test keyboard delivery without loading AutoInput or deploying a profile.
 # Only the verified foreground textbox receives input. No text is logged.
 # Prepare with prepare-host-helper.ps1. Run using pwsh -NoProfile -File.
 param([string]$BuildDir = (Join-Path $PSScriptRoot '../build-debug'))
@@ -11,8 +11,16 @@ if (!(Test-Path -LiteralPath "$helper.sha256") -or !(Test-Path -LiteralPath $hel
         (Get-FileHash -LiteralPath $driver).Hash, (Get-FileHash -LiteralPath $helper).Hash))) {
   throw 'Missing or stale HostAccept.dll. Run prepare-host-helper.ps1 first.'
 }
-Add-Type -AssemblyName System.Windows.Forms
 Add-Type -LiteralPath $helper
+if (![HostAccept]::HasHostDesktop()) {
+  Write-Host 'DELIVERY_NOT_RUN desktop locked or foreground unavailable'
+  exit 3
+}
+if (![HostAccept]::IsolateDeliveryThread()) {
+  Write-Host 'DELIVERY_NOT_RUN could not isolate IME before window creation'
+  exit 3
+}
+Add-Type -AssemblyName System.Windows.Forms
 function Pump-DeliveryEvents([int]$milliseconds) {
   $clock = [Diagnostics.Stopwatch]::StartNew()
   do {
@@ -44,7 +52,8 @@ try {
   $window = $form.Handle
   $edit = $editor.Handle
   foreach ($legacy in $false,$true,$false,$true) {
-    if ($editor.ImeMode -ne 'Disable' -or ![HostAccept]::ProbeFocused($window, $edit) -or
+    if ([HostAccept]::AutoInputLoaded() -or $editor.ImeMode -ne 'Disable' -or
+        ![HostAccept]::ProbeFocused($window, $edit) -or
         [HostAccept]::PendingKeys()) { $unsafe = $true; break }
     $control = [HostAccept]::QueueControl($window)
     if (!$control) { Write-Host 'FAIL private queue control'; break }
@@ -64,14 +73,16 @@ try {
     $count = if ($legacy) { 'n/a' } else { $sent }
     Write-Host ("DELIVERY method=$method control=$control sent=$count inputTickChanged=$changed queued=$queued " +
         "down=$($events.down) press=$($events.press) up=$($events.up) focused=$focused ok=$ok")
-    if (!$focused) { $unsafe = $true; break }
+    if (!$focused -or [HostAccept]::AutoInputLoaded()) { $unsafe = $true; break }
     if ($ok) { $passed++ }
   }
 } finally {
   $form.Close()
   $form.Dispose()
 }
-Write-Host "DELIVERY_SUMMARY passed=$passed expected=4 unsafe=$unsafe wall_ms=$($elapsed.ElapsedMilliseconds)"
+$loaded = [HostAccept]::AutoInputLoaded()
+if ($loaded) { $unsafe = $true }
+Write-Host "DELIVERY_SUMMARY passed=$passed expected=4 unsafe=$unsafe autoInputLoaded=$loaded wall_ms=$($elapsed.ElapsedMilliseconds)"
 if ($unsafe) { exit 3 }
 if ($passed -ne 4 -or $elapsed.ElapsedMilliseconds -gt 10000) { exit 1 }
 exit 0

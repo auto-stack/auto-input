@@ -159,6 +159,29 @@ public static class HostAccept {
   }
   [DllImport("user32.dll", SetLastError=true)]
   static extern uint SendInput(uint count, DeliveryInput[] events, int size);
+  [DllImport("imm32.dll")] static extern bool ImmDisableIME(uint threadId);
+  [DllImport("kernel32.dll", CharSet=CharSet.Unicode, ExactSpelling=true)]
+  static extern IntPtr GetModuleHandleW(string moduleName);
+  public static bool AutoInputLoaded() { return GetModuleHandleW("autoime_ime.dll") != IntPtr.Zero; }
+  // Call only from the standalone diagnostic, before WinForms creates any
+  // windows. ImeMode.Disable alone can still activate the installed TIP.
+  public static bool IsolateDeliveryThread() {
+    return !AutoInputLoaded() && ImmDisableIME(GetCurrentThreadId());
+  }
+  public static bool HasHostDesktop() {
+    if (!Environment.UserInteractive) return false;
+    uint pid;
+    if (GetWindowThreadProcessId(GetForegroundWindow(), out pid) == 0 || pid == 0) return false;
+    try {
+      using (var foreground = System.Diagnostics.Process.GetProcessById((int)pid)) {
+        string name = foreground.ProcessName;
+        return name.Length > 0 && !name.Equals("LockApp", StringComparison.OrdinalIgnoreCase)
+            && !name.Equals("LogonUI", StringComparison.OrdinalIgnoreCase);
+      }
+    } catch (ArgumentException) { return false; }
+      catch (InvalidOperationException) { return false; }
+      catch (System.ComponentModel.Win32Exception) { return false; }
+  }
   [DllImport("user32.dll")] static extern IntPtr GetActiveWindow();
   [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vk);
   [DllImport("user32.dll")] static extern uint GetQueueStatus(uint mask);
@@ -189,7 +212,7 @@ public static class HostAccept {
     events[0].key.vk = 0x42;
     events[1] = events[0];
     events[1].key.flags = 2;
-    if (!ProbeFocused(form, edit)) return -1;
+    if (!ProbeFocused(form, edit) || AutoInputLoaded() || PendingKeys()) return -1;
     if (legacy) {
       keybd_event(0x42, 0, 0, UIntPtr.Zero);
       keybd_event(0x42, 0, 2, UIntPtr.Zero);
@@ -1541,12 +1564,15 @@ function Enter-EnglishSelection([scriptblock]$isTarget) {
   return $true
 }
 
-function Wait-EnglishCandidate([uint32]$hostPid, [scriptblock]$isTarget) {
+function Wait-EnglishCandidate([uint32]$hostPid, [scriptblock]$isTarget, [long]$AfterVersion = 0) {
   $timer = [Diagnostics.Stopwatch]::StartNew()
   while ($timer.ElapsedMilliseconds -lt 450) {
     if (-not (& $isTarget)) { throw 'The scratch editor lost focus while waiting for candidates' }
     $candidate = [HostAccept]::VisibleCandidate($hostPid)
-    if ($candidate -ne [IntPtr]::Zero) { return $candidate }
+    if ($candidate -ne [IntPtr]::Zero -and
+        (!$AfterVersion -or [HostAccept]::GetProp($candidate, 'AutoInputPageVersion').ToInt64() -gt $AfterVersion)) {
+      return $candidate
+    }
     Pump 18
   }
   return [IntPtr]::Zero
@@ -1894,7 +1920,8 @@ function Test-ProgrammingVocabularyHost([uint32]$hostPid, [scriptblock]$read,
       & $clear
       if (!(Send-EnglishText 'auto-l' $isTarget)) { return }
       $candidate = Wait-EnglishCandidate $hostPid $isTarget
-      if ((& $read) -cne 'auto-l' -or ![HostAccept]::CandidateMouse($candidate, $true) -or
+      $oldVersion = [HostAccept]::GetProp($candidate, 'AutoInputPageVersion').ToInt64()
+      if (!$oldVersion -or (& $read) -cne 'auto-l' -or ![HostAccept]::CandidateMouse($candidate, $true) -or
           [HostAccept]::GetProp($candidate, 'AutoInputFirstPress') -eq [IntPtr]::Zero) {
         Check $false "learned page and mouse-down exist before $mutation"
         return
@@ -1907,10 +1934,13 @@ function Test-ProgrammingVocabularyHost([uint32]$hostPid, [scriptblock]$read,
           'readonly' { $box.ReadOnly = $true; Check $box.ReadOnly 'the same target is no longer writable' }
           'page' {
             if (!(& $isTarget)) { throw 'Page change lost focus' }
-            Tap 0x08 -DelayMs 10
+            Tap 0x08 -DelayMs 68
+            # Do not mistake the intermediate auto- page for the auto-o page.
+            $middle = [HostAccept]::GetProp($candidate, 'AutoInputPageVersion').ToInt64()
             if (!(Send-EnglishText 'o' $isTarget)) { return }
             $expected = 'auto-o'
-            Check ((Wait-EnglishCandidate $hostPid $isTarget) -ne [IntPtr]::Zero) 'the updated prefix also has a live page'
+            $updated = Wait-EnglishCandidate $hostPid $isTarget -AfterVersion ([Math]::Max($oldVersion, $middle))
+            Check ($updated -ne [IntPtr]::Zero -and (& $read) -ceq $expected) 'auto-o has a newer candidate page before release'
           }
           'focus' {
             $second = [System.Windows.Forms.TextBox]::new()
@@ -1934,6 +1964,11 @@ function Test-ProgrammingVocabularyHost([uint32]$hostPid, [scriptblock]$read,
           }
         }
         Pump 120
+        if ($mutation -eq 'selection') {
+          Check ($box.SelectionStart -eq 1 -and $box.SelectionLength -eq 3) 'release preserves the new selection'
+        } elseif ($mutation -eq 'focus') {
+          Check ([HostAccept]::GetFocus() -eq $second.Handle) 'release leaves focus in the new editor'
+        }
         $other = Get-VocabularyRow 'parse_expr'
         $lang = Get-VocabularyRow 'auto-lang'
         $os = Get-VocabularyRow 'auto-os'

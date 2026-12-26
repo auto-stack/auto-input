@@ -1457,6 +1457,7 @@ void CaseCandidateWindowRenderAndClick() {
   };
 #ifndef NDEBUG
   const auto first = press(window.layout().items[0]);
+  CHECK(GetPropW(window.hwnd(), L"AutoInputPageVersion") == reinterpret_cast<HANDLE>(42));
   CHECK(GetPropW(window.hwnd(), L"AutoInputFirstPress") != nullptr);
   SendMessageW(window.hwnd(), WM_CANCELMODE, 0, 0);
   CHECK(GetPropW(window.hwnd(), L"AutoInputFirstPress") == nullptr);
@@ -1475,6 +1476,9 @@ void CaseCandidateWindowRenderAndClick() {
   const POINT stale = press(window.layout().segment_button);
   snap.version = 44;
   window.Show(snap, caret);
+#ifndef NDEBUG
+  CHECK(GetPropW(window.hwnd(), L"AutoInputPageVersion") == reinterpret_cast<HANDLE>(44));
+#endif
   release(stale);
   CHECK(split_clicks == 0);
   release(press(window.layout().segment_button));
@@ -1492,6 +1496,9 @@ void CaseCandidateWindowRenderAndClick() {
 
   window.Hide();
   CHECK(!window.visible());
+#ifndef NDEBUG
+  CHECK(GetPropW(window.hwnd(), L"AutoInputPageVersion") == nullptr);
+#endif
   DestroyWindow(owner);
 }
 

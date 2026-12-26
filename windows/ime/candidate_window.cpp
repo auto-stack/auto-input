@@ -222,6 +222,11 @@ void CandidateWindow::Show(const RimeEngine::Snapshot& snap,
   }
   CancelPress();
   version_ = snap.version;
+#ifndef NDEBUG
+  // The stale-click fixture needs to distinguish a new page from a popup
+  // that stayed visible. Only publish the version, never the candidate text.
+  SetPropW(wnd_, L"AutoInputPageVersion", reinterpret_cast<HANDLE>(version_));
+#endif
   Layout(snap, caret);
   Resize(normal_bounds_);
   if (visible()) SetTimer(wnd_, kRepositionTimer, kRepositionMs, nullptr);
@@ -406,6 +411,9 @@ void CandidateWindow::Hide() {
   CancelPress();
   ResetPanels();
   if (wnd_) {
+#ifndef NDEBUG
+    RemovePropW(wnd_, L"AutoInputPageVersion");
+#endif
     KillTimer(wnd_, kRepositionTimer);
     if (!refresh_even_if_visible_) KillTimer(wnd_, kPostInputTimer);
     if (visible_) ShowWindow(wnd_, SW_HIDE);
@@ -748,6 +756,9 @@ LRESULT CALLBACK CandidateWindow::WndProc(HWND wnd, UINT msg, WPARAM wparam,
       return DefWindowProcW(wnd, msg, wparam, lparam);
     }
     case WM_NCDESTROY:
+#ifndef NDEBUG
+      RemovePropW(wnd, L"AutoInputPageVersion");
+#endif
       if (self && self->wnd_ == wnd) {
         self->CancelPress();
         self->voice_.Hide();

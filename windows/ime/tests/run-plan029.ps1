@@ -27,6 +27,7 @@ if (-not $SkipHost) {
         (Get-FileHash -LiteralPath $source).Hash, (Get-FileHash -LiteralPath $helper).Hash))) {
     throw 'Missing or stale HostAccept.dll. Run prepare-host-helper.ps1 -BuildDir <Debug build> first.'
   }
+  Add-Type -LiteralPath $helper
 }
 $fixture = Join-Path $BuildDir 'autoime_fixture.exe'
 $engine = Join-Path $BuildDir 'autoime_engine.exe'
@@ -140,7 +141,10 @@ $owner = $null
 $createdHkcu = $false
 $hkcu = 'HKCU:\Software\Classes\CLSID\{02E1E367-4389-429E-B13C-483EB5555D37}'
 try {
-  if (-not $SkipHost) {
+  if (!$SkipHost -and ![HostAccept]::HasHostDesktop()) {
+    $results.host = [ordered]@{ status = 'NOT_RUN'; note = 'desktop locked or foreground unavailable before host setup' }
+    $script:failed = $true
+  } elseif (!$SkipHost) {
     $hostRoot = Join-Path $env:TEMP ('autoime-plan029-host-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
     $stage = Join-Path $hostRoot 'stage'
     New-Item -ItemType Directory -Force $stage | Out-Null
@@ -195,6 +199,7 @@ try {
       @{ label = 'host-winforms-stale'; args = @('-EnglishCase', '-EnglishCoverage', 'ProgrammingVocabulary', '-VocabularyStage', 'WinFormsStale', '-NativeHost', 'WinForms') }
     )
     foreach ($phase in $phases) {
+      if (![HostAccept]::HasHostDesktop()) { throw "desktop unavailable before $($phase.label)" }
       $log = Join-Path $OutDir ($phase.label + '.log')
       $arguments = @('-NoProfile', '-File', (Join-Path $here 'host-acceptance.ps1'),
         '-StagedInstallDir', $stage, '-BuildDll', (Join-Path $stage 'autoime_ime.dll'),

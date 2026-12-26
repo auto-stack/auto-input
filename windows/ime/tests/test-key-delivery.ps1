@@ -4,6 +4,10 @@
 param([string]$BuildDir = (Join-Path $PSScriptRoot '../build-debug'))
 $ErrorActionPreference = 'Stop'
 $elapsed = [Diagnostics.Stopwatch]::StartNew()
+# A failed isolation check must not fall through to the installed profile.
+# This script is run in its own pwsh process. No deployment is needed.
+$env:AUTOIME_RIME_USER_DATA_DIR = Join-Path $env:TEMP ('autoime-host-user-delivery-' + [guid]::NewGuid().ToString('N'))
+$env:AUTOIME_SETTINGS_FILE = Join-Path $env:AUTOIME_RIME_USER_DATA_DIR 'settings.ini'
 $helper = Join-Path (Resolve-Path -LiteralPath $BuildDir).Path 'HostAccept.dll'
 $driver = Join-Path $PSScriptRoot 'host-acceptance.ps1'
 if (!(Test-Path -LiteralPath "$helper.sha256") -or !(Test-Path -LiteralPath $helper) -or

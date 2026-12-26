@@ -1934,7 +1934,8 @@ function Test-ProgrammingVocabularyHost([uint32]$hostPid, [scriptblock]$read,
           'readonly' { $box.ReadOnly = $true; Check $box.ReadOnly 'the same target is no longer writable' }
           'page' {
             if (!(& $isTarget)) { throw 'Page change lost focus' }
-            Tap 0x08 -DelayMs 68
+            Tap 0x08 -DelayMs 0
+            Pump 68
             # Do not mistake the intermediate auto- page for the auto-o page.
             $middle = [HostAccept]::GetProp($candidate, 'AutoInputPageVersion').ToInt64()
             if (!(Send-EnglishText 'o' $isTarget)) { return }

@@ -148,21 +148,25 @@ try {
       Remove-Item -LiteralPath $hkcu -Recurse -Force
     }
   }
+  if ($owner) {
+    $results.override_removed = !(Test-Path -LiteralPath $hkcu)
+    $results.owner_stopped = $owner.WaitForExit(1500)
+  }
   foreach ($path in $stage,$profile) {
     if (!(Test-Path -LiteralPath $path)) { continue }
     $resolved = (Resolve-Path -LiteralPath $path).Path
     if ($resolved -ne [IO.Path]::GetFullPath($path) -or !$resolved.EndsWith($id)) { throw 'Unexpected scratch path' }
     Remove-Item -LiteralPath $resolved -Recurse -Force -ErrorAction SilentlyContinue
   }
-  if ($owner) {
-    $results.override_removed = !(Test-Path -LiteralPath $hkcu)
-    $results.owner_stopped = $owner.WaitForExit(1500)
-  }
+  $results.stage_removed = !(Test-Path -LiteralPath $stage)
+  $results.profile_removed = !(Test-Path -LiteralPath $profile)
   $results.cleanup_ms = $cleanup.Elapsed.TotalMilliseconds
   $results.wall_ms = $clock.Elapsed.TotalMilliseconds
   $results | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $OutDir 'summary.json') -Encoding utf8
   Write-Host "[020] $OutDir/summary.json"
-  if ($owner -and (!$results.override_removed -or !$results.owner_stopped)) {
-    throw 'Isolated host cleanup incomplete'
+  if (!$results.stage_removed -or !$results.profile_removed -or
+      ($owner -and (!$results.override_removed -or !$results.owner_stopped))) {
+    Write-Warning "Isolated cleanup incomplete. See $OutDir/summary.json"
+    if (!$results.error) { throw 'Isolated cleanup incomplete' }
   }
 }

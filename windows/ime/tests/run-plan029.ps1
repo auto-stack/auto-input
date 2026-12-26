@@ -111,6 +111,12 @@ Invoke-Logged 'native-fixture' $nativeLog { & $fixture @nativeCases } | Out-Null
 $casesRun = @(Select-String -LiteralPath $nativeLog -Pattern '^CASE (\w+) ms=[\d.]+ failures=0$' |
   ForEach-Object { $_.Matches[0].Groups[1].Value })
 if (Compare-Object $nativeCases $casesRun) { throw "Missing or failed fixture cases. See $nativeLog" }
+foreach ($entry in Select-String -LiteralPath $nativeLog -Pattern '^CASE (programming_vocabulary_\w+|vocabulary_learning_state) ms=([\d.]+) ') {
+  if ([double]$entry.Matches[0].Groups[2].Value -gt 10000) {
+    Write-Host "FAIL $($entry.Matches[0].Groups[1].Value) exceeds 10 seconds"
+    $script:failed = $true
+  }
+}
 if (-not $SkipLegacy) {
   Invoke-Logged 'run-plan004' $settingsLog {
     & pwsh -NoProfile -File (Join-Path $here 'run-plan004.ps1') -BuildDir $BuildDir
@@ -185,7 +191,8 @@ try {
     $phases = @(
       @{ label = 'host-winforms-learn'; args = @('-EnglishCase', '-EnglishCoverage', 'ProgrammingVocabulary', '-VocabularyStage', 'WinFormsLearn', '-NativeHost', 'WinForms') },
       @{ label = 'host-notepad-select-learn'; args = @('-EnglishCase', '-EnglishCoverage', 'ProgrammingVocabulary', '-VocabularyStage', 'NotepadSelectLearn', '-NativeHost', 'Notepad') },
-      @{ label = 'host-winforms-select'; args = @('-EnglishCase', '-EnglishCoverage', 'ProgrammingVocabulary', '-VocabularyStage', 'WinFormsSelect', '-NativeHost', 'WinForms') }
+      @{ label = 'host-winforms-select'; args = @('-EnglishCase', '-EnglishCoverage', 'ProgrammingVocabulary', '-VocabularyStage', 'WinFormsSelect', '-NativeHost', 'WinForms') },
+      @{ label = 'host-winforms-stale'; args = @('-EnglishCase', '-EnglishCoverage', 'ProgrammingVocabulary', '-VocabularyStage', 'WinFormsStale', '-NativeHost', 'WinForms') }
     )
     foreach ($phase in $phases) {
       $log = Join-Path $OutDir ($phase.label + '.log')

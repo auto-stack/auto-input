@@ -50,7 +50,7 @@ param(
   [byte]$EmojiTrigger = 0x71,
   [ValidateSet("Core","Protection","Saved")][string]$EmojiCoverage = "Core",
   [ValidateSet('Selection','EnabledKeys','Disabled','Legacy','ProgrammingVocabulary')][string]$EnglishCoverage = 'Selection',
-  [ValidateSet('WinFormsLearn','NotepadSelectLearn','WinFormsSelect')][string]$VocabularyStage = 'WinFormsLearn',
+  [ValidateSet('WinFormsLearn','NotepadSelectLearn','WinFormsSelect','WinFormsStale')][string]$VocabularyStage = 'WinFormsLearn',
   [datetime]$InstallVerifiedAt = [datetime]::MinValue,
   [ValidateSet('WinForms', 'Notepad')][string]$NativeHost,
   [string]$NativeProfile = '',
@@ -1816,6 +1816,61 @@ function Test-ProgrammingVocabularyHost([uint32]$hostPid, [scriptblock]$read,
     return
   }
 
+  if ($VocabularyStage -eq 'WinFormsStale') {
+    if ($NativeHost -ne 'WinForms') { Check $false 'WinFormsStale requires WinForms'; return }
+    # Reuse both live words from the successful cross-host stages. A stale
+    # mouse-up must never select either the old or the newly displayed item.
+    foreach ($mutation in 'selection','readonly','page','focus') {
+      & $clear
+      if (!(Send-EnglishText 'auto-l' $isTarget)) { return }
+      $candidate = Wait-EnglishCandidate $hostPid $isTarget
+      if ((& $read) -cne 'auto-l' -or ![HostAccept]::CandidateMouse($candidate, $true)) {
+        Check $false "learned page and mouse-down exist before $mutation"
+        return
+      }
+      $expected = 'auto-l'
+      $second = $null
+      try {
+        switch ($mutation) {
+          'selection' { $box.Select(1, 3); Check ($box.SelectionLength -eq 3) 'a nonempty selection replaces the caret' }
+          'readonly' { $box.ReadOnly = $true; Check $box.ReadOnly 'the same target is no longer writable' }
+          'page' {
+            if (!(& $isTarget)) { throw 'Page change lost focus' }
+            Tap 0x08 -DelayMs 10
+            if (!(Send-EnglishText 'o' $isTarget)) { return }
+            $expected = 'auto-o'
+            Check ((Wait-EnglishCandidate $hostPid $isTarget) -ne [IntPtr]::Zero) 'the updated prefix also has a live page'
+          }
+          'focus' {
+            $second = [System.Windows.Forms.TextBox]::new()
+            $second.Text = $expected
+            $second.Dock = 'Top'
+            $form.Controls.Add($second)
+            $second.BringToFront()
+            $second.Select($expected.Length, 0)
+            [void]$second.Focus()
+            Pump 40
+            Check ([HostAccept]::GetFocus() -eq $second.Handle) 'new editor has focus and the same prefix'
+          }
+        }
+        Pump 50
+        [void][HostAccept]::CandidateMouse($candidate, $false)
+        Pump 120
+        $lang = Get-VocabularyRow 'auto-lang'
+        $os = Get-VocabularyRow 'auto-os'
+        Check ((& $read) -ceq $expected -and (!$second -or $second.Text -ceq $expected) -and
+               $lang.typed -eq 3 -and $lang.selected -eq 1 -and $os.typed -eq 2 -and
+               $os.selected -eq 1) "$mutation invalidates a personal press without editing or counting"
+      } finally {
+        $box.ReadOnly = $false
+        if ($second) { $second.Dispose() }
+        if ([HostAccept]::GetForegroundWindow() -eq $formHwnd) { [void]$box.Focus() }
+        Pump 35
+      }
+    }
+    return
+  }
+
   if ($VocabularyStage -eq 'WinFormsSelect') {
     if ($NativeHost -ne 'WinForms') { Check $false 'WinFormsSelect requires WinForms'; return }
     $refreshSamples = @()
@@ -2099,6 +2154,13 @@ function Run-SelfHostedChecks {
   $active = $false
   $safe = $true
   $attempts = if ($NativeIndicator -or $ProgrammerCase -or $EnglishCase -or $EmojiCase -or $AiAssistant -or $VoiceCleanup) { 3 } else { 30 }
+  $readiness = @{ down = 0; press = 0; up = 0 }
+  $onDown = [System.Windows.Forms.KeyEventHandler]{ $readiness.down++ }
+  $onPress = [System.Windows.Forms.KeyPressEventHandler]{ $readiness.press++ }
+  $onUp = [System.Windows.Forms.KeyEventHandler]{ $readiness.up++ }
+  $box.add_KeyDown($onDown)
+  $box.add_KeyPress($onPress)
+  $box.add_KeyUp($onUp)
   for ($t = 0; $t -lt $attempts -and -not $active -and $safe; $t++) {
     $got = Type-IntoForm 'ros' 0x31
     if ($null -eq $got) { $safe = $false; break }
@@ -2107,6 +2169,13 @@ function Run-SelfHostedChecks {
       $box.Clear(); Start-Sleep -Milliseconds 200
       if (-not ($NativeIndicator -or $SavedTermProfile -or $QuickAddRecovery) -and ($t % 5) -eq 4) { ToggleIme; Start-Sleep -Milliseconds 200 }
     }
+  }
+  $box.remove_KeyDown($onDown)
+  $box.remove_KeyPress($onPress)
+  $box.remove_KeyUp($onUp)
+  if (!$active) {
+    Write-Host ("[host] readiness attempts={0} safe={1} down={2} press={3} up={4}" -f
+        $t,$safe,$readiness.down,$readiness.press,$readiness.up)
   }
   Check $active 'self-host AutoIME active (probe ros -> ROS 2)'
   if (-not $active -or -not $safe) { $form.Close(); $form.Dispose(); return }

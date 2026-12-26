@@ -1,10 +1,10 @@
 ---
 plan_id: PLAN-020
-status: drafting
+status: executing
 feature_name: Windows 离线笔画查字面板
 author: [Codex]
 created_at: 2026-12-03
-updated_at: 2026-12-03
+updated_at: 2026-12-26
 plan_revision: 1
 current_step: 0
 total_steps: 5
@@ -35,7 +35,7 @@ Windows 11 x64、TSF/Win32、C++ 候选窗口及共享 Owner、现有锁定 libr
 
 - 2026-12-03 用户明确要求像 F2 一样的独立面板，并选择先交付符号检索。本计划先登记和设计，不随 PLAN-019 的 goal 自动执行或发布。
 - 主检出基线 `7b343aba8005f824a06442424bbd3faef72080ce` 的[表情 Spec](../specs/autoime/emoji-panel.md)区分专用搜索、区块焦点和结果，且非激活保持编辑器焦点；[EmojiPanel](../../windows/ime/emoji_panel.h) 与 [CandidateWindow](../../windows/ime/candidate_window.h) 是可比照的实现，不更改表情自身交互。
-- [PLAN-019](019-windows-offline-stroke-and-symbol-lookup.md) 的历史 T-02 `b13178aefcc9139388db0671f7d9048965463c5c` 证明锁定字码 `szszh` 按原表顺序给出「冋、册、凹」，键表为 `h/s/p/n/z`。当时的宿主页没有可点击笔画键，真机曾出现失效，未通过离线验收。只移植已验证的资源处理或原编辑目标守卫，不继承原型的 UI，也不复用旧安装日志作为本计划通过证据。
+- [PLAN-019](archived/019-windows-offline-stroke-and-symbol-lookup.md) 的历史 T-02 `b13178aefcc9139388db0671f7d9048965463c5c` 证明锁定字码 `szszh` 按原表顺序给出「冋、册、凹」，键表为 `h/s/p/n/z`。当时的宿主页没有可点击笔画键，真机曾出现失效，未通过离线验收。只移植已验证的资源处理或原编辑目标守卫，不继承原型的 UI，也不复用旧安装日志作为本计划通过证据。
 
 ## 5. 详细设计
 
@@ -88,6 +88,18 @@ Windows 11 x64、TSF/Win32、C++ 候选窗口及共享 Owner、现有锁定 libr
 stage: new | plan_id: PLAN-020 | plan_revision: r1 | outcome: pass | next: work（待 PLAN-019 r2 交付及本计划单独启动） | task_ids: T-01–T-05 | acceptance_ids: AC-01–AC-04
 
 拟用 `D:/autostack/.wt/input-020/auto-input` 与 `codex/plan-020-dev`；开工时确认实际基线。不在本次修订中创建工作树或实现。PLAN-019 r1 原型保存在本地分支 `codex/plan-020-prototype`（`1ac7a5c5531abebc0a5ceafc5c1415163b2bd7d3`，父提交 `b13178aefcc9139388db0671f7d9048965463c5c`）；仅供提取实现和测试，不直接合入，也不作为本计划的验收证据。
+
+2026-12-26 · stage: work · PLAN-020 r1 · T-01 设计与试验准备。用户授权继续未实现计划。PLAN-019 已交付，按独立仓 AGENTS.md 在唯一工作树 `D:/autostack/auto-input` 的 `main` 开发，调查基线 `4d39ac433b7460093f86c1af35ce50013f95b8f3`，保留原型分支。用户确定优先继续 020 和 028，030 仅暂存，未接入主分支。编排输出归 `D:/autostack/plan-artifacts/plan-020/auto-input/`。
+
+控件从上到下为标题和关闭、序列和删除/清空、五个笔画键、五字结果、上页/页号/下页。Tab 循环序列 → 笔画 → 编辑 → 候选 → 翻页，方向键在组内移动，序列区按左右直接选字，回车确认。用独立面板覆盖非激活窗口整个客户区，不显示普通候选工具栏。受限工作区等比分栏，笔画名称与键位分行，序列过长显示尾部与总数，优先在光标下方、空间不足移至上方并夹在工作区内。Windows Owner 沿用 v3 离线查询，类型 3 为笔画，原型值 1 继续拒绝。V-01 要求先录 WinForms 实际按键、鼠标和提交证据，尚未通过。V-03 的安装及断网协作窗口另验。
+
+本轮用户指定仅做隔离验证。安装和断网另约，不运行 T-03 的安装、断网步骤，不以暂存目录的结果代替 AC-03。锁定源 `windows/installer/stage/rime/` 的 `rime.dll` 与 `data/stroke.dict.yaml` 逐项 SHA-256 核对为 `2D8F1BC3737635A11D9FB1BFCA4DC9E70533633930A8A0142A81CA879C39C45B` 和 `0FE1C1C0673F3564F16DEB1F659A75F3AD6A43E5308165DCCFB63FD94864F631`，与随包清单相符。源表 111,480 行，最大 64 笔，一行含非法数字 6，按历史字码处理跳过。
+
+隔离复验从仓根运行，预先构建 Debug 目标 `autoime_ime autoime_engine autoime_deploy autoime_fixture autoime_offline_lookup_fixture`，再执行 `pwsh -NoProfile -File windows/ime/tests/prepare-host-helper.ps1`。以 `pwsh -NoProfile -File windows/ime/tests/run-plan020.ps1 -Scope WinForms -Case StrokeKeys -OutDir <独立输出目录>` 验证 T-01，以单独输出目录运行 `-Scope Native`、`-Scope WinForms` 和 `-Scope Notepad` 核对 T-02。宿主只使用同构建暂存 DLL、隔离档案、临时文档，记事本启动独立进程，拒绝复用日常窗口。
+
+2026-12-26 · 实现 `0d65568` 接入语言栏菜单、独立控件、只读离线查询和同锚点提交，配套 SD-01/02。`471bbd2` 的隔离编排 `compiled1` 功能通过，16 个原生用例共 689 个断言，覆盖绘制与命中、同页版本、模拟编辑器、真实词典与共享引擎、同档学习正反例。WinForms 和独立记事本的实机键盘就绪均未通过，尚无从菜单开始的 V-01 证据。按用户安排，保留实现及隔离检查，不提前签收依赖该证据的 T-01/T-02。见[续作与隔离验证](../reports/windows-resume-20261226.md)。
+
+stage: work | plan_id: PLAN-020 | plan_revision: r1 | outcome: host_blocked | status: executing | worktree_path: D:/autostack/auto-input | branch: main | task_ids: T-01 T-02 open, T-03 deferred | acceptance_ids: AC-01–04 pending | next: 核对双宿主真实逐键和点击证据，另约 T-03 安装及断网
 
 ## 10. 待澄清事项
 

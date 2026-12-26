@@ -201,7 +201,7 @@ AutoOS `6954e49` 与本地 `origin/main` `b6c54d8` 的 [安装策略](../../../a
 
 stage: work | plan_id: PLAN-028 | plan_revision: r2 | outcome: blocked | worktree_path: D:/autostack/auto-input | branch: main | code_commit: 4d39ac4 | task_ids: T-01–T-03 phase-passed, T-04 blocked (3/4) | acceptance_ids: AC-03 NOT_RUN | next: 复核各来源发布版本及按应用授权，具备条件后接入 F4 并用真实来源执行 V-03
 
-2026-12-26 · `a341e62` 修正独立安装版未指定安装根目录时的代理路径。先解析实际安装根，再定位共享面板。Debug x64 两路编译耗时 34.426 s。隔离运行 `autoime_fixture` 的 `lookup_selection lookup_contract lookup_bridge lookup_stale sensitive_unready stale_focus tsf_segment_commit shortcuts`，8 项共 140 个断言、0 失败。冷准备 7.991 s，执行 5.028 s，最长单例 5.015 s。原始记录 `D:/autostack/plan-artifacts/plan-028/auto-input/resume/check.log`。本次覆盖路径推导与边界回归，未进行新一轮联合宿主验收，T-04 仍受上游阻塞。
+2026-12-26 · `a341e62` 修正独立安装版未指定安装根目录时的代理路径。先解析实际安装根，再定位共享面板。Debug x64 两路编译耗时 34.426 s。隔离运行 `autoime_fixture` 的 `lookup_selection lookup_contract lookup_bridge lookup_stale sensitive_unready stale_focus tsf_segment_commit shortcuts`，8 项共 140 个断言、0 失败。冷准备 7.991 s，执行 5.028 s，最长单例 5.015 s。原始记录 `D:/autostack/plan-artifacts/plan-028/auto-input/resume/check.log`。另跑 `validate_lookup_contract.py`，57 个断言、0 失败。见[续作与隔离验证](../reports/windows-resume-20261226.md)。本次覆盖路径推导与边界回归，未进行新一轮联合宿主验收，T-04 仍受上游阻塞。
 
 ## 10. 待澄清事项
 

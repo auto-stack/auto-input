@@ -4,7 +4,7 @@ status: executing
 feature_name: Windows 个人编程词汇学习与英文补全
 author: [Codex]
 created_at: 2026-12-24
-updated_at: 2026-12-25
+updated_at: 2026-12-26
 plan_revision: 2
 current_step: 3
 total_steps: 7
@@ -95,7 +95,7 @@ pwsh -NoProfile -File manager/tests/profile-write-coordination.ps1 -Case stale-c
 
 ## 7. 验收标准
 
-以下功能由 work 实测，review 独立回放，当前均未执行。
+以下功能由 work 实测，review 独立回放。以第 9 节最新修订的实测记录为准。
 
 - AC-01　V-01 通过。用户明确开启后才学习，非手输、敏感及不确定场景零新增。
 - AC-02　V-02、V-03 通过。两次收词、跨进程和重启、拼写及排序均可复现，其他档案隔离。
@@ -127,6 +127,19 @@ pwsh -NoProfile -File manager/tests/profile-write-coordination.ps1 -Case stale-c
 - 2026-12-25 · stage: work | plan_id: PLAN-029 | plan_revision: r2 | round: 1 repair | outcome: pass | next: T-06 independent re-review | base_commit: 5d535d2b0cba2146217bbdfcf6e9c1785dfd2f35 | code_commits: bffa652 (implementation), 128e03c (test timing only) | evidence: [summary.json](evidence/029/summary.json) [manifest.json](evidence/029/manifest.json). F-01 fixed with a cloned TSF anchor and a fresh-carets-shifted-back-by-net-delta comparison to the anchor start, plus Classic `EM_GETSEL` offset delta and a moved-caret deny case; pure state now requires explicit `anchor_valid`. F-02 fixed by strict `LearningScopeSafe` + keyboard-disabled proof in the actual post-input query send, selection start and observation/confirm gates, with app-only password/PIN/read-failure negative cases; legacy English-only behavior unchanged. F-03 clarified in approved r2 Plan/§ SD-01: Test may queue a tentative key and schedule post-edit verification without IPC/disk/observation or verified-state mutation; matching Down is deduped and only a verified host-applied batch advances state (acceptance unchanged). F-04 measured in the final run: IPC query/observe/confirm p95 1.551/6.799/6.557 ms (all ≤100 ms); Notepad refresh/selection p95 4.650/16.124 ms, WinForms refresh/selection 7.369/10.721 ms (all ≤250 ms); WinForms key-to-edit p95 empty 94.397, learning-pending 31.799, learned 29.803, disabled 31.898 ms. F-05 negative matrix: all 19 frozen observation rows consumed (positive + six handwritten forbidden shapes + duplicate key), strict scope fixture negative cases, real WinForms forbidden path/url/email/flag/assignment/random shapes, English-disabled Notepad learning, programmatic paste/autofill/voice/F4 writeback, password/read-only and disabled timing, plus zero-observation pending/caret tests. Final exact-HEAD full run rc=0: native 83 cases/778 checks/0 failures, total 7.040 s (PREPARE profile 6.535 s separately); run-plan004 42/0; profile-backup 134/0; coordination owner-restore 10/0 and stale-confirm 9/0; real hosts WinFormsLearn 31/0 (NATIVE_CASE 7.600 s, orchestrator wall 8.905 s), NotepadSelectLearn 23/0 (8.148 s / 9.254 s), WinFormsSelect 15/0 (3.197 s / 4.276 s). Every new native case ≤10 s; all three host phase wall times incl. setup/cleanup <10 s. Build: windows/ime/build-debug (CMake Debug); DLL SHA-256 `4C0839F93849EABE283750F995DB73E6B082FCCBD4BEB90B2292D6CD79963042`, fixture `1CB00434...`, engine `18969AD6...`; no Release. Evidence scripts under `windows/ime/tests/run-plan029.ps1` and durable manifest verified. T-06 re-review required; no merge yet.
 
 - 2026-12-25 · stage: review | plan_id: PLAN-029 | plan_revision: r2 | review_scope: final | round: 2 | status: executing | outcome: needs_fix | reviewed_commit: 128e03c5c283139b477bd32b8f1337068297736d | prior_reviewed_commit: 051d250a58cb0318e98124bc74e1194430a797c1 | base_commit: 5d535d2b0cba2146217bbdfcf6e9c1785dfd2f35 | tree_head: 7dff75b3092a68772bdb417241fbe9553a922997 | reviewer: 独立委派子代理 pv-reviewer（未参与实现；本轮 fresh host 重跑一项 timing gate 失败，另一重跑因前台被抢无效；work final2 身份已核对但非复审者观察） | task_ids: T-04 T-05 reopened (current_step=3/7), T-01–T-03 retained, T-06 not passed | acceptance_ids: AC-02 AC-04 retained; AC-01 AC-03 AC-05 not established | findings: F-01 original anchor case/F-02 main timer query/F-03 r2 Test wording closed; F-04 measured in work final2 but fresh rerun timing failed under load; F-05 partial (8/19 rows executed); new F-06 bootstrap/no-prior-anchor acceptance, F-07 PgDn query bypasses strict proof, F-08 observation-emission count tautology, F-09 host timing gate/flake with no clean fresh pass. Working tree acquired uncommitted textservice.cpp/host-acceptance.ps1 experiments during review (lead confirmed not part of baseline; not staged/reviewed). | review: [docs/reviews/029-windows-programming-vocabulary.md](../reviews/029-windows-programming-vocabulary.md) | next: work（修复 F-06–F-08 并在空闲机器复跑 F-09；提交后另轮复审） | next_responsible_role: work
+
+### 2026-12-26 · 第 2 轮复审后续作
+
+从 `main` 的 `4d39ac4` 恢复，实际工作树 `D:/autostack/auto-input`，基线仍为 `5d535d2`。上一轮先用首批输入后的状态反推起点，无法证明首键前的真实位置。翻页也没有经过与首屏一致的许可检查。旧语料检查曾把识别行名计为执行，未验证对应事件的观察数。
+
+- F-06 · `347f55b`、`5c2511b` 在首键前保留 TSF 范围或 Classic Edit 位置，按实际增量和有限读回复核，位置不可证时拒绝，删除试探性编辑。
+- F-07 · 首屏、翻页、选词、确认分别复核范围、线程及文档键盘状态。旧消息不附带个人查询，新端协商能力后仍须显式请求。读取许可失败按关闭处理。
+- F-08 · 对 19 条观察语料逐条执行并断言，实际调用语音和 F4 入口的失效路径。程序赋值与粘贴在已知计数上核对。桌面脚本中的程序赋值只验证写回边界，不能代替完整语音或 AI 会话。`087c135` 增补真实个人页按下后切焦、换选区、拒写和改页的独立阶段，核对新旧词计数及正文。
+- F-09 · 测试前预编译宿主助手，保留完整阶段墙钟和 10 秒门槛。两次在 `5c2511b` 的原生 16 组选测各得 798 个断言、零失败。两个 WinForms 就绪探针均未收到预期的 `ros → ROS 2`，未进入收词和跨应用选词阶段。临时注册均已撤销。前一轮 `128e03c` 的宿主数据只作历史记录，不能用于本轮签收。
+
+[本轮隔离验证与待验项](../reports/windows-resume-20261226.md)列出构建、命令、计时与本机证据。用户指定 PLAN-030 等到本计划交付后再接入，仓外补丁未进入主仓。
+
+stage: work | plan_id: PLAN-029 | plan_revision: r2 | outcome: host_blocked | status: executing | task_ids: T-01–T-03 retained, T-04–T-05 open (3/7) | acceptance_ids: AC-01 AC-03 AC-05 pending | next: 真实双宿主可接收逐键输入后按同一构建与隔离档案复验，再交 T-06 独立复审
 
 ## 10. 待澄清事项
 

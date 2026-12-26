@@ -1,0 +1,98 @@
+# Windows 输入法续作与隔离验证 · 2026-12-26
+
+本次从 `D:/autostack/auto-input` 的 `main`、`4d39ac4` 继续。Git 仅列出该工作树。PLAN-020 的旧原型分支 `codex/plan-020-prototype` 保留在 `1ac7a5c`。没有切换用户档案、安装输入法、断网或启动讲述人。本文是阶段记录，正式复审和归档仍待条件满足。
+
+## 个人编程词汇 · [PLAN-029](../plans/029-windows-programming-vocabulary.md)
+
+针对[第 2 轮复审](../reviews/029-windows-programming-vocabulary.md)的修正在 `347f55b` 和 `5c2511b`。Windows x64 Debug，MSVC、Ninja、两路编译，增量构建 15.615 s，宿主助手 1.190 s。复用了本地既有管理工具，未构建 Release。测试使用暂存 Rime、独立 TEMP、临时设置与用户目录。本机证据根为 `D:/autostack/plan-artifacts/plan-029/auto-input/resume/`。
+
+| 运行 | 所测内容 | 结果 |
+|---|---|---|
+| `test1`、`test2` | `run-plan029.ps1 -SkipLegacy`，各 23.597 / 22.646 s | 16 组原生用例各 798 个断言全部通过。WinForms 就绪失败，两次均已撤销临时注册。记事本和后续选择未运行 |
+| `nonUI1` | `run-plan029.ps1 -SkipHost`，280.197 s | 管理工具新增英文词条时返回部署忙，导致 4 项关联失败 |
+| `nonUI2` | 同一套二进制，脚本修订 `5c454f7`，507.699 s | 全部非桌面检查通过。仅初始建档收到返回码 7 才允许等 1.5 秒重试一次，本次直接成功。并发拒绝测试仍核对返回码 7 与目标不变 |
+
+`nonUI2` 逐阶段墙钟如下。夹具汇总的 83 是注册总数，实际按 `CASE` 选中 16 项。下表各项均为 0 失败。
+
+| 阶段 | 墙钟秒 | 断言数 |
+|---|---:|---:|
+| 原生夹具，含准备 4.965 s、用例 6.214 s | 11.212 | 798 |
+| 设置回归 | 15.110 | 42 |
+| 档案备份与恢复全套 | 470.661 | 134 |
+| 写入协调与所有者恢复 | 5.404 | 10 |
+| 过期确认 | 4.782 | 9 |
+
+空闲后启动的 `test2` 原生新单例耗时为管道 2759.094 ms、档案 161.444 ms、旧端 18.731 ms、契约 8.388 ms、存储 45.674 ms、学习状态 0.210 ms。冷准备 5.415 s 另计。IPC 查询、观察、确认的 p50 / p95 分别为 1.001 / 1.052、3.965 / 4.887、4.962 / 5.242 ms。未取得本轮真实宿主的逐键延迟、选词延迟或按键节省量。
+
+原生和 WinForms 证据分别见各目录下的 `native.log`、`summary.json` 及 `host-winforms-learn.log`。上述三份二进制 SHA-256 可在对应摘要核对。WinForms 前台与 TSF 激活检查后，`ros` 加数字 1 未得到 `ROS 2`。独立禁用 IME 的测试框也未收到合成字母。未确认系统过滤原因，未改动其他进程或桌面设置。程序赋值和直接投递窗口消息均不算真实手输通过。
+
+合并笔画实现后的 `fbab117` 复测见 `test3`，主检出 Debug 增量编译 37.622 s，宿主助手重新准备 0.837 s。原生 16 组 798 个断言再次全过。WinForms 仍未就绪，三轮累计收到 9 个按下事件、0 个字符事件和 0 个松开事件。事件投递有变化，无法确认原因。后续三个宿主阶段均未运行。
+
+## 离线快查 · [PLAN-028](../plans/028-windows-autolookup-and-ai-query.md)
+
+`a341e62` 修正独立安装时默认发现顺序。原生 8 项 140 个断言，含代理路径、选区、契约、过期页、未就绪、失焦、分段提交及快捷键，全部通过。总墙钟 13.092 s，其中冷准备 7.991 s，最长单例 5.015 s。Python 契约 57 个断言全部通过，进程 0.078 s。原始证据为 `D:/autostack/plan-artifacts/plan-028/auto-input/resume/check.log` 和 `contract.log`。本轮未重跑历史联合面板，旧的 087 隔离安装目录缺少安装描述与代理。T-04 的真实知识库授权、网页和带引用 AI 服务仍待上游，未替换为模拟来源。
+
+## 离线笔画 · [PLAN-020](../plans/020-windows-offline-stroke-panel.md)
+
+`0d65568` 实现笔画面板和测试。原型的协议值 1 仍拒绝接收，符号保留值 2，笔画使用值 3。用户仅授权隔离验证，未进行安装和实际断网。本机证据根为 `D:/autostack/plan-artifacts/plan-020/auto-input/`。实际候选窗口的 `WM_PRINTCLIENT` 图像在 `preview.png` 与各次原生输出的 `stroke-panel.bmp`，不含桌面内容。
+
+- `edit1.log` 在并发部署时通过功能断言，耗时 26.408 s，超过 10 s。
+- `native1` 在其他仓仍构建时执行功能验证。16 个选中用例共 689 个断言、0 失败。面板 25.338 ms，编辑 3546.812 ms。隔离编辑器核对「甲凹乙」、光标位置、重复确认、失焦、改选区、撤销权限、拒写与同页点击。原始学习备份在确认前后均为 0 行，普通拼音确认「你好」后恰有 1 行。暂存资源、异常资源及管道往返均通过。独立学习对照功能通过，冷准备在内的总墙钟 11.287 s 超过门槛，编排按失败退出。
+- `recheck` 在相同的冷部署流程中再次通过 689 个原生断言和学习记录核对，学习对照耗时 13.241 s，编排按超时退出。定位到三个阶段分别冷部署同一套数据。
+- `471bbd2` 使原生夹具和独立学习对照分别从本轮全新部署的空档案复制。目的目录必须全新，学习对照仍核对原始备份 0 → 1 → 1、每行内容完全一致及所有者退出。原独立冷启动模式保留。没有调整超时阈值。新编排 `compiled1` 总墙钟 19.368 s，独立准备 10.332 s，16 项原生 689 个断言全过。编辑 2.711 s，学习对照含复制、启动、三次快照与关闭共 1.929 s，暂存资源、异常输入和管道往返分别 0.583、0.076 和 1.359 s。退出码 0，临时目录均已清理。其他仓仍在编译，此轮只计功能验证。
+- `ui2` 与 `np1` 使用主检出 Debug 构建，分别启动 WinForms 和独立记事本。WinForms 三次就绪尝试时前台检查有效，键按下、字符和松开事件计数均为 0。记事本也未得到 `ROS 2`。两端均在进入面板前退出，已撤销临时注册和停止隔离引擎。记事本的关闭快捷键同样未生效，按新进程身份和唯一空白文档名核对后关闭。后续 `fbab117` 增加了就绪失败时对独立窗口的清理。
+
+第二轮记事本 `np2` 就绪失败后窗口显示修改标记。核对该隔离文档内容为空后关闭。两次测试的隔离 owner 都已停止，临时注册均撤销。两次清理后共剩下三份构建文件和一份空白测试文档，位于 `D:/autostack/plan-artifacts/plan-029/auto-input/resume/scratch/`。本机自动审批策略拒绝了后续清理命令。编排改为先等 owner 退出再清理，并把目录清理状态记入摘要。
+
+12 月 26 日 11:57–12:11 先后两次等待全机空闲，共取得 201 次占用样本，未出现可启动计时复测的连续空闲窗口。见 `plan-020/auto-input/occupancy.log`。隔离功能结果保留，性能验收待空闲复测。12:11 复核没有临时 CLSID 覆盖，两个测试记事本进程均已退出，没有残留隔离 owner。
+
+## 复验顺序
+
+在本仓根目录准备 x64 Debug 构建。选择新的独立输出目录，避免覆盖旧证据。先运行 `windows/ime/tests/prepare-host-helper.ps1`。PLAN-029 使用 `run-plan029.ps1` 一次编排原生、档案与四个连续桌面阶段。PLAN-020 使用 `run-plan020.ps1 -Scope Native`、`-Scope WinForms`、`-Scope Notepad` 串行验证。脚本均位于 `windows/ime/tests`。若桌面就绪失败，停止该组真实输入。按用户安排，安装和实际断网单独约定，PLAN-013 保持延后，PLAN-030 等 029 正式交付。
+
+## 原生单例记录
+
+各行均为真实输出的成功用例，单位为毫秒。共用的冷准备单列在上文，各组单独执行。020 数据来自 `compiled1`。
+
+| 运行 | CASE | 耗时 |
+|---|---|---:|
+| 029 test2 | `sensitive_unready` | 0.014 |
+| 029 test2 | `english_prefix_lookup` | 0.138 |
+| 029 test2 | `english_initials_records` | 0.060 |
+| 029 test2 | `english_phrase_profile` | 41.805 |
+| 029 test2 | `english_phrase_manager` | 60.775 |
+| 029 test2 | `english_owner_candidates` | 869.543 |
+| 029 test2 | `programming_vocabulary_owner_pipe` | 2759.094 |
+| 029 test2 | `programming_vocabulary_profile` | 161.444 |
+| 029 test2 | `programming_vocabulary_legacy_gate` | 18.731 |
+| 029 test2 | `programming_vocabulary_contract` | 8.388 |
+| 029 test2 | `programming_vocabulary_store` | 45.674 |
+| 029 test2 | `vocabulary_learning_state` | 0.210 |
+| 029 test2 | `user_settings_store` | 62.867 |
+| 029 test2 | `tsf_segment_commit` | 623.230 |
+| 029 test2 | `settings_window_load_error` | 79.536 |
+| 029 test2 | `settings_owner_pipe` | 1600.438 |
+| 028 | `stale_focus` | 0.026 |
+| 028 | `shortcuts` | 0.000 |
+| 028 | `sensitive_unready` | 0.002 |
+| 028 | `tsf_segment_commit` | 5015.192 |
+| 028 | `lookup_selection` | 0.239 |
+| 028 | `lookup_contract` | 12.786 |
+| 028 | `lookup_bridge` | 0.194 |
+| 028 | `lookup_stale` | 0.015 |
+| 020 | `repeated_test` | 0.023 |
+| 020 | `stale_focus` | 0.003 |
+| 020 | `shortcuts` | 0.001 |
+| 020 | `sensitive_unready` | 0.003 |
+| 020 | `emoji_conversion` | 0.043 |
+| 020 | `emoji_panel_catalog_keys` | 96.979 |
+| 020 | `candidate_layout_wrap_narrow` | 0.070 |
+| 020 | `candidate_click_version` | 0.001 |
+| 020 | `candidate_metrics_dpi` | 0.016 |
+| 020 | `candidate_window_render_click` | 19.002 |
+| 020 | `stroke_panel` | 33.264 |
+| 020 | `stroke_edit` | 2710.853 |
+| 020 | `symbol_panel_catalog_keys` | 10.368 |
+| 020 | `symbol_panel_window_render_click` | 28.223 |
+| 020 | `programmer_mode_punctuation` | 0.396 |
+| 020 | `tsf_segment_commit` | 812.312 |

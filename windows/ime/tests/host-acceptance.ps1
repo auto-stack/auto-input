@@ -138,6 +138,65 @@ public static class HostAccept {
   }
   [DllImport("user32.dll", EntryPoint="GetWindowTextLengthW")] static extern int GetWindowTextLengthRaw(IntPtr hwnd);
   [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+  // Diagnostic only, separate from the real host oracles. No cross-process
+  // hooks. A private WM_APP ping checks the queue without synthesizing text.
+  [StructLayout(LayoutKind.Sequential)]
+  struct DeliveryKey { public ushort vk, scan; public uint flags, time; public UIntPtr extra; }
+  [StructLayout(LayoutKind.Explicit, Size=40)]
+  struct DeliveryInput {
+    [FieldOffset(0)] public uint type;
+    [FieldOffset(8)] public DeliveryKey key;
+  }
+  [StructLayout(LayoutKind.Sequential)]
+  struct DeliveryMessage {
+    public IntPtr window;
+    public uint message;
+    public UIntPtr wParam;
+    public IntPtr lParam;
+    public uint time;
+    public int x, y;
+    public uint reserved;
+  }
+  [DllImport("user32.dll", SetLastError=true)]
+  static extern uint SendInput(uint count, DeliveryInput[] events, int size);
+  [DllImport("user32.dll")] static extern IntPtr GetActiveWindow();
+  [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vk);
+  [DllImport("user32.dll")] static extern uint GetQueueStatus(uint mask);
+  [DllImport("user32.dll")] static extern bool GetLastInputInfo([In, Out] int[] info);
+  [DllImport("user32.dll", EntryPoint="PeekMessageW")]
+  static extern bool PeekDelivery(out DeliveryMessage msg, IntPtr window, uint first, uint last, uint mode);
+  public static bool QueueControl(IntPtr form) {
+    const uint ping = 0x8000 + 29;
+    DeliveryMessage msg;
+    return PostMessage(form, ping, IntPtr.Zero, IntPtr.Zero) &&
+           PeekDelivery(out msg, form, ping, ping, 1) && msg.window == form && msg.message == ping;
+  }
+  public static bool PendingKeys() { return (GetQueueStatus(1) & 0x10000) != 0; }
+  public static int InputTick() {
+    int[] data = {8, 0};
+    return GetLastInputInfo(data) ? data[1] : -1;
+  }
+  public static bool ProbeFocused(IntPtr form, IntPtr edit) {
+    if (form == IntPtr.Zero || edit == IntPtr.Zero || GetForegroundWindow() != form ||
+        GetActiveWindow() != form || GetFocus() != edit) return false;
+    foreach (int vk in new int[]{16,17,18,91,92}) if (GetAsyncKeyState(vk) < 0) return false;
+    return true;
+  }
+  public static int ProbePair(IntPtr form, IntPtr edit, bool legacy) {
+    if (IntPtr.Size != 8) throw new PlatformNotSupportedException("x64 required");
+    var events = new DeliveryInput[2];
+    events[0].type = 1;
+    events[0].key.vk = 0x42;
+    events[1] = events[0];
+    events[1].key.flags = 2;
+    if (!ProbeFocused(form, edit)) return -1;
+    if (legacy) {
+      keybd_event(0x42, 0, 0, UIntPtr.Zero);
+      keybd_event(0x42, 0, 2, UIntPtr.Zero);
+      return -2; // keybd_event does not report an insertion count
+    }
+    return (int)SendInput(2, events, Marshal.SizeOf(typeof(DeliveryInput)));
+  }
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int max);
@@ -457,6 +516,17 @@ function LogCount([string]$token) {
   return @(Select-String -Path $path -Pattern $token -SimpleMatch).Count
 }
 function Pump([int]$ms) {
+  if ($EnglishCoverage -eq 'ProgrammingVocabulary') {
+    # Do not turn a 3 ms readback poll into a 35 ms stall. Pump the final
+    # messages too. Keep the full requested dwell and wall-clock budget.
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    do {
+      [System.Windows.Forms.Application]::DoEvents()
+      $left = $ms - $timer.ElapsedMilliseconds
+      if ($left -gt 0) { [Threading.Thread]::Sleep([int][Math]::Min(8L, $left)) }
+    } while ($left -gt 0)
+    return
+  }
   $until = [Environment]::TickCount64 + $ms
   do {
     [System.Windows.Forms.Application]::DoEvents()
@@ -1824,7 +1894,8 @@ function Test-ProgrammingVocabularyHost([uint32]$hostPid, [scriptblock]$read,
       & $clear
       if (!(Send-EnglishText 'auto-l' $isTarget)) { return }
       $candidate = Wait-EnglishCandidate $hostPid $isTarget
-      if ((& $read) -cne 'auto-l' -or ![HostAccept]::CandidateMouse($candidate, $true)) {
+      if ((& $read) -cne 'auto-l' -or ![HostAccept]::CandidateMouse($candidate, $true) -or
+          [HostAccept]::GetProp($candidate, 'AutoInputFirstPress') -eq [IntPtr]::Zero) {
         Check $false "learned page and mouse-down exist before $mutation"
         return
       }
@@ -1854,13 +1925,21 @@ function Test-ProgrammingVocabularyHost([uint32]$hostPid, [scriptblock]$read,
           }
         }
         Pump 50
-        [void][HostAccept]::CandidateMouse($candidate, $false)
+        if ([HostAccept]::IsWindow($candidate)) {
+          $targetPid = 0
+          [void][HostAccept]::GetWindowThreadProcessId($candidate, [ref]$targetPid)
+          if ($targetPid -ne $hostPid -or ![HostAccept]::CandidateMouse($candidate, $false)) {
+            Check $false "old candidate belongs to this host and receives mouse-up after $mutation"
+            return
+          }
+        }
         Pump 120
+        $other = Get-VocabularyRow 'parse_expr'
         $lang = Get-VocabularyRow 'auto-lang'
         $os = Get-VocabularyRow 'auto-os'
         Check ((& $read) -ceq $expected -and (!$second -or $second.Text -ceq $expected) -and
                $lang.typed -eq 3 -and $lang.selected -eq 1 -and $os.typed -eq 2 -and
-               $os.selected -eq 1) "$mutation invalidates a personal press without editing or counting"
+               $os.selected -eq 1 -and $other.typed -eq 2 -and $other.selected -eq 1) "$mutation invalidates a personal press without editing or counting"
       } finally {
         $box.ReadOnly = $false
         if ($second) { $second.Dispose() }

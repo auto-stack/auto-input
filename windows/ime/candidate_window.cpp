@@ -617,6 +617,9 @@ void CandidateWindow::UpdateTooltips() {
 
 void CandidateWindow::CancelPress() {
   stroke_.CancelPress();
+#ifndef NDEBUG
+  if (wnd_) RemovePropW(wnd_, L"AutoInputFirstPress");
+#endif
   pressed_action_ = MouseAction::kNone;
   pressed_version_ = 0;
   pressed_index_ = -1;
@@ -668,6 +671,12 @@ void CandidateWindow::OnPress(POINT pt) {
     pressed_action_ = MouseAction::kSegment;
   } else {
     pressed_action_ = pressed_index_ >= 0 ? MouseAction::kCandidate : MouseAction::kNone;
+#ifndef NDEBUG
+    // Let the Debug host prove a real hit before testing stale mouse-up.
+    // No text, query or vocabulary identity is exposed.
+    if (pressed_index_ == 0 && pressed_version_)
+      SetPropW(wnd_, L"AutoInputFirstPress", reinterpret_cast<HANDLE>(1));
+#endif
   }
 }
 

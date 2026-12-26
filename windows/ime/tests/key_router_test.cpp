@@ -1455,6 +1455,14 @@ void CaseCandidateWindowRenderAndClick() {
     SendMessageW(window.hwnd(), WM_LBUTTONDOWN, 0, MAKELPARAM(point.x, point.y));
     return point;
   };
+#ifndef NDEBUG
+  const auto first = press(window.layout().items[0]);
+  CHECK(GetPropW(window.hwnd(), L"AutoInputFirstPress") != nullptr);
+  SendMessageW(window.hwnd(), WM_CANCELMODE, 0, 0);
+  CHECK(GetPropW(window.hwnd(), L"AutoInputFirstPress") == nullptr);
+  release(first);
+  CHECK(click_count == 1);
+#endif
   int emoji_clicks = 0;
   window.SetEmojiHandler([&](uint64_t version) {
     CHECK(version == 44);

@@ -76,6 +76,8 @@ class EditHost final : public ITfContext, public ITfComposition, public ITfRange
   std::wstring text = L"是 de";
   int writes = 0;
   bool reject_selection = false;
+  bool selection_empty = true;
+  HRESULT empty_result = S_OK;
   DWORD status_flags = 0;
   int completed = 0;
   ComPtr<ITfEditSession> callback;
@@ -161,7 +163,10 @@ class EditHost final : public ITfContext, public ITfComposition, public ITfRange
   STDMETHODIMP ShiftEndToRange(TfEditCookie, ITfRange*, TfAnchor) override { return E_NOTIMPL; }
   STDMETHODIMP ShiftStartRegion(TfEditCookie, TfShiftDir, BOOL*) override { return E_NOTIMPL; }
   STDMETHODIMP ShiftEndRegion(TfEditCookie, TfShiftDir, BOOL*) override { return E_NOTIMPL; }
-  STDMETHODIMP IsEmpty(TfEditCookie, BOOL*) override { return E_NOTIMPL; }
+  STDMETHODIMP IsEmpty(TfEditCookie, BOOL* out) override {
+    *out = selection_empty;
+    return empty_result;
+  }
   STDMETHODIMP IsEqualStart(TfEditCookie, ITfRange*, TfAnchor, BOOL*) override { return E_NOTIMPL; }
   STDMETHODIMP IsEqualEnd(TfEditCookie, ITfRange*, TfAnchor, BOOL*) override { return E_NOTIMPL; }
   STDMETHODIMP CompareStart(TfEditCookie, ITfRange*, TfAnchor, LONG*) override { return E_NOTIMPL; }
@@ -195,11 +200,26 @@ bool TestVocabularyRejection(const std::string& operation) {
   if (!service->VocabularyFieldSafe(&host)) return false;
   if (operation == "password" || operation == "pin_inputscope" ||
       operation == "selection_query_failure" || operation == "readonly") {
+    int sends = 0;
+    const auto send = [&] { ++sends; return true; };
+    if (!service->SendEnglishQuery(&host, true, true, send) || sends != 1 ||
+        service->SendEnglishQuery(&host, true, false, send)) return false;
+    host.selection_empty = false;
+    if (service->SendEnglishQuery(&host, true, true, send)) return false;
+    host.selection_empty = true;
+    host.empty_result = E_FAIL;
+    if (service->SendEnglishQuery(&host, true, true, send)) return false;
+    host.empty_result = S_OK;
     if (operation == "password") scope.kind = IS_PASSWORD;
     if (operation == "pin_inputscope") scope.kind = IS_NUMERIC_PIN;
     if (operation == "selection_query_failure") host.reject_selection = true;
     if (operation == "readonly") host.status_flags = TF_SD_READONLY;
-    return !service->VocabularyFieldSafe(&host) && host.writes == 0;
+    if (service->SendEnglishQuery(&host, true, true, send) || sends != 1 ||
+        service->VocabularyFieldSafe(&host) || host.writes != 0) return false;
+    scope.kind = IS_DEFAULT;
+    host.reject_selection = false;
+    host.status_flags = 0;
+    return service->SendEnglishQuery(&host, true, true, send) && sends == 2;
   }
 
   VocabularyWordWindow w;

@@ -1771,15 +1771,16 @@ function Test-ProgrammingVocabularyHost([uint32]$hostPid, [scriptblock]$read,
     Check (Wait-VocabularyRow 'parse_expr' 2 0) 'Notepad persists parse_expr after its second handwritten occurrence'
     [IO.File]::WriteAllText($settingsPath, $savedSettings, [Text.ASCIIEncoding]::new())
     $prefix = 'parse_expr parse_expr '
-    if (-not (Send-EnglishText 'auto' $isTarget -PumpMs 30)) { return }
     $refreshWatch = [Diagnostics.Stopwatch]::StartNew()
+    if (-not (Send-EnglishText 'auto' $isTarget -PumpMs 30)) { return }
     $firstCandidate = Wait-EnglishCandidate $hostPid $isTarget
     $refreshSamples += $refreshWatch.Elapsed.TotalMilliseconds
     Check ($firstCandidate -ne [IntPtr]::Zero) 'cross-app auto prefix opens the learned vocabulary candidates'
     if (-not (Enter-EnglishSelection $isTarget)) { return }
+    $selectWatch = [Diagnostics.Stopwatch]::StartNew()
     Tap 0x31 -DelayMs 8
     $commitMs = Wait-ReadEquals $read ($prefix + 'auto-lang')
-    $selectSamples += [Math]::Max($commitMs, 0.0)
+    $selectSamples += $selectWatch.Elapsed.TotalMilliseconds
     Check ($commitMs -ge 0.0 -and (& $read) -ceq ($prefix + 'auto-lang')) 'keyboard selection commits the cross-app auto-lang spelling'
     Check (Wait-VocabularyRow 'auto-lang' 3 1) 'keyboard selection increments auto-lang selected count exactly once'
     if (-not (Send-EnglishText ' ' $isTarget -PumpMs 30)) { return }
@@ -1787,15 +1788,16 @@ function Test-ProgrammingVocabularyHost([uint32]$hostPid, [scriptblock]$read,
     $prefix += 'auto-lang '
     Check ((& $read) -ceq $prefix -and (Get-VocabularyRow 'auto-lang').typed -eq 3 -and (Get-VocabularyRow 'auto-lang').selected -eq 1) 'the space after a chosen candidate does not learn or confirm again'
 
-    if (-not (Send-EnglishText 'auto-o' $isTarget -PumpMs 30)) { return }
     $refreshWatch.Restart()
+    if (-not (Send-EnglishText 'auto-o' $isTarget -PumpMs 30)) { return }
     $secondCandidate = Wait-EnglishCandidate $hostPid $isTarget
     $refreshSamples += $refreshWatch.Elapsed.TotalMilliseconds
     Check ($secondCandidate -ne [IntPtr]::Zero) 'second learned word is also visible as a candidate'
     if (-not (Enter-EnglishSelection $isTarget)) { return }
+    $selectWatch = [Diagnostics.Stopwatch]::StartNew()
     Tap 0x31 -DelayMs 8
     $commitMs = Wait-ReadEquals $read ($prefix + 'auto-os')
-    $selectSamples += [Math]::Max($commitMs, 0.0)
+    $selectSamples += $selectWatch.Elapsed.TotalMilliseconds
     Check ($commitMs -ge 0.0 -and (& $read) -ceq ($prefix + 'auto-os')) 'keyboard selection commits auto-os'
     Check (Wait-VocabularyRow 'auto-os' 2 1) 'auto-os selection increments only its own selected count'
     Report-VocabularyTiming 'english_refresh_notepad' $refreshSamples
@@ -1809,8 +1811,8 @@ function Test-ProgrammingVocabularyHost([uint32]$hostPid, [scriptblock]$read,
     $selectSamples = @()
     & $clear
     Pump 35
-    if (-not (Send-EnglishText 'parse' $isTarget)) { return }
     $refreshWatch = [Diagnostics.Stopwatch]::StartNew()
+    if (-not (Send-EnglishText 'parse' $isTarget)) { return }
     $candidate = Wait-EnglishCandidate $hostPid $isTarget
     $refreshSamples += $refreshWatch.Elapsed.TotalMilliseconds
     $clickWatch = [Diagnostics.Stopwatch]::StartNew()
@@ -2144,16 +2146,17 @@ function Run-SelfHostedChecks {
         }
         Test-ProgrammingVocabularyHost $PID { [string]$box.Text } $clearWinFormsVocabulary $inBox
         if ($VocabularyStage -eq 'WinFormsLearn' -and (& $inBox)) {
-          foreach ($progWord in @('pasted-word', 'autofill-word', 'voice-word', 'f4-word')) {
+          $progWord = 'auto-lang'
+          foreach ($method in @('paste', 'autofill', 'voice', 'f4')) {
             $box.Clear()
-            if ($progWord -eq 'pasted-word') { $box.Paste($progWord) }
-            elseif ($progWord -eq 'autofill-word') { $box.SelectedText = $progWord }
+            if ($method -eq 'paste') { $box.Paste($progWord) }
+            elseif ($method -eq 'autofill') { $box.SelectedText = $progWord }
             else { $box.Text = $progWord }
             $box.SelectionStart = $box.Text.Length
             Pump 35
             if (-not (Send-EnglishText ' ' $inBox)) { return }
             Pump 45
-            Check ($box.Text -ceq ($progWord + ' ') -and $null -eq (Get-VocabularyRow $progWord)) 'programmatic paste/autofill/voice/F4 writeback is never observed'
+            Check ($box.Text -ceq ($progWord + ' ') -and (Get-VocabularyRow $progWord).typed -eq 3) "$method programmatic writeback does not increment a known word"
           }
         }
         if ($VocabularyStage -eq 'WinFormsSelect' -and (& $inBox)) {

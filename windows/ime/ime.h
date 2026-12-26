@@ -17,6 +17,7 @@
 #include "user_settings.h"
 
 #include <bitset>
+#include <functional>
 #include <cstdio>
 #include <memory>
 #include <string>
@@ -239,6 +240,8 @@ class CTextService : public ITfTextInputProcessor,
   void ScheduleEnglishQuery(ITfContext* context);
   void RefreshEnglishPage();
   void DrawEnglishPage();
+  bool SendEnglishQuery(ITfContext* context, bool extended, bool keyboard_enabled,
+                        const std::function<bool()>& send);
   bool LoadEnglishPage(const std::string& prefix, int page);
   void DismissEnglishPage();
   void SelectEnglishCandidate(int index, uint64_t version);

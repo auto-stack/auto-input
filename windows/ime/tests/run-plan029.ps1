@@ -194,6 +194,10 @@ try {
         '-NativeProfile', $profile, '-KeepUserDir', '-PrebuiltHostHelperDll', $helper) + $phase.args
       $code = Invoke-Logged $phase.label $log { & pwsh @arguments }
       if ($code -ne 0) { $hostStatus = $code; break }
+      if ($results.phases[$phase.label].wall_ms -gt 10000) {
+        $hostStatus = 1
+        Write-Host "FAIL $($phase.label) exceeds 10 seconds including setup and cleanup"
+      }
     }
     $results.host = [ordered]@{
       status = if ($hostStatus -eq 0) { 'PASS' } else { 'FAIL' }

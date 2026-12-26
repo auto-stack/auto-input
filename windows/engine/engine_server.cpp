@@ -340,7 +340,6 @@ bool SyncSettings(std::string* error) {
   if (g_settings_loaded && g_settings_path == path &&
       stamp == g_settings_stamp && now - g_settings_checked_ms < 1000)
     return true;
-  g_settings_checked_ms = now;
   autoime::UserSettings disk;
   std::string read_error;
   if (!autoime::LoadUserSettings(path, &disk, &read_error)) {
@@ -349,6 +348,7 @@ bool SyncSettings(std::string* error) {
   }
   g_settings_path = path;
   g_settings_stamp = stamp;
+  g_settings_checked_ms = now;
   AdoptSettings(disk);
   return true;
 }
@@ -1543,8 +1543,8 @@ void HandleConnection(HANDLE pipe) {
         if (parsed) {
           std::unique_lock<std::mutex> lock(g_engine_mutex, std::try_to_lock);
           if (lock.owns_lock()) {
-            SyncSettings(nullptr);
-            const bool vocabulary_visible = include_vocabulary &&
+            const bool readable = SyncSettings(nullptr);
+            const bool vocabulary_visible = include_vocabulary && readable &&
                 g_settings.english_candidates &&
                 g_settings.programming_vocabulary_learning &&
                 g_vocabulary.loaded();
@@ -1576,7 +1576,7 @@ void HandleConnection(HANDLE pipe) {
               matches = autoime::MatchEnglishCandidates(
                   prefix, phrases, loaded_path == path ? words : no_words, page,
                   &more, vocabulary, vocabulary_prefix, &match_sources);
-              if (g_vocabulary.loaded())
+              if (vocabulary_visible)
                 vocabulary_revision = g_vocabulary.revision();
             }
           }

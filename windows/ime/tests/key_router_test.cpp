@@ -4116,6 +4116,15 @@ void CaseProgrammingVocabularyOwnerPipe() {
         english[1] == L"auto-lang" && english[2] == L"auto-os");
   CHECK(sources.size() == english.size() && sources[0] == 0 &&
         sources[1] == 1 && sources[2] == 1);
+  const std::string valid_settings = ReadFileUtf8(settings_path);
+  WriteTextFile(settings_path, "version=99\n");
+  for (int attempt = 0; attempt != 2; ++attempt) {
+    uint64_t unavailable = 0;
+    CHECK(client.EnglishCandidates("auto", 0, &english, &more, &error,
+                                   &unavailable, &sources) && !unavailable &&
+          !has(english, L"auto-lang") && !has(english, L"auto-os"));
+  }
+  WriteTextFile(settings_path, valid_settings);
   uint64_t page_revision = 0;
   english.clear();
   sources.clear();

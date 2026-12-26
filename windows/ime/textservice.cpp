@@ -1357,8 +1357,8 @@ bool CTextService::CanLearnVocabulary(ITfContext* context) {
 }
 
 bool CTextService::CanReadVocabularyField(ITfContext* context) {
-  if (!context || !CanUseFocusedEditor(context) || !LearningKeyboardEnabled())
-    return false;
+  if (!context || !CanUseFocusedEditor(context) || !LearningKeyboardEnabled() ||
+      !SymbolKeyboardEnabled(context)) return false;
   return VocabularyFieldSafe(context);
 }
 
@@ -1421,6 +1421,13 @@ bool CTextService::LearningScopeSafe(ITfContext* context) {
         if (FAILED(context->GetSelection(cookie, TF_DEFAULT_SELECTION, 1,
                                          &selection, &fetched)) ||
             fetched != 1 || !selection.range) {
+          safe = false;
+          return S_OK;
+        }
+        BOOL empty = FALSE;
+        if (!composition_ &&
+            (FAILED(selection.range->IsEmpty(cookie, &empty)) || !empty)) {
+          selection.range->Release();
           safe = false;
           return S_OK;
         }
@@ -1548,10 +1555,6 @@ bool CTextService::ReadVocabularyWindow(ITfContext* context,
           }
           *anchor_matches = matched;
         }
-        if (!matched) {
-          if (caret) caret->Release();
-          return S_FALSE;
-        }
         *out = std::move(local);
         if (new_anchor) *new_anchor = caret;
         else if (caret) caret->Release();
@@ -1635,9 +1638,9 @@ void CTextService::FlushVocabularyConfirmation() {
         anchor ? anchor : nullptr, 0, anchor ? &anchor_matches : nullptr);
     if (fresh_anchor) fresh_anchor->Release();
     eligible =
-        read && (!anchor || anchor_matches) &&
-        VocabularyWindowHasToken(after, word, false) &&
-        (!caret_known || (after.caret_known && after.caret == expected_caret));
+        read && autoime::VocabularyAnchorMatches(anchor != nullptr, anchor_matches,
+                                                 caret_known, expected_caret, 0, after) &&
+        VocabularyWindowHasToken(after, word, false);
   }
   DropVocabularyConfirmation();
   if (!eligible || word.empty() || revision == 0) return;
@@ -1811,9 +1814,9 @@ void CTextService::RefreshVocabulary() {
       const bool read = ReadVocabularyWindow(
           context.Get(), &after, &fresh_anchor, prior_anchor, 0,
           prior_anchor ? &anchor_matches : nullptr);
-      bool anchor_ok = !prior_anchor || anchor_matches;
-      if (after.caret_known && prior_caret_known)
-        anchor_ok = anchor_ok && after.caret == prior_caret;
+      const bool anchor_ok = autoime::VocabularyAnchorMatches(
+          prior_anchor != nullptr, anchor_matches, prior_caret_known,
+          prior_caret, 0, after);
       after.anchor_valid = anchor_ok;
       if (read && anchor_ok && vocabulary_state_.StillCurrent(after)) {
         if (prior_anchor) prior_anchor->Release();
@@ -1974,6 +1977,11 @@ bool CTextService::EnglishSelectionKey(ITfContext* context, const KeyEvent& key,
   if (!english_selecting_ || english_prefix_.empty() ||
       context != text_edit_context_ || !CanOfferEnglish(context) ||
       key.mods.ctrl || key.mods.alt || key.mods.win || key.mods.shift) return false;
+  if (settings_.Get().programming_vocabulary_learning &&
+      !CanReadVocabularyField(context)) {
+    DismissEnglishPage();
+    return false;
+  }
   if (key.vk == VK_ESCAPE) {
     if (apply) DismissEnglishPage();
     return true;
@@ -2068,20 +2076,36 @@ void CTextService::RefreshEnglishPage() {
   DrawEnglishPage();
 }
 
-bool CTextService::LoadEnglishPage(const std::string& prefix, int page) {
-  if (settings_.Get().programming_vocabulary_learning) {
-    ComPtr<ITfContext> context = text_edit_context_;
-    if (!CanReadVocabularyField(context.Get()))
-      return false;
+bool CTextService::SendEnglishQuery(ITfContext* context, bool extended,
+                                     bool keyboard_enabled,
+                                     const std::function<bool()>& send) {
+  if (extended && (!keyboard_enabled || !VocabularyFieldSafe(context)))
+    return false;
+  if (extended) {
+    if (HWND edit = FocusedClassicEdit()) {
+      DWORD start = 0, end = 0;
+      SendMessageW(edit, EM_GETSEL, reinterpret_cast<WPARAM>(&start),
+                   reinterpret_cast<LPARAM>(&end));
+      if (start != end) return false;
+    }
   }
+  return send();
+}
+
+bool CTextService::LoadEnglishPage(const std::string& prefix, int page) {
+  const bool extended = settings_.Get().programming_vocabulary_learning;
+  ComPtr<ITfContext> context = text_edit_context_;
+  if (!engine_.ready() || engine_.disabled() ||
+      (extended && (!CanUseFocusedEditor(context.Get()) ||
+                    !SymbolKeyboardEnabled(context.Get())))) return false;
   std::vector<std::wstring> candidates;
   std::vector<uint8_t> sources;
   uint64_t revision = 0;
   bool more = false;
-  if (!engine_.ready() ||
-      !engine_.EnglishCandidates(prefix, page, &candidates, &more, &revision,
-                                 settings_.Get().programming_vocabulary_learning
-                                     ? &sources : nullptr) ||
+  if (!SendEnglishQuery(context.Get(), extended, !extended || LearningKeyboardEnabled(),
+        [&] { return engine_.EnglishCandidates(prefix, page, &candidates, &more,
+                                                &revision, extended && autoime::IsProgrammingVocabularyPrefix(prefix)
+                                                    ? &sources : nullptr); }) ||
       candidates.empty())
     return false;
   if (page == 0) english_vocabulary_revision_ = revision;
@@ -2110,7 +2134,9 @@ void CTextService::SelectEnglishCandidate(int index, uint64_t version) {
   ComPtr<ITfContext> context = text_edit_context_;
   if (!AcceptCandidateClick(version, english_page_.version, index,
                             english_page_.candidates.size()) ||
-      !CanOfferEnglish(context.Get())) {
+      !CanOfferEnglish(context.Get()) ||
+      (settings_.Get().programming_vocabulary_learning &&
+       !CanReadVocabularyField(context.Get()))) {
     DismissEnglishPage();
     return;
   }

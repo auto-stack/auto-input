@@ -137,7 +137,7 @@ pwsh -NoProfile -File manager/tests/profile-write-coordination.ps1 -Case stale-c
 - F-08 · 对 19 条观察语料逐条执行并断言，实际调用语音和 F4 入口的失效路径。程序赋值与粘贴在已知计数上核对。桌面脚本中的程序赋值只验证写回边界，不能代替完整语音或 AI 会话。`087c135` 增补真实个人页按下后切焦、换选区、拒写和改页的独立阶段，核对新旧词计数及正文。
 - F-09 · 测试前预编译宿主助手，保留完整阶段墙钟和 10 秒门槛。两次在 `5c2511b` 的原生 16 组选测各得 798 个断言、零失败。两个 WinForms 就绪探针均未收到预期的 `ros → ROS 2`，未进入收词和跨应用选词阶段。临时注册均已撤销。前一轮 `128e03c` 的宿主数据只作历史记录，不能用于本轮签收。
 
-[本轮隔离验证与待验项](../reports/windows-resume-20261226.md)列出构建、命令、计时与本机证据。用户指定 PLAN-030 等到本计划交付后再接入，仓外补丁未进入主仓。
+12:16:24 空闲复测 `7adc9df`，`test4` 的 798 个原生断言全过，WinForms 就绪仍未收到按键，F-09 和双宿主签收保持开放。[本轮隔离验证与待验项](../reports/windows-resume-20261226.md)列出构建、命令、计时与本机证据。用户指定 PLAN-030 等到本计划交付后再接入，仓外补丁未进入主仓。
 
 stage: work | plan_id: PLAN-029 | plan_revision: r2 | outcome: host_blocked | status: executing | task_ids: T-01–T-03 retained, T-04–T-05 open (3/7) | acceptance_ids: AC-01 AC-03 AC-05 pending | next: 真实双宿主可接收逐键输入后按同一构建与隔离档案复验，再交 T-06 独立复审
 

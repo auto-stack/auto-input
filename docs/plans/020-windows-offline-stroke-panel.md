@@ -97,7 +97,7 @@ stage: new | plan_id: PLAN-020 | plan_revision: r1 | outcome: pass | next: work�
 
 隔离复验从仓根运行，预先构建 Debug 目标 `autoime_ime autoime_engine autoime_deploy autoime_fixture autoime_offline_lookup_fixture`，再执行 `pwsh -NoProfile -File windows/ime/tests/prepare-host-helper.ps1`。以 `pwsh -NoProfile -File windows/ime/tests/run-plan020.ps1 -Scope WinForms -Case StrokeKeys -OutDir <独立输出目录>` 验证 T-01，以单独输出目录运行 `-Scope Native`、`-Scope WinForms` 和 `-Scope Notepad` 核对 T-02。宿主只使用同构建暂存 DLL、隔离档案、临时文档，记事本启动独立进程，拒绝复用日常窗口。
 
-2026-12-26 · 实现 `0d65568` 接入语言栏菜单、独立控件、只读离线查询和同锚点提交，配套 SD-01/02。`471bbd2` 的隔离编排 `compiled1` 功能通过，16 个原生用例共 689 个断言，覆盖绘制与命中、同页版本、模拟编辑器、真实词典与共享引擎、同档学习正反例。WinForms 和独立记事本的实机键盘就绪均未通过，尚无从菜单开始的 V-01 证据。按用户安排，保留实现及隔离检查，不提前签收依赖该证据的 T-01/T-02。见[续作与隔离验证](../reports/windows-resume-20261226.md)。
+2026-12-26 · 实现 `0d65568` 接入语言栏菜单、独立控件、只读离线查询和同锚点提交，配套 SD-01/02。`471bbd2` 的隔离编排 `compiled1` 功能通过，16 个原生用例共 689 个断言，覆盖绘制与命中、同页版本、模拟编辑器、真实词典与共享引擎、同档学习正反例。12:15:47 两次确认空闲后从 `7adc9df` 复测，`native2` 通过，笔画提交 3.148 s、独立学习对照 1.653 s，单例均符合门槛。WinForms 和独立记事本的实机键盘就绪均未通过，尚无从菜单开始的 V-01 证据。按用户安排，保留实现及隔离检查，不提前签收依赖该证据的 T-01/T-02。见[续作与隔离验证](../reports/windows-resume-20261226.md)。
 
 stage: work | plan_id: PLAN-020 | plan_revision: r1 | outcome: host_blocked | status: executing | worktree_path: D:/autostack/auto-input | branch: main | task_ids: T-01 T-02 open, T-03 deferred | acceptance_ids: AC-01–04 pending | next: 核对双宿主真实逐键和点击证据，另约 T-03 安装及断网
 

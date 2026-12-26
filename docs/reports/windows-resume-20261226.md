@@ -28,6 +28,8 @@
 
 合并笔画实现后的 `fbab117` 复测见 `test3`，主检出 Debug 增量编译 37.622 s，宿主助手重新准备 0.837 s。原生 16 组 798 个断言再次全过。WinForms 仍未就绪，三轮累计收到 9 个按下事件、0 个字符事件和 0 个松开事件。事件投递有变化，无法确认原因。后续三个宿主阶段均未运行。
 
+12:16:24 再次确认空闲后，从 `7adc9df` 运行 `test4`，总墙钟 25.938 s。原生 16 组、798 个断言全部通过，准备 6.051 s，执行 7.058 s。六个新增单例中最长为管道 2.877 s。IPC 查询、观察与确认 p95 分别为 1.774、6.663、5.644 ms。WinForms 阶段 4.140 s，前台检查有效，但三次就绪尝试按下、字符、松开计数均为 0，编排失败退出并撤销覆盖。未到达跨宿主选择及新增加的过期操作阶段。主检出 DLL 的 SHA-256 为 `58F7FFC79563550F8C18A152D9E28BEE62CCD2CE59E07A43D49318BA8B05642C`。
+
 ## 离线快查 · [PLAN-028](../plans/028-windows-autolookup-and-ai-query.md)
 
 `a341e62` 修正独立安装时默认发现顺序。原生 8 项 140 个断言，含代理路径、选区、契约、过期页、未就绪、失焦、分段提交及快捷键，全部通过。总墙钟 13.092 s，其中冷准备 7.991 s，最长单例 5.015 s。Python 契约 57 个断言全部通过，进程 0.078 s。原始证据为 `D:/autostack/plan-artifacts/plan-028/auto-input/resume/check.log` 和 `contract.log`。本轮未重跑历史联合面板，旧的 087 隔离安装目录缺少安装描述与代理。T-04 的真实知识库授权、网页和带引用 AI 服务仍待上游，未替换为模拟来源。
@@ -44,7 +46,11 @@
 
 第二轮记事本 `np2` 就绪失败后窗口显示修改标记。核对该隔离文档内容为空后关闭。两次测试的隔离 owner 都已停止，临时注册均撤销。两次清理后共剩下三份构建文件和一份空白测试文档，位于 `D:/autostack/plan-artifacts/plan-029/auto-input/resume/scratch/`。本机自动审批策略拒绝了后续清理命令。编排改为先等 owner 退出再清理，并把目录清理状态记入摘要。
 
-12 月 26 日 11:57–12:11 先后两次等待全机空闲，共取得 201 次占用样本，未出现可启动计时复测的连续空闲窗口。见 `plan-020/auto-input/occupancy.log`。隔离功能结果保留，性能验收待空闲复测。12:11 复核没有临时 CLSID 覆盖，两个测试记事本进程均已退出，没有残留隔离 owner。
+12 月 26 日 11:57–12:11 先后两次等待全机空闲，共取得 201 次占用样本，未出现可启动计时复测的连续空闲窗口。见 `plan-020/auto-input/occupancy.log`。第三轮等待 199.329 s 后，12:15:43 和 12:15:47 连续两次确认空闲。见 `occupancy-final.log`。
+
+从 `7adc9df` 启动 `run-plan020.ps1 -Scope Native` 空闲复测，`native2/summary.json` 记录通过。整套墙钟 19.357 s，公共冷部署 10.596 s 单列。16 个原生用例 689 个断言零失败，面板 73.845 ms，含学习库备份与正控的编辑用例 3.148 s。独立学习对照 1.653 s，暂存资源 0.515 s，异常输入 0.091 s，管道 1.527 s。各受限单例均在 10 s 内。引擎实际写入学习行数顺序仍为 0、0、1，暂存目录与隔离档案均已移除。此结论仅覆盖 V-02 的隔离范围。
+
+12:16 复核没有临时 CLSID 覆盖，两个测试记事本进程均已退出，没有残留隔离 owner。
 
 ## 复验顺序
 
@@ -52,7 +58,7 @@
 
 ## 原生单例记录
 
-各行均为真实输出的成功用例，单位为毫秒。共用的冷准备单列在上文，各组单独执行。020 数据来自 `compiled1`。
+各行均为真实输出的成功用例，单位为毫秒。共用的冷准备单列在上文，各组单独执行。020 数据来自 `native2`。
 
 | 运行 | CASE | 耗时 |
 |---|---|---:|
@@ -80,19 +86,19 @@
 | 028 | `lookup_contract` | 12.786 |
 | 028 | `lookup_bridge` | 0.194 |
 | 028 | `lookup_stale` | 0.015 |
-| 020 | `repeated_test` | 0.023 |
-| 020 | `stale_focus` | 0.003 |
+| 020 | `repeated_test` | 0.035 |
+| 020 | `stale_focus` | 0.008 |
 | 020 | `shortcuts` | 0.001 |
 | 020 | `sensitive_unready` | 0.003 |
-| 020 | `emoji_conversion` | 0.043 |
-| 020 | `emoji_panel_catalog_keys` | 96.979 |
-| 020 | `candidate_layout_wrap_narrow` | 0.070 |
-| 020 | `candidate_click_version` | 0.001 |
-| 020 | `candidate_metrics_dpi` | 0.016 |
-| 020 | `candidate_window_render_click` | 19.002 |
-| 020 | `stroke_panel` | 33.264 |
-| 020 | `stroke_edit` | 2710.853 |
-| 020 | `symbol_panel_catalog_keys` | 10.368 |
-| 020 | `symbol_panel_window_render_click` | 28.223 |
-| 020 | `programmer_mode_punctuation` | 0.396 |
-| 020 | `tsf_segment_commit` | 812.312 |
+| 020 | `emoji_conversion` | 0.050 |
+| 020 | `emoji_panel_catalog_keys` | 165.045 |
+| 020 | `candidate_layout_wrap_narrow` | 0.063 |
+| 020 | `candidate_click_version` | 0.000 |
+| 020 | `candidate_metrics_dpi` | 0.024 |
+| 020 | `candidate_window_render_click` | 53.038 |
+| 020 | `stroke_panel` | 73.845 |
+| 020 | `stroke_edit` | 3148.249 |
+| 020 | `symbol_panel_catalog_keys` | 10.929 |
+| 020 | `symbol_panel_window_render_click` | 27.911 |
+| 020 | `programmer_mode_punctuation` | 0.260 |
+| 020 | `tsf_segment_commit` | 725.571 |

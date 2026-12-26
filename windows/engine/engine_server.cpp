@@ -1536,13 +1536,15 @@ void HandleConnection(HANDLE pipe) {
         std::vector<std::string> matches;
         std::vector<uint8_t> match_sources;
         uint64_t vocabulary_revision = 0;
-        const bool parsed =
-            in.Str(&prefix) && in.U32(&page) && in.remaining() == 0;
+        uint8_t include_vocabulary = 0;
+        const bool parsed = in.Str(&prefix) && in.U32(&page) &&
+            (!in.remaining() || (in.U8(&include_vocabulary) &&
+                                 include_vocabulary == 1 && !in.remaining()));
         if (parsed) {
           std::unique_lock<std::mutex> lock(g_engine_mutex, std::try_to_lock);
           if (lock.owns_lock()) {
             SyncSettings(nullptr);
-            const bool vocabulary_visible =
+            const bool vocabulary_visible = include_vocabulary &&
                 g_settings.english_candidates &&
                 g_settings.programming_vocabulary_learning &&
                 g_vocabulary.loaded();
@@ -1582,8 +1584,10 @@ void HandleConnection(HANDLE pipe) {
         out.U8(more ? 1 : 0);
         out.U32(static_cast<uint32_t>(matches.size()));
         for (const auto& text : matches) out.WStr(autoime::Utf8ToUtf16(text));
-        out.U64(vocabulary_revision);
-        for (uint8_t source : match_sources) out.U8(source);
+        if (include_vocabulary) {
+          out.U64(vocabulary_revision);
+          for (uint8_t source : match_sources) out.U8(source);
+        }
         WriteMessage(pipe, ipc::Op::kEnglishCandidates, 0, out.data());
         break;
       }

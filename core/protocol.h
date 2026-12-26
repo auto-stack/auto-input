@@ -98,7 +98,8 @@ enum class Op : uint16_t {
   kPhraseApply,       // client: {str request path, optional str absolute profile}; server: transaction result
   kToggleSegment,     // client: {u64 version}; server: {i32 toggled}
   kForgetLearnedCandidate,  // client: {u64 version, i32 index}; server: {i32 ok}
-  kEnglishCandidates,  // client: {str prefix, u32 page}; reply: {u8 more, u32 count, {wstr text}*}
+  kEnglishCandidates,  // {str prefix, u32 page [, u8=1 after capability + field check]}
+                       // {u8 more, u32 count, {wstr text}* [, u64 revision, u8 sources[count]]}
   kEmojiFavorite,       // client: {str id, u8 add}; reply: {i32 ok, str favorites}
   kSelectCompleteCandidate,  // same fields as kSelect, rejects a partial span
   // Connection-only; sent only to owners advertising kCapabilityOfflineLookup.

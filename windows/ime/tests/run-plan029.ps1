@@ -19,6 +19,15 @@ $ime = Split-Path -Parent $here
 $repo = Split-Path -Parent (Split-Path -Parent $ime)
 if ([string]::IsNullOrWhiteSpace($BuildDir)) { $BuildDir = Join-Path $ime 'build-debug' }
 $BuildDir = (Resolve-Path -LiteralPath $BuildDir).Path
+$helper = Join-Path $BuildDir 'HostAccept.dll'
+if (-not $SkipHost) {
+  $source = Join-Path $here 'host-acceptance.ps1'
+  if (!(Test-Path -LiteralPath "$helper.sha256") -or !(Test-Path -LiteralPath $helper) -or
+      (Compare-Object @(Get-Content -LiteralPath "$helper.sha256") @(
+        (Get-FileHash -LiteralPath $source).Hash, (Get-FileHash -LiteralPath $helper).Hash))) {
+    throw 'Missing or stale HostAccept.dll. Run prepare-host-helper.ps1 -BuildDir <Debug build> first.'
+  }
+}
 $fixture = Join-Path $BuildDir 'autoime_fixture.exe'
 $engine = Join-Path $BuildDir 'autoime_engine.exe'
 $deploy = Join-Path $BuildDir 'autoime_deploy.exe'
@@ -93,12 +102,15 @@ $nativeCases = @(
   'programming_vocabulary_contract', 'programming_vocabulary_store',
   'vocabulary_learning_state', 'programming_vocabulary_profile',
   'programming_vocabulary_owner_pipe', 'programming_vocabulary_legacy_gate',
-  'settings_window_load_error',
+  'settings_window_load_error', 'tsf_segment_commit',
   'english_prefix_lookup', 'english_initials_records', 'english_phrase_profile',
   'english_phrase_manager', 'english_owner_candidates', 'sensitive_unready',
   'user_settings_store', 'settings_owner_pipe'
 )
 Invoke-Logged 'native-fixture' $nativeLog { & $fixture @nativeCases } | Out-Null
+$casesRun = @(Select-String -LiteralPath $nativeLog -Pattern '^CASE (\w+) ms=[\d.]+ failures=0$' |
+  ForEach-Object { $_.Matches[0].Groups[1].Value })
+if (Compare-Object $nativeCases $casesRun) { throw "Missing or failed fixture cases. See $nativeLog" }
 if (-not $SkipLegacy) {
   Invoke-Logged 'run-plan004' $settingsLog {
     & pwsh -NoProfile -File (Join-Path $here 'run-plan004.ps1') -BuildDir $BuildDir
@@ -179,9 +191,9 @@ try {
       $log = Join-Path $OutDir ($phase.label + '.log')
       $arguments = @('-NoProfile', '-File', (Join-Path $here 'host-acceptance.ps1'),
         '-StagedInstallDir', $stage, '-BuildDll', (Join-Path $stage 'autoime_ime.dll'),
-        '-NativeProfile', $profile, '-KeepUserDir') + $phase.args
+        '-NativeProfile', $profile, '-KeepUserDir', '-PrebuiltHostHelperDll', $helper) + $phase.args
       $code = Invoke-Logged $phase.label $log { & pwsh @arguments }
-      if ($code -ne 0) { $hostStatus = $code }
+      if ($code -ne 0) { $hostStatus = $code; break }
     }
     $results.host = [ordered]@{
       status = if ($hostStatus -eq 0) { 'PASS' } else { 'FAIL' }

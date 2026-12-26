@@ -547,8 +547,9 @@ std::string VocabularyPrefixFromWindow(
     if (c < 1 || c > 0x7f) return {};
     prefix.push_back(static_cast<char>(c));
   }
-  return autoime::IsProgrammingVocabularyPrefix(prefix) ? prefix
-                                                         : std::string();
+  if (autoime::IsProgrammingVocabularyPrefix(prefix)) return prefix;
+  // Short legacy codes use the same bounded read when learning is enabled.
+  return autoime::EnglishPrefix(window.left, window.at_document_start, window.right);
 }
 
 std::string TsfVocabularyPrefix(ITfContext* context, TfEditCookie cookie,
@@ -1289,6 +1290,10 @@ STDMETHODIMP CTextService::OnEndEdit(ITfContext* context, TfEditCookie cookie,
   if (!english_prefix_.empty() &&
       SUCCEEDED(record->GetSelectionStatus(&selection_changed)) &&
       selection_changed) {
+    if (learn_vocabulary) {
+      // Revalidate after releasing the edit lock, using only the bounded read.
+      return S_OK;
+    }
     if (english_edit_) {
       DWORD offset = 0;
       if (ClassicEnglishPrefix(english_edit_, &offset) != english_prefix_ ||
@@ -1324,7 +1329,10 @@ void CTextService::ObserveEnglishKey(ITfContext* context, const KeyEvent& key) {
   UpdateTextEditSink(context);
   DismissEnglishPage();
   if (!key.mods.ctrl && !key.mods.alt && !key.mods.win &&
-      ((key.vk >= 'A' && key.vk <= 'Z') || key.vk == VK_BACK)) {
+      ((key.vk >= 'A' && key.vk <= 'Z') || key.vk == VK_BACK ||
+       (settings_.Get().programming_vocabulary_learning &&
+        (key.vk == VK_OEM_MINUS || (key.vk >= '0' && key.vk <= '9') ||
+         (key.vk >= VK_NUMPAD0 && key.vk <= VK_NUMPAD9))))) {
     // Classic Edit may not report host-owned text changes through TSF.
     // The posted refresh runs after the editor has applied the original key.
     ScheduleEnglishQuery(context);
@@ -1345,18 +1353,20 @@ bool CTextService::CanLearnVocabulary(ITfContext* context) {
           settings_.Get().programming_vocabulary_learning, engine_.ready(),
           engine_.disabled(), engine_.ProgrammingVocabularySupported()))
     return reject(engine_.disabled() ? "gate_engine" : "gate_unsupported");
-  if (!CanUseFocusedEditor(context)) return reject("gate_editor");
+  return CanReadVocabularyField(context);
+}
+
+bool CTextService::CanReadVocabularyField(ITfContext* context) {
+  if (!context || !CanUseFocusedEditor(context) || !LearningKeyboardEnabled())
+    return false;
+  return VocabularyFieldSafe(context);
+}
+
+bool CTextService::VocabularyFieldSafe(ITfContext* context) {
   TF_STATUS status{};
-  if (FAILED(context->GetStatus(&status)) ||
-      (status.dwStaticFlags & TF_SD_READONLY) ||
-      (status.dwDynamicFlags & TF_SD_READONLY))
-    return reject("gate_readonly");
-  // CanUseFocusedEditor defers to the older fail-open IsSensitiveContext for
-  // other features. Learning is an explicit data-writing path and needs a
-  // separate, strict proof: a failed field/scope query is not "ordinary".
-  if (!LearningKeyboardEnabled()) return reject("gate_keyboard");
-  if (!LearningScopeSafe(context)) return reject("gate_scope");
-  return true;
+  return context && SUCCEEDED(context->GetStatus(&status)) &&
+         !((status.dwStaticFlags | status.dwDynamicFlags) & TF_SD_READONLY) &&
+         LearningScopeSafe(context);
 }
 
 bool CTextService::LearningKeyboardEnabled() {
@@ -1399,7 +1409,8 @@ bool CTextService::LearningScopeSafe(ITfContext* context) {
         const HRESULT app_hr =
             context->GetAppProperty(kPropInputScope,
                                     app_property.GetAddressOf());
-        if (app_hr != S_OK && app_hr != S_FALSE) {
+        if ((app_hr != S_OK && app_hr != S_FALSE) ||
+            (app_hr == S_OK && !app_property)) {
           diag::Count("vocab_scope", "app_property_hr",
                       static_cast<long>(app_hr));
           safe = false;
@@ -1422,9 +1433,6 @@ bool CTextService::LearningScopeSafe(ITfContext* context) {
           bool allowed = false;
           if (SUCCEEDED(read) &&
               (value.vt == VT_EMPTY || value.vt == VT_NULL)) {
-            allowed = true;
-          } else if (FAILED(read) && value.vt == VT_EMPTY &&
-                     (read == E_FAIL || read == S_FALSE)) {
             allowed = true;
           } else if (SUCCEEDED(read)) {
             IUnknown* unknown =
@@ -1708,25 +1716,7 @@ void CTextService::RefreshVocabulary() {
         else if (code != 0) ++delta;
       }
       if (invalid_key) {
-        ITfRange* old_anchor = vocabulary_stream_anchor_;
-        vocabulary_stream_anchor_ = nullptr;
-        vocabulary_state_.Reset();
-        vocabulary_batch_retry_ = 0;
-        VocabularyWordWindow baseline;
-        ITfRange* fresh_anchor = nullptr;
-        const bool read = ReadVocabularyWindow(
-            context.Get(), &baseline, &fresh_anchor);
-        if (old_anchor) old_anchor->Release();
-        if (read) {
-          vocabulary_stream_anchor_ = fresh_anchor;
-          fresh_anchor = nullptr;
-          vocabulary_stream_caret_known_ = baseline.caret_known;
-          vocabulary_stream_caret_ = baseline.caret_known ? baseline.caret : 0;
-        } else {
-          vocabulary_stream_caret_known_ = false;
-          vocabulary_stream_caret_ = 0;
-        }
-        if (fresh_anchor) fresh_anchor->Release();
+        CancelVocabularyLearning();
         diag::Event("vocabulary", "invalid_key_batch_discard");
         return;
       }
@@ -1740,15 +1730,9 @@ void CTextService::RefreshVocabulary() {
       const bool read = ReadVocabularyWindow(
           context.Get(), &after, &fresh_anchor, prior_anchor, delta,
           prior_anchor ? &anchor_matches : nullptr);
-      const bool had_anchor = prior_anchor != nullptr || prior_caret_known;
-      bool anchor_ok = had_anchor &&
-                       (prior_anchor ? anchor_matches
-                                     : (after.caret_known &&
-                                        after.caret == prior_caret +
-                                                          static_cast<long>(delta)));
-      if (after.caret_known && prior_caret_known)
-        anchor_ok = anchor_ok &&
-                    after.caret == prior_caret + static_cast<long>(delta);
+      const bool anchor_ok = autoime::VocabularyAnchorMatches(
+          prior_anchor != nullptr, anchor_matches, prior_caret_known,
+          prior_caret, delta, after);
       after.anchor_valid = anchor_ok;
       if (!read && vocabulary_batch_retry_ < 32) {
         // Some TSF hosts briefly present a non-empty selection while finishing
@@ -1783,20 +1767,6 @@ void CTextService::RefreshVocabulary() {
       }
       vocabulary_batch_retry_ = 0;
       if (prior_anchor) prior_anchor->Release();
-      if (read && !had_anchor) {
-        // The first batch after activation or an invalidating action has no
-        // trusted prior caret. It may establish a baseline anchor for the next
-        // host-applied batch, but its own text is not evidence of an edit and
-        // can never advance state or emit an observation.
-        vocabulary_state_.Reset();
-        vocabulary_stream_anchor_ = fresh_anchor;
-        fresh_anchor = nullptr;
-        vocabulary_stream_caret_known_ = after.caret_known;
-        vocabulary_stream_caret_ = after.caret_known ? after.caret : 0;
-        diag::Event("vocabulary", "batch_bootstrap_baseline_only");
-        if (fresh_anchor) fresh_anchor->Release();
-        return;
-      }
       std::vector<std::string> completed;
       if (read && anchor_ok &&
           vocabulary_state_.ApplyObservedBatch(after, queued, &completed)) {
@@ -1926,6 +1896,42 @@ void CTextService::ObserveVocabularyKey(ITfContext* context,
   if (backspace) code = '\b';
   else if (space) code = ' ';
   else code = character ? character : 0;
+  // Capture the very first physical key's pre-edit position too. This is
+  // tentative metadata only. Never infer an edit from a matching suffix.
+  if (!vocabulary_state_.active() && vocabulary_queued_keys_.empty() && code) {
+    if (vocabulary_stream_anchor_) vocabulary_stream_anchor_->Release();
+    vocabulary_stream_anchor_ = nullptr;
+    vocabulary_stream_caret_known_ = false;
+    if (HWND edit = FocusedClassicEdit()) {
+      DWORD start = 0, end = 0;
+      SendMessageW(edit, EM_GETSEL, reinterpret_cast<WPARAM>(&start),
+                   reinterpret_cast<LPARAM>(&end));
+      if (start != end) return;
+      vocabulary_stream_caret_ = start;
+      vocabulary_stream_caret_known_ = true;
+    } else {
+      ComPtr<ITfRange> anchor;
+      const HRESULT hr = RunSyncEdit(context, client_id_, TF_ES_READ,
+          [&](TfEditCookie ec) -> HRESULT {
+            TF_SELECTION selection{};
+            ULONG fetched = 0;
+            if (FAILED(context->GetSelection(ec, TF_DEFAULT_SELECTION, 1,
+                                              &selection, &fetched)) ||
+                fetched != 1 || !selection.range) return S_FALSE;
+            ComPtr<ITfRange> caret;
+            caret.Attach(selection.range);
+            BOOL empty = FALSE;
+            if (FAILED(caret->IsEmpty(ec, &empty)) || !empty) return S_FALSE;
+            return caret->Clone(anchor.GetAddressOf());
+          });
+      if (hr != S_OK || !anchor || context != text_edit_context_) return;
+      vocabulary_stream_anchor_ = anchor.Detach();
+    }
+  }
+  if (vocabulary_queued_keys_.size() >= 2 * kVocabularyReadLimit) {
+    vocabulary_queued_keys_.back() = 0;  // invalidate the entire overlong batch
+    return;
+  }
   vocabulary_queued_keys_.push_back(code);
   if (from_test) {
     vocabulary_test_pending_ = true;
@@ -1951,7 +1957,7 @@ bool CTextService::BeginEnglishSelection(ITfContext* context, bool apply) {
   if (english_prefix_.empty() || context != text_edit_context_ ||
       !CanOfferEnglish(context)) return false;
   if (settings_.Get().programming_vocabulary_learning &&
-      (!LearningKeyboardEnabled() || !LearningScopeSafe(context)))
+      !CanReadVocabularyField(context))
     return false;
   if (apply && !english_selecting_) {
     english_selecting_ = true;
@@ -2009,7 +2015,7 @@ void CTextService::RefreshEnglishPage() {
   // field proof succeeds. This runs in the post-input timer (outside the key
   // callback), so a transient host selection cannot make the proof ambiguous.
   if (settings_.Get().programming_vocabulary_learning &&
-      (!LearningKeyboardEnabled() || !LearningScopeSafe(context.Get()))) {
+      !CanReadVocabularyField(context.Get())) {
     DismissEnglishPage();
     return;
   }
@@ -2024,12 +2030,12 @@ void CTextService::RefreshEnglishPage() {
   std::string prefix;
   if (edit) {
     if (learn_vocabulary) prefix = ClassicVocabularyPrefix(edit, &offset);
-    if (prefix.empty()) prefix = ClassicEnglishPrefix(edit, &offset);
+    else prefix = ClassicEnglishPrefix(edit, &offset);
   } else {
     RunSyncEdit(context.Get(), client_id_, TF_ES_READ, [&](TfEditCookie ec) {
       if (learn_vocabulary)
         prefix = TsfVocabularyPrefix(context.Get(), ec, &caret);
-      if (prefix.empty()) prefix = TsfEnglishPrefix(context.Get(), ec, &caret);
+      else prefix = TsfEnglishPrefix(context.Get(), ec, &caret);
       if (!querying && caret && english_caret_) {
         if (FAILED(caret->CompareEnd(ec, english_caret_, TF_ANCHOR_END, &moved)))
           moved = 1;
@@ -2065,8 +2071,7 @@ void CTextService::RefreshEnglishPage() {
 bool CTextService::LoadEnglishPage(const std::string& prefix, int page) {
   if (settings_.Get().programming_vocabulary_learning) {
     ComPtr<ITfContext> context = text_edit_context_;
-    if (!context || !LearningKeyboardEnabled() ||
-        !LearningScopeSafe(context.Get()))
+    if (!CanReadVocabularyField(context.Get()))
       return false;
   }
   std::vector<std::wstring> candidates;
@@ -2075,7 +2080,8 @@ bool CTextService::LoadEnglishPage(const std::string& prefix, int page) {
   bool more = false;
   if (!engine_.ready() ||
       !engine_.EnglishCandidates(prefix, page, &candidates, &more, &revision,
-                                 &sources) ||
+                                 settings_.Get().programming_vocabulary_learning
+                                     ? &sources : nullptr) ||
       candidates.empty())
     return false;
   if (page == 0) english_vocabulary_revision_ = revision;
@@ -2112,6 +2118,25 @@ void CTextService::SelectEnglishCandidate(int index, uint64_t version) {
       index < static_cast<int>(english_candidate_sources_.size()) &&
       english_candidate_sources_[static_cast<size_t>(index)] == 1 &&
       english_vocabulary_revision_ != 0;
+  // An already painted slot can outlive learning permission or a forget.
+  // Re-read its identity before editing either host, never after the fact.
+  if (automatic) {
+    std::vector<std::wstring> current;
+    std::vector<uint8_t> sources;
+    bool more = false;
+    uint64_t revision = 0;
+    if (!CanLearnVocabulary(context.Get()) ||
+        !engine_.EnglishCandidates(english_prefix_, english_page_.page_no,
+                                    &current, &more, &revision, &sources) ||
+        revision != english_vocabulary_revision_ ||
+        static_cast<size_t>(index) >= current.size() ||
+        sources.size() != current.size() || sources[index] != 1 ||
+        current[index] != english_page_.candidates[index] ||
+        context.Get() != text_edit_context_ || version != english_page_.version) {
+      DismissEnglishPage();
+      return;
+    }
+  }
   const std::wstring replacement = english_page_.candidates[index];
   const std::string prefix = english_prefix_;
   const uint64_t vocabulary_revision = english_vocabulary_revision_;
@@ -2128,7 +2153,7 @@ void CTextService::SelectEnglishCandidate(int index, uint64_t version) {
     if (edit == english_edit_ && settings_.Get().programming_vocabulary_learning &&
         engine_.ProgrammingVocabularySupported())
       current = ClassicVocabularyPrefix(edit, &offset);
-    if (current.empty() && edit == english_edit_)
+    else if (edit == english_edit_ && !automatic)
       current = ClassicEnglishPrefix(edit, &offset);
     if (edit == english_edit_ && current == prefix &&
         offset == english_offset_) {
@@ -2163,7 +2188,7 @@ void CTextService::SelectEnglishCandidate(int index, uint64_t version) {
       if (settings_.Get().programming_vocabulary_learning &&
           engine_.ProgrammingVocabularySupported())
         current = TsfVocabularyPrefix(context.Get(), ec, &caret);
-      if (current.empty()) current = TsfEnglishPrefix(context.Get(), ec, &caret);
+      else if (!automatic) current = TsfEnglishPrefix(context.Get(), ec, &caret);
       if (current != prefix) return S_FALSE;
       LONG compare = 0;
       if (FAILED(caret->CompareEnd(ec, original.Get(), TF_ANCHOR_END, &compare)) ||

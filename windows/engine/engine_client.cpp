@@ -735,6 +735,7 @@ bool EngineClient::EnglishCandidates(const std::string& prefix, uint32_t page,
   out.Str(prefix);
   out.U32(page);
   std::string reply;
+  if (sources && revision && programming_vocabulary_supported()) out.U8(1);
   if (!Transact(ipc::Op::kEnglishCandidates, 0, out.data(), &reply, error))
     return false;
   ipc::Reader in(reply.data(), reply.size());

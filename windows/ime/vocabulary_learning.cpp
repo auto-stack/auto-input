@@ -42,6 +42,14 @@ bool VocabularyWindowHasToken(const VocabularyWordWindow& window,
   return VocabularyWindowBoundary(window.left[start - 1]);
 }
 
+bool VocabularyAnchorMatches(bool has_range, bool range_matches,
+                             bool had_offset, unsigned long before, int delta,
+                             const VocabularyWordWindow& after) {
+  if (has_range) return !after.caret_known && range_matches;
+  return had_offset && after.caret_known &&
+         static_cast<long long>(before) + delta == after.caret;
+}
+
 bool ProgrammingVocabularyPathEnabled(bool learning_enabled, bool engine_ready,
                                       bool engine_disabled,
                                       bool capability_supported) {

@@ -129,6 +129,7 @@ class CTextService : public ITfTextInputProcessor,
   friend int TestNeuralRankIdentityFixture(int* checks);
   friend int TestNeuralRankStaleFixture(int* checks);
   friend bool TestVocabularyIdsUnique();
+  friend bool TestVocabularyRejection(const std::string& operation);
   friend struct AiTestAccess;
   // IKeyTarget: the router owns the callback de-duplication policy; these
   // hooks expose the engine/composition state and apply one key exactly once.
@@ -245,6 +246,8 @@ class CTextService : public ITfTextInputProcessor,
   // path. Reads are bounded to the current token and its two boundaries.
   bool CanLearnVocabulary(ITfContext* context);
   bool LearningKeyboardEnabled();
+  bool CanReadVocabularyField(ITfContext* context);
+  bool VocabularyFieldSafe(ITfContext* context);
   bool LearningScopeSafe(ITfContext* context);
   bool ReadVocabularyWindow(ITfContext* context, VocabularyWordWindow* out,
                             ITfRange** new_anchor = nullptr,

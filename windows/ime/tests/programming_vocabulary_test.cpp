@@ -16,6 +16,8 @@
 #include <utility>
 #include <vector>
 
+bool TestVocabularyRejection(const std::string& operation);
+
 namespace {
 
 using json_mini::Value;
@@ -232,12 +234,8 @@ void RunProgrammingVocabularyContract(const std::string& corpus_path,
           "shortcut baseline saves keys");
   }
 
-  // Every frozen observation_emission row is consumed. Text-bearing negative
-  // shapes must produce zero observations even when the window already ends
-  // with that literal; duplicate physical-key queuing likewise cannot emit a
-  // word. Host-only rows (paste/voice/PIN etc.) are replayed by host-acceptance
-  // and the strict-scope TSF fixture; the frozen table still checks their
-  // expected zero observation above via nontext_zero_observations.
+  // Unknown operation names must fail. Real cross-host selection and
+  // programmatic edits are additionally checked by host-acceptance.ps1.
   auto emission_window = [](const std::string& text) {
     autoime::VocabularyWordWindow window;
     window.left.assign(text.begin(), text.end());
@@ -252,7 +250,6 @@ void RunProgrammingVocabularyContract(const std::string& corpus_path,
         "observation emission matrix array");
   if (emissions && emissions->kind == Value::Kind::Array) {
     int positive_rows = 0, text_negative_rows = 0, behavior_rows = 0;
-    int host_mapped_rows = 0, strict_scope_rows = 0;
     for (const auto& item_ptr : emissions->array) {
       const Value& item = *item_ptr;
       const std::string id = StringField(item, "id");
@@ -324,10 +321,6 @@ void RunProgrammingVocabularyContract(const std::string& corpus_path,
                         true, true, false, false) &&
                     observe == 0,
                 "engine-disabled gate denies learning/query capability paths");
-        } else if (id == "password" || id == "pin" ||
-                   id == "read_failure") {
-          ++strict_scope_rows;
-          check(observe == 0, "strict scope row expects no observation/query");
         } else if (operation == "repeat_same_test_key") {
           ++behavior_rows;
           autoime::VocabularyLearningState state;
@@ -339,15 +332,14 @@ void RunProgrammingVocabularyContract(const std::string& corpus_path,
                     completed.empty(),
                 "duplicate test-key batch cannot emit twice");
         } else {
-          ++host_mapped_rows;
-          check(observe == 0, "host-covered emission row expects zero observations");
+          ++behavior_rows;
+          check(TestVocabularyRejection(operation) && observe == 0,
+                "service rejects non-handwritten or unsafe operation " + id);
         }
       }
     }
     check(positive_rows == 1 && text_negative_rows == 6 &&
-              behavior_rows == 10 && host_mapped_rows == 6 &&
-              strict_scope_rows == 3,
-          "19 emission rows partition into 10 executed, 6 host-mapped and 3 strict-scope rows");
+              behavior_rows == 19, "all 19 observation cases executed");
   }
 }
 
@@ -659,6 +651,21 @@ void RunVocabularyLearningContract(int* checks, int* failures) {
   autoime::VocabularyLearningState batch;
   std::vector<char> keys = {'a', 'u', 't', 'o', '-', 'l', 'a', 'n', 'g', ' '};
   std::vector<std::string> completed;
+  auto unverified = window(L"a");
+  unverified.anchor_valid = autoime::VocabularyAnchorMatches(
+      false, true, false, 0, 1, unverified);
+  check(!batch.ApplyObservedBatch(unverified, {'a'}, &completed) &&
+            !batch.active() && completed.empty() &&
+            !batch.ApplyObservedBatch(window(L"auto-lang "),
+                                      {'u','t','o','-','l','a','n','g',' '},
+                                      &completed) && completed.empty(),
+        "no pre-edit range cannot bootstrap a matching suffix");
+  unverified.caret_known = true;
+  unverified.caret = 1;
+  check(!autoime::VocabularyAnchorMatches(false, true, true, 1, 1, unverified) &&
+            autoime::VocabularyAnchorMatches(false, true, true, 0, 1, unverified) &&
+            !autoime::VocabularyAnchorMatches(true, true, false, 0, 1, unverified),
+        "unchanged Classic caret and switched host reject the same text");
   check(batch.ApplyObservedBatch(window(L"auto-lang "), keys, &completed) &&
             completed == std::vector<std::string>{"auto-lang"} && !batch.active(),
         "observed batch verifies a completed host-applied word");

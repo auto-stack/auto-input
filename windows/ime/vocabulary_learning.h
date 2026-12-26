@@ -22,9 +22,13 @@ struct VocabularyWordWindow {
   unsigned long caret = 0;  // host-local offset (Classic Edit); optional
   // The host proved this caret is the anchored location expected after the
   // queued input (same TSF range shifted by the batch delta or Classic offset
-  // delta), or this is the first bootstrap observation with no prior anchor.
+  // delta). A batch without a pre-edit position is never evidence.
   bool anchor_valid = false;
 };
+
+bool VocabularyAnchorMatches(bool has_range, bool range_matches,
+                             bool had_offset, unsigned long before, int delta,
+                             const VocabularyWordWindow& after);
 
 class VocabularyLearningState {
  public:

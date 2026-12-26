@@ -4107,6 +4107,9 @@ void CaseProgrammingVocabularyOwnerPipe() {
   // the bundled word list, with their own output spelling.
   english.clear();
   std::vector<uint8_t> sources;
+  CHECK(client.EnglishCandidates("auto", 0, &english, &more, &error, &revision));
+  CHECK(!revision && !has(english, L"auto-lang") && !has(english, L"auto-os") &&
+        has(english, L"manual-auto"));
   CHECK(client.EnglishCandidates("auto", 0, &english, &more, &error,
                                  &revision, &sources));
   CHECK(english.size() >= 3 && english[0] == L"manual-auto" &&

@@ -75,6 +75,8 @@ class EditHost final : public ITfContext, public ITfComposition, public ITfRange
 
   std::wstring text = L"是 de";
   int writes = 0;
+  bool reject_selection = false;
+  DWORD status_flags = 0;
   int completed = 0;
   ComPtr<ITfEditSession> callback;
 
@@ -115,6 +117,7 @@ class EditHost final : public ITfContext, public ITfComposition, public ITfRange
   STDMETHODIMP InWriteSession(TfClientId, BOOL*) override { return E_NOTIMPL; }
   STDMETHODIMP GetSelection(TfEditCookie cookie, ULONG, ULONG, TF_SELECTION* selection,
                             ULONG* fetched) override {
+    if (reject_selection) return E_ACCESSDENIED;
     if (cookie != 17 || !selection || !fetched) return E_INVALIDARG;
     selection[0] = {};
     if (FAILED(GetRange(&selection[0].range))) return E_FAIL;
@@ -125,7 +128,11 @@ class EditHost final : public ITfContext, public ITfComposition, public ITfRange
   STDMETHODIMP GetEnd(TfEditCookie, ITfRange**) override { return E_NOTIMPL; }
   STDMETHODIMP GetActiveView(ITfContextView**) override { return E_NOTIMPL; }
   STDMETHODIMP EnumViews(IEnumTfContextViews**) override { return E_NOTIMPL; }
-  STDMETHODIMP GetStatus(TF_STATUS*) override { return E_NOTIMPL; }
+  STDMETHODIMP GetStatus(TF_STATUS* status) override {
+    *status = {};
+    status->dwStaticFlags = status_flags;
+    return S_OK;
+  }
   STDMETHODIMP GetProperty(REFGUID, ITfProperty**) override { return E_FAIL; }
   STDMETHODIMP GetAppProperty(REFGUID id, ITfReadOnlyProperty** out) override {
     *out = nullptr;
@@ -173,6 +180,54 @@ class EditHost final : public ITfContext, public ITfComposition, public ITfRange
 };
 
 }  // namespace
+
+// Replay non-key actions at the service boundary. Seed a genuine verified
+// token and a queued space so missing invalidation would produce an observation.
+bool TestVocabularyRejection(const std::string& operation) {
+  ComPtr<CTextService> service;
+  service.Attach(new CTextService);
+  EditHost host(false, false, false);
+  OwnerScope scope;
+  scope.expected_range = &host;
+  scope.type = VT_UNKNOWN;
+  host.scope_request = S_OK;
+  host.owner_scope = &scope;
+  if (!service->VocabularyFieldSafe(&host)) return false;
+  if (operation == "password" || operation == "pin_inputscope" ||
+      operation == "selection_query_failure" || operation == "readonly") {
+    if (operation == "password") scope.kind = IS_PASSWORD;
+    if (operation == "pin_inputscope") scope.kind = IS_NUMERIC_PIN;
+    if (operation == "selection_query_failure") host.reject_selection = true;
+    if (operation == "readonly") host.status_flags = TF_SD_READONLY;
+    return !service->VocabularyFieldSafe(&host) && host.writes == 0;
+  }
+
+  VocabularyWordWindow w;
+  w.at_document_start = w.right_known = w.anchor_valid = true;
+  w.left = L"auto-lang";
+  std::vector<std::string> words;
+  auto& state = service->vocabulary_state_;
+  if (operation == "paste" || operation == "autofill") {
+    // Non-key text changes do not supply any physical key codes. The next
+    // real space must not retroactively attribute the inserted spelling.
+    if (state.ApplyObservedBatch(w, {}, &words) || !words.empty()) return false;
+  } else {
+    if (!state.ApplyObservedBatch(w, {'a','u','t','o','-','l','a','n','g'},
+                                  &words) || !state.active()) return false;
+    service->vocabulary_queued_keys_ = {' '};
+    if (operation == "voice") service->VoiceAction(nullptr);
+    else if (operation == "ai_insert") service->OpenAi(nullptr);
+    else if (operation == "select_our_candidate") {
+      // The same cancellation runs at the successful selection boundary.
+      service->CancelVocabularyLearning();
+    } else return false;
+    if (state.active() || !service->vocabulary_queued_keys_.empty() ||
+        !service->vocabulary_observe_pending_.empty()) return false;
+  }
+  w.left += L' ';
+  state.ApplyObservedBatch(w, {' '}, &words);
+  return words.empty() && state.observed_word().empty() && !state.active();
+}
 
 bool TestSegmentTsfCommit(const std::string& resources, const std::string& profile) {
   {

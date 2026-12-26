@@ -1666,11 +1666,6 @@ function Test-ProgrammingVocabularyHost([uint32]$hostPid, [scriptblock]$read,
   Pump 35
   Tap 0x10 -DelayMs 26
   Pump 58
-  # A no-op Delete supplies an invalid-key batch in ASCII mode, giving the
-  # strictly anchored learner a clean baseline at this caret. The next typed
-  # word is then verifiable from a trusted prior position (never bootstrap-only).
-  Tap 0x2E -DelayMs 5
-  Pump 25
   if (-not (& $isTarget)) { Check $false 'vocabulary test stays in the editing box'; return }
 
   if ($VocabularyStage -eq 'WinFormsLearn') {
@@ -1769,14 +1764,12 @@ function Test-ProgrammingVocabularyHost([uint32]$hostPid, [scriptblock]$read,
     $savedSettings = [IO.File]::ReadAllText($settingsPath, [Text.Encoding]::ASCII)
     $vocabOnlySettings = $savedSettings -replace '(?m)^english_candidates=1\r?$', 'english_candidates=0'
     [IO.File]::WriteAllText($settingsPath, $vocabOnlySettings, [Text.ASCIIEncoding]::new())
-    Start-Sleep -Milliseconds 0
     if (-not (Send-EnglishText 'parse_expr ' $isTarget -PumpMs 30)) { return }
     Pump 20
     Check ((& $read) -ceq 'parse_expr ' -and $null -eq (Get-VocabularyRow 'parse_expr')) 'Notepad first handwritten underscore word is pending only'
     if (-not (Send-EnglishText 'parse_expr ' $isTarget -PumpMs 30)) { return }
     Check (Wait-VocabularyRow 'parse_expr' 2 0) 'Notepad persists parse_expr after its second handwritten occurrence'
     [IO.File]::WriteAllText($settingsPath, $savedSettings, [Text.ASCIIEncoding]::new())
-    Start-Sleep -Milliseconds 0
     $prefix = 'parse_expr parse_expr '
     if (-not (Send-EnglishText 'auto' $isTarget -PumpMs 30)) { return }
     $refreshWatch = [Diagnostics.Stopwatch]::StartNew()
@@ -2145,17 +2138,17 @@ function Run-SelfHostedChecks {
           [HostAccept]::GetForegroundWindow() -eq $formHwnd -and [HostAccept]::GetFocus() -eq $boxHwnd
         }
         $clearWinFormsVocabulary = {
-          [HostAccept]::keybd_event(0x11, 0, 0, [UIntPtr]::Zero)
-          Tap 0x41 -DelayMs 5
-          [HostAccept]::keybd_event(0x11, 0, $KEYUP, [UIntPtr]::Zero)
-          Tap 0x2E -DelayMs 5
-          Pump 35
+          if (-not (& $inBox)) { throw 'WinForms lost focus before field reset' }
+          $box.Clear()
+          Pump 20
         }
         Test-ProgrammingVocabularyHost $PID { [string]$box.Text } $clearWinFormsVocabulary $inBox
         if ($VocabularyStage -eq 'WinFormsLearn' -and (& $inBox)) {
           foreach ($progWord in @('pasted-word', 'autofill-word', 'voice-word', 'f4-word')) {
             $box.Clear()
-            $box.Text = $progWord
+            if ($progWord -eq 'pasted-word') { $box.Paste($progWord) }
+            elseif ($progWord -eq 'autofill-word') { $box.SelectedText = $progWord }
+            else { $box.Text = $progWord }
             $box.SelectionStart = $box.Text.Length
             Pump 35
             if (-not (Send-EnglishText ' ' $inBox)) { return }
